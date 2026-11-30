@@ -14,5 +14,6 @@ export function directQuote(props: {
 	const appearNote = getAppearNote(props.note);
 	return os.post({
 		renote: appearNote,
+		channel: appearNote?.channel,
 	});
 }

@@ -191,7 +191,7 @@ export function getConfigurableNoteFooterActions(actions: readonly string[], sho
 }
 
 export function canRenoteNote(note: Misskey.entities.Note, userId?: string): boolean {
-	return ['public', 'home'].includes(note.visibility) || (note.visibility === 'followers' && note.userId === userId);
+	return ['public', 'public_non_ltl', 'home'].includes(note.visibility) || (note.visibility === 'followers' && note.userId === userId);
 }
 
 export type NoteFooterMenuActionContext = {

@@ -62,17 +62,19 @@ describe('note-footer', () => {
 			files: [],
 		} as unknown as Misskey.entities.Note;
 
-		assert.isTrue(isNoteFooterMenuActionAvailable('quote', {
-			note,
-			signedIn: true,
-			userId: 'me',
-			devMode: false,
-			webTranslatorAvailable: false,
-			canUseTranslator: false,
-			translatorAvailable: false,
-			canUseLlm: false,
-			canUseMakePrivate: false,
-		}));
+		for (const visibility of ['public', 'public_non_ltl']) {
+			assert.isTrue(isNoteFooterMenuActionAvailable('quote', {
+				note: { ...note, visibility } as Misskey.entities.Note,
+				signedIn: true,
+				userId: 'me',
+				devMode: false,
+				webTranslatorAvailable: false,
+				canUseTranslator: false,
+				translatorAvailable: false,
+				canUseLlm: false,
+				canUseMakePrivate: false,
+			}));
+		}
 	});
 
 	test('drops actions that are not valid note footer buttons', () => {
