@@ -27,7 +27,7 @@ const meta = (ugcVisibilityForVisitor: 'all' | 'local' | 'none', allowAnonymousL
 
 const entity = (shouldHide = false) => ({
 	shouldHideNote: async (n: any, meId: string | null) => shouldHide || (n.localOnly && meId == null),
-	hideNote: (n: any) => { n.text = null; },
+	hideNote: (n: any) => { n.text = null; n.isHidden = true; },
 });
 
 describe('NoteStreamingHidingService reaction cache gating', () => {
@@ -175,6 +175,8 @@ describe('NoteStreamingHidingService reaction cache gating', () => {
 		expect(out).not.toBeNull();
 		expect(out!.text).toBe('quote text');
 		expect(out!.renote!.text).toBeNull();
+		expect(out!.renote!.isHidden).toBe(true);
+		expect(out!.renote!.renote!.text).toBeNull();
 	});
 
 	test('anonymous + hidden note: hideNote path still strips cache', async () => {
