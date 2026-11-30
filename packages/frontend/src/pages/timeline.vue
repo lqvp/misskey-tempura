@@ -45,7 +45,6 @@ import { deviceKind } from '@/utility/device-kind.js';
 import { deepMerge } from '@/utility/merge.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
-import MkCustomTimelineEditorDialog from '@/components/MkCustomTimelineEditorDialog.vue';
 import { prefer } from '@/preferences.js';
 
 const tlComponent = useTemplateRef('tlComponent');
@@ -189,10 +188,11 @@ function deleteCustomTimeline(timeline: CustomTimeline) {
 	if (src.value === `custom:${timeline.id}`) src.value = availableBasicTimelines()[0];
 }
 
-function openCustomTimelineEditor(timeline?: CustomTimeline) {
-	os.popup(MkCustomTimelineEditorDialog, { timeline }, {
+async function openCustomTimelineEditor(timeline?: CustomTimeline) {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkCustomTimelineEditorDialog.vue').then(x => x.default), { timeline }, {
 		saved: saveCustomTimeline,
 		deleted: deleteCustomTimeline,
+		closed: () => dispose(),
 	});
 }
 
