@@ -17,3 +17,7 @@ export function formatUsageCount(value: string | null | undefined): string {
 export function currentUsageMonth(): string {
 	return new Date().toISOString().slice(0, 7);
 }
+
+export function isLlmUsageRetentionShortening(beforeMonths: number, afterMonths: number): boolean {
+	return afterMonths > 0 && (beforeMonths === 0 || afterMonths < beforeMonths);
+}

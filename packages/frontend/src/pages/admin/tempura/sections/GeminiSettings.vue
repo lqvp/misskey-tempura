@@ -72,6 +72,7 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
+import { isLlmUsageRetentionShortening } from '@/utility/llm-usage.js';
 import { toModelInfos } from '@/utility/tempura-script/llm.js';
 import type { LLMModelInfo } from '@/utility/tempura-script/llm.js';
 
@@ -85,9 +86,7 @@ const form = useForm({
 	llmUsageRetentionMonths: props.meta.llmUsageRetentionMonths,
 }, async (state) => {
 	const retentionChanged = state.llmUsageRetentionMonths !== form.savedState.llmUsageRetentionMonths;
-	const shortensRetention = form.savedState.llmUsageRetentionMonths === 0
-		? state.llmUsageRetentionMonths > 0
-		: state.llmUsageRetentionMonths < form.savedState.llmUsageRetentionMonths;
+	const shortensRetention = isLlmUsageRetentionShortening(form.savedState.llmUsageRetentionMonths, state.llmUsageRetentionMonths);
 	if (retentionChanged && shortensRetention) {
 		const { canceled } = await os.confirm({
 			type: 'warning',
