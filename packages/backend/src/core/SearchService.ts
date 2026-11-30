@@ -463,6 +463,10 @@ export class SearchService {
 			throw new Error('Meilisearch is not available');
 		}
 
+		const userProfile = me != null
+			? await this.cacheService.userProfileCache.fetch(me.id)
+			: null;
+
 		const filter: Q = {
 			op: 'and',
 			qs: [],
@@ -496,21 +500,25 @@ export class SearchService {
 				filter.qs.push({ op: '=', k: 'userHost', v: opts.host });
 			}
 		}
+		if (userProfile != null) {
+			const hiddenInstances = new Set([
+				...userProfile.mutedInstances,
+				...(userProfile.blockedInstances ?? []),
+			]);
+			for (const host of hiddenInstances) {
+				filter.qs.push({
+					op: 'or',
+					qs: [
+						{ op: '!=', k: 'userHost', v: host },
+						{ op: 'is null', k: 'userHost' },
+					],
+				});
+			}
+		}
 		if (me == null) {
 			if (this.meta.ugcVisibilityForVisitor === 'none') return [];
 			if (this.meta.ugcVisibilityForVisitor === 'local') filter.qs.push({ op: 'is null', k: 'userHost' });
 		}
-		const res = await this.meilisearchNoteIndex.search(q, {
-			sort: ['createdAt:desc'],
-			matchingStrategy: 'all',
-			attributesToRetrieve: ['id', 'createdAt'],
-			filter: compileQuery(filter),
-			limit: pagination.limit,
-		});
-		if (res.hits.length === 0) {
-			return [];
-		}
-
 		const [
 			userIdsWhoMeMuting,
 			userIdsWhoBlockingMe,
@@ -521,33 +529,74 @@ export class SearchService {
 			])
 			: [new Set<string>(), new Set<string>()];
 
-		const query = this.notesRepository.createQueryBuilder('note')
-			.innerJoinAndSelect('note.user', 'user')
-			.leftJoinAndSelect('note.reply', 'reply')
-			.leftJoinAndSelect('note.renote', 'renote')
-			.leftJoinAndSelect('reply.user', 'replyUser')
-			.leftJoinAndSelect('renote.user', 'renoteUser');
+		const fetchVisibleNotes = async (noteIds: MiNote['id'][]): Promise<MiNote[]> => {
+			const query = this.notesRepository.createQueryBuilder('note')
+				.innerJoinAndSelect('note.user', 'user')
+				.leftJoinAndSelect('note.reply', 'reply')
+				.leftJoinAndSelect('note.renote', 'renote')
+				.leftJoinAndSelect('reply.user', 'replyUser')
+				.leftJoinAndSelect('renote.user', 'renoteUser');
 
-		query.where('note.id IN (:...noteIds)', { noteIds: res.hits.map(x => x.id) });
+			query.where('note.id IN (:...noteIds)', { noteIds });
 
-		this.queryService.generateBlockedHostQueryForNote(query);
-		this.queryService.generateSuspendedUserQueryForNote(query);
-		if (me) {
-			this.queryService.generateMutedUserQueryForNotes(query, me);
-			this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote' });
+			this.queryService.generateBlockedHostQueryForNote(query);
+			this.queryService.generateSuspendedUserQueryForNote(query);
+			if (me) {
+				this.queryService.generateMutedUserQueryForNotes(query, me);
+				this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote' });
+			}
+			// The Meilisearch index carries no per-caller visibility fields, so the
+			// per-caller visibility gate must be applied to the fetch query itself.
+			// This mirrors the sqlLike/sqlPgroonga provider path (generateVisibilityQuery),
+			// and also enforces the anonymous (visitor) visibility rules.
+			this.queryService.generateVisibilityQuery(query, me);
+
+			return (await query.getMany()).filter(note => {
+				if (me && isUserRelated(note, userIdsWhoBlockingMe)) return false;
+				if (me && isUserRelated(note, userIdsWhoMeMuting)) return false;
+				return true;
+			});
+		};
+
+		// Visibility and user-specific filters are applied after Meilisearch has
+		// selected candidates. Scan until the visible page is filled or the
+		// candidates exposed by Meilisearch are exhausted so hidden notes do not
+		// end pagination before later visible notes.
+		const maxScanCount = 10000; // pagination.maxTotalHits in the index settings
+		const refillBatchLimit = Math.min(100, Math.max(pagination.limit, 50));
+		const notes: MiNote[] = [];
+		const seenNoteIds = new Set<MiNote['id']>();
+		let scannedCount = 0;
+		let offset = 0;
+
+		while (scannedCount < maxScanCount && notes.length < pagination.limit) {
+			const batchLimit = scannedCount === 0
+				? pagination.limit
+				: Math.min(refillBatchLimit, maxScanCount - scannedCount);
+			const res = await this.meilisearchNoteIndex.search(q, {
+				sort: ['createdAt:desc'],
+				matchingStrategy: 'all',
+				attributesToRetrieve: ['id', 'createdAt'],
+				filter: compileQuery(filter),
+				limit: batchLimit,
+				offset,
+			});
+			if (res.hits.length === 0) break;
+
+			scannedCount += res.hits.length;
+			offset += res.hits.length;
+
+			for (const note of await fetchVisibleNotes(res.hits.map(x => x.id))) {
+				if (seenNoteIds.has(note.id)) continue;
+				seenNoteIds.add(note.id);
+				notes.push(note);
+			}
+
+			if (res.hits.length < batchLimit) break;
 		}
-		// The Meilisearch index carries no per-caller visibility fields, so the
-		// per-caller visibility gate must be applied to the fetch query itself.
-		// This mirrors the sqlLike/sqlPgroonga provider path (generateVisibilityQuery),
-		// and also enforces the anonymous (visitor) visibility rules.
-		this.queryService.generateVisibilityQuery(query, me);
 
-		const notes = (await query.getMany()).filter(note => {
-			if (me && isUserRelated(note, userIdsWhoBlockingMe)) return false;
-			if (me && isUserRelated(note, userIdsWhoMeMuting)) return false;
-			return true;
-		});
-
-		return notes.sort((a, b) => a.id > b.id ? -1 : 1);
+		return notes
+			.sort((a, b) => a.id > b.id ? -1 : 1)
+			.slice(0, pagination.limit);
 	}
 }
