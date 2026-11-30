@@ -116,18 +116,18 @@ export class FanoutTimelineEndpointService {
 					userIdsWhoMeMutingRenotes,
 					userIdsWhoMeMutingQuotes,
 					userIdsWhoBlockingMe,
-					userMutedInstances,
-					userBlockedInstances,
+					userProfile,
 					userMutedChannels,
 				] = await Promise.all([
 					this.cacheService.userMutingsCache.fetch(ps.me.id),
 					this.cacheService.renoteMutingsCache.fetch(ps.me.id),
 					this.cacheService.quoteMutingsCache.fetch(ps.me.id),
 					this.cacheService.userBlockedCache.fetch(ps.me.id),
-					this.cacheService.userProfileCache.fetch(me.id).then(p => new Set(p.mutedInstances)),
-					this.cacheService.userProfileCache.fetch(me.id).then(p => new Set(p.blockedInstances ?? [])),
+					this.cacheService.userProfileCache.fetch(me.id),
 					this.channelMutingService.mutingChannelsCache.fetch(me.id),
 				]);
+				const userMutedInstances = new Set(userProfile.mutedInstances);
+				const userBlockedInstances = new Set(userProfile.blockedInstances ?? []);
 
 				const parentFilter = filter;
 				filter = (note) => {
