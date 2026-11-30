@@ -182,16 +182,18 @@ export function processWolfxTsunamiData(input: unknown, now = Date.now()): void 
 	const key = resolveEventKey(input);
 	const nextSignature = signature(input);
 	const prior = events.get(key);
-	const reportIds = [...new Set([...(prior?.reportIds ?? []), ...(input.report?.id ? [input.report.id] : [])])];
-	const existing = prior == null ? prior : { ...prior, reportIds };
-	if (prior != null && reportIds.length !== prior.reportIds.length) events.set(key, { ...prior, reportIds });
-	if (existing?.signature === nextSignature) return;
-
 	const level = highestLevel(input.areas);
 	const isCancellation = input.report?.status === 'cancelled';
-	const isNotifiedCancellation = isCancellation && (existing?.notified ?? false);
+	const isNotifiedCancellation = isCancellation && (prior?.notified ?? false);
+	const isUsable = isTrusted(input, now) || isNotifiedCancellation;
+	const reportIds = isUsable
+		? [...new Set([...(prior?.reportIds ?? []), ...(input.report?.id ? [input.report.id] : [])])]
+		: prior?.reportIds ?? [];
+	const existing = prior == null ? prior : { ...prior, reportIds };
+	if (prior != null && isUsable && reportIds.length !== prior.reportIds.length) events.set(key, { ...prior, reportIds });
+	if (existing?.signature === nextSignature) return;
 
-	if (!isTrusted(input, now) && !isNotifiedCancellation) {
+	if (!isUsable) {
 		addToConnectionLog('warning', new Date(), `[jma_tsunami] Ignoring untrusted or expired tsunami state: ${input.status}`);
 		return;
 	}

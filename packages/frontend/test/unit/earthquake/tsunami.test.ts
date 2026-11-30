@@ -175,6 +175,24 @@ describe('earthquake/tsunami', () => {
 		expect(deliverMock.mock.calls[2][0]).toContain('取消');
 	});
 
+	it('期限切れの更新で追加された report id は取消紐付けに使わない', () => {
+		processWolfxTsunamiData(makeTsunami(), NOW);
+		processWolfxTsunamiData(makeTsunami({
+			status: 'cleared',
+			validUntil: '2026-01-01T02:00:00.000Z',
+			report: { ...makeTsunami().report, id: 'expired-report' },
+			areas: [],
+		}), NOW + 1000);
+		processWolfxTsunamiData(makeTsunami({
+			status: 'unknown',
+			trusted: false,
+			validUntil: null,
+			report: { ...makeTsunami().report, id: 'expired-report', eventIds: [], status: 'cancelled' },
+			areas: [],
+		}), NOW + 2000);
+		expect(deliverMock).toHaveBeenCalledTimes(1);
+	});
+
 	it('通知済みイベントの解除だけを通知する', () => {
 		processWolfxTsunamiData(makeTsunami(), NOW);
 		processWolfxTsunamiData(makeTsunami({ status: 'cleared', areas: [{ name: '北海道太平洋沿岸東部', level: 'cleared' }] }), NOW + 1000);
