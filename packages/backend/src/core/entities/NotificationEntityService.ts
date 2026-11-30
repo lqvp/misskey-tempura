@@ -15,6 +15,7 @@ import type { Packed } from '@/misc/json-schema.js';
 import { bindThis } from '@/decorators.js';
 import { FilterUnionByProperty, groupedNotificationTypes } from '@/types.js';
 import { CacheService } from '@/core/CacheService.js';
+import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 import { RoleEntityService } from './RoleEntityService.js';
 import { ChatEntityService } from './ChatEntityService.js';
 import type { OnModuleInit } from '@nestjs/common';
@@ -396,16 +397,13 @@ export class NotificationEntityService implements OnModuleInit {
 			return [];
 		}))];
 		const notes = noteIds.length > 0 && userBlockedInstances.size > 0 ? await this.notesRepository.find({
-			select: {
-				id: true,
-				userHost: true,
-				replyUserHost: true,
-				renoteUserHost: true,
-			},
 			where: { id: In(noteIds) },
+			relations: {
+				renote: true,
+			},
 		}) : [];
 		const instanceBlockedNoteIds = new Set(notes
-			.filter(note => [note.userHost, note.replyUserHost, note.renoteUserHost].some(host => host != null && userBlockedInstances.has(host)))
+			.filter(note => isInstanceBlocked(note, userBlockedInstances))
 			.map(note => note.id));
 		const hasInstanceBlockedNote = (notification: MiNotification | MiGroupedNotification): boolean => {
 			if ('noteId' in notification) return instanceBlockedNoteIds.has(notification.noteId);

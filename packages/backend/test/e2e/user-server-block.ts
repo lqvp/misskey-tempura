@@ -14,6 +14,7 @@ import type * as misskey from 'misskey-js';
 describe('user server block', () => {
 	let alice: misskey.entities.SignupResponse;
 	let remoteNote: misskey.entities.Note;
+	let nestedQuoteNote: misskey.entities.Note;
 
 	const REMOTE_HOST = 'user-blocked.example';
 	const REMOTE_USER_ID = 'usbremoteuser0000000000001';
@@ -49,6 +50,8 @@ describe('user server block', () => {
 			userHost: REMOTE_HOST,
 			uri: `https://${REMOTE_HOST}/notes/remote-note`,
 		});
+		const replyToRemoteNote = await post(alice, { text: 'reply to remote note', replyId: remoteNote.id });
+		nestedQuoteNote = await post(alice, { text: 'quote of reply to remote note', renoteId: replyToRemoteNote.id });
 		await db.destroy();
 	}, 1000 * 60 * 2);
 
@@ -146,6 +149,20 @@ describe('user server block', () => {
 		await failedApiCall({
 			endpoint: 'notes/show',
 			parameters: { noteId: remoteNote.id },
+			user: alice,
+		}, {
+			status: 403,
+			code: 'INSTANCE_BLOCKED_BY_USER',
+			id: 'f84c8d70-7ee8-4c33-9664-e959203e49a3',
+		});
+	});
+
+	test('引用元の返信先がブロックしたサーバーのノートを notes/show で表示しない', async () => {
+		await successfulApiCall({ endpoint: 'i/update', parameters: { blockedInstances: [REMOTE_HOST] }, user: alice });
+
+		await failedApiCall({
+			endpoint: 'notes/show',
+			parameters: { noteId: nestedQuoteNote.id },
 			user: alice,
 		}, {
 			status: 403,

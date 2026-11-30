@@ -10,6 +10,7 @@ import { GetterService } from '@/server/api/GetterService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { DI } from '@/di-symbols.js';
 import { MiMeta } from '@/models/Meta.js';
+import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -90,7 +91,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (me != null) {
 				const profile = await this.cacheService.userProfileCache.fetch(me.id);
 				const blockedInstances = new Set(profile.blockedInstances ?? []);
-				if ([note.userHost, note.replyUserHost, note.renoteUserHost].some(host => host != null && blockedInstances.has(host))) {
+				if (isInstanceBlocked(note, blockedInstances)) {
 					throw new ApiError(meta.errors.instanceBlockedByUser);
 				}
 			}
