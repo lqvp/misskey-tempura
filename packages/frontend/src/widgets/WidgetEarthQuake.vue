@@ -110,10 +110,13 @@ async function fetchEarthquakeData(): Promise<void> {
 	fetchInFlight = true;
 	fetching.value = true;
 
+	const abortController = new AbortController();
+	const timeoutId = window.setTimeout(() => abortController.abort(), 15_000);
+
 	try {
 		const url = new URL(widgetProps.apiUrl, window.location.href);
 		url.searchParams.set('_', String(Date.now()));
-		const response = await window.fetch(url, { cache: 'no-store' });
+		const response = await window.fetch(url, { cache: 'no-store', signal: abortController.signal });
 		if (!response.ok) {
 			throw new Error(`Failed to fetch earthquake list: ${response.status}`);
 		}
@@ -134,6 +137,7 @@ async function fetchEarthquakeData(): Promise<void> {
 	} catch (error) {
 		console.error('Failed to fetch earthquake data:', error);
 	} finally {
+		window.clearTimeout(timeoutId);
 		fetchInFlight = false;
 		fetching.value = false;
 	}

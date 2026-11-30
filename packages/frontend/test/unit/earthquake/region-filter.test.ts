@@ -99,6 +99,9 @@ describe('earthquake/region-filter', () => {
 				Arrive: '',
 			}];
 			expect(passesRegionFilter(alert)).toBe(true);
+
+			setPref('earthquakeWarningRegionFilter', ['kinki']);
+			expect(passesRegionFilter(alert)).toBe(false);
 		});
 	});
 });

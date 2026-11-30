@@ -31,6 +31,7 @@ type TrackedTsunamiEvent = {
 	signature: string;
 	notified: boolean;
 	updatedAt: number;
+	reportIds: string[];
 };
 
 const events = new Map<string, TrackedTsunamiEvent>();
@@ -65,14 +66,29 @@ function signature(data: WolfxTsunamiData): string {
 		data.status,
 		report,
 		data.areas ?? [],
-		data.observations ?? [],
 		data.comments ?? {},
 		data.text ?? '',
 	]);
 }
 
-function eventKey(data: WolfxTsunamiData): string {
-	return data.report?.eventIds?.[0] || data.report?.id || 'current';
+function resolveEventKey(data: WolfxTsunamiData): string {
+	if (data.report?.eventIds?.[0]) return data.report.eventIds[0];
+
+	if (data.report?.id) {
+		for (const [key, event] of events) {
+			if (event.reportIds.includes(data.report.id)) return key;
+		}
+		return `report:${data.report.id}`;
+	}
+
+	const notifiedEvents = [...events.entries()]
+		.filter(([, event]) => event.notified)
+		.sort((a, b) => b[1].updatedAt - a[1].updatedAt);
+	return notifiedEvents[0]?.[0] ?? 'current';
+}
+
+function isAllAreasCleared(areas: WolfxTsunamiArea[] | undefined): boolean {
+	return (areas?.length ?? 0) > 0 && (areas ?? []).every(area => area.level === 'cleared');
 }
 
 function highestLevel(areas: WolfxTsunamiArea[] | undefined): string {
@@ -103,7 +119,7 @@ export function formatTsunamiMessage(data: WolfxTsunamiData): string {
 	}
 
 	const level = highestLevel(data.areas);
-	if (data.status === 'cleared' || level === 'cleared') {
+	if (data.status === 'cleared' || isAllAreasCleared(data.areas)) {
 		return '【津波情報】\n津波警報・注意報は解除されました。';
 	}
 
@@ -160,7 +176,7 @@ export function processWolfxTsunamiData(input: unknown, now = Date.now()): void 
 
 	pruneEvents(now);
 
-	const key = eventKey(input);
+	const key = resolveEventKey(input);
 	const nextSignature = signature(input);
 	const existing = events.get(key);
 	if (existing?.signature === nextSignature) return;
@@ -174,7 +190,7 @@ export function processWolfxTsunamiData(input: unknown, now = Date.now()): void 
 		return;
 	}
 
-	const isCleared = input.status === 'cleared' || level === 'cleared';
+	const isCleared = input.status === 'cleared' || isAllAreasCleared(input.areas);
 	const hasWarning = level === 'major_warning' || level === 'warning' || level === 'advisory';
 	const hasForecast = level === 'forecast';
 	const shouldNotify =
@@ -186,6 +202,7 @@ export function processWolfxTsunamiData(input: unknown, now = Date.now()): void 
 		signature: nextSignature,
 		notified: existing?.notified ?? false,
 		updatedAt: now,
+		reportIds: [...new Set([...(existing?.reportIds ?? []), ...(input.report?.id ? [input.report.id] : [])])],
 	};
 	events.set(key, tracked);
 

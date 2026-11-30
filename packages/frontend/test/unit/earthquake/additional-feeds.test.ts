@@ -102,6 +102,20 @@ describe('earthquake/special-eq', () => {
 		expect(deliverMock).not.toHaveBeenCalled();
 	});
 
+	it('id のない同一製品の複数レポートを区別する', () => {
+		processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [] });
+		const data = {
+			type: 'jma_special_eq',
+			reports: [
+				report({ id: undefined, kind: '巨大地震注意' }),
+				report({ id: undefined, kind: '巨大地震警戒' }),
+			],
+		};
+		processWolfxSpecialEqData(data);
+		processWolfxSpecialEqData(data);
+		expect(deliverMock).toHaveBeenCalledTimes(2);
+	});
+
 	it('同一レポートは再通知しない', () => {
 		processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [] });
 		const data = { type: 'jma_special_eq', reports: [report()] };

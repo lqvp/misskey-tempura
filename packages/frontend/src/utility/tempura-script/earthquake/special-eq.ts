@@ -36,7 +36,17 @@ export function validateWolfxSpecialEqData(input: unknown): input is WolfxSpecia
 }
 
 function reportKey(report: WolfxSpecialEqReport, index: number): string {
-	return String(report.id ?? report.product ?? index);
+	if (report.id != null) return String(report.id);
+	return JSON.stringify([
+		report.product ?? '',
+		report.time ?? '',
+		report.eventIds ?? [],
+		report.kind ?? '',
+		report.code ?? '',
+		report.label ?? '',
+		report.title ?? '',
+		index,
+	]);
 }
 
 function signature(report: WolfxSpecialEqReport, appendix = ''): string {

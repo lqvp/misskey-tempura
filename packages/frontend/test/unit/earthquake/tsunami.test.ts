@@ -118,6 +118,27 @@ describe('earthquake/tsunami', () => {
 		expect(deliverMock).toHaveBeenCalledTimes(1);
 	});
 
+	it('観測値だけの更新では再通知しない', () => {
+		processWolfxTsunamiData(makeTsunami(), NOW);
+		processWolfxTsunamiData(makeTsunami({ observations: [{ station: '観測点', firstWave: { condition: '到達' } }] }), NOW + 1000);
+		expect(deliverMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('report のない解除は通知済みの最新イベントに対応づける', () => {
+		processWolfxTsunamiData(makeTsunami(), NOW);
+		processWolfxTsunamiData(makeTsunami({ status: 'cleared', report: null, areas: [] }), NOW + 1000);
+		expect(deliverMock).toHaveBeenCalledTimes(2);
+		expect(deliverMock.mock.calls[1][0]).toContain('解除されました');
+	});
+
+	it('全地域 cleared なら status に関わらず解除として整形する', () => {
+		const message = formatTsunamiMessage(makeTsunami({
+			status: 'active',
+			areas: [{ name: '北海道太平洋沿岸東部', level: 'cleared' }],
+		}));
+		expect(message).toContain('解除されました');
+	});
+
 	it('通知済みイベントの解除だけを通知する', () => {
 		processWolfxTsunamiData(makeTsunami(), NOW);
 		processWolfxTsunamiData(makeTsunami({ status: 'cleared', areas: [{ name: '北海道太平洋沿岸東部', level: 'cleared' }] }), NOW + 1000);

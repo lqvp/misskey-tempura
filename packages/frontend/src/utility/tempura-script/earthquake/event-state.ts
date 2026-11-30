@@ -52,7 +52,7 @@ function pruneEvents(now: number): void {
 
 function passesReportFilter(data: EarthquakeAlertData): boolean {
 	const filterMode = prefer.s.earthquakeWarningReportFilterMode || 'any';
-	if (filterMode !== 'nth' && prefer.s.earthquakeWarningFinalOnly && !data.isFinal) return false;
+	if ((filterMode === 'final' || filterMode === 'both') && prefer.s.earthquakeWarningFinalOnly && !data.isFinal) return false;
 
 	const nth = prefer.s.earthquakeWarningReportNumber;
 
