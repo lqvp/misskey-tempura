@@ -29,6 +29,7 @@ import { normalizeNote } from '@/utility/normalize-note.js';
 import { useViewedRenotes } from '@/composables/useViewedRenotes.js';
 import { prefer } from '@/preferences.js';
 import { canRenoteNote, getEffectiveNoteFooterActions } from '@/utility/note-footer.js';
+import { updateCachedClipNotesCount } from '@/cache.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -452,6 +453,7 @@ export function useNote(
 		const activeClip = currentClip?.value;
 		if (activeClip != null && $i != null && activeClip.userId === $i.id) {
 			await os.apiWithDialog('clips/remove-note', { clipId: activeClip.id, noteId: appearNote.id });
+			updateCachedClipNotesCount(activeClip.id, -1);
 			globalEvents.emit('noteRemovedFromClip', activeClip.id, appearNote.id);
 			focus();
 			return;
