@@ -4,66 +4,107 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkModal ref="modal" v-slot="{ type }" :zPriority="'high'" @click="modal?.close()" @closed="emit('closed')" @esc="modal?.close()">
-	<div class="_popup" :class="{ [$style.root]: true, [$style.asDrawer]: type === 'drawer' }">
-		<div class="_gaps_m" :class="$style.body">
+<MkModalWindow
+	ref="dialog"
+	:width="500"
+	:height="600"
+	:withOkButton="false"
+	@close="dialog?.close()"
+	@closed="emit('closed')"
+>
+	<template #header><i class="ti ti-adjustments"></i> {{ timeline == null ? i18n.ts._customTimeline.add : i18n.ts._customTimeline.edit }}</template>
+
+	<div class="_spacer" style="--MI_SPACER-w: 450px;">
+		<div class="_gaps">
 			<MkInput v-model="name">
 				<template #label>{{ i18n.ts.name }}</template>
 			</MkInput>
 
-			<div>
-				<div :class="$style.label">{{ i18n.ts._customTimeline.sources }}</div>
-				<MkSwitch v-model="useHome">{{ i18n.ts._timelines.home }}</MkSwitch>
-				<MkSwitch v-model="useLocal">{{ i18n.ts._timelines.local }}</MkSwitch>
-				<MkSwitch v-model="useSocial">{{ i18n.ts._timelines.social }}</MkSwitch>
-				<MkSwitch v-model="useGlobal">{{ i18n.ts._timelines.global }}</MkSwitch>
-			</div>
+			<MkFolder :defaultOpen="true">
+				<template #icon><i class="ti ti-antenna"></i></template>
+				<template #label>{{ i18n.ts._customTimeline.sources }}</template>
 
-			<div v-if="lists.length > 0">
-				<div :class="$style.label">{{ i18n.ts.lists }}</div>
-				<MkSwitch v-for="list in lists" :key="list.id" :modelValue="listIds.includes(list.id)" @update:modelValue="toggleListId(list.id, $event)">{{ list.name }}</MkSwitch>
-			</div>
+				<div class="_gaps">
+					<div :class="$style.switchGrid">
+						<MkSwitch v-model="useHome">{{ i18n.ts._timelines.home }}</MkSwitch>
+						<MkSwitch v-model="useLocal">{{ i18n.ts._timelines.local }}</MkSwitch>
+						<MkSwitch v-model="useSocial">{{ i18n.ts._timelines.social }}</MkSwitch>
+						<MkSwitch v-model="useGlobal">{{ i18n.ts._timelines.global }}</MkSwitch>
+					</div>
+				</div>
+			</MkFolder>
 
-			<div v-if="relays.length > 0">
-				<div :class="$style.label">{{ i18n.ts.relays }}</div>
-				<MkSwitch v-for="relay in relays" :key="relay.id" :modelValue="relayIds.includes(relay.id)" @update:modelValue="toggleRelayId(relay.id, $event)">{{ relay.inbox }}</MkSwitch>
-			</div>
+			<MkFolder v-if="lists.length > 0">
+				<template #icon><i class="ti ti-list"></i></template>
+				<template #label>{{ i18n.ts.lists }}</template>
 
-			<MkTextarea v-model="includeKeywordsText">
-				<template #label>{{ i18n.ts._customTimeline.includeKeywords }}</template>
-				<template #caption>{{ i18n.ts._customTimeline.keywordsCaption }}</template>
-			</MkTextarea>
-			<MkTextarea v-model="excludeKeywordsText">
-				<template #label>{{ i18n.ts._customTimeline.excludeKeywords }}</template>
-				<template #caption>{{ i18n.ts._customTimeline.keywordsCaption }}</template>
-			</MkTextarea>
+				<div class="_gaps">
+					<MkSwitch v-for="list in lists" :key="list.id" :modelValue="listIds.includes(list.id)" @update:modelValue="toggleListId(list.id, $event)">{{ list.name }}</MkSwitch>
+				</div>
+			</MkFolder>
 
-			<MkSwitch v-model="withRenotes">{{ i18n.ts.showRenotes }}</MkSwitch>
-			<MkSwitch v-model="withReplies">{{ i18n.ts.withReplies }}</MkSwitch>
-			<MkSwitch v-model="onlyFiles">{{ i18n.ts.fileAttachedOnly }}</MkSwitch>
+			<MkFolder v-if="relays.length > 0">
+				<template #icon><i class="ti ti-refresh"></i></template>
+				<template #label>{{ i18n.ts.relays }}</template>
+
+				<div class="_gaps">
+					<MkSwitch v-for="relay in relays" :key="relay.id" :modelValue="relayIds.includes(relay.id)" @update:modelValue="toggleRelayId(relay.id, $event)">{{ relay.inbox }}</MkSwitch>
+				</div>
+			</MkFolder>
+
+			<MkFolder :defaultOpen="true">
+				<template #icon><i class="ti ti-filter"></i></template>
+				<template #label>{{ i18n.ts.filter }}</template>
+
+				<div class="_gaps">
+					<MkTextarea v-model="includeKeywordsText">
+						<template #label>{{ i18n.ts._customTimeline.includeKeywords }}</template>
+						<template #caption>{{ i18n.ts._customTimeline.keywordsCaption }}</template>
+					</MkTextarea>
+					<MkTextarea v-model="excludeKeywordsText">
+						<template #label>{{ i18n.ts._customTimeline.excludeKeywords }}</template>
+						<template #caption>{{ i18n.ts._customTimeline.keywordsCaption }}</template>
+					</MkTextarea>
+				</div>
+			</MkFolder>
+
+			<MkFolder :defaultOpen="true">
+				<template #icon><i class="ti ti-eye"></i></template>
+				<template #label>{{ i18n.ts.displayOfNote }}</template>
+
+				<div class="_gaps">
+					<MkSwitch v-model="withRenotes">{{ i18n.ts.showRenotes }}</MkSwitch>
+					<MkSwitch v-model="withReplies">{{ i18n.ts.withReplies }}</MkSwitch>
+					<MkSwitch v-model="onlyFiles">{{ i18n.ts.fileAttachedOnly }}</MkSwitch>
+				</div>
+			</MkFolder>
 		</div>
+	</div>
+
+	<template #footer>
 		<div :class="$style.footer">
 			<template v-if="timeline != null">
 				<template v-if="confirmingDelete">
 					<span :class="$style.deleteConfirm">{{ i18n.ts.deleteConfirm }}</span>
-					<MkButton rounded danger @click="remove">{{ i18n.ts.delete }}</MkButton>
-					<MkButton rounded @click="confirmingDelete = false">{{ i18n.ts.cancel }}</MkButton>
+					<MkButton small rounded danger @click="remove"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
+					<MkButton small rounded @click="confirmingDelete = false">{{ i18n.ts.cancel }}</MkButton>
 				</template>
-				<MkButton v-else transparent rounded danger @click="confirmingDelete = true">{{ i18n.ts.delete }}</MkButton>
+				<MkButton v-else small transparent rounded danger @click="confirmingDelete = true"><i class="ti ti-trash"></i> {{ i18n.ts.delete }}</MkButton>
 			</template>
-			<MkButton primary rounded :disabled="!canSave" @click="save">{{ i18n.ts.save }}</MkButton>
+			<MkButton primary rounded :disabled="!canSave" @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
 		</div>
-	</div>
-</MkModal>
+	</template>
+</MkModalWindow>
 </template>
 
 <script lang="ts" setup>
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
-import MkModal from '@/components/MkModal.vue';
+import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
+import MkFolder from '@/components/MkFolder.vue';
 import type { CustomTimeline } from '@/timelines.js';
 import { customTimelineHasSource } from '@/timelines.js';
 import { i18n } from '@/i18n.js';
@@ -80,7 +121,7 @@ const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
 
-const modal = useTemplateRef('modal');
+const dialog = useTemplateRef('dialog');
 const name = ref(props.timeline?.name ?? '');
 const useHome = ref(props.timeline?.useHome ?? true);
 const useLocal = ref(props.timeline?.useLocal ?? false);
@@ -131,13 +172,13 @@ function toggleRelayId(id: string, enabled: boolean) {
 
 function save() {
 	emit('saved', draft());
-	modal.value?.close();
+	dialog.value?.close();
 }
 
 function remove() {
 	if (props.timeline == null) return;
 	emit('deleted', props.timeline);
-	modal.value?.close();
+	dialog.value?.close();
 }
 
 onMounted(async () => {
@@ -153,36 +194,18 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" module>
-.root {
-	width: 480px;
-	max-width: 100%;
-	max-height: 100%;
-	margin: auto;
-	overflow: auto;
-}
-
-.asDrawer {
-	width: 100%;
-	border-radius: 24px 24px 0 0;
-}
-
-.body {
-	padding: 24px 24px 8px;
-}
-
-.label {
-	font-size: 0.85em;
-	font-weight: bold;
-	color: var(--MI_THEME-fgTransparentWeak);
-	margin-bottom: 8px;
+.switchGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: 8px 16px;
 }
 
 .footer {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
+	flex-wrap: wrap;
 	gap: 8px;
-	padding: 8px 24px 16px;
 }
 
 .deleteConfirm {
