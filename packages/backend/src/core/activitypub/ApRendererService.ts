@@ -322,22 +322,24 @@ export class ApRendererService {
 		const reaction = noteReaction.reaction;
 
 		const custom = reaction.match(/^:([\w+-]+)(?:@([\w.-]+))?:$/);
-		const sendReaction = reaction;
+		// 本家はホスト付きリアクションをカスタム絵文字として解釈しないため、_misskey_reactionはホストなしにする。
+		// contentはホスト付きのままにし、tempuraでは受信時に同名ペアならそちらを優先する。
+		const misskeyReaction = custom?.[2] ? `:${custom[1]}:` : reaction;
 
 		const object: ILike = {
 			type: 'Like',
 			id: `${this.config.url}/likes/${noteReaction.id}`,
 			actor: `${this.config.url}/users/${noteReaction.userId}`,
 			object: note.uri ? note.uri : `${this.config.url}/notes/${noteReaction.noteId}`,
-			content: sendReaction,
-			_misskey_reaction: sendReaction,
+			content: reaction,
+			_misskey_reaction: misskeyReaction,
 		};
 
 		if (custom) {
 			const name = custom[1];
 			const host = custom[2] === '.' ? null : custom[2];
 			const emoji = host == null
-				? (await this.customEmojiService.localEmojisCache.fetch()).get(name)
+				? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
 				: await this.emojisRepository.findOneBy({
 					host: host,
 					name,
