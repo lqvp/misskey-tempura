@@ -4,13 +4,11 @@
  */
 
 import { prefer } from '@/preferences.js';
-import { toast } from '@/os.js';
-import { playEarthquakeSound } from '@/utility/sound.js';
 import { formatAlertMessage } from './alert-format.js';
+import { deliverEarthquakeNotification } from './delivery.js';
 import { consumeEarthquakeReport } from './event-state.js';
 import { getSoundTypeForIntensity } from './intensity.js';
 import { addToDataLog } from './logs.js';
-import { speakAlert } from './tts.js';
 import type { EarthquakeAlertData } from './types.js';
 
 function logData(type: 'received' | 'processed' | 'error', data: unknown): void {
@@ -29,24 +27,8 @@ export function showEarthquakeAlert(data: EarthquakeAlertData): void {
 		if (!decision.notify) return;
 
 		const message = formatAlertMessage(data);
-		const duration = prefer.s.earthquakeWarningToastDuration || 10000;
-
-		if (prefer.s.earthquakeWarningSound) {
-			try {
-				const soundType = getSoundTypeForIntensity(data.MaxIntensity, data.isWarn, data.isCancel);
-				playEarthquakeSound(soundType).catch(error => {
-					console.error('Failed to play earthquake sound', error);
-				});
-			} catch (error) {
-				console.error('Error determining sound type:', error);
-			}
-		}
-
-		toast(message, { duration });
-
-		if (prefer.s.enableEarthquakeWarningTts) {
-			speakAlert(message);
-		}
+		const soundType = getSoundTypeForIntensity(data.MaxIntensity, data.isWarn, data.isCancel);
+		deliverEarthquakeNotification(message, soundType);
 	} catch (error) {
 		console.error('Error processing earthquake alert:', error);
 		logData('error', { error: String(error), data });

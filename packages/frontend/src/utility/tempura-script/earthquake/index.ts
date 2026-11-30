@@ -4,12 +4,10 @@
  */
 
 import { prefer } from '@/preferences.js';
-import { toast } from '@/os.js';
-import { playEarthquakeSound } from '@/utility/sound.js';
 import { formatAlertMessage } from './alert-format.js';
+import { deliverEarthquakeNotification } from './delivery.js';
 import { getIntensityThreshold, getSoundTypeForIntensity, intensityOrder } from './intensity.js';
 import { addToDataLog, initializeLogs } from './logs.js';
-import { speakAlert } from './tts.js';
 import { connectEarthquakeWarningWs, disconnectEarthquakeWarningWs } from './ws-client.js';
 import type { EarthquakeAlertData } from './types.js';
 
@@ -63,25 +61,13 @@ export function testEarthquakeAlert(): void {
 
 	window.setTimeout(() => {
 		const message = formatAlertMessage(mockData);
-		const duration = prefer.s.earthquakeWarningToastDuration || 10000;
-
-		if (prefer.s.earthquakeWarningSound) {
-			const soundType = getSoundTypeForIntensity(mockData.MaxIntensity, mockData.isWarn, mockData.isCancel);
-			playEarthquakeSound(soundType).catch(error => {
-				console.error('Failed to play earthquake sound', error);
-			});
-		}
-
 		const logLevel = prefer.s.earthquakeWarningLogLevel || 'none';
 		if (logLevel === 'basic' || logLevel === 'detailed') {
 			addToDataLog('received', new Date(), { ...mockData, isTest: true });
 		}
 
-		toast(`[テスト] ${message}`, { duration });
-
-		if (prefer.s.enableEarthquakeWarningTts) {
-			speakAlert(`テスト、${message}`);
-		}
+		const soundType = getSoundTypeForIntensity(mockData.MaxIntensity, mockData.isWarn, mockData.isCancel);
+		deliverEarthquakeNotification(message, soundType, { toastPrefix: '[テスト] ', ttsPrefix: 'テスト、' });
 	}, 500);
 }
 
