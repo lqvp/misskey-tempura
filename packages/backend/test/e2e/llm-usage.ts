@@ -7,7 +7,11 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { afterAll, beforeAll, describe, test } from 'vitest';
+import { IdService } from '@/core/IdService.js';
+import { LlmUsageService } from '@/core/LlmUsageService.js';
 import { MiLlmUsageDaily } from '@/models/_.js';
+import type { Config } from '@/config.js';
+import type { LlmUsageDailyRepository, MiMeta } from '@/models/_.js';
 import { api, failedApiCall, initTestDb, signup, successfulApiCall } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
@@ -84,6 +88,46 @@ describe('LLM usage statistics', () => {
 		assert.strictEqual(res.byModel[0].model, 'test-model');
 		assert.strictEqual(Object.hasOwn(res.summary, 'prompt'), false);
 		assert.strictEqual(Object.hasOwn(res.summary, 'text'), false);
+	});
+
+	test('同じ集計キーへの記録を実データベースで加算する', async () => {
+		const db = await initTestDb(true);
+		try {
+			const service = new LlmUsageService(
+				db.getRepository(MiLlmUsageDaily) as LlmUsageDailyRepository,
+				{ llmUsageRetentionMonths: 0, llmUsageStartedAt: new Date() } as MiMeta,
+				new IdService({ id: 'aid' } as Config),
+			);
+			const recordDate = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
+			const completedAt = new Date(`${recordDate}T12:00:00.000Z`);
+			const usage = { input: 10, output: 20, thinking: 3, cached: 2, total: 30 };
+			const input = {
+				userId: user.id,
+				purpose: 'text-transform' as const,
+				model: 'upsert-model',
+				completedAt,
+				usage,
+			};
+
+			await service.record({ ...input, success: true });
+			await service.record({ ...input, success: false });
+
+			const row = await db.getRepository(MiLlmUsageDaily).findOneByOrFail({
+				date: recordDate,
+				userId: user.id,
+				purpose: 'text-transform',
+				model: 'upsert-model',
+			});
+			assert.strictEqual(String(row.requests), '2');
+			assert.strictEqual(String(row.successes), '1');
+			assert.strictEqual(String(row.failures), '1');
+			assert.strictEqual(String(row.inputTokens), '10');
+			assert.strictEqual(String(row.inputTokenSamples), '1');
+			assert.strictEqual(String(row.totalTokens), '30');
+			assert.strictEqual(String(row.totalTokenSamples), '1');
+		} finally {
+			await db.destroy();
+		}
 	});
 
 	test('ユーザー別集計を返し、非管理者には返さない', async () => {
