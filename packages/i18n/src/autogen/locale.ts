@@ -7804,7 +7804,7 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousLocalTimeline": string;
         /**
-         * 有効にすると、ログインしていない人もローカルタイムライン(/api/notes/local-timeline)を取得でき、ストリーミングやグローバルタイムラインにもローカル投稿が含まれます。無効の場合、匿名のタイムライン経路ではローカルユーザーの投稿を除外します。初期値は無効です。
+         * 有効にすると、ログインしていない人もローカルタイムライン(/api/notes/local-timeline)を取得でき、ストリーミングやグローバルタイムラインにもローカル投稿が含まれます。無効の場合、匿名のタイムライン経路ではローカルユーザーの投稿を除外します。匿名ユーザーがローカルタイムラインを利用するには、ロールポリシーでローカルタイムラインの利用(ltlAvailable)も許可する必要があります。ltlAvailableが無効な場合、この設定にかかわらず匿名のローカルタイムラインとローカルタイムラインチャンネルは利用できません。初期値は無効です。
          */
         "allowAnonymousLocalTimeline_description": string;
         /**

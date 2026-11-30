@@ -16,6 +16,8 @@ import type * as misskey from 'misskey-js';
 describe('visitor local timeline switch', () => {
 	let admin: misskey.entities.SignupResponse;
 	let remoteUser: misskey.entities.SignupResponse;
+	let remoteQuoteUser: misskey.entities.SignupResponse;
+	let remoteReplyUser: misskey.entities.SignupResponse;
 	let note: misskey.entities.Note;
 	let remoteNote: misskey.entities.Note;
 
@@ -23,8 +25,14 @@ describe('visitor local timeline switch', () => {
 		// 最初のサインアップユーザーは管理者になる
 		admin = await signup({ username: 'admin_ltl' });
 		// 匿名GTLでリモート投稿も検証できるよう、訪問者向けUGC公開範囲はallにする
-		await api('admin/update-meta', { ugcVisibilityForVisitor: 'all' }, admin);
+		await api('admin/update-meta', {
+			ugcVisibilityForVisitor: 'all',
+			// 引用・返信fixtureを疑似リモートユーザーで作れるよう、 unfamiliar remote 制限はこのテストでは外す
+			blockMentionsFromUnfamiliarRemoteUsers: false,
+		}, admin);
 		remoteUser = await signup({ username: 'remote_ltl', host: 'remote.example' });
+		remoteQuoteUser = await signup({ username: 'remote_quote_ltl', host: 'remote.example' });
+		remoteReplyUser = await signup({ username: 'remote_reply_ltl', host: 'remote.example' });
 		note = await post(admin, { text: 'ltl access target' });
 		remoteNote = await post(remoteUser, { text: 'remote gtl target' });
 	}, 1000 * 60 * 2);
@@ -56,6 +64,25 @@ describe('visitor local timeline switch', () => {
 		const notes = res.body as misskey.entities.Note[];
 		assert.ok(notes.some(n => n.id === remoteNote.id));
 		assert.ok(!notes.some(n => n.id === note.id));
+	});
+
+	test('フラグが off の匿名GTLは内側のローカル投稿を返さない', async () => {
+		const boost = await post(remoteUser, { renoteId: note.id });
+		const quote = await post(remoteQuoteUser, { text: 'remote quote target', renoteId: note.id });
+		const reply = await post(remoteReplyUser, { text: 'remote reply target', replyId: note.id });
+
+		const res = await api('notes/global-timeline', { limit: 100 });
+		assert.strictEqual(res.status, 200);
+		const notes = res.body as misskey.entities.Note[];
+		assert.ok(!notes.some(n => n.id === boost.id));
+
+		const packedQuote = notes.find(n => n.id === quote.id);
+		assert.ok(packedQuote);
+		assert.strictEqual(packedQuote.renote?.text, null);
+
+		const packedReply = notes.find(n => n.id === reply.id);
+		assert.ok(packedReply);
+		assert.strictEqual(packedReply.reply?.text, null);
 	});
 
 	test('ログイン済みユーザーはフラグに関係なく取得できる', async () => {

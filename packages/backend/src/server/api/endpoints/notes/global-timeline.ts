@@ -6,6 +6,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets } from 'typeorm';
 import type { MiMeta, NotesRepository } from '@/models/_.js';
+import type { Packed } from '@/misc/json-schema.js';
+import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -13,6 +15,20 @@ import ActiveUsersChart from '@/core/chart/charts/active-users.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
 import { ApiError } from '../../error.js';
+
+function hideEmbeddedLocalNotes(note: Packed<'Note'>, noteEntityService: NoteEntityService): void {
+	const seen = new Set<string>();
+	const visit = (packedNote: Packed<'Note'>) => {
+		if (seen.has(packedNote.id)) return;
+		seen.add(packedNote.id);
+		if (packedNote.user.host == null) noteEntityService.hideNote(packedNote);
+		if (packedNote.reply) visit(packedNote.reply);
+		if (packedNote.renote) visit(packedNote.renote);
+	};
+
+	if (note.reply) visit(note.reply);
+	if (note.renote) visit(note.renote);
+}
 
 export const meta = {
 	tags: ['notes'],
@@ -119,7 +135,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			});
 
-			return await this.noteEntityService.packMany(timeline, me);
+			const packedTimeline = await this.noteEntityService.packMany(timeline, me);
+			if (me != null || this.serverSettings.allowAnonymousLocalTimeline) return packedTimeline;
+
+			return packedTimeline.flatMap(note => {
+				if (isRenotePacked(note) && !isQuotePacked(note) && note.renote?.user.host == null) return [];
+				hideEmbeddedLocalNotes(note, this.noteEntityService);
+				return [note];
+			});
 		});
 	}
 }

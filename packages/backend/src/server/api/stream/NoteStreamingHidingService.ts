@@ -43,16 +43,21 @@ export class NoteStreamingHidingService {
 	 */
 	@bindThis
 	public async filter(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'> | null> {
-		if (meId == null) {
-			const meta = await this.metaService.fetch();
+		const meta = meId == null ? await this.metaService.fetch() : null;
+		if (meta != null) {
 			if (meta.ugcVisibilityForVisitor === 'none') return null;
 			if (meta.ugcVisibilityForVisitor === 'local' && note.user.host != null) return null;
 			if (!meta.allowAnonymousLocalTimeline && note.user.host == null) return null;
 		}
 
+		const shouldHideAnonymousLocal = (packedNote: Packed<'Note'>) =>
+			meta != null && !meta.allowAnonymousLocalTimeline && packedNote.user.host == null;
+
 		const renoteChain = this.collectRenoteChain(note);
-		const shouldHide = await Promise.all(renoteChain.map(n => this.noteEntityService.shouldHideNote(n, meId)));
-		const shouldHideReply = await Promise.all(renoteChain.map(n => n.reply ? this.noteEntityService.shouldHideNote(n.reply, meId) : false));
+		const shouldHide = await Promise.all(renoteChain.map(async n =>
+			shouldHideAnonymousLocal(n) || await this.noteEntityService.shouldHideNote(n, meId)));
+		const shouldHideReply = await Promise.all(renoteChain.map(async n =>
+			n.reply ? shouldHideAnonymousLocal(n.reply) || await this.noteEntityService.shouldHideNote(n.reply, meId) : false));
 		// REST の notes/reactions は me なしでは [] を返すため、匿名配信では
 		// reactionAndUserPairCache（userId/reaction ペア）も隠す。
 		const stripReactionCache = meId == null;

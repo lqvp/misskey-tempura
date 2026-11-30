@@ -80,6 +80,47 @@ describe('NoteStreamingHidingService reaction cache gating', () => {
 		expect(await svc.filter(mkNote('local') as any, 'me')).not.toBeNull();
 	});
 
+	test('anonymous + local timeline gate off: local renote target is hidden inside a remote quote', async () => {
+		const local = mkNote('local');
+		const quote = mkNote('quote', {
+			text: 'quote text',
+			renoteId: local.id,
+			renote: local,
+			user: mkUser('quote-u', 'remote.example'),
+		});
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all', false) as any);
+		const out = await svc.filter(quote as any, null);
+		expect(out).not.toBeNull();
+		expect(out!.text).toBe('quote text');
+		expect(out!.renote!.text).toBeNull();
+	});
+
+	test('anonymous + local timeline gate off: remote pure renote of a local note is suppressed', async () => {
+		const local = mkNote('local');
+		const boost = mkNote('boost', {
+			text: null,
+			cw: null,
+			renoteId: local.id,
+			renote: local,
+			user: mkUser('boost-u', 'remote.example'),
+		});
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all', false) as any);
+		expect(await svc.filter(boost as any, null)).toBeNull();
+	});
+
+	test('anonymous + local timeline gate off: local reply target is hidden inside a remote reply', async () => {
+		const local = mkNote('local');
+		const reply = mkNote('reply', {
+			replyId: local.id,
+			reply: local,
+			user: mkUser('reply-u', 'remote.example'),
+		});
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all', false) as any);
+		const out = await svc.filter(reply as any, null);
+		expect(out).not.toBeNull();
+		expect(out!.reply!.text).toBeNull();
+	});
+
 	test('anonymous + hidden note: hideNote path still strips cache', async () => {
 		const svc = new NoteStreamingHidingService(entity(true) as any, meta('all') as any);
 		const out = await svc.filter(mkNote('a') as any, null);
