@@ -16390,19 +16390,19 @@ export interface Locale extends ILocale {
          */
         "connectionNotifyCaption": string;
         /**
-         * 地震速報APIに接続しました
+         * 地震情報APIに接続しました
          */
         "connectionEstablished": string;
         /**
-         * 地震速報APIから切断されました
+         * 地震情報APIから切断されました
          */
         "connectionClosed": string;
         /**
-         * 地震速報API接続エラー
+         * 地震情報API接続エラー
          */
         "connectionError": string;
         /**
-         * 地震速報APIへの接続に失敗しました
+         * 地震情報APIへの接続に失敗しました
          */
         "connectionFailed": string;
         /**

@@ -88,7 +88,7 @@ export class WolfxManagedSocket {
 		} catch (error) {
 			console.error(`Failed to connect to ${this.options.label}:`, error);
 			this.log('error', `Connection failed: ${error instanceof Error ? error.message : String(error)}`);
-			notify(i18n.ts._earthquakeWarning.connectionFailed, 5000);
+			notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionFailed}`, 5000);
 			this.scheduleReconnect();
 		}
 	}
@@ -114,7 +114,7 @@ export class WolfxManagedSocket {
 		this.reconnectCooldownUntil = 0;
 		this.lastReconnectNotifyAt = 0;
 		this.log('info', 'WebSocket connection established');
-		notify(i18n.ts._earthquakeWarning.connectionEstablished);
+		notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionEstablished}`);
 	}
 
 	private handleMessage(event: MessageEvent): void {
@@ -151,7 +151,7 @@ export class WolfxManagedSocket {
 	private handleError(socket: WebSocket): void {
 		console.error(`${this.options.label} WebSocket error`);
 		this.log('error', 'WebSocket connection error');
-		notify(i18n.ts._earthquakeWarning.connectionError, 5000);
+		notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionError}`, 5000);
 		try {
 			socket.close();
 		} catch {
@@ -164,7 +164,7 @@ export class WolfxManagedSocket {
 
 		if (!this.closedIntentionally) {
 			this.log('warning', 'WebSocket connection closed');
-			notify(i18n.ts._earthquakeWarning.connectionClosed);
+			notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionClosed}`);
 			this.scheduleReconnect();
 		}
 	}
@@ -233,7 +233,7 @@ export class WolfxManagedSocket {
 			this.reconnectCooldownUntil = now + RECONNECT_COOLDOWN_MS;
 			this.reconnectAttemptCount = 0;
 			this.log('warning', `Reconnect suspended for ${Math.round(RECONNECT_COOLDOWN_MS / 1000)}s after ${MAX_RECONNECT_ATTEMPTS} attempts`);
-			notify(i18n.ts._earthquakeWarning.connectionFailed, 5000);
+			notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionFailed}`, 5000);
 			return;
 		}
 
