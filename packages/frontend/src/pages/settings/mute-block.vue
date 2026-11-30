@@ -74,6 +74,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<SearchMarker
+				:label="i18n.ts.instanceBlock"
+				:keywords="['note', 'server', 'instance', 'host', 'federation', 'block', 'hide']"
+			>
+				<MkFolder v-if="instance.federation !== 'none'">
+					<template #icon><i class="ti ti-ban"></i></template>
+					<template #label>{{ i18n.ts.instanceBlock }}<span class="_beta">{{ i18n.ts.originalFeature }}</span></template>
+
+					<XInstanceBlock/>
+				</MkFolder>
+			</SearchMarker>
+
+			<SearchMarker
 				:keywords="['renote', 'mute', 'hide', 'user']"
 			>
 				<MkFolder>
@@ -242,6 +254,7 @@ import { ref, computed, watch, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import XEmojiMute from './mute-block.emoji-mute.vue';
 import XInstanceMute from './mute-block.instance-mute.vue';
+import XInstanceBlock from './mute-block.instance-block.vue';
 import XWordMute from './mute-block.word-mute.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { userPage } from '@@/js/user.js';

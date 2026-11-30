@@ -18,6 +18,7 @@ import { DebounceLoader } from '@/misc/loader.js';
 import { IdService } from '@/core/IdService.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
+import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -659,7 +660,7 @@ export class NoteEntityService implements OnModuleInit {
 			userProfiles = new Map(authorIds.map(id => [id, profiles.find(profile => profile.userId === id) ?? null]));
 		}
 
-		return await Promise.all(notes.map(n => this.pack(n, me, {
+		const packedNotes = await Promise.all(notes.map(n => this.pack(n, me, {
 			...options,
 			_hint_: {
 				bufferedReactions,
@@ -670,6 +671,14 @@ export class NoteEntityService implements OnModuleInit {
 				userProfiles,
 			},
 		})));
+
+		if (meId == null) return packedNotes;
+
+		const profile = await this.cacheService.userProfileCache.fetch(meId);
+		const blockedInstances = new Set(profile.blockedInstances ?? []);
+		if (blockedInstances.size === 0) return packedNotes;
+
+		return packedNotes.filter(note => !isInstanceBlocked(note, blockedInstances));
 	}
 
 	@bindThis

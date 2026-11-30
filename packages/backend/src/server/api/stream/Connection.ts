@@ -71,6 +71,7 @@ export default class Connection {
 	public userIdsWhoMeMutingQuotes: Set<string> = new Set();
 	public userIdsWhoMeMutingAvatarDecorations: Set<string> = new Set();
 	public userMutedInstances: Set<string> = new Set();
+	public userBlockedInstances: Set<string> = new Set();
 	private fetchIntervalId: NodeJS.Timeout | null = null;
 
 	constructor(
@@ -121,6 +122,7 @@ export default class Connection {
 		this.userIdsWhoMeMutingQuotes = userIdsWhoMeMutingQuotes;
 		this.userIdsWhoMeMutingAvatarDecorations = userIdsWhoMeMutingAvatarDecorations;
 		this.userMutedInstances = new Set(userProfile.mutedInstances);
+		this.userBlockedInstances = new Set(userProfile.blockedInstances ?? []);
 	}
 
 	@bindThis

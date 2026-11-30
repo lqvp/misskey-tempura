@@ -756,6 +756,7 @@ hardWordMuteDescription: "指定した語句を含むノートを隠します。
 regexpError: "正規表現エラー"
 regexpErrorDescription: "{tab}ワードミュートの{line}行目の正規表現にエラーが発生しました:"
 instanceMute: "サーバーミュート"
+instanceBlock: "サーバーブロック"
 userSaysSomething: "{name}が何かを言いました"
 userSaysSomethingAbout: "{name}が「{word}」について何かを言いました"
 makeActive: "アクティブにする"
@@ -2569,6 +2570,16 @@ _instanceMute:
   instanceMuteDescription2: "改行で区切って設定します"
   title: "設定したサーバーのノートを隠します。"
   heading: "ミュートするサーバー"
+
+_instanceBlock:
+  instanceBlockDescription: "ブロックしたサーバーのユーザーへの返信やRenoteを含めて、設定したサーバーのノートを表示せず、ユーザーとノートの照会も拒否します。ホスト名は完全一致で判定します。"
+  instanceBlockDescription2: "改行で区切って設定します"
+  title: "設定したサーバーのコンテンツを表示せず、照会を拒否します。"
+  heading: "ブロックするサーバー"
+  blockedUserTitle: "このサーバーはブロックしています"
+  blockedUserDescription: "このユーザーのサーバーをブロックしているため、プロフィールを表示できません。"
+  invalidInstanceHost: "サーバー名の形式が正しくありません。ホスト名だけを入力してください。"
+  cannotBlockLocalInstance: "このサーバー自身はブロックできません。"
 
 _theme:
   explore: "テーマを探す"
