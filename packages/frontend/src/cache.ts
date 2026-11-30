@@ -8,6 +8,15 @@ import { Cache } from '@/utility/cache.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 export const clipsCache = new Cache<Misskey.entities.Clip[]>(1000 * 60 * 30, () => misskeyApi('clips/list', { limit: 30 }));
+
+export function updateCachedClipNotesCount(clipId: string, delta: number): void {
+	const clips = clipsCache.getCached();
+	if (clips == null) return;
+	clipsCache.set(clips.map(clip => clip.id === clipId ? {
+		...clip,
+		notesCount: Math.max(0, (clip.notesCount ?? 0) + delta),
+	} : clip));
+}
 export const rolesCache = new Cache(1000 * 60 * 30, () => misskeyApi('admin/roles/list', { limit: 30 }));
 export const userListsCache = new Cache<Misskey.entities.UserList[]>(1000 * 60 * 30, () => misskeyApi('users/lists/list'));
 export const antennasCache = new Cache<Misskey.entities.Antenna[]>(1000 * 60 * 30, () => misskeyApi('antennas/list', { limit: 30 }));

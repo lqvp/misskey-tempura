@@ -34,8 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i v-else class="ti ti-mood-plus"></i>
 			<p v-if="(note.reactionAcceptance === 'likeOnly' || prefer.r.showReactionsCount.value) && reactiveNote.reactionCount > 0" :class="countClass">{{ number(reactiveNote.reactionCount) }}</p>
 		</button>
-		<button v-else-if="action === 'clip'" :ref="registerClipRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.clip.title" @mousedown.prevent="emit('clip')">
-			<i class="ti ti-paperclip"></i>
+		<button v-else-if="action === 'clip'" :ref="registerClipRef" v-tooltip="clipActionTitle" :class="buttonClass" class="_button" :aria-label="clipActionTitle" @mousedown.left.prevent="emit('clip')">
+			<i class="ti" :class="clipActionIcon"></i>
 		</button>
 		<button v-else-if="action === 'menu'" :ref="registerMenuRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.menu.title" @mousedown.prevent="emit('menu')">
 			<i class="ti ti-dots"></i>
@@ -57,7 +57,6 @@ import { instance } from '@/instance.js';
 import number from '@/filters/number.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useGlobalEvent } from '@/events.js';
-import { isSupportShare } from '@/utility/navigator.js';
 import { getEffectiveNoteFooterActions, isNoteFooterMenuActionAvailable, isNoteFooterMenuActionKey, noteFooterItemDef } from '@/utility/note-footer.js';
 import type { NoteFooterActionKey } from '@/utility/note-footer.js';
 import type { ReactiveNoteData } from '@/composables/use-note-capture.js';
@@ -69,7 +68,6 @@ const props = defineProps<{
 	buttonClass: string;
 	countClass: string;
 	currentClip?: Misskey.entities.Clip | null;
-	currentAntenna?: Misskey.entities.Antenna | null;
 	mock?: boolean;
 	registerButtonRef: (action: NoteFooterActionKey, el: unknown) => void;
 }>();
@@ -102,18 +100,18 @@ const visibleActions = computed(() => actions.value.filter(action => {
 		userId: $i?.id,
 		isModerator: $i?.isModerator,
 		isAdmin: $i?.isAdmin,
-		directRenote: prefer.r.directRenote.value,
 		devMode: prefer.r.devMode.value,
-		shareSupported: isSupportShare(),
 		webTranslatorAvailable: prefer.r['experimental.enableWebTranslatorApi'].value && webTranslatorAvailable,
 		canUseTranslator: $i?.policies.canUseTranslator ?? false,
 		translatorAvailable: instance.translatorAvailable,
 		canUseLlm: Boolean(($i?.policies.canUseGeminiLLMAPI ?? false) || prefer.r.openaiToken.value),
 		canUseMakePrivate: $i?.policies.canUseMakePrivate ?? false,
-		currentClip: props.currentClip,
-		currentAntenna: props.currentAntenna,
 	});
 }));
+
+const canUnclipCurrentClip = computed(() => props.currentClip != null && $i != null && props.currentClip.userId === $i.id);
+const clipActionTitle = computed(() => canUnclipCurrentClip.value ? i18n.ts.unclip : noteFooterItemDef.clip.title);
+const clipActionIcon = computed(() => canUnclipCurrentClip.value ? 'ti-backspace' : noteFooterItemDef.clip.icon);
 
 const noteState = ref<{
 	isFavorited?: boolean;

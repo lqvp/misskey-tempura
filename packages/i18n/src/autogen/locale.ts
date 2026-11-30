@@ -4615,7 +4615,7 @@ export interface Locale extends ILocale {
      */
     "directRenote": string;
     /**
-     * メニューを表示せず、そのままリノートすることができます。引用はミートボールメニューに格納されています
+     * 引用ボタンを追加しているとき、リノートボタンのメニューを省略して直接リノートします。引用ボタンがない場合は常にメニューを表示します
      */
     "directRenoteDescription": string;
     /**
@@ -15792,7 +15792,7 @@ export interface Locale extends ILocale {
          */
         "notesFooterActions": string;
         /**
-         * ノート下部に表示するボタンの並び替えができます。項目をクリックすると削除できます。メニュー内の操作も追加できますが、メニュー自体の表示内容は変わりません。
+         * ノート下部に表示するボタンの並び替えができます。項目をクリックすると削除できます。ノートに対して直接実行できる操作のみ追加でき、メニュー自体の表示内容は変わりません。
          */
         "notesFooterActionsDescription": string;
         /**

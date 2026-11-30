@@ -140,7 +140,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:buttonClass="$style.footerButton"
 					:countClass="$style.footerButtonCount"
 					:currentClip="currentClip"
-					:currentAntenna="currentAntenna"
 					:mock="mock"
 					:registerButtonRef="registerFooterButtonRef"
 					@reply="reply()"

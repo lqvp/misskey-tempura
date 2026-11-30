@@ -23,17 +23,12 @@ export const noteFooterMenuActionKeys = [
 	'copyRemoteLink',
 	'showOnRemote',
 	'embed',
-	'share',
 	'translate',
 	'summarizeNote',
 	'favorite',
 	'muteThread',
 	'pin',
-	'user',
 	'reportAbuse',
-	'channel',
-	'unclip',
-	'removeFromAntenna',
 	'deleteAndEdit',
 	'makePrivate',
 	'delete',
@@ -101,10 +96,6 @@ export const noteFooterItemDef: Record<NoteFooterActionKey, {
 		title: i18n.ts.embed,
 		icon: 'ti-code',
 	},
-	share: {
-		title: i18n.ts.share,
-		icon: 'ti-share',
-	},
 	translate: {
 		title: i18n.ts.translate,
 		icon: 'ti-language-hiragana',
@@ -125,25 +116,9 @@ export const noteFooterItemDef: Record<NoteFooterActionKey, {
 		title: i18n.ts.pin,
 		icon: 'ti-pin',
 	},
-	user: {
-		title: i18n.ts.user,
-		icon: 'ti-user',
-	},
 	reportAbuse: {
 		title: i18n.ts.reportAbuse,
 		icon: 'ti-exclamation-circle',
-	},
-	channel: {
-		title: i18n.ts.channel,
-		icon: 'ti-device-tv',
-	},
-	unclip: {
-		title: i18n.ts.unclip,
-		icon: 'ti-backspace',
-	},
-	removeFromAntenna: {
-		title: i18n.ts.removeFromAntenna,
-		icon: 'ti-antenna',
 	},
 	deleteAndEdit: {
 		title: i18n.ts.deleteAndEdit,
@@ -215,22 +190,22 @@ export function getConfigurableNoteFooterActions(actions: readonly string[], sho
 	return insertLegacyClipAction(normalized);
 }
 
+export function canRenoteNote(note: Misskey.entities.Note, userId?: string): boolean {
+	return ['public', 'public_non_ltl', 'home'].includes(note.visibility) || (note.visibility === 'followers' && note.userId === userId);
+}
+
 export type NoteFooterMenuActionContext = {
 	note: Misskey.entities.Note;
 	signedIn: boolean;
 	userId?: string;
 	isModerator?: boolean;
 	isAdmin?: boolean;
-	directRenote: boolean;
 	devMode: boolean;
-	shareSupported: boolean;
 	webTranslatorAvailable: boolean;
 	canUseTranslator: boolean;
 	translatorAvailable: boolean;
 	canUseLlm: boolean;
 	canUseMakePrivate: boolean;
-	currentClip?: Misskey.entities.Clip | null;
-	currentAntenna?: Misskey.entities.Antenna | null;
 };
 
 export function isNoteFooterMenuActionAvailable(action: NoteFooterMenuActionKey, ctx: NoteFooterMenuActionContext): boolean {
@@ -262,17 +237,14 @@ export function isNoteFooterMenuActionAvailable(action: NoteFooterMenuActionKey,
 		case 'copyLink':
 		case 'favorite':
 		case 'muteThread':
-		case 'user':
 			return true;
 		case 'quote':
-			return ctx.directRenote;
+			return canRenoteNote(ctx.note, ctx.userId);
 		case 'copyRemoteLink':
 		case 'showOnRemote':
 			return link != null;
 		case 'embed':
 			return canEmbed;
-		case 'share':
-			return ctx.shareSupported;
 		case 'translate':
 			return ctx.webTranslatorAvailable || (ctx.canUseTranslator && ctx.translatorAvailable);
 		case 'summarizeNote':
@@ -282,12 +254,6 @@ export function isNoteFooterMenuActionAvailable(action: NoteFooterMenuActionKey,
 			return isOwnNote;
 		case 'reportAbuse':
 			return !isOwnNote;
-		case 'channel':
-			return ctx.note.channel != null && (ctx.note.channel.userId === ctx.userId || ctx.isModerator === true || ctx.isAdmin === true);
-		case 'unclip':
-			return ctx.currentClip?.userId === ctx.userId;
-		case 'removeFromAntenna':
-			return ctx.currentAntenna != null;
 		case 'makePrivate':
 			return isOwnNote && ctx.canUseMakePrivate;
 		case 'delete':

@@ -18,7 +18,7 @@ import * as sound from '@/utility/sound.js';
 import * as os from '@/os.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
-import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu, runNoteFooterMenuAction } from '@/utility/get-note-menu.js';
+import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu, performDefaultRenote, runNoteFooterMenuAction } from '@/utility/get-note-menu.js';
 import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
@@ -26,9 +26,10 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { showMovedDialog } from '@/utility/show-moved-dialog.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { normalizeNote } from '@/utility/normalize-note.js';
-import { directRenote } from '@/utility/direct-renote.js';
 import { useViewedRenotes } from '@/composables/useViewedRenotes.js';
 import { prefer } from '@/preferences.js';
+import { canRenoteNote, getEffectiveNoteFooterActions } from '@/utility/note-footer.js';
+import { updateCachedClipNotesCount } from '@/cache.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -167,7 +168,7 @@ export function useNote(
 	const urls = parsed ? extractUrlFromMfm(parsed).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null;
 	const isLong = shouldCollapsed(appearNote, urls ?? []);
 	const collapsed = ref(appearNote.cw == null && isLong);
-	const canRenote = ['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && appearNote.userId === $i?.id);
+	const canRenote = canRenoteNote(appearNote, $i?.id);
 	const showTicker = (prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
 	// 閲覧済みリノートは collapseRenotes とは独立した設定なので、collapseRenotes が OFF でも折りたたむ
 	const renoteCollapsed = ref(isRenote && (
@@ -237,8 +238,9 @@ export function useNote(
 		showMovedDialog();
 		if (els.renoteButton == null) return;
 
-		if (prefer.s.directRenote) {
-			directRenote({
+		const quoteFooterActionEnabled = getEffectiveNoteFooterActions(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter).includes('quote');
+		if (prefer.s.directRenote && quoteFooterActionEnabled) {
+			performDefaultRenote({
 				note: rawNote,
 				renoteButton: els.renoteButton,
 				mock: props.mock,
@@ -448,6 +450,14 @@ export function useNote(
 
 	async function clip(): Promise<void> {
 		if (props.mock) return;
+		const activeClip = currentClip?.value;
+		if (activeClip != null && $i != null && activeClip.userId === $i.id) {
+			await os.apiWithDialog('clips/remove-note', { clipId: activeClip.id, noteId: appearNote.id });
+			updateCachedClipNotesCount(activeClip.id, -1);
+			globalEvents.emit('noteRemovedFromClip', activeClip.id, appearNote.id);
+			focus();
+			return;
+		}
 		os.popupMenu(await getNoteClipMenu({
 			note: rawNote,
 			currentClip: currentClip?.value,
