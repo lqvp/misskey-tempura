@@ -121,6 +121,28 @@ describe('NoteStreamingHidingService reaction cache gating', () => {
 		expect(out!.reply!.text).toBeNull();
 	});
 
+	test('anonymous + local timeline gate off: pure renote of a remote quote is delivered with only the local target hidden', async () => {
+		const local = mkNote('local');
+		const quote = mkNote('quote', {
+			text: 'quote text',
+			renoteId: local.id,
+			renote: local,
+			user: mkUser('quote-u', 'remote.example'),
+		});
+		const boost = mkNote('boost', {
+			text: null,
+			cw: null,
+			renoteId: quote.id,
+			renote: quote,
+			user: mkUser('boost-u', 'remote.example'),
+		});
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all', false) as any);
+		const out = await svc.filter(boost as any, null);
+		expect(out).not.toBeNull();
+		expect(out!.renote!.text).toBe('quote text');
+		expect(out!.renote!.renote!.text).toBeNull();
+	});
+
 	test('anonymous + hidden note: hideNote path still strips cache', async () => {
 		const svc = new NoteStreamingHidingService(entity(true) as any, meta('all') as any);
 		const out = await svc.filter(mkNote('a') as any, null);
