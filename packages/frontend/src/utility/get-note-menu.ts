@@ -277,16 +277,20 @@ export function getNoteMenu(props: {
 		});
 	}
 
-	function toggleFavorite(favorite: boolean): void {
+	function toggleFavorite(favorite: boolean): Promise<unknown> {
 		claimAchievement('noteFavorited1');
-		os.apiWithDialog(favorite ? 'notes/favorites/create' : 'notes/favorites/delete', {
+		return os.apiWithDialog(favorite ? 'notes/favorites/create' : 'notes/favorites/delete', {
 			noteId: appearNote.id,
+		}).then(() => {
+			globalEvents.emit('noteFavoriteChanged', appearNote.id, favorite);
 		});
 	}
 
-	function toggleThreadMute(mute: boolean): void {
-		os.apiWithDialog(mute ? 'notes/thread-muting/create' : 'notes/thread-muting/delete', {
+	function toggleThreadMute(mute: boolean): Promise<unknown> {
+		return os.apiWithDialog(mute ? 'notes/thread-muting/create' : 'notes/thread-muting/delete', {
 			noteId: appearNote.id,
+		}).then(() => {
+			globalEvents.emit('noteThreadMuteChanged', appearNote.id, mute);
 		});
 	}
 

@@ -40,21 +40,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-else-if="action === 'menu'" :ref="registerMenuRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.menu.title" @mousedown.prevent="emit('menu')">
 			<i class="ti ti-dots"></i>
 		</button>
-		<button v-else v-tooltip="noteFooterItemDef[action].title" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef[action].title" @click="emit('menuAction', action, $event)">
-			<i class="ti" :class="noteFooterItemDef[action].icon"></i>
+		<button v-else v-tooltip="getMenuActionTitle(action)" :class="buttonClass" class="_button" :aria-label="getMenuActionTitle(action)" @click="emit('menuAction', action, $event)">
+			<i class="ti" :class="getMenuActionIcon(action)"></i>
 		</button>
 	</template>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 import number from '@/filters/number.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { useGlobalEvent } from '@/events.js';
 import { isSupportShare } from '@/utility/navigator.js';
 import { getEffectiveNoteFooterActions, isNoteFooterMenuActionAvailable, isNoteFooterMenuActionKey, noteFooterItemDef } from '@/utility/note-footer.js';
 import type { NoteFooterActionKey } from '@/utility/note-footer.js';
@@ -68,6 +70,7 @@ const props = defineProps<{
 	countClass: string;
 	currentClip?: Misskey.entities.Clip | null;
 	currentAntenna?: Misskey.entities.Antenna | null;
+	mock?: boolean;
 	registerButtonRef: (action: NoteFooterActionKey, el: unknown) => void;
 }>();
 
@@ -111,6 +114,46 @@ const visibleActions = computed(() => actions.value.filter(action => {
 		currentAntenna: props.currentAntenna,
 	});
 }));
+
+const noteState = ref<Misskey.entities.NotesStateResponse | null>(null);
+let noteStateRequestId = 0;
+
+const needsNoteState = computed(() => !props.mock && $i != null && actions.value.some(action => action === 'favorite' || action === 'muteThread'));
+
+watch([needsNoteState, () => props.note.id], ([needs, noteId]) => {
+	noteState.value = null;
+	if (!needs) return;
+
+	const requestId = ++noteStateRequestId;
+	misskeyApi('notes/state', { noteId }).then(state => {
+		if (requestId === noteStateRequestId) {
+			noteState.value = state;
+		}
+	}).catch(() => {});
+}, { immediate: true });
+
+useGlobalEvent('noteFavoriteChanged', (noteId, favorited) => {
+	if (noteId === props.note.id && noteState.value != null) {
+		noteState.value = { ...noteState.value, isFavorited: favorited };
+	}
+});
+
+useGlobalEvent('noteThreadMuteChanged', (noteId, muted) => {
+	if (noteId === props.note.id && noteState.value != null) {
+		noteState.value = { ...noteState.value, isMutedThread: muted };
+	}
+});
+
+function getMenuActionTitle(action: NoteFooterActionKey): string {
+	if (action === 'favorite' && noteState.value?.isFavorited) return i18n.ts.unfavorite;
+	if (action === 'muteThread' && noteState.value?.isMutedThread) return i18n.ts.unmuteThread;
+	return noteFooterItemDef[action].title;
+}
+
+function getMenuActionIcon(action: NoteFooterActionKey): string {
+	if (action === 'favorite' && noteState.value?.isFavorited) return 'ti-star-off';
+	return noteFooterItemDef[action].icon;
+}
 
 function registerButtonRef(action: NoteFooterActionKey, el: unknown) {
 	props.registerButtonRef(action, el);
