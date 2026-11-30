@@ -139,6 +139,23 @@ describe('earthquake/tsunami', () => {
 		expect(message).toContain('解除されました');
 	});
 
+	it('報告情報なしで同じ解除を再受信しても再通知しない', () => {
+		processWolfxTsunamiData(makeTsunami(), NOW);
+		processWolfxTsunamiData(makeTsunami({ status: 'cleared', areas: [] }), NOW + 1000);
+		processWolfxTsunamiData(makeTsunami({ status: 'cleared', report: null, areas: [] }), NOW + 2000);
+		expect(deliverMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('全地域 cleared で status が active でも解除音を使う', () => {
+		processWolfxTsunamiData(makeTsunami(), NOW);
+		processWolfxTsunamiData(makeTsunami({
+			status: 'active',
+			areas: [{ name: '北海道太平洋沿岸東部', level: 'cleared' }],
+		}), NOW + 1000);
+		expect(deliverMock).toHaveBeenCalledTimes(2);
+		expect(deliverMock.mock.calls[1][1]).toBe('EEW_CANCELED');
+	});
+
 	it('通知済みイベントの解除だけを通知する', () => {
 		processWolfxTsunamiData(makeTsunami(), NOW);
 		processWolfxTsunamiData(makeTsunami({ status: 'cleared', areas: [{ name: '北海道太平洋沿岸東部', level: 'cleared' }] }), NOW + 1000);

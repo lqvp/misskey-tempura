@@ -116,6 +116,17 @@ describe('earthquake/special-eq', () => {
 		expect(deliverMock).toHaveBeenCalledTimes(2);
 	});
 
+	it('id のないレポートが新着追加で後ろへずれても再通知しない', () => {
+		processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [] });
+		const existing = report({ id: undefined, kind: '巨大地震注意' });
+		processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [existing] });
+		processWolfxSpecialEqData({
+			type: 'jma_special_eq',
+			reports: [report({ id: undefined, kind: '巨大地震警戒' }), existing],
+		});
+		expect(deliverMock).toHaveBeenCalledTimes(2);
+	});
+
 	it('同一レポートは再通知しない', () => {
 		processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [] });
 		const data = { type: 'jma_special_eq', reports: [report()] };

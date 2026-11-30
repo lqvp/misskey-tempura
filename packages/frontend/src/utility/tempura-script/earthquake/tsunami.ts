@@ -60,6 +60,9 @@ function isTrusted(data: WolfxTsunamiData, now: number): boolean {
 }
 
 function signature(data: WolfxTsunamiData): string {
+	if (data.report?.status === 'cancelled') return 'cancelled';
+	if (data.status === 'cleared' || isAllAreasCleared(data.areas)) return 'cleared';
+
 	const report = data.report ? { ...data.report } : data.report;
 	if (report) delete report.validUntil;
 	return JSON.stringify([
@@ -161,7 +164,7 @@ function pruneEvents(now: number): void {
 }
 
 function soundTypeFor(data: WolfxTsunamiData): 'EEW_CANCELED' | 'EEW2' | 'EEW1' {
-	if (data.report?.status === 'cancelled' || data.status === 'cleared') return 'EEW_CANCELED';
+	if (data.report?.status === 'cancelled' || data.status === 'cleared' || isAllAreasCleared(data.areas)) return 'EEW_CANCELED';
 	return highestLevel(data.areas) === 'major_warning' || highestLevel(data.areas) === 'warning' ? 'EEW2' : 'EEW1';
 }
 
