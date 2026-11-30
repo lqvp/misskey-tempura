@@ -205,12 +205,12 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.llmModerationQueue,
 		to: '/admin/llm-moderation',
 		active: currentPage.value?.route.name === 'llmModeration',
-	}, {
+	}, ...($i.isAdmin ? [{
 		icon: 'ti ti-chart-histogram',
 		text: i18n.ts._llmUsage.title,
 		to: '/admin/llm-usage',
 		active: currentPage.value?.route.name === 'llmUsage',
-	}, {
+	}] : []), {
 		icon: 'ti ti-mail',
 		text: i18n.ts._contactForm._adminList.list,
 		to: '/admin/tempura-contact',
