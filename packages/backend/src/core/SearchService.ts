@@ -9,7 +9,7 @@ import { DI } from '@/di-symbols.js';
 import { type Config, FulltextSearchProvider } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import { MiNote } from '@/models/Note.js';
-import type { NotesRepository } from '@/models/_.js';
+import type { NotesRepository, UserProfilesRepository } from '@/models/_.js';
 import { MiUser, type MiMeta } from '@/models/_.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import { isUserRelated } from '@/misc/is-user-related.js';
@@ -101,6 +101,9 @@ export class SearchService {
 
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
+
+		@Inject(DI.userProfilesRepository)
+		private userProfilesRepository: UserProfilesRepository,
 
 		private cacheService: CacheService,
 		private queryService: QueryService,
@@ -463,8 +466,10 @@ export class SearchService {
 			throw new Error('Meilisearch is not available');
 		}
 
+		// Meilisearch 側の事前除外は後段の SQL フィルタでは取り消せないため、
+		// ワーカー内キャッシュではなく最新のプロフィールを使う。
 		const userProfile = me != null
-			? await this.cacheService.userProfileCache.fetch(me.id)
+			? await this.userProfilesRepository.findOneByOrFail({ userId: me.id })
 			: null;
 
 		const filter: Q = {
