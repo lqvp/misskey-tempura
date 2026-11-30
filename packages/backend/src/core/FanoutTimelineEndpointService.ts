@@ -18,7 +18,7 @@ import { isUserRelated } from '@/misc/is-user-related.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { CacheService } from '@/core/CacheService.js';
 import { isReply } from '@/misc/is-reply.js';
-import { isInstanceMuted } from '@/misc/is-instance-muted.js';
+import { isInstanceBlocked, isInstanceMuted } from '@/misc/is-instance-muted.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 import { isChannelRelated } from '@/misc/is-channel-related.js';
 
@@ -117,13 +117,15 @@ export class FanoutTimelineEndpointService {
 					userIdsWhoMeMutingQuotes,
 					userIdsWhoBlockingMe,
 					userMutedInstances,
+					userBlockedInstances,
 					userMutedChannels,
 				] = await Promise.all([
 					this.cacheService.userMutingsCache.fetch(ps.me.id),
 					this.cacheService.renoteMutingsCache.fetch(ps.me.id),
 					this.cacheService.quoteMutingsCache.fetch(ps.me.id),
 					this.cacheService.userBlockedCache.fetch(ps.me.id),
-					this.cacheService.userProfileCache.fetch(me.id).then(p => new Set([...p.mutedInstances, ...(p.blockedInstances ?? [])])),
+					this.cacheService.userProfileCache.fetch(me.id).then(p => new Set(p.mutedInstances)),
+					this.cacheService.userProfileCache.fetch(me.id).then(p => new Set(p.blockedInstances ?? [])),
 					this.channelMutingService.mutingChannelsCache.fetch(me.id),
 				]);
 
@@ -132,6 +134,7 @@ export class FanoutTimelineEndpointService {
 					if (isUserRelated(note, userIdsWhoBlockingMe, ps.ignoreAuthorFromBlock)) return false;
 					if (isUserRelated(note.renote, userIdsWhoBlockingMe, ps.ignoreAuthorFromBlock)) return false;
 					if (isInstanceMuted(note, userMutedInstances)) return false;
+					if (isInstanceBlocked(note, userBlockedInstances)) return false;
 					if (isChannelRelated(note, userMutedChannels, ps.ignoreAuthorChannelFromMute)) return false;
 
 					if (isRenote(note)) {

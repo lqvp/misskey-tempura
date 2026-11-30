@@ -25,6 +25,12 @@ export function isInstanceBlocked(note: Packed<'Note'> | MiNote, blockedInstance
 	if (blockedInstances.has((note as MiNote).replyUserHost ?? note.reply?.user?.host ?? '')) return true;
 	if (blockedInstances.has((note as MiNote).renoteUserHost ?? note.renote?.user?.host ?? '')) return true;
 
+	const renote = note.renote as MiNote | Packed<'Note'> | null | undefined;
+	if (renote != null) {
+		if (blockedInstances.has((renote as MiNote).replyUserHost ?? renote.reply?.user?.host ?? '')) return true;
+		if (blockedInstances.has((renote as MiNote).renoteUserHost ?? renote.renote?.user?.host ?? '')) return true;
+	}
+
 	return false;
 }
 

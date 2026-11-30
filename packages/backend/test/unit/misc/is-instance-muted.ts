@@ -32,6 +32,17 @@ describe('misc:is-instance-muted', () => {
 			expect(isInstanceBlocked({ userHost: null, renoteUserHost: 'blocked.example' } as any, new Set(['blocked.example']))).toBe(true);
 		});
 
+		test('checks the reply and renote authors of a renoted note', () => {
+			expect(isInstanceBlocked({
+				userHost: null,
+				renote: { userHost: null, replyUserHost: 'blocked.example' },
+			} as any, new Set(['blocked.example']))).toBe(true);
+			expect(isInstanceBlocked({
+				user: { host: null },
+				renote: { user: { host: null }, renote: { user: { host: 'blocked.example' } } },
+			} as any, new Set(['blocked.example']))).toBe(true);
+		});
+
 		test('returns false for unrelated and local notes', () => {
 			expect(isInstanceBlocked({ user: { host: null } } as any, new Set(['blocked.example']))).toBe(false);
 			expect(isInstanceBlocked({ user: { host: 'other.example' } } as any, new Set(['blocked.example']))).toBe(false);
