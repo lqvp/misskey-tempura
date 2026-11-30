@@ -12,8 +12,9 @@ export function directQuote(props: {
 	mock?: boolean;
 }) {
 	const appearNote = getAppearNote(props.note);
+	const channel = appearNote?.channel != null && !appearNote.channel.allowRenoteToExternal ? appearNote.channel : undefined;
 	return os.post({
 		renote: appearNote,
-		channel: appearNote?.channel,
+		channel,
 	});
 }
