@@ -4215,6 +4215,7 @@ _tempuraSettings:
   notesFooterActions: "ノート下部のボタン"
   notesFooterActionsDescription: "ノート下部に表示するボタンの並び替えができます。項目をクリックすると削除できます。メニュー内の操作も追加できますが、メニュー自体の表示内容は変わりません。"
   noteFooterMenuRemoveConfirm: "メニューボタンを非表示にすると、削除や通報など一部の操作へアクセスしにくくなります。削除しますか？"
+  noteFooterClipHidden: "従来のクリップ表示設定で非表示"
   timelineHide: "タイムラインとタブの非表示"
   timelineRecord: "閲覧履歴"
   earthquakeNotification: "通知の基本"

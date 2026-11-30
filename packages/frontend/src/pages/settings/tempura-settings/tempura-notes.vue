@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									:class="$style.footerItems"
 								>
 									<template #default="{ item }">
-										<button v-tooltip="noteFooterItemDef[item.type].title" class="_button" :class="$style.footerItem" @click="removeFooterItem(item.type, $event)">
+										<button v-tooltip="getFooterItemTitle(item.type)" class="_button" :class="[$style.footerItem, { [$style.footerItemHidden]: isHiddenFooterItem(item.type) }]" @click="removeFooterItem(item.type, $event)">
 											<i class="ti ti-fw" :class="[$style.footerItemIcon, noteFooterItemDef[item.type].icon]"></i>
 										</button>
 									</template>
@@ -216,6 +216,16 @@ watch([prefer.r.noteFooterActions, prefer.r.showClipButtonInNoteFooter], ([actio
 	footerItems.value = createFooterItems(actions, showClipButtonInNoteFooter);
 });
 
+function isHiddenFooterItem(type: NoteFooterActionKey): boolean {
+	return type === 'clip' && !prefer.r.showClipButtonInNoteFooter.value;
+}
+
+function getFooterItemTitle(type: NoteFooterActionKey): string {
+	const title = noteFooterItemDef[type].title;
+	if (!isHiddenFooterItem(type)) return title;
+	return `${title} (${i18n.ts._tempuraSettings.noteFooterClipHidden})`;
+}
+
 async function addFooterItem() {
 	const currentItems = footerItems.value.map(x => x.type);
 	const availableItems = (Object.keys(noteFooterItemDef) as NoteFooterActionKey[]).filter(k => !currentItems.includes(k));
@@ -371,6 +381,10 @@ const noteMock: Misskey.entities.Note = {
 	&:hover {
 		background: var(--X5);
 	}
+}
+
+.footerItemHidden {
+	opacity: 0.45;
 }
 
 .footerItemsDescription {

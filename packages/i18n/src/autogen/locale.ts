@@ -15762,6 +15762,10 @@ export interface Locale extends ILocale {
          */
         "noteFooterMenuRemoveConfirm": string;
         /**
+         * 従来のクリップ表示設定で非表示
+         */
+        "noteFooterClipHidden": string;
+        /**
          * タイムラインとタブの非表示
          */
         "timelineHide": string;
