@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-else-if="action === 'renote'" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.renote.title" disabled>
 			<i class="ti ti-ban"></i>
 		</button>
-		<button v-else-if="action === 'like' && note.reactionAcceptance !== 'likeOnly' && reactiveNote.myReaction == null && prefer.r.showLikeButton.value" :ref="registerLikeRef" v-tooltip="i18n.ts.like" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.like.title" @click="emit('toggleHeartReact')">
+		<button v-else-if="action === 'like'" :ref="registerLikeRef" v-tooltip="i18n.ts.like" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.like.title" @click="emit('toggleHeartReact')">
 			<i class="ti ti-heart"></i>
 		</button>
 		<button v-else-if="action === 'reaction'" :ref="registerReactionRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.reaction.title" @click="emit('toggleReact')">
@@ -89,6 +89,9 @@ const webTranslatorAvailable = (
 const actions = computed(() => getEffectiveNoteFooterActions(prefer.r.noteFooterActions.value, prefer.r.showClipButtonInNoteFooter.value));
 
 const visibleActions = computed(() => actions.value.filter(action => {
+	if (action === 'like') {
+		return props.note.reactionAcceptance !== 'likeOnly' && props.reactiveNote.myReaction == null && prefer.r.showLikeButton.value;
+	}
 	if (!isNoteFooterMenuActionKey(action)) return true;
 	return isNoteFooterMenuActionAvailable(action, {
 		note: props.note,
