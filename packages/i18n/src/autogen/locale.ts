@@ -189,6 +189,10 @@ export interface Locale extends ILocale {
      */
     "favorite": string;
     /**
+     * お気に入りを切り替え
+     */
+    "favoriteToggle": string;
+    /**
      * お気に入り
      */
     "favorites": string;
@@ -3982,6 +3986,10 @@ export interface Locale extends ILocale {
      * スレッドをミュート
      */
     "muteThread": string;
+    /**
+     * スレッドミュートを切り替え
+     */
+    "muteThreadToggle": string;
     /**
      * スレッドのミュートを解除
      */
@@ -15741,6 +15749,22 @@ export interface Locale extends ILocale {
          * リアクションといいね
          */
         "notesReaction": string;
+        /**
+         * ノート下部のボタン
+         */
+        "notesFooterActions": string;
+        /**
+         * ノート下部に表示するボタンの並び替えができます。項目をクリックすると削除できます。メニュー内の操作も追加できますが、メニュー自体の表示内容は変わりません。
+         */
+        "notesFooterActionsDescription": string;
+        /**
+         * メニューボタンを非表示にすると、削除や通報など一部の操作へアクセスしにくくなります。削除しますか？
+         */
+        "noteFooterMenuRemoveConfirm": string;
+        /**
+         * 従来のクリップ表示設定で非表示
+         */
+        "noteFooterClipHidden": string;
         /**
          * タイムラインとタブの非表示
          */

@@ -561,6 +561,15 @@ export const PREF_DEF = definePreferences({
 			'addMfmFunction',
 		],
 	},
+	noteFooterActions: {
+		default: [
+			'reply',
+			'renote',
+			'like',
+			'reaction',
+			'menu',
+		],
+	},
 	defaultScheduledNoteDelete: {
 		default: false,
 	},

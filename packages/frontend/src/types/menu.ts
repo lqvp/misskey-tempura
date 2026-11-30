@@ -16,6 +16,7 @@ export type MenuAction = (ev: PointerEvent) => void;
 
 export interface MenuButton {
 	type?: 'button';
+	noteFooterAction?: string;
 	text: Text;
 	caption?: Text | null | undefined | ComputedRef<null | undefined>;
 	icon?: string;
@@ -101,6 +102,7 @@ export interface MenuComponent<T extends Component = any> extends MenuBase {
 
 export interface MenuParent extends TextMenuBase {
 	type: 'parent';
+	noteFooterAction?: string;
 	children: MenuItem[] | (() => Promise<MenuItem[]> | MenuItem[]);
 }
 

@@ -12,6 +12,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkNote :note="noteMock" :mock="true"/>
 			<div class="_gaps_m">
 				<FormSection first>
+					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.notesFooterActions }}</SearchLabel></template>
+					<div class="_gaps_m">
+						<MkPreferenceContainer k="noteFooterActions">
+							<MkContainer :showHeader="false">
+								<MkDraggable
+									v-model="footerItems"
+									direction="horizontal"
+									:class="$style.footerItems"
+								>
+									<template #default="{ item }">
+										<button v-tooltip="getFooterItemTitle(item.type)" class="_button" :class="[$style.footerItem, { [$style.footerItemHidden]: isHiddenFooterItem(item.type) }]" @click="removeFooterItem(item.type, $event)">
+											<i class="ti ti-fw" :class="[$style.footerItemIcon, noteFooterItemDef[item.type].icon]"></i>
+										</button>
+									</template>
+								</MkDraggable>
+							</MkContainer>
+						</MkPreferenceContainer>
+
+						<div class="_buttons">
+							<MkButton @click="addFooterItem"><i class="ti ti-plus"></i>{{ i18n.ts.addItem }}</MkButton>
+							<MkButton danger @click="resetNoteFooter"><i class="ti ti-reload"></i> {{ i18n.ts.default }}</MkButton>
+							<MkButton primary class="save" @click="saveNoteFooter"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+						</div>
+						<div :class="$style.footerItemsDescription"><SearchLabel>{{ i18n.ts._tempuraSettings.notesFooterActionsDescription }}</SearchLabel></div>
+					</div>
+				</FormSection>
+
+				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.notesConfirm }}</SearchLabel></template>
 					<div class="_gaps_m">
 						<SearchMarker :keywords="['direct', 'renote']">
@@ -142,7 +170,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -158,6 +186,11 @@ import { i18n } from '@/i18n.js';
 import MkNote from '@/components/MkNote.vue';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
 import SearchLabel from '@/components/global/SearchLabel.vue';
+import MkContainer from '@/components/MkContainer.vue';
+import MkDraggable from '@/components/MkDraggable.vue';
+import { PREF_DEF } from '@/preferences/def.js';
+import { getConfigurableNoteFooterActions, normalizeNoteFooterActions, noteFooterItemDef } from '@/utility/note-footer.js';
+import type { NoteFooterActionKey } from '@/utility/note-footer.js';
 
 const hideReactionUsers = prefer.model('hideReactionUsers');
 const hideReactionCount = prefer.model('hideReactionCount');
@@ -169,6 +202,92 @@ const enableReactionConfirm = prefer.model('enableReactionConfirm');
 const enableLikeConfirm = prefer.model('enableLikeConfirm');
 const showInstanceTickerSoftwareName = prefer.model('showInstanceTickerSoftwareName');
 const showInstanceTickerVersion = prefer.model('showInstanceTickerVersion');
+
+function createFooterItems(actions: readonly string[], showClipButtonInNoteFooter: boolean): { id: string; type: NoteFooterActionKey }[] {
+	return getConfigurableNoteFooterActions(actions, showClipButtonInNoteFooter).map(x => ({
+		id: Math.random().toString(),
+		type: x,
+	}));
+}
+
+const footerItems = ref(createFooterItems(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter));
+
+watch([prefer.r.noteFooterActions, prefer.r.showClipButtonInNoteFooter], ([actions, showClipButtonInNoteFooter]) => {
+	footerItems.value = createFooterItems(actions, showClipButtonInNoteFooter);
+});
+
+function isHiddenFooterItem(type: NoteFooterActionKey): boolean {
+	return type === 'clip' && !prefer.r.showClipButtonInNoteFooter.value;
+}
+
+function getFooterItemTitle(type: NoteFooterActionKey): string {
+	const title = noteFooterItemDef[type].title;
+	if (!isHiddenFooterItem(type)) return title;
+	return `${title} (${i18n.ts._tempuraSettings.noteFooterClipHidden})`;
+}
+
+async function addFooterItem() {
+	const currentItems = footerItems.value.map(x => x.type);
+	const availableItems = (Object.keys(noteFooterItemDef) as NoteFooterActionKey[]).filter(k => !currentItems.includes(k));
+	const { canceled, result: item } = await os.select({
+		title: i18n.ts.addItem,
+		items: availableItems.map(k => ({
+			value: k,
+			label: noteFooterItemDef[k].title,
+			text: noteFooterItemDef[k].title,
+		})),
+	});
+	if (canceled || item == null) return;
+	footerItems.value = [...footerItems.value, {
+		id: Math.random().toString(),
+		type: item as NoteFooterActionKey,
+	}];
+}
+
+function removeFooterItem(type: NoteFooterActionKey, ev: MouseEvent) {
+	const item = noteFooterItemDef[type];
+	os.popupMenu([{
+		type: 'label',
+		text: item.title,
+	}, {
+		text: i18n.ts.remove,
+		action: async () => {
+			if (type === 'menu') {
+				const result = await os.confirm({
+					type: 'warning',
+					text: i18n.ts._tempuraSettings.noteFooterMenuRemoveConfirm,
+				});
+				if (result.canceled) return;
+			}
+			footerItems.value = footerItems.value.filter(x => x.type !== type);
+		},
+	}], getHTMLElement(ev));
+}
+
+function saveNoteFooter() {
+	const before = getConfigurableNoteFooterActions(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter);
+	const normalized = normalizeNoteFooterActions(footerItems.value.map(x => x.type));
+	prefer.commit('noteFooterActions', normalized);
+	if (!before.includes('clip') && normalized.includes('clip')) {
+		prefer.commit('showClipButtonInNoteFooter', true);
+	} else if (before.includes('clip') && !normalized.includes('clip')) {
+		prefer.commit('showClipButtonInNoteFooter', false);
+	}
+}
+
+async function resetNoteFooter() {
+	const result = await os.confirm({
+		type: 'warning',
+		text: i18n.ts.resetAreYouSure,
+	});
+	if (result.canceled) return;
+
+	footerItems.value = PREF_DEF.noteFooterActions.default.map(x => ({
+		id: Math.random().toString(),
+		type: x as NoteFooterActionKey,
+	}));
+	saveNoteFooter();
+}
 
 const hideReactionCountItems = computed(() => [
 	{ value: 'none', label: i18n.ts._hideReactionCount.none },
@@ -239,3 +358,38 @@ const noteMock: Misskey.entities.Note = {
 	deliveryTargets: undefined,
 };
 </script>
+
+<style lang="scss" module>
+.footerItems {
+	padding: 8px;
+	flex: 1;
+	display: grid;
+	grid-auto-flow: row;
+	grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+	grid-auto-rows: 40px;
+}
+
+.footerItem {
+	display: inline-block;
+	padding: 0;
+	margin: 0;
+	font-size: 1em;
+	width: auto;
+	height: 100%;
+	border-radius: 6px;
+
+	&:hover {
+		background: var(--X5);
+	}
+}
+
+.footerItemHidden {
+	opacity: 0.45;
+}
+
+.footerItemsDescription {
+	font-size: 0.85em;
+	padding: 0 0 8px 0;
+	user-select: none;
+}
+</style>
