@@ -4,12 +4,13 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { In, type ObjectLiteral, type SelectQueryBuilder } from 'typeorm';
+import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import Logger from '@/logger.js';
 import { IdService } from '@/core/IdService.js';
-import type { LlmUsageDailyRepository, MiMeta } from '@/models/_.js';
-import type { MiLlmUsageDaily } from '@/models/LlmUsageDaily.js';
+import type { LlmUsageDailyRepository } from '@/models/_.js';
+import { MiLlmUsageDaily } from '@/models/LlmUsageDaily.js';
+import { MiMeta } from '@/models/Meta.js';
 
 export const llmUsagePurposes = ['note-summary', 'profile-summary', 'text-transform', 'tl-digest', 'other'] as const;
 export type LlmUsagePurpose = typeof llmUsagePurposes[number];
@@ -38,6 +39,7 @@ export type LlmUsageCounters = {
 };
 
 const logger = new Logger('llm-usage');
+export const llmUsageRetentionLockKey = 'llm_usage_retention';
 const counterColumns = [
 	'requests',
 	'successes',
@@ -282,20 +284,35 @@ export class LlmUsageService {
 		// 1 回の清掃で長時間ロックしないよう、最大 10,000 行を 500 行ずつ削除する。
 		// 残りがあっても次回の定期清掃で続きが消える。
 		for (let chunk = 0; chunk < 20; chunk++) {
-			// 清掃中の保存期間変更を各バッチへ反映する。延長された場合は残るべき行を消さずに終了する。
-			const cutoff = llmUsageRetentionCutoff(now, this.meta.llmUsageRetentionMonths);
-			if (cutoff == null) return;
+			const hasMore = await this.llmUsageDailyRepository.manager.transaction(async transactionalEntityManager => {
+				// 保存期間の更新と同じ advisory lock を取り、延長後の行を検索済みIDで消さないようにする。
+				await transactionalEntityManager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [llmUsageRetentionLockKey]);
 
-			const expired = await this.llmUsageDailyRepository.createQueryBuilder('usage')
-				.select('"usage"."id"', 'id')
-				.where('"usage"."date" < :cutoff', { cutoff })
-				.orderBy('"usage"."date"', 'ASC')
-				.addOrderBy('"usage"."id"', 'ASC')
-				.limit(500)
-				.getRawMany();
-			if (expired.length === 0) return;
+				const metas = await transactionalEntityManager.find(MiMeta, {
+					order: { id: 'DESC' },
+					take: 1,
+				});
+				const cutoff = llmUsageRetentionCutoff(now, metas[0]?.llmUsageRetentionMonths ?? this.meta.llmUsageRetentionMonths);
+				if (cutoff == null) return false;
 
-			await this.llmUsageDailyRepository.delete({ id: In(expired.map(row => row.id)) });
+				const expired = await transactionalEntityManager.createQueryBuilder(MiLlmUsageDaily, 'usage')
+					.select('"usage"."id"', 'id')
+					.where('"usage"."date" < :cutoff', { cutoff })
+					.orderBy('"usage"."date"', 'ASC')
+					.addOrderBy('"usage"."id"', 'ASC')
+					.limit(500)
+					.getRawMany();
+				if (expired.length === 0) return false;
+
+				await transactionalEntityManager.createQueryBuilder()
+					.delete()
+					.from(MiLlmUsageDaily)
+					.where('"id" IN (:...expiredIds)', { expiredIds: expired.map(row => row.id) })
+					.andWhere('"date" < :cutoff', { cutoff })
+					.execute();
+				return expired.length === 500;
+			});
+			if (!hasMore) return;
 		}
 	}
 }

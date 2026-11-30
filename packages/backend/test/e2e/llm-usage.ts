@@ -133,6 +133,50 @@ describe('LLM usage statistics', () => {
 		}
 	});
 
+	test('保存期間外の行だけを清掃する', async () => {
+		const db = await initTestDb(true);
+		try {
+			const repository = db.getRepository(MiLlmUsageDaily);
+			const cleanupDate = new Date(Date.UTC(year, month - 3, 1)).toISOString().slice(0, 10);
+			await repository.insert({
+				id: 'llmusagetest00000000000002',
+				date: cleanupDate,
+				userId: user.id,
+				purpose: 'other',
+				model: 'cleanup-model',
+				requests: '1',
+				successes: '1',
+				failures: '0',
+				inputTokens: '0',
+				inputTokenSamples: '0',
+				outputTokens: '0',
+				outputTokenSamples: '0',
+				thinkingTokens: '0',
+				thinkingTokenSamples: '0',
+				cachedTokens: '0',
+				cachedTokenSamples: '0',
+				totalTokens: '0',
+				totalTokenSamples: '0',
+			});
+
+			const updated = await api('admin/update-meta', { llmUsageRetentionMonths: 1 }, admin);
+			assert.strictEqual(updated.status, 204, JSON.stringify(updated.body));
+
+			const service = new LlmUsageService(
+				repository as LlmUsageDailyRepository,
+				{ llmUsageRetentionMonths: 1, llmUsageStartedAt: new Date() } as MiMeta,
+				new IdService({ id: 'aid' } as Config),
+			);
+			await service.cleanup(new Date());
+
+			assert.strictEqual(await repository.findOneBy({ id: 'llmusagetest00000000000002' }), null);
+			assert.notStrictEqual(await repository.findOneBy({ id: 'llmusagetest00000000000001' }), null);
+		} finally {
+			await api('admin/update-meta', { llmUsageRetentionMonths: originalRetentionMonths }, admin);
+			await db.destroy();
+		}
+	});
+
 	test('ユーザー別集計を返し、非管理者には返さない', async () => {
 		const res = await successfulApiCall({
 			endpoint: 'admin/llm-usage/users',

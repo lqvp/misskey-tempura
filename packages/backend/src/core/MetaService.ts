@@ -12,6 +12,7 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { bindThis } from '@/decorators.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
+import { llmUsageRetentionLockKey } from '@/core/LlmUsageService.js';
 import { ensureServerOpenAIDestinationKey } from '@/misc/ensure-server-openai-destination-key.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
@@ -121,6 +122,10 @@ export class MetaService implements OnApplicationShutdown {
 		let before: MiMeta | undefined;
 
 		const updated = await this.db.transaction(async transactionalEntityManager => {
+			if (data.llmUsageRetentionMonths !== undefined || expected?.llmUsageRetentionMonths !== undefined) {
+				await transactionalEntityManager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [llmUsageRetentionLockKey]);
+			}
+
 			const metas = await transactionalEntityManager.find(MiMeta, {
 				order: {
 					id: 'DESC',
