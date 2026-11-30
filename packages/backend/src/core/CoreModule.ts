@@ -7,6 +7,7 @@ import { Module } from '@nestjs/common';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
 import { LlmModerationQueueService } from '@/core/LlmModerationQueueService.js';
+import { LlmUsageService } from '@/core/LlmUsageService.js';
 import { SystemWebhookEntityService } from '@/core/entities/SystemWebhookEntityService.js';
 import {
 	AbuseReportNotificationRecipientEntityService,
@@ -181,6 +182,7 @@ const $AccountMoveService: Provider = { provide: 'AccountMoveService', useExisti
 const $AccountUpdateService: Provider = { provide: 'AccountUpdateService', useExisting: AccountUpdateService };
 const $SensitiveMediaDetectionService: Provider = { provide: 'SensitiveMediaDetectionService', useExisting: SensitiveMediaDetectionService };
 const $LlmModerationQueueService: Provider = { provide: 'LlmModerationQueueService', useExisting: LlmModerationQueueService };
+const $LlmUsageService: Provider = { provide: 'LlmUsageService', useExisting: LlmUsageService };
 const $AnnouncementService: Provider = { provide: 'AnnouncementService', useExisting: AnnouncementService };
 const $AntennaService: Provider = { provide: 'AntennaService', useExisting: AntennaService };
 const $AchievementService: Provider = { provide: 'AchievementService', useExisting: AchievementService };
@@ -345,6 +347,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		LoggerService,
 		AbuseReportService,
 		LlmModerationQueueService,
+		LlmUsageService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -515,6 +518,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AccountUpdateService,
 		$SensitiveMediaDetectionService,
 		$LlmModerationQueueService,
+		$LlmUsageService,
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,
@@ -677,6 +681,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		LoggerService,
 		AbuseReportService,
 		LlmModerationQueueService,
+		LlmUsageService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -846,6 +851,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AccountUpdateService,
 		$SensitiveMediaDetectionService,
 		$LlmModerationQueueService,
+		$LlmUsageService,
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,

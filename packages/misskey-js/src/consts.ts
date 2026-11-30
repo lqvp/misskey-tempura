@@ -92,6 +92,7 @@ export const permissions = [
 	'write:flash-likes',
 	'read:admin:abuse-user-reports',
 	'read:admin:llm-moderation',
+	'read:admin:llm-usage',
 	'write:admin:delete-account',
 	'write:admin:delete-all-files-of-a-user',
 	'write:admin:approve-account',

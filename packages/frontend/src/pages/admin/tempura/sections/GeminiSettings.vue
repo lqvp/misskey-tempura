@@ -29,6 +29,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #caption>{{ i18n.ts._llm._server.serverOpenAIBaseURLDescription }}</template>
 			</MkInput>
 
+			<MkInput v-model="form.state.llmUsageRetentionMonths" type="number" :min="0" :max="1200">
+				<template #label>{{ i18n.ts._llmUsage.retentionSetting }}</template>
+				<template #caption>{{ i18n.ts._llmUsage.retentionSettingDescription }}</template>
+			</MkInput>
+
+			<MkA to="/admin/llm-usage" class="_link">{{ i18n.ts._llmUsage.openUsage }}</MkA>
+
 			<div class="_gaps_s">
 				<MkSelect v-if="modelItems.length > 0" v-model="form.state.serverOpenAIModels" :items="modelItems">
 					<template #label>{{ i18n.ts._llm._server.serverOpenAIModels }}</template>
@@ -53,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import { useForm } from '@/composables/use-form.js';
+import { FormSaveCancel, useForm } from '@/composables/use-form.js';
 import * as Misskey from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -65,6 +72,7 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
+import { isLlmUsageRetentionShortening } from '@/utility/llm-usage.js';
 import { toModelInfos } from '@/utility/tempura-script/llm.js';
 import type { LLMModelInfo } from '@/utility/tempura-script/llm.js';
 
@@ -75,12 +83,29 @@ const form = useForm({
 	serverOpenAIApiKey: props.meta.serverOpenAIApiKey ?? '',
 	serverOpenAIBaseURL: props.meta.serverOpenAIBaseURL ?? '',
 	serverOpenAIModels: props.meta.serverOpenAIModels || 'gpt-4o-mini',
+	llmUsageRetentionMonths: props.meta.llmUsageRetentionMonths,
 }, async (state) => {
+	const retentionChanged = state.llmUsageRetentionMonths !== form.savedState.llmUsageRetentionMonths;
+	const shortensRetention = isLlmUsageRetentionShortening(form.savedState.llmUsageRetentionMonths, state.llmUsageRetentionMonths);
+	if (retentionChanged && shortensRetention) {
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			title: i18n.ts._llmUsage.shortenRetention,
+			text: i18n.ts._llmUsage.shortenRetentionDescription,
+		});
+		if (canceled) throw new FormSaveCancel();
+	}
+
 	await os.apiWithDialog('admin/update-meta', {
 		serverOpenAIEnabled: state.serverOpenAIEnabled,
 		serverOpenAIApiKey: state.serverOpenAIApiKey,
 		serverOpenAIBaseURL: state.serverOpenAIBaseURL,
 		serverOpenAIModels: state.serverOpenAIModels,
+		...(retentionChanged ? {
+			llmUsageRetentionMonths: state.llmUsageRetentionMonths,
+			expectedLlmUsageRetentionMonths: form.savedState.llmUsageRetentionMonths,
+			expectedLlmUsageStartedAt: props.meta.llmUsageStartedAt,
+		} : {}),
 	});
 	fetchInstance(true);
 });

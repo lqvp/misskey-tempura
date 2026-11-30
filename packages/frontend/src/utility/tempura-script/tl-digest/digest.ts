@@ -618,6 +618,7 @@ export function createTlDigestController(overrides: Partial<TlDigestDeps> = {}):
 			}
 
 			const response = await measureTlDigestAsync('generate', () => deps.generate({
+				usagePurpose: 'tl-digest',
 				userContent: promptInput,
 				systemInstruction: buildTlDigestSystemInstruction(active.settings.prompt, active.settings.systemPrompt),
 				signal: abort.signal,

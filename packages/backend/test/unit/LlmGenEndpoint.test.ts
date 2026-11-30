@@ -7,6 +7,7 @@ import { afterEach, describe, test, expect, vi, beforeEach } from 'vitest';
 import type { MiMeta } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
+import type { LlmUsageService } from '@/core/LlmUsageService.js';
 import { computeServerOpenAIDestinationId } from '@/core/entities/MetaEntityService.js';
 import { ApiError } from '@/server/api/error.js';
 import LlmGenEndpoint from '@/server/api/endpoints/notes/llm-gen.js';
@@ -27,10 +28,11 @@ const META = {
 } as unknown as MiMeta;
 
 const sendMock = vi.fn();
+const recordInBackgroundMock = vi.fn();
 
 function makeEndpoint(metaOverrides: Partial<MiMeta> = {}): LlmGenEndpoint {
 	const meta = { ...META, ...metaOverrides } as unknown as MiMeta;
-	return new LlmGenEndpoint(meta, { send: sendMock } as unknown as HttpRequestService);
+	return new LlmGenEndpoint(meta, { send: sendMock } as unknown as HttpRequestService, { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
 }
 
 // この endpoint は requireCredential: true なので、ユーザーは非 null のローカルユーザーとして渡す
@@ -66,6 +68,7 @@ async function captureError(promise: Promise<unknown>): Promise<{ code?: string;
 describe('notes/llm-gen upstream timeout', () => {
 	beforeEach(() => {
 		sendMock.mockReset();
+		recordInBackgroundMock.mockReset();
 	});
 
 	test('uses an upstream timeout that is not shorter than the client budget', async () => {
@@ -259,7 +262,7 @@ describe('notes/llm-gen expectedDestinationId', () => {
 			serverOpenAIBaseURL: '  https://api.example.com/v1/  ',
 		} as unknown as MiMeta;
 		const expectedDestinationId = computeServerOpenAIDestinationId(paddedMeta);
-		const endpoint = new LlmGenEndpoint(paddedMeta, { send: sendMock } as unknown as HttpRequestService);
+		const endpoint = new LlmGenEndpoint(paddedMeta, { send: sendMock } as unknown as HttpRequestService, { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
 
 		await exec(endpoint, { text: 'hello', expectedDestinationId });
 
@@ -270,7 +273,7 @@ describe('notes/llm-gen expectedDestinationId', () => {
 	test('uses snapshotted server settings even if serverSettings mutates mid-request', async () => {
 		const mutableMeta = { ...META } as unknown as MiMeta;
 		const expectedDestinationId = computeServerOpenAIDestinationId(mutableMeta);
-		const endpoint = new LlmGenEndpoint(mutableMeta, { send: sendMock } as unknown as HttpRequestService);
+		const endpoint = new LlmGenEndpoint(mutableMeta, { send: sendMock } as unknown as HttpRequestService, { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
 
 		sendMock
 			.mockImplementationOnce(async () => {
@@ -428,5 +431,31 @@ describe('notes/llm-gen abort propagation', () => {
 		expect(error.code).not.toBe('LLM_API_ERROR');
 		expect(error.name).toBe('AbortError');
 		expect(consoleErrorSpy).not.toHaveBeenCalled();
+	});
+});
+
+describe('notes/llm-gen usage recording', () => {
+	beforeEach(() => {
+		sendMock.mockReset();
+		recordInBackgroundMock.mockReset();
+	});
+
+	test('records server-key generation without blocking the response', async () => {
+		sendMock.mockResolvedValueOnce(okResponse());
+		await exec(makeEndpoint(), { text: 'hello', purpose: 'note-summary' });
+
+		expect(recordInBackgroundMock).toHaveBeenCalledWith(expect.objectContaining({
+			userId: USER.id,
+			purpose: 'note-summary',
+			model: 'test-model',
+			success: true,
+		}));
+	});
+
+	test('does not record user-specified API key generation', async () => {
+		sendMock.mockResolvedValueOnce(okResponse());
+		await exec(makeEndpoint(), { text: 'hello', apiKey: 'user-key' });
+
+		expect(recordInBackgroundMock).not.toHaveBeenCalled();
 	});
 });

@@ -517,6 +517,10 @@ export const ROUTE_DEF = [{
 		name: 'llmModeration',
 		component: page(() => import('@/pages/admin/llm-moderation.vue')),
 	}, {
+		path: '/llm-usage',
+		name: 'llmUsage',
+		component: page(() => import('@/pages/admin/llm-usage.vue')),
+	}, {
 		path: '/modlog',
 		name: 'modlog',
 		component: page(() => import('@/pages/admin/modlog.vue')),
