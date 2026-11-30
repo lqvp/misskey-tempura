@@ -73,12 +73,12 @@ export class NoteStreamingHidingService {
 			return stripped;
 		}
 
-		const shouldSuppressRenote = renoteChain.some((n, i) =>
-			isRenotePacked(n) && !isQuotePacked(n) && (shouldHide[i] || shouldHide[i + 1] === true));
+		const shouldSuppressRenote = isRenotePacked(note) && !isQuotePacked(note) &&
+			(shouldHide[0] || shouldHide[1] === true);
 
 		if (shouldSuppressRenote) {
-			// 純粋リノート自身、または直接のリノート対象が隠れる場合は配信をスキップする。
-			// 引用内のさらに内側だけが隠れる場合は、外側の引用本文を配信する。
+			// 外側が純粋リノートで、リノート自身または直接の対象が隠れる場合は配信をスキップする。
+			// 引用の内側にあるリノートは、その部分だけを隠して外側の引用本文を配信する。
 			return null;
 		}
 
