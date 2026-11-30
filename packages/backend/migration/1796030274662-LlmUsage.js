@@ -12,7 +12,7 @@ export class LlmUsage1796030274662 {
 			"date" date NOT NULL,
 			"userId" character varying(32) NOT NULL,
 			"purpose" character varying(64) NOT NULL,
-			"model" character varying(256) NOT NULL,
+			"model" character varying(512) NOT NULL,
 			"requests" bigint NOT NULL DEFAULT 0,
 			"successes" bigint NOT NULL DEFAULT 0,
 			"failures" bigint NOT NULL DEFAULT 0,

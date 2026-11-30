@@ -247,7 +247,7 @@ export class LlmUsageService {
 			usageDate(input.completedAt ?? new Date()),
 			input.userId,
 			input.purpose,
-			input.model.slice(0, 256),
+			input.model,
 			1,
 			input.success ? 1 : 0,
 			input.success ? 0 : 1,

@@ -95,7 +95,7 @@ export const paramDef = {
 		prompt: { type: 'string', maxLength: 131072 },
 		baseUrl: { type: 'string', nullable: true },
 		apiKey: { type: 'string', nullable: true },
-		model: { type: 'string', nullable: true },
+		model: { type: 'string', nullable: true, maxLength: 512 },
 		purpose: { type: 'string', enum: llmUsagePurposes, default: 'other' },
 		expectedDestinationId: { type: 'string', nullable: true, maxLength: 64 },
 		fileUris: {

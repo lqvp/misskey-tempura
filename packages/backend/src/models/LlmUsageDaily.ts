@@ -21,7 +21,7 @@ export class MiLlmUsageDaily {
 	@Column('varchar', { length: 64 })
 	public purpose: string;
 
-	@Column('varchar', { length: 256 })
+	@Column('varchar', { length: 512 })
 	public model: string;
 
 	@Column('bigint', { default: 0 })
