@@ -279,12 +279,13 @@ export class LlmUsageService {
 	}
 
 	public async cleanup(now = new Date()): Promise<void> {
-		const cutoff = llmUsageRetentionCutoff(now, this.meta.llmUsageRetentionMonths);
-		if (cutoff == null) return;
-
 		// 1 回の清掃で長時間ロックしないよう、最大 10,000 行を 500 行ずつ削除する。
 		// 残りがあっても次回の定期清掃で続きが消える。
 		for (let chunk = 0; chunk < 20; chunk++) {
+			// 清掃中の保存期間変更を各バッチへ反映する。延長された場合は残るべき行を消さずに終了する。
+			const cutoff = llmUsageRetentionCutoff(now, this.meta.llmUsageRetentionMonths);
+			if (cutoff == null) return;
+
 			const expired = await this.llmUsageDailyRepository.createQueryBuilder('usage')
 				.select('"usage"."id"', 'id')
 				.where('"usage"."date" < :cutoff', { cutoff })
