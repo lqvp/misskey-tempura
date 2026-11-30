@@ -359,6 +359,14 @@ export class NotificationEntityService implements OnModuleInit {
 		return (await this.#filterValidNotifier([notification], meId)).length === 1;
 	}
 
+	@bindThis
+	public async filterValidNotifier <T extends MiNotification | MiGroupedNotification> (
+		notifications: T[],
+		meId: MiUser['id'],
+	): Promise<T[]> {
+		return await this.#filterValidNotifier(notifications, meId);
+	}
+
 	/**
 	 * notifierが存在するか、ミュートされていないか、サスペンドされていないかを実際に複数確認する
 	 */
