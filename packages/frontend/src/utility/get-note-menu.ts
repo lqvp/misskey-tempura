@@ -737,6 +737,7 @@ export async function runNoteFooterMenuAction(props: {
 	currentClip?: Misskey.entities.Clip | null;
 	currentAntenna?: Misskey.entities.Antenna | null;
 }, action: string, ev: MouseEvent): Promise<void> {
+	const anchorElement = ev.currentTarget as HTMLElement;
 	const { menu, cleanup } = getNoteMenu({
 		...props,
 		includeStateDependentItems: action === 'favorite' || action === 'muteThread',
@@ -758,7 +759,7 @@ export async function runNoteFooterMenuAction(props: {
 
 		if (target.type === 'parent') {
 			const children = typeof target.children === 'function' ? await target.children() : target.children;
-			await os.popupMenu(children, ev.currentTarget as HTMLElement);
+			await os.popupMenu(children, anchorElement);
 		} else {
 			target.action(ev as PointerEvent);
 		}
