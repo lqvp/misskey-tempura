@@ -116,7 +116,16 @@ export function formatTsunamiMessage(data: WolfxTsunamiData): string {
 
 	const areas = (data.areas ?? []).filter(area => area.level !== 'cleared' && area.level !== 'none');
 	if (areas.length > 0) {
-		lines.push(`対象地域: ${areas.slice(0, 5).map(formatArea).join('、')}${areas.length > 5 ? ` ほか${areas.length - 5}地域` : ''}`);
+		const groups = new Map<string, WolfxTsunamiArea[]>();
+		for (const area of areas) {
+			const group = groups.get(area.level) ?? [];
+			group.push(area);
+			groups.set(area.level, group);
+		}
+		const groupedLines = [...groups.entries()]
+			.sort((a, b) => (LEVEL_RANK[b[0]] ?? -1) - (LEVEL_RANK[a[0]] ?? -1))
+			.map(([groupLevel, groupAreas]) => `${LEVEL_LABELS[groupLevel] ?? groupLevel}: ${groupAreas.slice(0, 3).map(formatArea).join('、')}${groupAreas.length > 3 ? ` ほか${groupAreas.length - 3}地域` : ''}`);
+		lines.push(...groupedLines.slice(0, 4));
 	}
 
 	const comment = compactText(data.comments?.warning ?? data.comments?.forecast ?? data.text);
@@ -151,11 +160,6 @@ export function processWolfxTsunamiData(input: unknown, now = Date.now()): void 
 
 	pruneEvents(now);
 
-	if (!isTrusted(input, now)) {
-		addToConnectionLog('warning', new Date(), `[jma_tsunami] Ignoring untrusted or expired tsunami state: ${input.status}`);
-		return;
-	}
-
 	const key = eventKey(input);
 	const nextSignature = signature(input);
 	const existing = events.get(key);
@@ -163,6 +167,13 @@ export function processWolfxTsunamiData(input: unknown, now = Date.now()): void 
 
 	const level = highestLevel(input.areas);
 	const isCancellation = input.report?.status === 'cancelled';
+	const isNotifiedCancellation = isCancellation && (existing?.notified ?? false);
+
+	if (!isTrusted(input, now) && !isNotifiedCancellation) {
+		addToConnectionLog('warning', new Date(), `[jma_tsunami] Ignoring untrusted or expired tsunami state: ${input.status}`);
+		return;
+	}
+
 	const isCleared = input.status === 'cleared' || level === 'cleared';
 	const hasWarning = level === 'major_warning' || level === 'warning' || level === 'advisory';
 	const hasForecast = level === 'forecast';

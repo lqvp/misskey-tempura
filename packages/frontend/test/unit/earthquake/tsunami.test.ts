@@ -66,6 +66,30 @@ describe('earthquake/tsunami', () => {
 		expect(message).toContain('発表時刻:');
 	});
 
+	it('通知済みイベントの取消は信頼期限がなくても通知する', () => {
+		processWolfxTsunamiData(makeTsunami(), NOW);
+		processWolfxTsunamiData(makeTsunami({
+			status: 'unknown',
+			trusted: false,
+			validUntil: null,
+			report: { ...makeTsunami().report, status: 'cancelled' },
+			areas: [],
+		}), NOW + 1000);
+		expect(deliverMock).toHaveBeenCalledTimes(2);
+		expect(deliverMock.mock.calls[1][0]).toContain('取消');
+	});
+
+	it('警報と予報の地域を分けて表示する', () => {
+		const message = formatTsunamiMessage(makeTsunami({
+			areas: [
+				{ name: '警報地域', level: 'warning', maxWave: { text: '3m' } },
+				{ name: '予報地域', level: 'forecast', maxWave: { text: '0.2m' } },
+			],
+		}));
+		expect(message).toContain('津波警報: 警報地域');
+		expect(message).toContain('津波予報: 予報地域');
+	});
+
 	it('信頼できる active 状態を一度だけ通知する', () => {
 		const data = makeTsunami();
 		processWolfxTsunamiData(data, NOW);
