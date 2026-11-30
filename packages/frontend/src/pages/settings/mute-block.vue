@@ -79,7 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			>
 				<MkFolder v-if="instance.federation !== 'none'">
 					<template #icon><i class="ti ti-ban"></i></template>
-					<template #label>{{ i18n.ts.instanceBlock }}</template>
+					<template #label>{{ i18n.ts.instanceBlock }}<span class="_beta">{{ i18n.ts.originalFeature }}</span></template>
 
 					<XInstanceBlock/>
 				</MkFolder>
