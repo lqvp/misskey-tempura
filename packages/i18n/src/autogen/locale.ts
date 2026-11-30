@@ -9838,6 +9838,14 @@ export interface Locale extends ILocale {
          * このユーザーのサーバーをブロックしているため、プロフィールを表示できません。
          */
         "blockedUserDescription": string;
+        /**
+         * サーバー名の形式が正しくありません。ホスト名だけを入力してください。
+         */
+        "invalidInstanceHost": string;
+        /**
+         * このサーバー自身はブロックできません。
+         */
+        "cannotBlockLocalInstance": string;
     };
     "_theme": {
         /**

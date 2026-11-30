@@ -20,7 +20,7 @@ import MkTextarea from '@/components/MkTextarea.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import { ensureSignin } from '@/i.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { apiWithDialog } from '@/os.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
 
@@ -28,6 +28,7 @@ const $i = ensureSignin();
 
 const instanceBlocks = ref(($i.blockedInstances ?? []).join('\n'));
 const changed = ref(false);
+let applyingServerValue = false;
 
 async function save() {
 	const blocks = instanceBlocks.value
@@ -35,16 +36,28 @@ async function save() {
 		.map(el => el.trim())
 		.filter(el => el);
 
-	const updated = await misskeyApi('i/update', {
+	const updated = await apiWithDialog('i/update', {
 		blockedInstances: blocks,
-	});
+	}, undefined, {
+		'76f19352-0faa-479b-a112-ef81fcc645b4': { text: i18n.ts._instanceBlock.invalidInstanceHost },
+		'78957968-8b0a-42d0-be0a-869b6f52772c': { text: i18n.ts._instanceBlock.cannotBlockLocalInstance },
+	}).catch(() => null);
+	if (updated == null) return;
 
+	const normalized = (updated.blockedInstances ?? []).join('\n');
 	updateCurrentAccount({ blockedInstances: updated.blockedInstances ?? [] });
+	if (instanceBlocks.value !== normalized) {
+		applyingServerValue = true;
+		instanceBlocks.value = normalized;
+	}
 	changed.value = false;
-	instanceBlocks.value = (updated.blockedInstances ?? []).join('\n');
 }
 
 watch(instanceBlocks, () => {
+	if (applyingServerValue) {
+		applyingServerValue = false;
+		return;
+	}
 	changed.value = true;
 });
 </script>

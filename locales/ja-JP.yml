@@ -2576,6 +2576,8 @@ _instanceBlock:
   heading: "ブロックするサーバー"
   blockedUserTitle: "このサーバーはブロックしています"
   blockedUserDescription: "このユーザーのサーバーをブロックしているため、プロフィールを表示できません。"
+  invalidInstanceHost: "サーバー名の形式が正しくありません。ホスト名だけを入力してください。"
+  cannotBlockLocalInstance: "このサーバー自身はブロックできません。"
 
 _theme:
   explore: "テーマを探す"
