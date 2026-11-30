@@ -84,12 +84,29 @@ describe('visitor local timeline switch', () => {
 			await db.destroy();
 		}
 		const newestBoost = await post(remoteUser, { renoteId: note.id });
+		const emptyTitledBoost = await post(remoteUser, { renoteId: note.id });
+		const missingTargetBoost = await post(remoteUser, { renoteId: note.id });
+		const emptyTitleDb = await initTestDb(true);
+		try {
+			await emptyTitleDb.getRepository(MiNote).update({ id: emptyTitledBoost.id }, {
+				name: '',
+				url: 'https://remote.example/notes/empty-titled-boost',
+				uri: 'https://remote.example/notes/empty-titled-boost',
+			});
+			await emptyTitleDb.getRepository(MiNote).update({ id: missingTargetBoost.id }, {
+				renoteId: 'missing-target',
+			});
+		} finally {
+			await emptyTitleDb.destroy();
+		}
 
 		const res = await api('notes/global-timeline', { limit: 100 });
 		assert.strictEqual(res.status, 200);
 		const notes = res.body as misskey.entities.Note[];
 		assert.ok(!notes.some(n => n.id === boost.id));
 		assert.ok(!notes.some(n => n.id === newestBoost.id));
+		assert.ok(!notes.some(n => n.id === emptyTitledBoost.id));
+		assert.ok(!notes.some(n => n.id === missingTargetBoost.id));
 
 		const packedQuote = notes.find(n => n.id === quote.id);
 		assert.ok(packedQuote);
@@ -113,6 +130,8 @@ describe('visitor local timeline switch', () => {
 		assert.strictEqual(firstPage.status, 200);
 		assert.strictEqual((firstPage.body as misskey.entities.Note[]).length, 1);
 		assert.notStrictEqual((firstPage.body as misskey.entities.Note[])[0].id, newestBoost.id);
+		assert.notStrictEqual((firstPage.body as misskey.entities.Note[])[0].id, emptyTitledBoost.id);
+		assert.notStrictEqual((firstPage.body as misskey.entities.Note[])[0].id, missingTargetBoost.id);
 	});
 
 	test('ログイン済みユーザーはフラグに関係なく取得できる', async () => {

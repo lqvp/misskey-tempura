@@ -104,7 +104,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('note.userHost IS NOT NULL');
 				query.andWhere(new Brackets(qb => {
 					qb.where('note.renoteId IS NULL');
-					qb.orWhere('renote.id IS NULL');
 					qb.orWhere('renote.userHost IS NOT NULL');
 					qb.orWhere(new Brackets(qb2 => {
 						qb2.where('note.text IS NOT NULL');
@@ -112,7 +111,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						qb2.orWhere('note.replyId IS NOT NULL');
 						qb2.orWhere('note.hasPoll = TRUE');
 						qb2.orWhere('note.fileIds != \'{}\'');
-						qb2.orWhere('(note.name IS NOT NULL AND (note.url IS NOT NULL OR note.uri IS NOT NULL))');
+						qb2.orWhere('(note.name != \'\' AND COALESCE(note.url, note.uri) != \'\')');
 					}));
 				}));
 			}
