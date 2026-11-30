@@ -191,9 +191,7 @@ export function normalizeNoteFooterActions(actions: readonly string[]): NoteFoot
 	return normalized;
 }
 
-export function getEffectiveNoteFooterActions(actions: readonly string[], showClipButtonInNoteFooter: boolean): NoteFooterActionKey[] {
-	const normalized = normalizeNoteFooterActions(actions);
-	if (!showClipButtonInNoteFooter) return normalized.filter(action => action !== 'clip');
+function insertLegacyClipAction(normalized: NoteFooterActionKey[]): NoteFooterActionKey[] {
 	if (normalized.includes('clip')) return normalized;
 
 	const menuIndex = normalized.indexOf('menu');
@@ -203,6 +201,18 @@ export function getEffectiveNoteFooterActions(actions: readonly string[], showCl
 		'clip',
 		...normalized.slice(menuIndex),
 	];
+}
+
+export function getEffectiveNoteFooterActions(actions: readonly string[], showClipButtonInNoteFooter: boolean): NoteFooterActionKey[] {
+	const normalized = normalizeNoteFooterActions(actions);
+	if (!showClipButtonInNoteFooter) return normalized.filter(action => action !== 'clip');
+	return insertLegacyClipAction(normalized);
+}
+
+export function getConfigurableNoteFooterActions(actions: readonly string[], showClipButtonInNoteFooter: boolean): NoteFooterActionKey[] {
+	const normalized = normalizeNoteFooterActions(actions);
+	if (!showClipButtonInNoteFooter) return normalized;
+	return insertLegacyClipAction(normalized);
 }
 
 export type NoteFooterMenuActionContext = {

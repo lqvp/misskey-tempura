@@ -189,7 +189,7 @@ import SearchLabel from '@/components/global/SearchLabel.vue';
 import MkContainer from '@/components/MkContainer.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { PREF_DEF } from '@/preferences/def.js';
-import { getEffectiveNoteFooterActions, normalizeNoteFooterActions, noteFooterItemDef } from '@/utility/note-footer.js';
+import { getConfigurableNoteFooterActions, normalizeNoteFooterActions, noteFooterItemDef } from '@/utility/note-footer.js';
 import type { NoteFooterActionKey } from '@/utility/note-footer.js';
 
 const hideReactionUsers = prefer.model('hideReactionUsers');
@@ -204,7 +204,7 @@ const showInstanceTickerSoftwareName = prefer.model('showInstanceTickerSoftwareN
 const showInstanceTickerVersion = prefer.model('showInstanceTickerVersion');
 
 function createFooterItems(actions: readonly string[], showClipButtonInNoteFooter: boolean): { id: string; type: NoteFooterActionKey }[] {
-	return getEffectiveNoteFooterActions(actions, showClipButtonInNoteFooter).map(x => ({
+	return getConfigurableNoteFooterActions(actions, showClipButtonInNoteFooter).map(x => ({
 		id: Math.random().toString(),
 		type: x,
 	}));
@@ -255,9 +255,14 @@ function removeFooterItem(type: NoteFooterActionKey, ev: MouseEvent) {
 }
 
 function saveNoteFooter() {
+	const before = getConfigurableNoteFooterActions(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter);
 	const normalized = normalizeNoteFooterActions(footerItems.value.map(x => x.type));
 	prefer.commit('noteFooterActions', normalized);
-	prefer.commit('showClipButtonInNoteFooter', normalized.includes('clip'));
+	if (!before.includes('clip') && normalized.includes('clip')) {
+		prefer.commit('showClipButtonInNoteFooter', true);
+	} else if (before.includes('clip') && !normalized.includes('clip')) {
+		prefer.commit('showClipButtonInNoteFooter', false);
+	}
 }
 
 async function resetNoteFooter() {

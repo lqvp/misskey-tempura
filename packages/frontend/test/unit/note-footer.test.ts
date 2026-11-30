@@ -5,7 +5,7 @@
 
 import { describe, test, assert } from 'vitest';
 import type * as Misskey from 'misskey-js';
-import { getEffectiveNoteFooterActions, isNoteFooterMenuActionAvailable, normalizeNoteFooterActions } from '@/utility/note-footer.js';
+import { getConfigurableNoteFooterActions, getEffectiveNoteFooterActions, isNoteFooterMenuActionAvailable, normalizeNoteFooterActions } from '@/utility/note-footer.js';
 
 describe('note-footer', () => {
 	test('normalizes invalid and duplicated actions', () => {
@@ -22,6 +22,10 @@ describe('note-footer', () => {
 
 	test('legacy switch hides explicitly configured clip button', () => {
 		assert.deepEqual(getEffectiveNoteFooterActions(['clip', 'reply', 'menu'], false), ['reply', 'menu']);
+	});
+
+	test('keeps hidden clip position in editor configuration', () => {
+		assert.deepEqual(getConfigurableNoteFooterActions(['reply', 'clip', 'menu'], false), ['reply', 'clip', 'menu']);
 	});
 
 	test('appends legacy clip button when menu is hidden', () => {
