@@ -3983,6 +3983,10 @@ export interface Locale extends ILocale {
      */
     "muteThread": string;
     /**
+     * スレッドミュートを切り替え
+     */
+    "muteThreadToggle": string;
+    /**
      * スレッドのミュートを解除
      */
     "unmuteThread": string;

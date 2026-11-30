@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-else-if="action === 'menu'" :ref="registerMenuRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.menu.title" @mousedown.prevent="emit('menu')">
 			<i class="ti ti-dots"></i>
 		</button>
-		<button v-else v-tooltip="getMenuActionTitle(action)" :class="buttonClass" class="_button" :aria-label="getMenuActionTitle(action)" @click="emit('menuAction', action, $event)">
+		<button v-else v-tooltip="getMenuActionTitle(action)" :class="buttonClass" class="_button" :aria-label="getMenuActionTitle(action)" @pointerenter="prefetchNoteState(action)" @focus="prefetchNoteState(action)" @click="emit('menuAction', action, $event)">
 			<i class="ti" :class="getMenuActionIcon(action)"></i>
 		</button>
 	</template>
@@ -120,33 +120,56 @@ let noteStateRequestId = 0;
 
 const needsNoteState = computed(() => !props.mock && $i != null && actions.value.some(action => action === 'favorite' || action === 'muteThread'));
 
-watch([needsNoteState, () => props.note.id], ([needs, noteId]) => {
+watch(() => props.note.id, () => {
 	noteState.value = null;
-	if (!needs) return;
+	noteStateRequestId++;
+});
 
+function fetchNoteState(force = false): void {
+	if (!needsNoteState.value || (!force && noteState.value != null)) return;
+
+	const noteId = props.note.id;
 	const requestId = ++noteStateRequestId;
 	misskeyApi('notes/state', { noteId }).then(state => {
-		if (requestId === noteStateRequestId) {
+		if (requestId === noteStateRequestId && noteId === props.note.id) {
 			noteState.value = state;
 		}
 	}).catch(() => {});
-}, { immediate: true });
+}
+
+function prefetchNoteState(action: NoteFooterActionKey): void {
+	if (action === 'favorite' || action === 'muteThread') {
+		fetchNoteState();
+	}
+}
 
 useGlobalEvent('noteFavoriteChanged', (noteId, favorited) => {
-	if (noteId === props.note.id && noteState.value != null) {
+	if (noteId !== props.note.id) return;
+	if (noteState.value == null) {
+		fetchNoteState(true);
+	} else {
 		noteState.value = { ...noteState.value, isFavorited: favorited };
 	}
 });
 
 useGlobalEvent('noteThreadMuteChanged', (noteId, muted) => {
-	if (noteId === props.note.id && noteState.value != null) {
-		noteState.value = { ...noteState.value, isMutedThread: muted };
+	if (noteId === props.note.id) {
+		if (noteState.value == null) {
+			fetchNoteState(true);
+		} else {
+			noteState.value = { ...noteState.value, isMutedThread: muted };
+		}
+	} else if (noteState.value != null) {
+		noteState.value = null;
 	}
 });
 
 function getMenuActionTitle(action: NoteFooterActionKey): string {
 	if (action === 'favorite' && noteState.value?.isFavorited) return i18n.ts.unfavorite;
-	if (action === 'muteThread' && noteState.value?.isMutedThread) return i18n.ts.unmuteThread;
+	if (action === 'muteThread') {
+		if (noteState.value?.isMutedThread) return i18n.ts.unmuteThread;
+		if (noteState.value == null) return i18n.ts.muteThreadToggle;
+	}
 	return noteFooterItemDef[action].title;
 }
 
