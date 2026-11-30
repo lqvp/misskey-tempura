@@ -19,3 +19,18 @@ export function isUserFromMutedInstance(notif: Packed<'Notification'>, mutedInst
 
 	return false;
 }
+
+export function isInstanceBlocked(note: Packed<'Note'> | MiNote, blockedInstances: Set<string>): boolean {
+	if (blockedInstances.has((note as MiNote).userHost ?? note.user?.host ?? '')) return true;
+	if (blockedInstances.has((note as MiNote).replyUserHost ?? note.reply?.user?.host ?? '')) return true;
+	if (blockedInstances.has((note as MiNote).renoteUserHost ?? note.renote?.user?.host ?? '')) return true;
+
+	return false;
+}
+
+export function isUserFromBlockedInstance(notif: Packed<'Notification'>, blockedInstances: Set<string>): boolean {
+	if (blockedInstances.has(notif.user?.host ?? '')) return true;
+	if ('note' in notif && notif.note != null && isInstanceBlocked(notif.note, blockedInstances)) return true;
+
+	return false;
+}

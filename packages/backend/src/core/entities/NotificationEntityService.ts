@@ -368,19 +368,45 @@ export class NotificationEntityService implements OnModuleInit {
 	): Promise<T[]> {
 		const [
 			userIdsWhoMeMuting,
-			userMutedInstances,
+			userProfile,
 		] = await Promise.all([
 			this.cacheService.userMutingsCache.fetch(meId),
-			this.cacheService.userProfileCache.fetch(meId).then(p => new Set(p.mutedInstances)),
+			this.cacheService.userProfileCache.fetch(meId),
 		]);
+		const userMutedInstances = new Set(userProfile.mutedInstances);
+		const userBlockedInstances = new Set(userProfile.blockedInstances ?? []);
+		const userHiddenInstances = new Set([...userMutedInstances, ...userBlockedInstances]);
 
 		const notifierIds = notifications.map(notification => 'notifierId' in notification ? notification.notifierId : null).filter(x => x != null);
 		const notifiers = notifierIds.length > 0 ? await this.usersRepository.find({
 			where: { id: In(notifierIds) },
 		}) : [];
 
+		const noteIds = [...new Set(notifications.flatMap(notification => {
+			if ('noteId' in notification) return [notification.noteId];
+			if ('noteIds' in notification) return notification.noteIds;
+			return [];
+		}))];
+		const notes = noteIds.length > 0 && userBlockedInstances.size > 0 ? await this.notesRepository.find({
+			select: {
+				id: true,
+				userHost: true,
+				replyUserHost: true,
+				renoteUserHost: true,
+			},
+			where: { id: In(noteIds) },
+		}) : [];
+		const instanceBlockedNoteIds = new Set(notes
+			.filter(note => [note.userHost, note.replyUserHost, note.renoteUserHost].some(host => host != null && userBlockedInstances.has(host)))
+			.map(note => note.id));
+		const hasInstanceBlockedNote = (notification: MiNotification | MiGroupedNotification): boolean => {
+			if ('noteId' in notification) return instanceBlockedNoteIds.has(notification.noteId);
+			if ('noteIds' in notification) return notification.noteIds.some(noteId => instanceBlockedNoteIds.has(noteId));
+			return false;
+		};
+
 		const filteredNotifications = ((await Promise.all(notifications.map(async (notification) => {
-			const isValid = this.#validateNotifier(notification, userIdsWhoMeMuting, userMutedInstances, notifiers);
+			const isValid = this.#validateNotifier(notification, userIdsWhoMeMuting, userHiddenInstances, notifiers) && !hasInstanceBlockedNote(notification);
 			return isValid ? notification : null;
 		}))) as [T | null] ).filter(x => x != null);
 

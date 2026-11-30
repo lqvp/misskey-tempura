@@ -4,7 +4,7 @@
  */
 
 import { bindThis } from '@/decorators.js';
-import { isInstanceMuted } from '@/misc/is-instance-muted.js';
+import { isInstanceBlocked, isInstanceMuted } from '@/misc/is-instance-muted.js';
 import { isUserRelated } from '@/misc/is-user-related.js';
 import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { isChannelRelated } from '@/misc/is-channel-related.js';
@@ -51,6 +51,10 @@ export default abstract class Channel {
 
 	protected get userMutedInstances() {
 		return this.connection.userMutedInstances;
+	}
+
+	protected get userBlockedInstances() {
+		return this.connection.userBlockedInstances ?? new Set<string>();
 	}
 
 	protected get followingChannels() {
@@ -108,6 +112,9 @@ export default abstract class Channel {
 	protected isNoteMutedOrBlocked(note: Packed<'Note'>): boolean {
 		// 流れてきたNoteがインスタンスミュートしたインスタンスが関わる
 		if (isInstanceMuted(note, this.userMutedInstances)) return true;
+
+		// 流れてきたNoteがインスタンスブロックしたインスタンスが関わる
+		if (isInstanceBlocked(note, this.userBlockedInstances)) return true;
 
 		// 流れてきたNoteがミュートしているユーザーが関わる
 		if (isUserRelated(note, this.userIdsWhoMeMuting)) return true;

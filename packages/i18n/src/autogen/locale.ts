@@ -3031,6 +3031,10 @@ export interface Locale extends ILocale {
      */
     "instanceMute": string;
     /**
+     * サーバーブロック
+     */
+    "instanceBlock": string;
+    /**
      * {name}が何かを言いました
      */
     "userSaysSomething": ParameterizedString<"name">;
@@ -9808,6 +9812,32 @@ export interface Locale extends ILocale {
          * ミュートするサーバー
          */
         "heading": string;
+    };
+    "_instanceBlock": {
+        /**
+         * ブロックしたサーバーのユーザーへの返信やRenoteを含めて、設定したサーバーのノートを表示せず、ユーザーとノートの照会も拒否します。ホスト名は完全一致で判定します。
+         */
+        "instanceBlockDescription": string;
+        /**
+         * 改行で区切って設定します
+         */
+        "instanceBlockDescription2": string;
+        /**
+         * 設定したサーバーのコンテンツを表示せず、照会を拒否します。
+         */
+        "title": string;
+        /**
+         * ブロックするサーバー
+         */
+        "heading": string;
+        /**
+         * このサーバーはブロックしています
+         */
+        "blockedUserTitle": string;
+        /**
+         * このユーザーのサーバーをブロックしているため、プロフィールを表示できません。
+         */
+        "blockedUserDescription": string;
     };
     "_theme": {
         /**

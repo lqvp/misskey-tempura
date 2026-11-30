@@ -315,6 +315,12 @@ export class MiUserProfile {
 	public mutedInstances: string[];
 
 	@Column('jsonb', {
+		default: [],
+		comment: 'List of instances blocked by the user.',
+	})
+	public blockedInstances: string[];
+
+	@Column('jsonb', {
 		default: {},
 	})
 	public notificationRecieveConfig: {

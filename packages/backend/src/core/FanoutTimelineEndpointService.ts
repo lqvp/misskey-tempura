@@ -123,7 +123,7 @@ export class FanoutTimelineEndpointService {
 					this.cacheService.renoteMutingsCache.fetch(ps.me.id),
 					this.cacheService.quoteMutingsCache.fetch(ps.me.id),
 					this.cacheService.userBlockedCache.fetch(ps.me.id),
-					this.cacheService.userProfileCache.fetch(me.id).then(p => new Set(p.mutedInstances)),
+					this.cacheService.userProfileCache.fetch(me.id).then(p => new Set([...p.mutedInstances, ...(p.blockedInstances ?? [])])),
 					this.channelMutingService.mutingChannelsCache.fetch(me.id),
 				]);
 
