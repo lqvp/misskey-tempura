@@ -22,6 +22,7 @@ import type { MiUser } from '@/models/User.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { CacheService } from './CacheService.js';
+import { ChannelFollowingService } from './ChannelFollowingService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 export interface Match {
@@ -143,6 +144,7 @@ export class AntennaService implements OnApplicationShutdown {
 
 		private loggerService: LoggerService,
 		private cacheService: CacheService,
+		private channelFollowingService: ChannelFollowingService,
 		private utilityService: UtilityService,
 		private globalEventService: GlobalEventService,
 		private fanoutTimelineService: FanoutTimelineService,
@@ -205,9 +207,9 @@ export class AntennaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async addNoteToAntennas(note: MiNote, noteUser: { id: MiUser['id']; username: string; host: string | null; isBot: boolean; }): Promise<{ antenna: MiAntenna; match: AntennaMatchInfo }[]> {
+	public async addNoteToAntennas(note: MiNote, noteUser: { id: MiUser['id']; username: string; host: string | null; isBot: boolean; }, src?: MiAntenna['src']): Promise<{ antenna: MiAntenna; match: AntennaMatchInfo }[]> {
 		const antennas = await this.getAntennas();
-		const results = await Promise.all(antennas.map(async (antenna) => {
+		const results = await Promise.all(antennas.filter(antenna => src == null || antenna.src === src).map(async (antenna) => {
 			try {
 				const hit = await this.checkHitAntenna(antenna, note, noteUser);
 				if (!hit) return null;
@@ -266,7 +268,16 @@ export class AntennaService implements OnApplicationShutdown {
 		}
 
 		if (antenna.src === 'home') {
-			// TODO
+			if (!await this.checkHomeTimelineSourceHit(antenna, note)) return false;
+		} else if (antenna.src === 'local') {
+			if (!this.checkLocalTimelineSourceHit(note, noteUser)) return false;
+		} else if (antenna.src === 'social') {
+			if (!this.checkLocalTimelineSourceHit(note, noteUser) && !await this.checkHomeTimelineSourceHit(antenna, note)) return false;
+		} else if (antenna.src === 'global') {
+			if (!this.checkGlobalTimelineSourceHit(note)) return false;
+		} else if (antenna.src === 'relay') {
+			if (antenna.relayId == null) return false;
+			if (!await this.fanoutTimelineService.exists(`relayTimeline:${antenna.relayId}`, note.id)) return false;
 		} else if (antenna.src === 'list') {
 			if (antenna.userListId == null) return false;
 			const exists = await this.userListMembershipsRepository.exists({
@@ -449,6 +460,26 @@ export class AntennaService implements OnApplicationShutdown {
 			matchedKeywords: result.matchedKeywords,
 			matchedExcludeKeywords: result.matchedExcludeKeywords,
 		};
+	}
+
+	private async checkHomeTimelineSourceHit(antenna: MiAntenna, note: MiNote | Packed<'Note'>): Promise<boolean> {
+		if (note.channelId != null) {
+			const followingChannels = await this.channelFollowingService.userFollowingChannelsCache.fetch(antenna.userId);
+			return followingChannels.has(note.channelId);
+		}
+
+		if (note.userId === antenna.userId) return true;
+		const followings = await this.cacheService.userFollowingsCache.fetch(antenna.userId);
+		return Object.hasOwn(followings, note.userId);
+	}
+
+	private checkLocalTimelineSourceHit(note: MiNote | Packed<'Note'>, noteUser: { host: string | null }): boolean {
+		if ('dontShowOnLtl' in note && note.dontShowOnLtl) return false;
+		return noteUser.host == null && note.visibility === 'public' && note.channelId == null;
+	}
+
+	private checkGlobalTimelineSourceHit(note: MiNote | Packed<'Note'>): boolean {
+		return (note.visibility === 'public' || note.visibility === 'public_non_ltl') && note.channelId == null;
 	}
 
 	// ノートの作者・返信先の作者・リノート元の作者のIDを集める(MiNoteとPacked<'Note'>の両方に対応)

@@ -22,6 +22,9 @@ export type FanoutTimelineName = (
 	// antenna
 	| `antennaTimeline:${string}`
 
+	// relay-delivered notes
+	| `relayTimeline:${string}`
+
 	// user timeline
 	| `userTimeline:${string}` // replies are not included
 	| `userTimelineWithFiles:${string}` // only non-reply notes with files are included
@@ -92,6 +95,37 @@ export class FanoutTimelineService {
 				}
 			});
 		}
+	}
+
+	@bindThis
+	public async pushImmediate(tl: FanoutTimelineName, id: string, maxlen: number): Promise<boolean> {
+		if (this.idService.parse(id).date.getTime() > Date.now() - 1000 * 60 * 3) {
+			const pipeline = this.redisForTimelines.pipeline();
+			pipeline.lpush('list:' + tl, id);
+			if (Math.random() < 0.1) {
+				pipeline.ltrim('list:' + tl, 0, maxlen - 1);
+			}
+			await pipeline.exec();
+			return true;
+		}
+
+		const lastId = await this.redisForTimelines.lindex('list:' + tl, -1);
+		if (lastId == null || (this.idService.parse(id).date.getTime() > this.idService.parse(lastId).date.getTime())) {
+			const pipeline = this.redisForTimelines.pipeline();
+			pipeline.lpush('list:' + tl, id);
+			if (Math.random() < 0.1) {
+				pipeline.ltrim('list:' + tl, 0, maxlen - 1);
+			}
+			await pipeline.exec();
+			return true;
+		}
+
+		return false;
+	}
+
+	@bindThis
+	public async exists(name: FanoutTimelineName, id: string): Promise<boolean> {
+		return await this.redisForTimelines.lpos('list:' + name, id) != null;
 	}
 
 	@bindThis

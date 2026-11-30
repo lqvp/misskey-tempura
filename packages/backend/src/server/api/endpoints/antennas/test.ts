@@ -7,10 +7,11 @@ import ms from 'ms';
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { NotesRepository, UserListsRepository } from '@/models/_.js';
+import type { NotesRepository, UserListsRepository, RelaysRepository } from '@/models/_.js';
 import { QueryService } from '@/core/QueryService.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 import { AntennaService } from '@/core/AntennaService.js';
+import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { findAntennaKeywordLimitViolation, validateAntennaRegexKeywords } from '@/misc/antenna-regex.js';
 import { DI } from '@/di-symbols.js';
@@ -35,6 +36,12 @@ export const meta = {
 			message: 'No such user list.',
 			code: 'NO_SUCH_USER_LIST',
 			id: 'e2a1c4f6-8b3d-4e5a-9c7b-1d2e3f4a5b6c',
+		},
+
+		noSuchRelay: {
+			message: 'No such relay.',
+			code: 'NO_SUCH_RELAY',
+			id: '2695c0ee-fa19-4826-9d6f-925165719ccf',
 		},
 
 		emptyKeyword: {
@@ -70,8 +77,9 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist'] },
+		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist', 'local', 'social', 'global', 'relay'] },
 		userListId: { type: 'string', format: 'misskey:id', nullable: true },
+		relayId: { type: 'string', format: 'misskey:id', nullable: true },
 		// 上限は paramDef ではなくハンドラで判定する (create と同じ理由: どの項目が超過しているかを返すため)
 		keywords: { type: 'array', items: {
 			type: 'array', items: {
@@ -114,13 +122,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.userListsRepository)
 		private userListsRepository: UserListsRepository,
 
+		@Inject(DI.relaysRepository)
+		private relaysRepository: RelaysRepository,
+
 		private antennaService: AntennaService,
+		private fanoutTimelineService: FanoutTimelineService,
 		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
 		private channelMutingService: ChannelMutingService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (ps.keywords.flat().every(x => x === '') && ps.excludeKeywords.flat().every(x => x === '')) {
+			const sourceAllowsEmptyKeywords = ['home', 'list', 'local', 'social', 'global', 'relay'].includes(ps.src);
+			if (!sourceAllowsEmptyKeywords && ps.keywords.flat().every(x => x === '') && ps.excludeKeywords.flat().every(x => x === '')) {
 				throw new ApiError(meta.errors.emptyKeyword);
 			}
 
@@ -152,12 +165,28 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
+			if (ps.src === 'relay') {
+				if (ps.relayId == null) {
+					throw new ApiError(meta.errors.noSuchRelay);
+				}
+
+				const relayExists = await this.relaysRepository.existsBy({
+					id: ps.relayId,
+					status: 'accepted',
+				});
+
+				if (!relayExists) {
+					throw new ApiError(meta.errors.noSuchRelay);
+				}
+			}
+
 			const pseudoAntenna = {
 				id: '0000000000',
 				userId: me.id,
 				name: '',
 				src: ps.src,
 				userListId: ps.src === 'list' ? ps.userListId ?? null : null,
+				relayId: ps.src === 'relay' ? ps.relayId ?? null : null,
 				keywords: ps.keywords,
 				excludeKeywords: ps.excludeKeywords,
 				mustExcludeKeywords: ps.mustExcludeKeywords ?? [],
@@ -186,6 +215,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('renote.user', 'renoteUser')
 				.orderBy('note.id', 'DESC')
 				.take(200);
+
+			if (ps.src === 'relay') {
+				const relayNoteIds = await this.fanoutTimelineService.get(`relayTimeline:${ps.relayId}`);
+				if (relayNoteIds.length === 0) return [];
+				query.andWhere('note.id IN (:...relayNoteIds)', { relayNoteIds });
+			}
 
 			// アンテナのタイムラインと同じ条件で絞る。
 			// ミュートしたチャンネルのノートはタイムラインに出ないので、試し打ちでも対象から外す

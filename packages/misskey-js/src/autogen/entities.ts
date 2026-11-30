@@ -641,6 +641,7 @@ export type QuoteMuteListRequest = operations['quote-mute___list']['requestBody'
 export type QuoteMuteListResponse = operations['quote-mute___list']['responses']['200']['content']['application/json'];
 export type ReactionStatsRequest = operations['reaction-stats']['requestBody']['content']['application/json'];
 export type ReactionStatsResponse = operations['reaction-stats']['responses']['200']['content']['application/json'];
+export type RelaysListResponse = operations['relays___list']['responses']['200']['content']['application/json'];
 export type RenoteMuteCreateRequest = operations['renote-mute___create']['requestBody']['content']['application/json'];
 export type RenoteMuteDeleteRequest = operations['renote-mute___delete']['requestBody']['content']['application/json'];
 export type RenoteMuteListRequest = operations['renote-mute___list']['requestBody']['content']['application/json'];

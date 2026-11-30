@@ -638,6 +638,7 @@ import type {
 	QuoteMuteListResponse,
 	ReactionStatsRequest,
 	ReactionStatsResponse,
+	RelaysListResponse,
 	RenoteMuteCreateRequest,
 	RenoteMuteDeleteRequest,
 	RenoteMuteListRequest,
@@ -1169,6 +1170,7 @@ export type Endpoints = {
 	'quote-mute/delete': { req: QuoteMuteDeleteRequest; res: EmptyResponse };
 	'quote-mute/list': { req: QuoteMuteListRequest; res: QuoteMuteListResponse };
 	'reaction-stats': { req: ReactionStatsRequest; res: ReactionStatsResponse };
+	'relays/list': { req: EmptyRequest; res: RelaysListResponse };
 	'renote-mute/create': { req: RenoteMuteCreateRequest; res: EmptyResponse };
 	'renote-mute/delete': { req: RenoteMuteDeleteRequest; res: EmptyResponse };
 	'renote-mute/list': { req: RenoteMuteListRequest; res: RenoteMuteListResponse };

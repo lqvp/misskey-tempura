@@ -69,9 +69,14 @@ export const packedAntennaSchema = {
 		src: {
 			type: 'string',
 			optional: false, nullable: false,
-			enum: ['home', 'all', 'users', 'list', 'users_blacklist'],
+			enum: ['home', 'all', 'users', 'list', 'users_blacklist', 'local', 'social', 'global', 'relay'],
 		},
 		userListId: {
+			type: 'string',
+			optional: false, nullable: true,
+			format: 'id',
+		},
+		relayId: {
 			type: 'string',
 			optional: false, nullable: true,
 			format: 'id',

@@ -25,6 +25,7 @@ import { Redis } from 'ioredis';
 import { loadConfig } from '@/config.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { genAid } from '@/misc/id/aid.js';
+import { MiRelay } from '@/models/Relay.js';
 
 const compareBy = <T extends { id: string }>(selector: (s: T) => string = (s: T): string => s.id) => (a: T, b: T): number => {
 	return selector(a).localeCompare(selector(b));
@@ -95,6 +96,7 @@ describe('アンテナ', () => {
 
 	let testChannel: misskey.entities.Channel;
 	let testMutedChannel: misskey.entities.Channel;
+	let testRelay: MiRelay;
 
 	beforeAll(async () => {
 		// 上限超過の既存データを作るためにDBへ直接書き込む。
@@ -152,6 +154,12 @@ describe('アンテナ', () => {
 		await post(userMutedByAlice, { text: 'test' });
 		await api('mute/create', { userId: userMutedByAlice.id }, alice);
 
+		testRelay = await db.getRepository(MiRelay).save({
+			id: genAid(Date.now()),
+			inbox: 'https://relay.example.com/inbox',
+			status: 'accepted',
+		});
+
 		testChannel = (await api('channels/create', { name: 'test' }, root)).body;
 		testMutedChannel = (await api('channels/create', { name: 'test-muted' }, root)).body;
 		await api('channels/mute/create', { channelId: testMutedChannel.id }, alice);
@@ -194,6 +202,7 @@ describe('アンテナ', () => {
 			name: 'test',
 			src: 'all',
 			userListId: null,
+			relayId: null,
 			users: [''],
 			withFile: false,
 			withReplies: false,
@@ -276,6 +285,48 @@ describe('アンテナ', () => {
 		assert.deepStrictEqual(response, expected);
 	});
 
+	test('タイムライン受信元ではキーワードなしで作成できる', async () => {
+		const response = await successfulApiCall({
+			endpoint: 'antennas/create',
+			parameters: { ...defaultParam, src: 'local', keywords: [[]], excludeKeywords: [[]] },
+			user: alice,
+		});
+		assert.strictEqual(response.src, 'local');
+		assert.deepStrictEqual(response.keywords, [[]]);
+	});
+
+	test('受付済みリレーを指定してキーワードなしで作成できる', async () => {
+		const response = await successfulApiCall({
+			endpoint: 'antennas/create',
+			parameters: { ...defaultParam, src: 'relay', relayId: testRelay.id, keywords: [[]], excludeKeywords: [[]] },
+			user: alice,
+		});
+		assert.strictEqual(response.src, 'relay');
+		assert.strictEqual(response.relayId, testRelay.id);
+		assert.deepStrictEqual(response.keywords, [[]]);
+	});
+
+	test('受付済みリレー一覧を一般ユーザーが取得できる', async () => {
+		const response = await successfulApiCall({
+			endpoint: 'relays/list',
+			parameters: {},
+			user: alice,
+		});
+		assert.ok(response.some((relay: MiRelay) => relay.id === testRelay.id && relay.inbox === testRelay.inbox));
+	});
+
+	test('存在しないリレーを指定するとエラーになる', async () => {
+		await failedApiCall({
+			endpoint: 'antennas/create',
+			parameters: { ...defaultParam, src: 'relay', relayId: genAid(Date.now() + 1) },
+			user: alice,
+		}, {
+			status: 400,
+			code: 'NO_SUCH_RELAY',
+			id: 'dfb965ad-4f91-4712-95b0-e0d4080ff138',
+		});
+	});
+
 	test('を作成する時キーワードが指定されていないとエラーになる', async () => {
 		await failedApiCall({
 			endpoint: 'antennas/create',
@@ -326,6 +377,17 @@ describe('アンテナ', () => {
 			id: '1c6b35c9-943e-48c2-81e4-2844989407f7',
 		});
 	});
+	test('タイムライン受信元への変更ではキーワードなしで保存できる', async () => {
+		const antenna = await successfulApiCall({ endpoint: 'antennas/create', parameters: defaultParam, user: alice });
+		const response = await successfulApiCall({
+			endpoint: 'antennas/update',
+			parameters: { ...defaultParam, antennaId: antenna.id, src: 'local', keywords: [[]], excludeKeywords: [[]] },
+			user: alice,
+		});
+		assert.strictEqual(response.src, 'local');
+		assert.deepStrictEqual(response.keywords, [[]]);
+	});
+
 	test('を変更する時キーワードが指定されていないとエラーになる', async () => {
 		const antenna = await successfulApiCall({ endpoint: 'antennas/create', parameters: defaultParam, user: alice });
 		await failedApiCall({
@@ -1321,14 +1383,13 @@ describe('アンテナ', () => {
 				],
 			},
 			{
-				// BUG e4144a1 以降home指定は壊れている(allと同じ)
-				label: 'ホーム指定はallと同じ',
+				label: 'ホーム指定は自分とフォロー中のユーザーのみ',
 				parameters: () => ({ src: 'home' }),
 				posts: [
 					{ note: (kw: string): Promise<Note> => post(alice, { text: `${kw}` }), included: true },
 					{ note: (kw: string): Promise<Note> => post(userFollowedByAlice, { text: `${kw}` }), included: true },
-					{ note: (kw: string): Promise<Note> => post(bob, { text: `test ${kw}` }), included: true },
-					{ note: (kw: string): Promise<Note> => post(carol, { text: `test ${kw}` }), included: true },
+					{ note: (kw: string): Promise<Note> => post(bob, { text: `test ${kw}` }) },
+					{ note: (kw: string): Promise<Note> => post(carol, { text: `test ${kw}` }) },
 				],
 			},
 			{

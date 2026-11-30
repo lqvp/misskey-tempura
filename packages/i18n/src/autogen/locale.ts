@@ -11024,6 +11024,22 @@ export interface Locale extends ILocale {
          * 指定した一人または複数のユーザーを除いた全てのノート
          */
         "userBlacklist": string;
+        /**
+         * ローカルタイムラインのノート
+         */
+        "localTimeline": string;
+        /**
+         * ソーシャルタイムラインのノート
+         */
+        "socialTimeline": string;
+        /**
+         * グローバルタイムラインのノート
+         */
+        "globalTimeline": string;
+        /**
+         * 指定したリレーから配送されたノート
+         */
+        "relay": string;
     };
     "_weekday": {
         /**

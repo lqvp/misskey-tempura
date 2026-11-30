@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { IdService } from '@/core/IdService.js';
-import type { UserListsRepository, AntennasRepository } from '@/models/_.js';
+import type { UserListsRepository, AntennasRepository, RelaysRepository } from '@/models/_.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AntennaEntityService } from '@/core/entities/AntennaEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -28,6 +28,12 @@ export const meta = {
 			message: 'No such user list.',
 			code: 'NO_SUCH_USER_LIST',
 			id: '95063e93-a283-4b8b-9aa5-bcdb8df69a7f',
+		},
+
+		noSuchRelay: {
+			message: 'No such relay.',
+			code: 'NO_SUCH_RELAY',
+			id: 'dfb965ad-4f91-4712-95b0-e0d4080ff138',
 		},
 
 		tooManyAntennas: {
@@ -66,8 +72,9 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		name: { type: 'string', minLength: 1, maxLength: 100 },
-		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist'] },
+		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist', 'local', 'social', 'global', 'relay'] },
 		userListId: { type: 'string', format: 'misskey:id', nullable: true },
+		relayId: { type: 'string', format: 'misskey:id', nullable: true },
 		// 上限は paramDef ではなくハンドラで判定する。paramDef で弾くと汎用の INVALID_PARAM になり、
 		// どのキーワード群の何番目が超過しているかをクライアントに返せないため
 		keywords: { type: 'array', items: {
@@ -111,12 +118,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userListsRepository: UserListsRepository,
 
 		private antennaEntityService: AntennaEntityService,
+		@Inject(DI.relaysRepository)
+		private relaysRepository: RelaysRepository,
+
 		private roleService: RoleService,
 		private idService: IdService,
 		private globalEventService: GlobalEventService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (ps.keywords.flat().every(x => x === '') && ps.excludeKeywords.flat().every(x => x === '')) {
+			const sourceAllowsEmptyKeywords = ['home', 'list', 'local', 'social', 'global', 'relay'].includes(ps.src);
+			if (!sourceAllowsEmptyKeywords && ps.keywords.flat().every(x => x === '') && ps.excludeKeywords.flat().every(x => x === '')) {
 				throw new ApiError(meta.errors.emptyKeyword);
 			}
 
@@ -151,6 +162,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchUserList);
 			}
 
+			if (ps.src === 'relay' && ps.relayId == null) {
+				throw new ApiError(meta.errors.noSuchRelay);
+			}
+
 			let userList;
 
 			if (ps.src === 'list' && ps.userListId) {
@@ -164,6 +179,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
+			let relay;
+
+			if (ps.src === 'relay' && ps.relayId) {
+				relay = await this.relaysRepository.findOneBy({
+					id: ps.relayId,
+					status: 'accepted',
+				});
+
+				if (relay == null) {
+					throw new ApiError(meta.errors.noSuchRelay);
+				}
+			}
+
 			const now = new Date();
 
 			const antenna = await this.antennasRepository.insertOne({
@@ -173,6 +201,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				name: ps.name,
 				src: ps.src,
 				userListId: userList ? userList.id : null,
+				relayId: relay ? relay.id : null,
 				keywords: ps.keywords,
 				excludeKeywords: ps.excludeKeywords,
 				mustExcludeKeywords: ps.mustExcludeKeywords ?? [],

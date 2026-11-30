@@ -2367,6 +2367,7 @@ declare namespace entities {
         QuoteMuteListResponse,
         ReactionStatsRequest,
         ReactionStatsResponse,
+        RelaysListResponse,
         RenoteMuteCreateRequest,
         RenoteMuteDeleteRequest,
         RenoteMuteListRequest,
@@ -3623,6 +3624,9 @@ type ReactionStatsRequest = operations['reaction-stats']['requestBody']['content
 
 // @public (undocumented)
 type ReactionStatsResponse = operations['reaction-stats']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type RelaysListResponse = operations['relays___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type RenoteMuteCreateRequest = operations['renote-mute___create']['requestBody']['content']['application/json'];

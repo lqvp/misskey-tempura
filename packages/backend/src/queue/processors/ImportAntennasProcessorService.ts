@@ -23,7 +23,7 @@ const exportedAntennaSchema = {
 	type: 'object',
 	properties: {
 		name: { type: 'string', minLength: 1, maxLength: 100 },
-		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist'] },
+		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist', 'local', 'social', 'global', 'relay'] },
 		userListAccts: {
 			type: 'array',
 			items: {
@@ -99,7 +99,10 @@ export class ImportAntennasProcessorService {
 				// keywords のみを見ると、exclude のみで構成された正規のアンテナが黙って落ちる
 				const hasKeywords = antenna.keywords.some(xs => xs.some(x => x !== ''));
 				const hasExcludeKeywords = antenna.excludeKeywords.some(xs => xs.some(x => x !== ''));
-				if (!hasKeywords && !hasExcludeKeywords) {
+				// リレー受信元はインポート時に all へ寄せるため、キーワードなしでは全ノートを拾うだけのアンテナになる。
+				// その場合はインポートせず、キーワード付きのものだけ変換する
+				const sourceAllowsEmptyKeywords = ['home', 'list', 'local', 'social', 'global'].includes(antenna.src);
+				if (!sourceAllowsEmptyKeywords && !hasKeywords && !hasExcludeKeywords) {
 					skipped.push({ name: antenna.name, reason: 'emptyKeywords' });
 					continue;
 				}
@@ -134,8 +137,9 @@ export class ImportAntennasProcessorService {
 					// イポートしたアンテナの userListId は必ず null になるので、
 					// src=list のままでは「何も受信しない」アンテナになる。
 					// リストの中身は users (acct列) に復元されるため、src は users に寄せる
-					src: antenna.src === 'list' ? 'users' : antenna.src,
+					src: antenna.src === 'list' ? 'users' : antenna.src === 'relay' ? 'all' : antenna.src,
 					userListId: null,
+					relayId: null,
 					keywords: antenna.keywords,
 					excludeKeywords: antenna.excludeKeywords,
 					mustExcludeKeywords: antenna.mustExcludeKeywords ?? [],

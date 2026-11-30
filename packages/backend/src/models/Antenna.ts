@@ -7,6 +7,7 @@ import { PrimaryColumn, Entity, Index, JoinColumn, Column, ManyToOne } from 'typ
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiUserList } from './UserList.js';
+import { MiRelay } from './Relay.js';
 
 @Entity('antenna')
 export class MiAntenna {
@@ -36,8 +37,8 @@ export class MiAntenna {
 	})
 	public name: string;
 
-	@Column('enum', { enum: ['home', 'all', 'users', 'list', 'users_blacklist'] })
-	public src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist';
+	@Column('enum', { enum: ['home', 'all', 'users', 'list', 'users_blacklist', 'local', 'social', 'global', 'relay'] })
+	public src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist' | 'local' | 'social' | 'global' | 'relay';
 
 	@Column({
 		...id(),
@@ -50,6 +51,19 @@ export class MiAntenna {
 	})
 	@JoinColumn()
 	public userList: MiUserList | null;
+
+	@Index()
+	@Column({
+		...id(),
+		nullable: true,
+	})
+	public relayId: MiRelay['id'] | null;
+
+	@ManyToOne(() => MiRelay, {
+		onDelete: 'SET NULL',
+	})
+	@JoinColumn()
+	public relay: MiRelay | null;
 
 	@Column('varchar', {
 		length: 1024, array: true,

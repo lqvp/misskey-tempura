@@ -38,6 +38,7 @@ export class AntennaEntityService {
 			keywordMode: antenna.keywordMode,
 			src: antenna.src,
 			userListId: antenna.userListId,
+			relayId: antenna.relayId,
 			users: antenna.users,
 			caseSensitive: antenna.caseSensitive,
 			localOnly: antenna.localOnly,

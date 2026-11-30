@@ -3878,6 +3878,15 @@ export type paths = {
          */
         post: operations['reaction-stats'];
     };
+    '/relays/list': {
+        /**
+         * relays/list
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['relays___list'];
+    };
     '/renote-mute/create': {
         /**
          * renote-mute/create
@@ -5774,9 +5783,11 @@ export type components = {
              */
             keywordMode: 'literal' | 'regex';
             /** @enum {string} */
-            src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist';
+            src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist' | 'local' | 'social' | 'global' | 'relay';
             /** Format: id */
             userListId: string | null;
+            /** Format: id */
+            relayId: string | null;
             users: string[];
             /** @default false */
             caseSensitive: boolean;
@@ -16234,9 +16245,11 @@ export interface operations {
                 'application/json': {
                     name: string;
                     /** @enum {string} */
-                    src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist';
+                    src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist' | 'local' | 'social' | 'global' | 'relay';
                     /** Format: misskey:id */
                     userListId?: string | null;
+                    /** Format: misskey:id */
+                    relayId?: string | null;
                     keywords: string[][];
                     excludeKeywords: string[][];
                     mustExcludeKeywords?: string[][];
@@ -16715,9 +16728,11 @@ export interface operations {
             content: {
                 'application/json': {
                     /** @enum {string} */
-                    src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist';
+                    src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist' | 'local' | 'social' | 'global' | 'relay';
                     /** Format: misskey:id */
                     userListId?: string | null;
+                    /** Format: misskey:id */
+                    relayId?: string | null;
                     keywords: string[][];
                     excludeKeywords: string[][];
                     mustExcludeKeywords?: string[][];
@@ -16811,9 +16826,11 @@ export interface operations {
                     antennaId: string;
                     name?: string;
                     /** @enum {string} */
-                    src?: 'home' | 'all' | 'users' | 'list' | 'users_blacklist';
+                    src?: 'home' | 'all' | 'users' | 'list' | 'users_blacklist' | 'local' | 'social' | 'global' | 'relay';
                     /** Format: misskey:id */
                     userListId?: string | null;
+                    /** Format: misskey:id */
+                    relayId?: string | null;
                     keywords?: string[][];
                     excludeKeywords?: string[][];
                     mustExcludeKeywords?: string[][];
@@ -37849,6 +37866,71 @@ export interface operations {
                     'application/json': {
                         reaction: string;
                         count: number;
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    relays___list: {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** Format: id */
+                        id: string;
+                        /** Format: url */
+                        inbox: string;
+                        /** @enum {string} */
+                        status: 'requesting' | 'accepted' | 'rejected';
                     }[];
                 };
             };

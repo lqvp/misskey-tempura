@@ -16,6 +16,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkSelect v-if="src === 'list'" v-model="userListId" :items="userListsSelectDef">
 				<template #label>{{ i18n.ts.userList }}</template>
 			</MkSelect>
+			<MkSelect v-else-if="src === 'relay'" v-model="relayId" :items="relaysSelectDef">
+				<template #label>{{ i18n.ts.relays }}</template>
+			</MkSelect>
 			<MkTextarea v-else-if="src === 'users' || src === 'users_blacklist'" v-model="users">
 				<template #label>{{ i18n.ts.users }}</template>
 				<template #caption>{{ i18n.ts.antennaUsersDescription }} <button class="_textButton" @click="addUser">{{ i18n.ts.addUser }}</button></template>
@@ -106,6 +109,7 @@ const initialAntenna = deepMerge<PartialAllowedAntenna>(props.antenna ?? {}, {
 	name: '',
 	src: 'all',
 	userListId: null,
+	relayId: null,
 	users: [],
 	keywords: [],
 	excludeKeywords: [],
@@ -136,10 +140,14 @@ const {
 } = useMkSelect({
 	items: [
 		{ value: 'all', label: i18n.ts._antennaSources.all },
-		//{ value: 'home', label: i18n.ts._antennaSources.homeTimeline },
+		{ value: 'home', label: i18n.ts._antennaSources.homeTimeline },
 		{ value: 'users', label: i18n.ts._antennaSources.users },
-		//{ value: 'list', label: i18n.ts._antennaSources.userList },
+		{ value: 'list', label: i18n.ts._antennaSources.userList },
 		{ value: 'users_blacklist', label: i18n.ts._antennaSources.userBlacklist },
+		{ value: 'local', label: i18n.ts._antennaSources.localTimeline },
+		{ value: 'social', label: i18n.ts._antennaSources.socialTimeline },
+		{ value: 'global', label: i18n.ts._antennaSources.globalTimeline },
+		{ value: 'relay', label: i18n.ts._antennaSources.relay },
 	],
 	initialValue: initialAntenna.src,
 });
@@ -156,6 +164,22 @@ const {
 		}));
 	}),
 	initialValue: initialAntenna.userListId,
+});
+
+type RelayListItem = { id: string; inbox: string; status: 'accepted' };
+
+const {
+	model: relayId,
+	def: relaysSelectDef,
+} = useMkSelect({
+	items: computed(() => {
+		if (relays.value == null) return [];
+		return relays.value.map(relay => ({
+			value: relay.id,
+			label: relay.inbox,
+		}));
+	}),
+	initialValue: initialAntenna.relayId,
 });
 
 const {
@@ -182,6 +206,7 @@ const withFile = ref<boolean>(initialAntenna.withFile);
 const excludeNotesInSensitiveChannel = ref<boolean>(initialAntenna.excludeNotesInSensitiveChannel);
 const onlyFollowers = ref<boolean>(initialAntenna.onlyFollowers);
 const userLists = ref<Misskey.entities.UserList[] | null>(null);
+const relays = ref<RelayListItem[] | null>(null);
 const isScoringMode = ref<boolean>(initialAntenna.expression === 'SCORE');
 const tryResults = ref<Misskey.entities.Note[] | null>(null);
 const tryRunning = ref<boolean>(false);
@@ -189,7 +214,7 @@ const tryRunning = ref<boolean>(false);
 let trySeq = 0;
 
 // 条件が変わったら試し打ちの結果を無効化する(別の条件で得た結果を表示し続けない)
-watch([() => src.value, () => userListId.value, () => keywordMode.value, users, keywords, excludeKeywords, mustExcludeKeywords, caseSensitive, localOnly, excludeBots, withReplies, withFile, excludeNotesInSensitiveChannel, onlyFollowers, isScoringMode], () => {
+watch([() => src.value, () => userListId.value, () => relayId.value, () => keywordMode.value, users, keywords, excludeKeywords, mustExcludeKeywords, caseSensitive, localOnly, excludeBots, withReplies, withFile, excludeNotesInSensitiveChannel, onlyFollowers, isScoringMode], () => {
 	trySeq++;
 	tryRunning.value = false;
 	tryResults.value = null;
@@ -199,13 +224,17 @@ watch(() => src.value, async () => {
 	if (src.value === 'list' && userLists.value === null) {
 		userLists.value = await misskeyApi('users/lists/list');
 	}
-});
+	if (src.value === 'relay' && relays.value === null) {
+		relays.value = await misskeyApi('relays/list');
+	}
+}, { immediate: true });
 
 function buildAntennaData() {
 	return {
 		name: name.value,
 		src: src.value,
 		userListId: userListId.value,
+		relayId: relayId.value,
 		excludeBots: excludeBots.value,
 		withReplies: withReplies.value,
 		withFile: withFile.value,
@@ -401,6 +430,7 @@ async function resetAntenna() {
 	name.value = savedAntenna.value.name;
 	src.value = savedAntenna.value.src;
 	userListId.value = savedAntenna.value.userListId;
+	relayId.value = savedAntenna.value.relayId;
 	users.value = savedAntenna.value.users.join('\n');
 	keywords.value = savedAntenna.value.keywords.map(x => [...x]);
 	excludeKeywords.value = savedAntenna.value.excludeKeywords.map(x => [...x]);

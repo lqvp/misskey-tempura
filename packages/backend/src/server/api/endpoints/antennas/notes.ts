@@ -270,6 +270,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		if (antenna.src === 'list') {
 			if (antenna.userListId == null) return [];
 			query.andWhere('note.userId IN (SELECT "userId" FROM "user_list_membership" WHERE "userListId" = :backfillUserListId)', { backfillUserListId: antenna.userListId });
+		} else if (antenna.src === 'relay') {
+			if (antenna.relayId == null) return [];
+			const relayNoteIds = await this.fanoutTimelineService.get(`relayTimeline:${antenna.relayId}`);
+			if (relayNoteIds.length === 0) return [];
+			query.andWhere('note.id IN (:...relayNoteIds)', { relayNoteIds });
+		} else if (antenna.src === 'local') {
+			query.andWhere('note.visibility = \'public\'')
+				.andWhere('note.userHost IS NULL')
+				.andWhere('note.channelId IS NULL');
+		} else if (antenna.src === 'global') {
+			query.andWhere(new Brackets(qb => {
+				qb.orWhere('note.visibility = \'public\'');
+				qb.orWhere('note.visibility = \'public_non_ltl\'');
+			})).andWhere('note.channelId IS NULL');
 		}
 
 		this.queryService.generateVisibilityQuery(query, me);

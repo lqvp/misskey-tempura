@@ -11,6 +11,7 @@ import { GlobalEventService } from '../../src/core/GlobalEventService.js';
 import { UtilityService } from '../../src/core/UtilityService.js';
 import { FanoutTimelineService } from '../../src/core/FanoutTimelineService.js';
 import { CacheService } from '../../src/core/CacheService.js';
+import { ChannelFollowingService } from '../../src/core/ChannelFollowingService.js';
 
 describe('AntennaService', () => {
 	let antennaService: AntennaService;
@@ -27,7 +28,8 @@ describe('AntennaService', () => {
 	};
 	const mockUtilityService = { getFullApAccount: vi.fn() };
 	const mockGlobalEventService = { publishAntennaStream: vi.fn() };
-	const mockFanoutTimelineService = { push: vi.fn() };
+	const mockFanoutTimelineService = { push: vi.fn(), exists: vi.fn() };
+	const mockChannelFollowingService = { userFollowingChannelsCache: { fetch: vi.fn(async () => new Set<string>()) } };
 
 	beforeEach(async () => {
 		const module: TestingModule = await Test.createTestingModule({
@@ -39,6 +41,7 @@ describe('AntennaService', () => {
 				{ provide: DI.userListMembershipsRepository, useValue: mockUserListMembershipsRepository },
 				{ provide: LoggerService, useValue: { getLogger: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }) } },
 				{ provide: CacheService, useValue: mockCacheService },
+				{ provide: ChannelFollowingService, useValue: mockChannelFollowingService },
 				{ provide: UtilityService, useValue: mockUtilityService },
 				{ provide: GlobalEventService, useValue: mockGlobalEventService },
 				{ provide: FanoutTimelineService, useValue: mockFanoutTimelineService },
@@ -150,6 +153,55 @@ describe('AntennaService', () => {
 			const note = { ...mockNote, text: 'apple', cw: 'pie recipe' };
 			const result = await antennaService.checkHitAntenna(antenna, note, mockUser);
 			expect(result).toBe(true);
+		});
+
+		it('local source matches local public channel-less notes only', async () => {
+			const antenna = { ...baseAntenna, src: 'local', keywords: [['apple']] };
+			const localNote = { ...mockNote, visibility: 'public', channelId: null };
+			expect(await antennaService.checkHitAntenna(antenna, localNote, mockUser)).toBe(true);
+			expect(await antennaService.checkHitAntenna(antenna, { ...localNote, visibility: 'public_non_ltl' }, mockUser)).toBe(false);
+			expect(await antennaService.checkHitAntenna(antenna, { ...localNote, visibility: 'home' }, mockUser)).toBe(false);
+			expect(await antennaService.checkHitAntenna(antenna, { ...localNote, channelId: 'ch1' }, mockUser)).toBe(false);
+			expect(await antennaService.checkHitAntenna(antenna, localNote, { ...mockUser, host: 'remote.example' })).toBe(false);
+		});
+
+		it('global source matches public and public_non_ltl channel-less notes', async () => {
+			const antenna = { ...baseAntenna, src: 'global', keywords: [['apple']] };
+			const publicNote = { ...mockNote, visibility: 'public', channelId: null };
+			expect(await antennaService.checkHitAntenna(antenna, publicNote, mockUser)).toBe(true);
+			expect(await antennaService.checkHitAntenna(antenna, { ...publicNote, visibility: 'public_non_ltl' }, mockUser)).toBe(true);
+			expect(await antennaService.checkHitAntenna(antenna, { ...publicNote, visibility: 'home' }, mockUser)).toBe(false);
+			expect(await antennaService.checkHitAntenna(antenna, { ...publicNote, channelId: 'ch1' }, mockUser)).toBe(false);
+			expect(await antennaService.checkHitAntenna(antenna, publicNote, { ...mockUser, host: 'remote.example' })).toBe(true);
+		});
+
+		it('home source matches own and followed users', async () => {
+			const antenna = { ...baseAntenna, src: 'home', keywords: [['apple']] };
+			const note = { ...mockNote, visibility: 'home', channelId: null };
+			mockCacheService.userFollowingsCache.fetch.mockResolvedValue({ u1: {} });
+			expect(await antennaService.checkHitAntenna(antenna, note, mockUser)).toBe(true);
+			mockCacheService.userFollowingsCache.fetch.mockResolvedValue({});
+			expect(await antennaService.checkHitAntenna(antenna, note, mockUser)).toBe(false);
+			expect(await antennaService.checkHitAntenna(antenna, { ...note, userId: 'me' }, { ...mockUser, id: 'me' })).toBe(true);
+		});
+
+		it('social source matches home or local timeline sources', async () => {
+			const antenna = { ...baseAntenna, src: 'social', keywords: [['apple']] };
+			const note = { ...mockNote, visibility: 'public', channelId: null };
+			mockCacheService.userFollowingsCache.fetch.mockResolvedValue({});
+			expect(await antennaService.checkHitAntenna(antenna, note, mockUser)).toBe(true);
+			expect(await antennaService.checkHitAntenna(antenna, note, { ...mockUser, host: 'remote.example' })).toBe(false);
+			mockCacheService.userFollowingsCache.fetch.mockResolvedValue({ u1: {} });
+			expect(await antennaService.checkHitAntenna(antenna, note, { ...mockUser, host: 'remote.example' })).toBe(true);
+		});
+
+		it('relay source requires membership in the selected relay timeline', async () => {
+			const antenna = { ...baseAntenna, src: 'relay', relayId: 'relay1', keywords: [['apple']] };
+			mockFanoutTimelineService.exists.mockResolvedValue(true);
+			expect(await antennaService.checkHitAntenna(antenna, mockNote, mockUser)).toBe(true);
+			expect(mockFanoutTimelineService.exists).toHaveBeenCalledWith('relayTimeline:relay1', 'note1');
+			mockFanoutTimelineService.exists.mockResolvedValue(false);
+			expect(await antennaService.checkHitAntenna(antenna, mockNote, mockUser)).toBe(false);
 		});
 	});
 

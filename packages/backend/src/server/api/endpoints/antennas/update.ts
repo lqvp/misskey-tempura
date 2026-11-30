@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MiAntenna } from '@/models/Antenna.js';
 import { MiUserList } from '@/models/UserList.js';
+import { MiRelay } from '@/models/Relay.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AntennaEntityService } from '@/core/entities/AntennaEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -34,6 +35,12 @@ export const meta = {
 			message: 'No such user list.',
 			code: 'NO_SUCH_USER_LIST',
 			id: '1c6b35c9-943e-48c2-81e4-2844989407f7',
+		},
+
+		noSuchRelay: {
+			message: 'No such relay.',
+			code: 'NO_SUCH_RELAY',
+			id: '6b63e28a-3f83-46bf-b10f-b2371ee575d5',
 		},
 
 		emptyKeyword: {
@@ -67,8 +74,9 @@ export const paramDef = {
 	properties: {
 		antennaId: { type: 'string', format: 'misskey:id' },
 		name: { type: 'string', minLength: 1, maxLength: 100 },
-		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist'] },
+		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist', 'local', 'social', 'global', 'relay'] },
 		userListId: { type: 'string', format: 'misskey:id', nullable: true },
+		relayId: { type: 'string', format: 'misskey:id', nullable: true },
 		// ここでは maxItems/maxLength を課さない。上限を超えたアンテナは従来のAPIで保存できているため、
 		// paramDef で弾くと名前だけの変更も通らなくなる。上限はハンドラで「既存の超過分は維持可」として判定する
 		keywords: { type: 'array', items: {
@@ -112,11 +120,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private globalEventService: GlobalEventService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (ps.keywords && ps.excludeKeywords) {
-				if (ps.keywords.flat().every(x => x === '') && ps.excludeKeywords.flat().every(x => x === '')) {
-					throw new ApiError(meta.errors.emptyKeyword);
-				}
-			}
 			// モード切替とキーワード更新の並行リクエストで不正な式が保存されないよう、
 			// 読み取り・検証・更新を行ロックつきの同一トランザクションで行う
 			const antenna = await this.db.transaction(async (tx) => {
@@ -169,18 +172,43 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					}
 				}
 
+				let relay;
+
+				if (ps.relayId != null) {
+					relay = await tx.findOne(MiRelay, {
+						where: { id: ps.relayId, status: 'accepted' },
+					});
+
+					if (relay == null) {
+						throw new ApiError(meta.errors.noSuchRelay);
+					}
+				}
+
 				// 更新後のsrcがlistなら、更新後のuserListIdが必須。null のままだと判定系が常に false を返し、
 				// 「保存はできるが永遠に何も流れない」アンテナになるため、更新時に弾く
 				const nextSrc = ps.src ?? locked.src;
+				const sourceAllowsEmptyKeywords = ['home', 'list', 'local', 'social', 'global', 'relay'].includes(nextSrc);
+				const nextKeywordValues = ps.keywords ?? locked.keywords;
+				const nextExcludeKeywordValues = ps.excludeKeywords ?? locked.excludeKeywords;
+				if (!sourceAllowsEmptyKeywords && nextKeywordValues.flat().every(x => x === '') && nextExcludeKeywordValues.flat().every(x => x === '')) {
+					throw new ApiError(meta.errors.emptyKeyword);
+				}
+
 				const nextUserListId = ps.userListId !== undefined ? userList?.id ?? null : locked.userListId;
 				if (nextSrc === 'list' && nextUserListId == null) {
 					throw new ApiError(meta.errors.noSuchUserList);
+				}
+
+				const nextRelayId = ps.relayId !== undefined ? relay?.id ?? null : locked.relayId;
+				if (nextSrc === 'relay' && nextRelayId == null) {
+					throw new ApiError(meta.errors.noSuchRelay);
 				}
 
 				await tx.update(MiAntenna, locked.id, {
 					name: ps.name,
 					src: ps.src,
 					userListId: ps.userListId !== undefined ? userList ? userList.id : null : undefined,
+					relayId: ps.relayId !== undefined ? relay ? relay.id : null : undefined,
 					keywords: ps.keywords,
 					excludeKeywords: ps.excludeKeywords,
 					mustExcludeKeywords: ps.mustExcludeKeywords,
