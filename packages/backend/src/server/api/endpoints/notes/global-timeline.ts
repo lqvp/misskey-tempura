@@ -7,7 +7,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Brackets } from 'typeorm';
 import type { MiMeta, NotesRepository } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
-import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -150,10 +149,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const packedTimeline = await this.noteEntityService.packMany(timeline, me);
 			if (me != null || this.serverSettings.allowAnonymousLocalTimeline) return packedTimeline;
 
-			return packedTimeline.flatMap(note => {
-				if (isRenotePacked(note) && !isQuotePacked(note) && note.renote?.user.host == null) return [];
+			return packedTimeline.map(note => {
 				hideEmbeddedLocalNotes(note, this.noteEntityService);
-				return [note];
+				return note;
 			});
 		});
 	}
