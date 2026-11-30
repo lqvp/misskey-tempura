@@ -33,7 +33,10 @@ export class Cache<T> {
 
 	public delete() {
 		this.cachedAt = null;
-		this.value.value = undefined;
+	}
+
+	public getCached(): T | undefined {
+		return this.get();
 	}
 
 	/**

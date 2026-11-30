@@ -10,7 +10,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 export const clipsCache = new Cache<Misskey.entities.Clip[]>(1000 * 60 * 30, () => misskeyApi('clips/list', { limit: 30 }));
 
 export function updateCachedClipNotesCount(clipId: string, delta: number): void {
-	const clips = clipsCache.value.value;
+	const clips = clipsCache.getCached();
 	if (clips == null) return;
 	clipsCache.set(clips.map(clip => clip.id === clipId ? {
 		...clip,
