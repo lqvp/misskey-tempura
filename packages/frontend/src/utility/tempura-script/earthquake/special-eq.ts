@@ -35,17 +35,9 @@ export function validateWolfxSpecialEqData(input: unknown): input is WolfxSpecia
 	return true;
 }
 
-function reportKey(report: WolfxSpecialEqReport): string {
+function reportKey(report: WolfxSpecialEqReport, appendix = ''): string {
 	if (report.id != null) return String(report.id);
-	return JSON.stringify([
-		report.product ?? '',
-		report.time ?? '',
-		report.eventIds ?? [],
-		report.kind ?? '',
-		report.code ?? '',
-		report.label ?? '',
-		report.title ?? '',
-	]);
+	return signature(report, appendix);
 }
 
 function signature(report: WolfxSpecialEqReport, appendix = ''): string {
@@ -93,7 +85,7 @@ function remember(data: WolfxSpecialEqData): void {
 	const appendices = data.appendices ?? [];
 	(data.reports ?? []).forEach(report => {
 		const appendix = typeof report.appendix === 'number' ? appendices[report.appendix] ?? '' : '';
-		trackedReports.set(reportKey(report), signature(report, appendix));
+		trackedReports.set(reportKey(report, appendix), signature(report, appendix));
 	});
 }
 
@@ -150,8 +142,8 @@ export function processWolfxSpecialEqData(input: unknown, now = Date.now()): voi
 
 	const appendices = input.appendices ?? [];
 	(input.reports ?? []).forEach(report => {
-		const key = reportKey(report);
 		const appendix = typeof report.appendix === 'number' ? appendices[report.appendix] ?? '' : '';
+		const key = reportKey(report, appendix);
 		const nextSignature = signature(report, appendix);
 		if (trackedReports.get(key) === nextSignature) return;
 

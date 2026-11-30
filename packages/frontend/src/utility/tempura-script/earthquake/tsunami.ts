@@ -181,7 +181,10 @@ export function processWolfxTsunamiData(input: unknown, now = Date.now()): void 
 
 	const key = resolveEventKey(input);
 	const nextSignature = signature(input);
-	const existing = events.get(key);
+	const prior = events.get(key);
+	const reportIds = [...new Set([...(prior?.reportIds ?? []), ...(input.report?.id ? [input.report.id] : [])])];
+	const existing = prior == null ? prior : { ...prior, reportIds };
+	if (prior != null && reportIds.length !== prior.reportIds.length) events.set(key, { ...prior, reportIds });
 	if (existing?.signature === nextSignature) return;
 
 	const level = highestLevel(input.areas);
