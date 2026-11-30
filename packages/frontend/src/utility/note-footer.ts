@@ -193,7 +193,8 @@ export function normalizeNoteFooterActions(actions: readonly string[]): NoteFoot
 
 export function getEffectiveNoteFooterActions(actions: readonly string[], showClipButtonInNoteFooter: boolean): NoteFooterActionKey[] {
 	const normalized = normalizeNoteFooterActions(actions);
-	if (!showClipButtonInNoteFooter || normalized.includes('clip')) return normalized;
+	if (!showClipButtonInNoteFooter) return normalized.filter(action => action !== 'clip');
+	if (normalized.includes('clip')) return normalized;
 
 	const menuIndex = normalized.indexOf('menu');
 	if (menuIndex === -1) return [...normalized, 'clip'];

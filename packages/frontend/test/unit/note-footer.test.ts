@@ -20,6 +20,10 @@ describe('note-footer', () => {
 		assert.deepEqual(getEffectiveNoteFooterActions(['clip', 'reply', 'menu'], true), ['clip', 'reply', 'menu']);
 	});
 
+	test('legacy switch hides explicitly configured clip button', () => {
+		assert.deepEqual(getEffectiveNoteFooterActions(['clip', 'reply', 'menu'], false), ['reply', 'menu']);
+	});
+
 	test('appends legacy clip button when menu is hidden', () => {
 		assert.deepEqual(getEffectiveNoteFooterActions(['reply', 'reaction'], true), ['reply', 'reaction', 'clip']);
 	});
