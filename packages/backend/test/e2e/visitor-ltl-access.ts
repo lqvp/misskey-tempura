@@ -7,7 +7,8 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { beforeAll, describe, test } from 'vitest';
-import { api, post, signup } from '../utils.js';
+import { MiNote } from '@/models/_.js';
+import { api, initTestDb, post, signup } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 // ローカル投稿の匿名タイムライン公開はサーバー設定のフラグ(既定 off)で制御されること。
@@ -71,6 +72,17 @@ describe('visitor local timeline switch', () => {
 		const quote = await post(remoteQuoteUser, { text: 'remote quote target', renoteId: note.id });
 		const reply = await post(remoteReplyUser, { text: 'remote reply target', replyId: note.id });
 		const quoteAndReply = await post(remoteQuoteUser, { text: 'remote quote reply target', renoteId: note.id, replyId: note.id });
+		const titledQuote = await post(remoteReplyUser, { renoteId: note.id });
+		const db = await initTestDb(true);
+		try {
+			await db.getRepository(MiNote).update({ id: titledQuote.id }, {
+				name: 'remote title',
+				url: 'https://remote.example/notes/titled-quote',
+				uri: 'https://remote.example/notes/titled-quote',
+			});
+		} finally {
+			await db.destroy();
+		}
 		const newestBoost = await post(remoteUser, { renoteId: note.id });
 
 		const res = await api('notes/global-timeline', { limit: 100 });
@@ -91,6 +103,11 @@ describe('visitor local timeline switch', () => {
 		assert.ok(packedQuoteAndReply);
 		assert.strictEqual(packedQuoteAndReply.renote?.text, null);
 		assert.strictEqual(packedQuoteAndReply.reply?.text, null);
+
+		const packedTitledQuote = notes.find(n => n.id === titledQuote.id);
+		assert.ok(packedTitledQuote);
+		assert.ok(packedTitledQuote.text?.includes('remote title'));
+		assert.strictEqual(packedTitledQuote.renote?.text, null);
 
 		const firstPage = await api('notes/global-timeline', { limit: 1 });
 		assert.strictEqual(firstPage.status, 200);
