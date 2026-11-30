@@ -170,7 +170,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -203,10 +203,18 @@ const enableLikeConfirm = prefer.model('enableLikeConfirm');
 const showInstanceTickerSoftwareName = prefer.model('showInstanceTickerSoftwareName');
 const showInstanceTickerVersion = prefer.model('showInstanceTickerVersion');
 
-const footerItems = ref<{ id: string; type: NoteFooterActionKey }[]>(getEffectiveNoteFooterActions(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter).map(x => ({
-	id: Math.random().toString(),
-	type: x,
-})));
+function createFooterItems(actions: readonly string[], showClipButtonInNoteFooter: boolean): { id: string; type: NoteFooterActionKey }[] {
+	return getEffectiveNoteFooterActions(actions, showClipButtonInNoteFooter).map(x => ({
+		id: Math.random().toString(),
+		type: x,
+	}));
+}
+
+const footerItems = ref(createFooterItems(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter));
+
+watch([prefer.r.noteFooterActions, prefer.r.showClipButtonInNoteFooter], ([actions, showClipButtonInNoteFooter]) => {
+	footerItems.value = createFooterItems(actions, showClipButtonInNoteFooter);
+});
 
 async function addFooterItem() {
 	const currentItems = footerItems.value.map(x => x.type);
