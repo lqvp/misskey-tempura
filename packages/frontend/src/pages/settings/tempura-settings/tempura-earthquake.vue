@@ -85,6 +85,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkSwitch>
 							</MkPreferenceContainer>
 						</SearchMarker>
+
+						<SearchMarker :keywords="['earthquake', 'information', 'confirmed']">
+							<MkPreferenceContainer k="enableEarthquakeInfoNotification">
+								<MkSwitch v-model="enableEarthquakeInfoNotification">
+									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.earthquakeInfoNotification }}</SearchLabel></template>
+									<template #caption>{{ i18n.ts._earthquakeWarning.earthquakeInfoNotificationCaption }}</template>
+								</MkSwitch>
+							</MkPreferenceContainer>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['earthquake', 'special', 'nankai', 'hokkaido', 'sanriku']">
+							<MkPreferenceContainer k="enableSpecialEqNotification">
+								<MkSwitch v-model="enableSpecialEqNotification">
+									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.specialEqNotification }}</SearchLabel></template>
+									<template #caption>{{ i18n.ts._earthquakeWarning.specialEqNotificationCaption }}</template>
+								</MkSwitch>
+							</MkPreferenceContainer>
+						</SearchMarker>
 					</div>
 				</FormSection>
 			</SearchMarker>
@@ -322,6 +340,8 @@ const enableEarthquakeWarning = computed({
 
 const enableTsunamiWarning = prefer.model('enableTsunamiWarning');
 const enableTsunamiForecastNotification = prefer.model('enableTsunamiForecastNotification');
+const enableEarthquakeInfoNotification = prefer.model('enableEarthquakeInfoNotification');
+const enableSpecialEqNotification = prefer.model('enableSpecialEqNotification');
 
 const earthquakeWarningIntensity = computed({
 	get: () => prefer.r.earthquakeWarningIntensity.value,

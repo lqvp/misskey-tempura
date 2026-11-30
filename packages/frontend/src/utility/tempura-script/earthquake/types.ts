@@ -73,6 +73,7 @@ export interface EarthquakeListEntry {
 	location: string;
 	magnitude: string;
 	shindo: string;
+	max_lpgm?: string;
 	depth: string;
 	latitude: string;
 	longitude: string;
@@ -124,6 +125,30 @@ export interface WolfxTsunamiData {
 		text?: string;
 	};
 	text?: string;
+	md5?: string;
+}
+
+export interface WolfxSpecialEqReport {
+	id?: string;
+	product?: string;
+	time?: string | null;
+	status?: string;
+	eventIds?: string[];
+	kind?: string;
+	code?: string;
+	label?: string;
+	title?: string;
+	text?: string;
+	notice?: string;
+	next?: string;
+	appendix?: number;
+}
+
+/** Wolfx `jma_special_eq` の最新スナップショット。 */
+export interface WolfxSpecialEqData {
+	type: 'jma_special_eq';
+	reports?: WolfxSpecialEqReport[];
+	appendices?: string[];
 	md5?: string;
 }
 

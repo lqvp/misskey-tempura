@@ -784,6 +784,12 @@ export const PREF_DEF = definePreferences({
 	enableTsunamiForecastNotification: {
 		default: false,
 	},
+	enableEarthquakeInfoNotification: {
+		default: false,
+	},
+	enableSpecialEqNotification: {
+		default: true,
+	},
 	useNoteVisibilityColoring: {
 		default: false,
 	},

@@ -7,7 +7,9 @@ import { prefer } from '@/preferences.js';
 import { toast } from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { showEarthquakeAlert } from './alert.js';
+import { processWolfxEarthquakeInfoData } from './earthquake-info.js';
 import { addToConnectionLog, addToDataLog } from './logs.js';
+import { processWolfxSpecialEqData } from './special-eq.js';
 import { processWolfxTsunamiData } from './tsunami.js';
 import { isWolfxHeartbeat, isWolfxPong, normalizeWolfxEarthquakeData } from './validation.js';
 
@@ -281,6 +283,18 @@ const sockets: WolfxManagedSocket[] = [
 		url: 'wss://ws-api.wolfx.jp/jma_tsunami',
 		isEnabled: () => prefer.s.enableTsunamiWarning,
 		handlePayload: processWolfxTsunamiData,
+	}),
+	new WolfxManagedSocket({
+		label: 'jma_eqlist',
+		url: 'wss://ws-api.wolfx.jp/jma_eqlist',
+		isEnabled: () => prefer.s.enableEarthquakeInfoNotification,
+		handlePayload: processWolfxEarthquakeInfoData,
+	}),
+	new WolfxManagedSocket({
+		label: 'jma_special_eq',
+		url: 'wss://ws-api.wolfx.jp/jma_special_eq',
+		isEnabled: () => prefer.s.enableSpecialEqNotification,
+		handlePayload: processWolfxSpecialEqData,
 	}),
 ];
 

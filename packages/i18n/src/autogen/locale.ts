@@ -16358,6 +16358,22 @@ export interface Locale extends ILocale {
          */
         "tsunamiForecastNotificationCaption": string;
         /**
+         * 確定した地震情報を通知
+         */
+        "earthquakeInfoNotification": string;
+        /**
+         * 緊急地震速報とは別に、気象庁の確定した震源・震度情報を通知します。震度しきい値の設定を共用します
+         */
+        "earthquakeInfoNotificationCaption": string;
+        /**
+         * 特別地震情報を通知
+         */
+        "specialEqNotification": string;
+        /**
+         * 南海トラフ地震臨時情報や後発地震注意情報など、重要な地震関連情報を通知します
+         */
+        "specialEqNotificationCaption": string;
+        /**
          * 接続
          */
         "connection": string;
