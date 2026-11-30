@@ -532,7 +532,10 @@ export class SearchService {
 
 		this.queryService.generateBlockedHostQueryForNote(query);
 		this.queryService.generateSuspendedUserQueryForNote(query);
-		if (me) this.queryService.generateMutedUserQueryForNotes(query, me);
+		if (me) {
+			this.queryService.generateMutedUserQueryForNotes(query, me);
+			this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote' });
+		}
 		// The Meilisearch index carries no per-caller visibility fields, so the
 		// per-caller visibility gate must be applied to the fetch query itself.
 		// This mirrors the sqlLike/sqlPgroonga provider path (generateVisibilityQuery),
