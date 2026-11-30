@@ -7800,11 +7800,11 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousFeatured_description": string;
         /**
-         * ローカルタイムラインの匿名公開
+         * ローカル投稿の匿名タイムライン公開
          */
         "allowAnonymousLocalTimeline": string;
         /**
-         * 有効にすると、ログインしていない人もローカルタイムライン(/api/notes/local-timeline)を取得できます。初期値は無効です。リアルタイム購読(stream)は従来どおりロールポリシー ltlAvailable で制御されます。
+         * 有効にすると、ログインしていない人もローカルタイムライン(/api/notes/local-timeline)を取得でき、ストリーミングやグローバルタイムラインにもローカル投稿が含まれます。無効の場合、匿名のタイムライン経路ではローカルユーザーの投稿を除外します。初期値は無効です。
          */
         "allowAnonymousLocalTimeline_description": string;
         /**

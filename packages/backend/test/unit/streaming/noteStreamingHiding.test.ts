@@ -21,8 +21,8 @@ const mkNote = (id: string, extra: Record<string, unknown> = {}) => ({
 	...extra,
 });
 
-const meta = (ugcVisibilityForVisitor: 'all' | 'local' | 'none') => ({
-	fetch: async () => ({ ugcVisibilityForVisitor }),
+const meta = (ugcVisibilityForVisitor: 'all' | 'local' | 'none', allowAnonymousLocalTimeline = true) => ({
+	fetch: async () => ({ ugcVisibilityForVisitor, allowAnonymousLocalTimeline }),
 });
 
 const entity = (shouldHide = false) => ({
@@ -65,6 +65,19 @@ describe('NoteStreamingHidingService reaction cache gating', () => {
 		const svc = new NoteStreamingHidingService(entity() as any, meta('local') as any);
 		expect(await svc.filter(remote as any, null)).toBeNull();
 		expect(await svc.filter(mkNote('a') as any, null)).not.toBeNull();
+	});
+
+	test('anonymous + local timeline gate off: local note suppressed and remote note passes', async () => {
+		const remote = mkNote('remote');
+		(remote as any).user = mkUser('remote-u', 'remote.example');
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all', false) as any);
+		expect(await svc.filter(mkNote('local') as any, null)).toBeNull();
+		expect(await svc.filter(remote as any, null)).not.toBeNull();
+	});
+
+	test('authenticated + local timeline gate off: local note passes', async () => {
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all', false) as any);
+		expect(await svc.filter(mkNote('local') as any, 'me')).not.toBeNull();
 	});
 
 	test('anonymous + hidden note: hideNote path still strips cache', async () => {

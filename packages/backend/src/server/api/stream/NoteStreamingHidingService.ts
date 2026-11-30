@@ -47,6 +47,7 @@ export class NoteStreamingHidingService {
 			const meta = await this.metaService.fetch();
 			if (meta.ugcVisibilityForVisitor === 'none') return null;
 			if (meta.ugcVisibilityForVisitor === 'local' && note.user.host != null) return null;
+			if (!meta.allowAnonymousLocalTimeline && note.user.host == null) return null;
 		}
 
 		const renoteChain = this.collectRenoteChain(note);
