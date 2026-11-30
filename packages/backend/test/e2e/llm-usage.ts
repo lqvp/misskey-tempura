@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import { IdService } from '@/core/IdService.js';
-import { LlmUsageService } from '@/core/LlmUsageService.js';
+import { LlmUsageService, llmUsageRetentionLockKey } from '@/core/LlmUsageService.js';
 import { MiLlmUsageDaily } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type { LlmUsageDailyRepository, MiMeta } from '@/models/_.js';
@@ -174,6 +174,72 @@ describe('LLM usage statistics', () => {
 		} finally {
 			await api('admin/update-meta', { llmUsageRetentionMonths: originalRetentionMonths }, admin);
 			await db.destroy();
+		}
+	});
+
+	test('保存期間延長の commit を待った清掃は延長後の設定を使う', async () => {
+		const db = await initTestDb(true);
+		const lockDb = await initTestDb(true);
+		const queryRunner = lockDb.createQueryRunner();
+		let cleanupPromise: Promise<void> | null = null;
+
+		try {
+			const repository = db.getRepository(MiLlmUsageDaily);
+			const cleanupDate = new Date(Date.UTC(year, month - 3, 1)).toISOString().slice(0, 10);
+			await repository.insert({
+				id: 'llmusagetest00000000000003',
+				date: cleanupDate,
+				userId: user.id,
+				purpose: 'other',
+				model: 'cleanup-lock-model',
+				requests: '1',
+				successes: '1',
+				failures: '0',
+				inputTokens: '0',
+				inputTokenSamples: '0',
+				outputTokens: '0',
+				outputTokenSamples: '0',
+				thinkingTokens: '0',
+				thinkingTokenSamples: '0',
+				cachedTokens: '0',
+				cachedTokenSamples: '0',
+				totalTokens: '0',
+				totalTokenSamples: '0',
+			});
+
+			await queryRunner.connect();
+			await queryRunner.startTransaction();
+			await queryRunner.query('SELECT pg_advisory_xact_lock(hashtext($1))', [llmUsageRetentionLockKey]);
+			await queryRunner.query('UPDATE "meta" SET "llmUsageRetentionMonths" = 0');
+
+			const service = new LlmUsageService(
+				repository as LlmUsageDailyRepository,
+				{ llmUsageRetentionMonths: 1, llmUsageStartedAt: new Date() } as MiMeta,
+				new IdService({ id: 'aid' } as Config),
+			);
+			let cleanupSettled = false;
+			cleanupPromise = service.cleanup(new Date()).then(() => {
+				cleanupSettled = true;
+			});
+			await new Promise(resolve => setTimeout(resolve, 100));
+			assert.strictEqual(cleanupSettled, false);
+
+			await queryRunner.commitTransaction();
+			await cleanupPromise;
+			assert.notStrictEqual(await repository.findOneBy({ id: 'llmusagetest00000000000003' }), null);
+		} finally {
+			if (queryRunner.isTransactionActive) {
+				await queryRunner.rollbackTransaction();
+			}
+			if (!queryRunner.isReleased) {
+				await queryRunner.release();
+			}
+			if (cleanupPromise != null) {
+				await cleanupPromise.catch(() => undefined);
+			}
+			await api('admin/update-meta', { llmUsageRetentionMonths: originalRetentionMonths }, admin);
+			await db.destroy();
+			await lockDb.destroy();
 		}
 	});
 
