@@ -133,39 +133,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</template>
 			</MkReactionsViewer>
 			<footer :class="$style.footer">
-				<button :class="$style.footerButton" class="_button" @click="reply()">
-					<i class="ti ti-arrow-back-up"></i>
-					<p v-if="appearNote.repliesCount > 0" :class="$style.footerButtonCount">{{ number(appearNote.repliesCount) }}</p>
-				</button>
-				<button
-					v-if="canRenote"
-					ref="renoteButton"
-					:class="$style.footerButton"
-					class="_button"
-					@mousedown.prevent="renote()"
-				>
-					<i class="ti ti-repeat"></i>
-					<p v-if="appearNote.renoteCount > 0" :class="$style.footerButtonCount">{{ number(appearNote.renoteCount) }}</p>
-				</button>
-				<button v-else :class="$style.footerButton" class="_button" disabled>
-					<i class="ti ti-ban"></i>
-				</button>
-				<button v-if="appearNote.reactionAcceptance !== 'likeOnly' && $appearNote.myReaction == null && prefer.s.showLikeButton" ref="heartReactButton" v-tooltip="i18n.ts.like" :class="$style.footerButton" class="_button" @click="handleToggleHeartReact()">
-					<i class="ti ti-heart"></i>
-				</button>
-				<button ref="reactButton" :class="$style.footerButton" class="_button" @click="handleToggleReact()">
-					<i v-if="appearNote.reactionAcceptance === 'likeOnly' && $appearNote.myReaction != null" class="ti ti-heart-filled" style="color: var(--MI_THEME-love);"></i>
-					<i v-else-if="$appearNote.myReaction != null" class="ti ti-minus" style="color: var(--MI_THEME-accent);"></i>
-					<i v-else-if="appearNote.reactionAcceptance === 'likeOnly'" class="ti ti-heart"></i>
-					<i v-else class="ti ti-mood-plus"></i>
-					<p v-if="(appearNote.reactionAcceptance === 'likeOnly' || prefer.s.showReactionsCount) && $appearNote.reactionCount > 0" :class="$style.footerButtonCount">{{ number($appearNote.reactionCount) }}</p>
-				</button>
-				<button v-if="prefer.s.showClipButtonInNoteFooter" ref="clipButton" :class="$style.footerButton" class="_button" @mousedown.prevent="clip()">
-					<i class="ti ti-paperclip"></i>
-				</button>
-				<button ref="menuButton" :class="$style.footerButton" class="_button" @mousedown.prevent="showMenu()">
-					<i class="ti ti-dots"></i>
-				</button>
+				<MkNoteFooter
+					:note="appearNote"
+					:reactiveNote="$appearNote"
+					:canRenote="canRenote"
+					:buttonClass="$style.footerButton"
+					:countClass="$style.footerButtonCount"
+					:currentClip="currentClip"
+					:currentAntenna="currentAntenna"
+					:registerButtonRef="registerFooterButtonRef"
+					@reply="reply()"
+					@renote="renote()"
+					@toggleReact="handleToggleReact()"
+					@toggleHeartReact="handleToggleHeartReact()"
+					@clip="clip()"
+					@menu="showMenu()"
+					@menuAction="runFooterMenuAction"
+				/>
 			</footer>
 		</div>
 	</article>
@@ -215,7 +199,6 @@ import { userPage } from '@@/js/user.js';
 import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { focusPrev, focusNext } from '@/utility/focus.js';
-import number from '@/filters/number.js';
 import { DI } from '@/di.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
@@ -230,7 +213,9 @@ import MkPoll from '@/components/MkPoll.vue';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
 import MkVisibilityColoring from '@/components/MkVisibilityColoring.vue';
+import MkNoteFooter from '@/components/MkNoteFooter.vue';
 import { useViewedRenotes } from '@/composables/useViewedRenotes.js';
+import type { NoteFooterActionKey } from '@/utility/note-footer.js';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
@@ -257,12 +242,12 @@ const currentAntenna = inject<Ref<Misskey.entities.Antenna | null> | null>('curr
 
 // Template Refsの定義
 const rootEl = useTemplateRef('rootEl');
-const menuButton = useTemplateRef('menuButton');
-const renoteButton = useTemplateRef('renoteButton');
+const menuButton = ref<HTMLElement | null>(null);
+const renoteButton = ref<HTMLElement | null>(null);
 const renoteTime = useTemplateRef('renoteTime');
-const reactButton = useTemplateRef('reactButton');
-const heartReactButton = useTemplateRef('heartReactButton');
-const clipButton = useTemplateRef('clipButton');
+const reactButton = ref<HTMLElement | null>(null);
+const heartReactButton = ref<HTMLElement | null>(null);
+const clipButton = ref<HTMLElement | null>(null);
 const galleryEl = useTemplateRef('galleryEl');
 
 // コンポーサブルの呼び出し
@@ -294,6 +279,7 @@ const {
 	onContextmenu,
 	showMenu,
 	clip,
+	runFooterMenuAction,
 	showRenoteMenu,
 	blur,
 } = useNote(props, {
@@ -311,6 +297,27 @@ const {
 	currentClip,
 	currentAntenna,
 });
+
+function registerFooterButtonRef(action: NoteFooterActionKey, el: unknown) {
+	const element = el as HTMLElement | null;
+	switch (action) {
+		case 'renote':
+			renoteButton.value = element;
+			break;
+		case 'like':
+			heartReactButton.value = element;
+			break;
+		case 'reaction':
+			reactButton.value = element;
+			break;
+		case 'clip':
+			clipButton.value = element;
+			break;
+		case 'menu':
+			menuButton.value = element;
+			break;
+	}
+}
 
 // provide
 provide(DI.mfmEmojiReactCallback, reactViaMfmEmoji);
@@ -445,7 +452,7 @@ const keymap = {
 		z-index: 1;
 	}
 
-	&:hover > .article > .main > .footer > .footerButton {
+	&:hover > .article > .main > .footer .footerButton {
 		color: var(--MI_THEME-fg);
 	}
 

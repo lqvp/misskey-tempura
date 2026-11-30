@@ -15742,6 +15742,18 @@ export interface Locale extends ILocale {
          */
         "notesReaction": string;
         /**
+         * ノート下部のボタン
+         */
+        "notesFooterActions": string;
+        /**
+         * ノート下部に表示するボタンの並び替えができます。項目をクリックすると削除できます。メニュー内の操作も追加できますが、メニュー自体の表示内容は変わりません。
+         */
+        "notesFooterActionsDescription": string;
+        /**
+         * メニューボタンを非表示にすると、削除や通報など一部の操作へアクセスしにくくなります。削除しますか？
+         */
+        "noteFooterMenuRemoveConfirm": string;
+        /**
          * タイムラインとタブの非表示
          */
         "timelineHide": string;

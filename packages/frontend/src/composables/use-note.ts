@@ -18,7 +18,7 @@ import * as sound from '@/utility/sound.js';
 import * as os from '@/os.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
-import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
+import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu, runNoteFooterMenuAction } from '@/utility/get-note-menu.js';
 import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
@@ -454,6 +454,17 @@ export function useNote(
 		}), els.clipButton?.value).then(focus);
 	}
 
+	async function runFooterMenuAction(action: string, ev: MouseEvent): Promise<void> {
+		if (props.mock) return;
+		await runNoteFooterMenuAction({
+			note: rawNote,
+			translating,
+			translation,
+			currentClip: currentClip?.value,
+			currentAntenna: currentAntenna?.value ?? undefined,
+		}, action, ev);
+	}
+
 	async function showRenoteMenu() {
 		if (props.mock) return;
 		const isLoggedIn = await pleaseLogin({ openOnRemote: pleaseLoginContext });
@@ -541,6 +552,7 @@ export function useNote(
 		onContextmenu,
 		showMenu,
 		clip,
+		runFooterMenuAction,
 		showRenoteMenu,
 		focus,
 		blur,
