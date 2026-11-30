@@ -19,6 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 
 			<MkLoading v-if="fetching"/>
+			<MkError v-else-if="fetchError" @retry="fetchAll"/>
 
 			<template v-else-if="overview">
 				<div class="_panel" :class="$style.section">
@@ -108,6 +109,8 @@ const users = ref<UsageUser[]>([]);
 const fetching = ref(false);
 const usersFetching = ref(false);
 const hasMoreUsers = ref(false);
+const fetchError = ref(false);
+let fetchGeneration = 0;
 
 const {
 	model: userSort,
@@ -120,38 +123,73 @@ const {
 	initialValue: 'totalTokens',
 });
 
-const monthParts = computed(() => {
-	const [year, month] = selectedMonth.value.split('-').map(Number);
+function validMonthParts(): { year: number; month: number } | null {
+	const match = /^(\d{4})-(\d{2})$/.exec(selectedMonth.value);
+	if (match == null) return null;
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	if (year < 1 || year > 9998 || month < 1 || month > 12) return null;
 	return { year, month };
-});
+}
 
 function purposeLabel(purpose: string) {
 	return i18n.ts._llmUsage.purposes[purpose as keyof typeof i18n.ts._llmUsage.purposes] ?? purpose;
 }
 
-async function fetchUsers(append = false) {
+async function fetchUsers(append = false, generation = fetchGeneration, params = validMonthParts(), sort = userSort.value): Promise<void> {
+	if (params == null || generation !== fetchGeneration) return;
+
 	usersFetching.value = true;
 	try {
 		const result = await misskeyApi('admin/llm-usage/users', {
-			...monthParts.value,
-			sort: userSort.value,
+			...params,
+			sort,
 			offset: append ? users.value.length : 0,
 			limit: 30,
 		});
+		if (generation !== fetchGeneration) return;
 		users.value = append ? [...users.value, ...result.items] : result.items;
 		hasMoreUsers.value = result.hasMore;
+	} catch {
+		if (generation === fetchGeneration) {
+			fetchError.value = true;
+			users.value = [];
+		}
 	} finally {
-		usersFetching.value = false;
+		if (generation === fetchGeneration) {
+			usersFetching.value = false;
+		}
 	}
 }
 
 async function fetchAll() {
+	const generation = ++fetchGeneration;
+	const params = validMonthParts();
+	const sort = userSort.value;
+	overview.value = null;
+	users.value = [];
+	hasMoreUsers.value = false;
+	fetchError.value = false;
+	fetching.value = false;
+	usersFetching.value = false;
+	if (params == null) return;
+
 	fetching.value = true;
 	try {
-		overview.value = await misskeyApi('admin/llm-usage/overview', monthParts.value);
-		await fetchUsers();
+		const result = await misskeyApi('admin/llm-usage/overview', params);
+		if (generation !== fetchGeneration) return;
+		overview.value = result;
+		await fetchUsers(false, generation, params, sort);
+	} catch {
+		if (generation === fetchGeneration) {
+			fetchError.value = true;
+			overview.value = null;
+			users.value = [];
+		}
 	} finally {
-		fetching.value = false;
+		if (generation === fetchGeneration) {
+			fetching.value = false;
+		}
 	}
 }
 
