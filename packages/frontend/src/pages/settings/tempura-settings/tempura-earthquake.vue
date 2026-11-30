@@ -64,6 +64,49 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</FormSection>
 			</SearchMarker>
 
+			<SearchMarker markerId="tempura-settings-earthquake-additional-feeds" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'tsunami', 'warning', 'forecast']">
+				<FormSection>
+					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeAdditionalFeeds }}</SearchLabel></template>
+					<div class="_gaps_s">
+						<SearchMarker :keywords="['tsunami', 'warning', 'advisory']">
+							<MkPreferenceContainer k="enableTsunamiWarning">
+								<MkSwitch v-model="enableTsunamiWarning">
+									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.tsunamiWarning }}</SearchLabel></template>
+									<template #caption>{{ i18n.ts._earthquakeWarning.tsunamiWarningCaption }}</template>
+								</MkSwitch>
+							</MkPreferenceContainer>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['tsunami', 'forecast', 'wave']">
+							<MkPreferenceContainer k="enableTsunamiForecastNotification">
+								<MkSwitch v-model="enableTsunamiForecastNotification" :disabled="!enableTsunamiWarning">
+									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.tsunamiForecastNotification }}</SearchLabel></template>
+									<template #caption>{{ i18n.ts._earthquakeWarning.tsunamiForecastNotificationCaption }}</template>
+								</MkSwitch>
+							</MkPreferenceContainer>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['earthquake', 'information', 'confirmed']">
+							<MkPreferenceContainer k="enableEarthquakeInfoNotification">
+								<MkSwitch v-model="enableEarthquakeInfoNotification">
+									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.earthquakeInfoNotification }}</SearchLabel></template>
+									<template #caption>{{ i18n.ts._earthquakeWarning.earthquakeInfoNotificationCaption }}</template>
+								</MkSwitch>
+							</MkPreferenceContainer>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['earthquake', 'special', 'nankai', 'hokkaido', 'sanriku']">
+							<MkPreferenceContainer k="enableSpecialEqNotification">
+								<MkSwitch v-model="enableSpecialEqNotification">
+									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.specialEqNotification }}</SearchLabel></template>
+									<template #caption>{{ i18n.ts._earthquakeWarning.specialEqNotificationCaption }}</template>
+								</MkSwitch>
+							</MkPreferenceContainer>
+						</SearchMarker>
+					</div>
+				</FormSection>
+			</SearchMarker>
+
 			<SearchMarker markerId="tempura-settings-earthquake-sound" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'sound', 'tts', 'voice']">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeSound }}</SearchLabel></template>
@@ -294,6 +337,11 @@ const enableEarthquakeWarning = computed({
 		prefer.commit('enableEarthquakeWarning', value);
 	},
 });
+
+const enableTsunamiWarning = prefer.model('enableTsunamiWarning');
+const enableTsunamiForecastNotification = prefer.model('enableTsunamiForecastNotification');
+const enableEarthquakeInfoNotification = prefer.model('enableEarthquakeInfoNotification');
+const enableSpecialEqNotification = prefer.model('enableSpecialEqNotification');
 
 const earthquakeWarningIntensity = computed({
 	get: () => prefer.r.earthquakeWarningIntensity.value,

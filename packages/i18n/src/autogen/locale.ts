@@ -15952,6 +15952,10 @@ export interface Locale extends ILocale {
          */
         "earthquakeNotification": string;
         /**
+         * 追加の地震・津波情報
+         */
+        "earthquakeAdditionalFeeds": string;
+        /**
          * 通知音と読み上げ
          */
         "earthquakeSound": string;
@@ -16474,6 +16478,38 @@ export interface Locale extends ILocale {
          */
         "finalOnlyCaption": string;
         /**
+         * 津波警報・注意報を通知
+         */
+        "tsunamiWarning": string;
+        /**
+         * 気象庁の津波警報・注意報を受信したときに通知します
+         */
+        "tsunamiWarningCaption": string;
+        /**
+         * 津波予報も通知
+         */
+        "tsunamiForecastNotification": string;
+        /**
+         * 被害の心配がない若干の海面変動予報まで通知します。通常はオフのままで問題ありません
+         */
+        "tsunamiForecastNotificationCaption": string;
+        /**
+         * 確定した地震情報を通知
+         */
+        "earthquakeInfoNotification": string;
+        /**
+         * 緊急地震速報とは別に、気象庁の確定した震源・震度情報を通知します。震度しきい値の設定を共用します
+         */
+        "earthquakeInfoNotificationCaption": string;
+        /**
+         * 特別地震情報を通知
+         */
+        "specialEqNotification": string;
+        /**
+         * 南海トラフ地震臨時情報や後発地震注意情報など、重要な地震関連情報を通知します
+         */
+        "specialEqNotificationCaption": string;
+        /**
          * 接続
          */
         "connection": string;
@@ -16490,19 +16526,19 @@ export interface Locale extends ILocale {
          */
         "connectionNotifyCaption": string;
         /**
-         * 地震速報APIに接続しました
+         * 地震情報APIに接続しました
          */
         "connectionEstablished": string;
         /**
-         * 地震速報APIから切断されました
+         * 地震情報APIから切断されました
          */
         "connectionClosed": string;
         /**
-         * 地震速報API接続エラー
+         * 地震情報API接続エラー
          */
         "connectionError": string;
         /**
-         * 地震速報APIへの接続に失敗しました
+         * 地震情報APIへの接続に失敗しました
          */
         "connectionFailed": string;
         /**

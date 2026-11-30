@@ -7,178 +7,328 @@ import { prefer } from '@/preferences.js';
 import { toast } from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { showEarthquakeAlert } from './alert.js';
+import { initializeEarthquakeInfoBaseline, processWolfxEarthquakeInfoData } from './earthquake-info.js';
 import { addToConnectionLog, addToDataLog } from './logs.js';
-import type { EarthquakeAlertData } from './types.js';
-
-let wsConnection: WebSocket | null = null;
-let reconnectTimeout: number | null = null;
-let reconnectAttemptCount = 0;
-let reconnectCooldownUntil = 0;
-let lastReconnectNotifyAt = 0;
+import { initializeSpecialEqBaseline, processWolfxSpecialEqData } from './special-eq.js';
+import { processWolfxTsunamiData } from './tsunami.js';
+import { isWolfxHeartbeat, isWolfxPong, normalizeWolfxEarthquakeData } from './validation.js';
 
 const MAX_RECONNECT_ATTEMPTS = 5;
 const RECONNECT_BASE_DELAY_MS = 5000;
 const RECONNECT_MAX_DELAY_MS = 60_000;
-const RECONNECT_COOLDOWN_MS = 60 * 60 * 1000; // 1時間
-const RECONNECT_NOTIFY_COOLDOWN_MS = 60_000; // 通知の連打防止
+const RECONNECT_COOLDOWN_MS = 60 * 60 * 1000;
+const RECONNECT_NOTIFY_COOLDOWN_MS = 60_000;
+const HEARTBEAT_INTERVAL_MS = 60_000;
+const HEARTBEAT_TIMEOUT_MS = 120_000;
 
-function scheduleEarthquakeWarningReconnect(): void {
-	if (!prefer.s.enableEarthquakeWarning) return;
-	if (reconnectTimeout) return;
+function notify(message: string, duration = 3000): void {
+	if (prefer.s.earthquakeWarningConnectionNotify) {
+		toast(message, { duration });
+	}
+}
 
-	const now = Date.now();
-	if (now < reconnectCooldownUntil) return;
+type WolfxSocketOptions = {
+	label: string;
+	url: string;
+	isEnabled: () => boolean;
+	handlePayload: (payload: unknown) => void;
+	onOpen?: () => void;
+};
 
-	if (reconnectAttemptCount >= MAX_RECONNECT_ATTEMPTS) {
-		reconnectCooldownUntil = now + RECONNECT_COOLDOWN_MS;
-		reconnectAttemptCount = 0;
-		addToConnectionLog('warning', new Date(), `Reconnect suspended for ${Math.round(RECONNECT_COOLDOWN_MS / 1000)}s after ${MAX_RECONNECT_ATTEMPTS} attempts`);
+/**
+ * Wolfx 用のブラウザ WebSocket クライアント。
+ * 接続の多重化防止、指数バックオフ、ハートビート監視、
+ * 古いソケットからの遅延イベント無視をここに閉じ込める。
+ */
+export class WolfxManagedSocket {
+	private socket: WebSocket | null = null;
+	private reconnectTimeout: number | null = null;
+	private heartbeatInterval: number | null = null;
+	private reconnectAttemptCount = 0;
+	private reconnectCooldownUntil = 0;
+	private lastReconnectNotifyAt = 0;
+	private lastMessageAt = 0;
+	private closedIntentionally = false;
 
-		if (prefer.s.earthquakeWarningConnectionNotify) {
-			toast(i18n.ts._earthquakeWarning.connectionFailed, {
-				duration: 5000,
-			});
+	public constructor(private readonly options: WolfxSocketOptions) {}
+
+	public isEnabled(): boolean {
+		return this.options.isEnabled();
+	}
+
+	public connect(): void {
+		if (!prefer.s.enableEarthquakeWarning || !this.options.isEnabled()) return;
+		this.closedIntentionally = false;
+
+		if (this.socket != null && (
+			this.socket.readyState === WebSocket.CONNECTING ||
+			this.socket.readyState === WebSocket.OPEN
+		)) {
+			return;
+		}
+
+		try {
+			this.log('info', `Attempting to connect to ${this.options.label}`);
+			const socket = new WebSocket(this.options.url);
+			this.socket = socket;
+
+			socket.onopen = () => {
+				if (this.socket !== socket) return;
+				this.handleOpen();
+			};
+			socket.onmessage = (event) => {
+				if (this.socket !== socket) return;
+				this.handleMessage(event);
+			};
+			socket.onerror = () => {
+				if (this.socket !== socket) return;
+				this.handleError(socket);
+			};
+			socket.onclose = () => {
+				if (this.socket !== socket) return;
+				this.handleClose();
+			};
+
+			this.startHeartbeatWatch();
+		} catch (error) {
+			console.error(`Failed to connect to ${this.options.label}:`, error);
+			this.log('error', `Connection failed: ${error instanceof Error ? error.message : String(error)}`);
+			notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionFailed}`, 5000);
+			this.scheduleReconnect();
+		}
+	}
+
+	public close(): void {
+		this.closedIntentionally = true;
+		this.clearReconnectTimeout();
+		this.stopHeartbeatWatch();
+		this.reconnectAttemptCount = 0;
+		this.reconnectCooldownUntil = 0;
+		this.lastReconnectNotifyAt = 0;
+		this.disposeSocket();
+	}
+
+	private log(type: 'info' | 'error' | 'warning', message: string): void {
+		addToConnectionLog(type, new Date(), `[${this.options.label}] ${message}`);
+	}
+
+	private handleOpen(): void {
+		this.lastMessageAt = Date.now();
+		this.clearReconnectTimeout();
+		this.reconnectAttemptCount = 0;
+		this.reconnectCooldownUntil = 0;
+		this.lastReconnectNotifyAt = 0;
+		this.log('info', 'WebSocket connection established');
+		notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionEstablished}`);
+		this.options.onOpen?.();
+	}
+
+	private handleMessage(event: MessageEvent): void {
+		this.lastMessageAt = Date.now();
+
+		if (typeof event.data !== 'string') {
+			this.log('warning', 'Ignoring non-text WebSocket message');
+			return;
+		}
+
+		let raw: unknown;
+		try {
+			raw = JSON.parse(event.data);
+		} catch (error) {
+			console.error(`Failed to parse ${this.options.label} data:`, error);
+			this.log('error', 'Received malformed JSON from Wolfx');
+			return;
+		}
+
+		if (isWolfxHeartbeat(raw)) {
+			this.send('ping');
+			return;
+		}
+
+		if (isWolfxPong(raw)) return;
+
+		if ((prefer.s.earthquakeWarningLogLevel || 'none') === 'detailed') {
+			addToDataLog('received', new Date(), { source: this.options.label, payload: raw });
+		}
+
+		this.options.handlePayload(raw);
+	}
+
+	private handleError(socket: WebSocket): void {
+		console.error(`${this.options.label} WebSocket error`);
+		this.log('error', 'WebSocket connection error');
+		notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionError}`, 5000);
+		try {
+			socket.close();
+		} catch {
+			this.handleClose();
+		}
+	}
+
+	private handleClose(): void {
+		this.socket = null;
+
+		if (!this.closedIntentionally) {
+			this.log('warning', 'WebSocket connection closed');
+			notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionClosed}`);
+			this.scheduleReconnect();
+		}
+	}
+
+	private send(payload: string): void {
+		if (this.socket?.readyState === WebSocket.OPEN) {
+			this.socket.send(payload);
+		}
+	}
+
+	private disposeSocket(): void {
+		const socket = this.socket;
+		this.socket = null;
+		if (!socket) return;
+
+		socket.onopen = null;
+		socket.onmessage = null;
+		socket.onerror = null;
+		socket.onclose = null;
+		try {
+			socket.close();
+		} catch {
+			// すでに閉じている場合は無視する
+		}
+	}
+
+	private reconnectNow(): void {
+		this.disposeSocket();
+		this.connect();
+	}
+
+	private startHeartbeatWatch(): void {
+		this.stopHeartbeatWatch();
+		this.lastMessageAt = Date.now();
+		this.heartbeatInterval = window.setInterval(() => {
+			if (this.socket?.readyState !== WebSocket.OPEN) return;
+			if (Date.now() - this.lastMessageAt <= HEARTBEAT_TIMEOUT_MS) return;
+
+			this.log('warning', 'Heartbeat timeout; reconnecting');
+			this.reconnectNow();
+		}, HEARTBEAT_INTERVAL_MS);
+	}
+
+	private stopHeartbeatWatch(): void {
+		if (this.heartbeatInterval != null) {
+			window.clearInterval(this.heartbeatInterval);
+			this.heartbeatInterval = null;
+		}
+	}
+
+	private clearReconnectTimeout(): void {
+		if (this.reconnectTimeout != null) {
+			window.clearTimeout(this.reconnectTimeout);
+			this.reconnectTimeout = null;
+		}
+	}
+
+	private scheduleReconnect(): void {
+		if (!prefer.s.enableEarthquakeWarning || !this.options.isEnabled() || this.closedIntentionally) return;
+		if (this.reconnectTimeout != null) return;
+
+		const now = Date.now();
+		if (now < this.reconnectCooldownUntil) return;
+
+		if (this.reconnectAttemptCount >= MAX_RECONNECT_ATTEMPTS) {
+			this.reconnectCooldownUntil = now + RECONNECT_COOLDOWN_MS;
+			this.reconnectAttemptCount = 0;
+			this.log('warning', `Reconnect suspended for ${Math.round(RECONNECT_COOLDOWN_MS / 1000)}s after ${MAX_RECONNECT_ATTEMPTS} attempts`);
+			notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionFailed}`, 5000);
+			this.reconnectTimeout = window.setTimeout(() => {
+				this.reconnectTimeout = null;
+				this.connect();
+			}, RECONNECT_COOLDOWN_MS);
+			return;
+		}
+
+		this.reconnectAttemptCount += 1;
+		const baseDelay = Math.min(
+			RECONNECT_BASE_DELAY_MS * (2 ** (this.reconnectAttemptCount - 1)),
+			RECONNECT_MAX_DELAY_MS,
+		);
+		const delay = Math.round(baseDelay * (0.9 + Math.random() * 0.2));
+
+		this.log('info', `Scheduling reconnect attempt ${this.reconnectAttemptCount}/${MAX_RECONNECT_ATTEMPTS} in ${delay}ms`);
+
+		this.reconnectTimeout = window.setTimeout(() => {
+			this.reconnectTimeout = null;
+			this.connect();
+		}, delay);
+
+		if (now - this.lastReconnectNotifyAt >= RECONNECT_NOTIFY_COOLDOWN_MS) {
+			this.lastReconnectNotifyAt = now;
+			notify(i18n.ts._earthquakeWarning.reconnecting);
+		}
+	}
+}
+
+function handleEewPayload(raw: unknown): void {
+	const validationMessages: string[] = [];
+	const data = normalizeWolfxEarthquakeData(raw, message => validationMessages.push(message));
+	if (data == null) {
+		if ((raw as { type?: unknown } | null)?.type === 'jma_eew') {
+			addToConnectionLog('error', new Date(), `[jma_eew] Invalid earthquake payload: ${validationMessages.join('; ')}`);
 		}
 		return;
 	}
 
-	reconnectAttemptCount += 1;
-	const delay = Math.min(RECONNECT_BASE_DELAY_MS * (2 ** (reconnectAttemptCount - 1)), RECONNECT_MAX_DELAY_MS);
-
-	addToConnectionLog('info', new Date(), `Scheduling reconnect attempt ${reconnectAttemptCount}/${MAX_RECONNECT_ATTEMPTS} in ${delay}ms`);
-
-	reconnectTimeout = window.setTimeout(() => {
-		reconnectTimeout = null;
-		connectEarthquakeWarningWs();
-	}, delay);
-
-	if (prefer.s.earthquakeWarningConnectionNotify && (now - lastReconnectNotifyAt >= RECONNECT_NOTIFY_COOLDOWN_MS)) {
-		lastReconnectNotifyAt = now;
-		toast(i18n.ts._earthquakeWarning.reconnecting, {
-			duration: 3000,
-		});
-	}
+	showEarthquakeAlert(data);
 }
 
-/**
- * Connect to earthquake warning WebSocket API
- */
-export function connectEarthquakeWarningWs(): void {
-	if (!prefer.s.enableEarthquakeWarning) return;
-	if (wsConnection) return;
+const sockets: WolfxManagedSocket[] = [
+	new WolfxManagedSocket({
+		label: 'jma_eew',
+		url: 'wss://ws-api.wolfx.jp/jma_eew',
+		isEnabled: () => true,
+		handlePayload: handleEewPayload,
+	}),
+	new WolfxManagedSocket({
+		label: 'jma_tsunami',
+		url: 'wss://ws-api.wolfx.jp/jma_tsunami',
+		isEnabled: () => prefer.s.enableTsunamiWarning,
+		handlePayload: processWolfxTsunamiData,
+	}),
+	new WolfxManagedSocket({
+		label: 'jma_eqlist',
+		url: 'wss://ws-api.wolfx.jp/jma_eqlist',
+		isEnabled: () => prefer.s.enableEarthquakeInfoNotification,
+		handlePayload: processWolfxEarthquakeInfoData,
+		onOpen: initializeEarthquakeInfoBaseline,
+	}),
+	new WolfxManagedSocket({
+		label: 'jma_special_eq',
+		url: 'wss://ws-api.wolfx.jp/jma_special_eq',
+		isEnabled: () => prefer.s.enableSpecialEqNotification,
+		handlePayload: processWolfxSpecialEqData,
+		onOpen: initializeSpecialEqBaseline,
+	}),
+];
 
-	try {
-		// Add connection attempt to log if logging is enabled
-		addToConnectionLog('info', new Date(), 'Attempting to connect to earthquake warning service');
-
-		wsConnection = new WebSocket('wss://ws-api.wolfx.jp/jma_eew');
-
-		wsConnection.onopen = () => {
-			console.debug('Earthquake warning WebSocket connected');
-
-			// Clear any reconnect timeout if it exists
-			if (reconnectTimeout) {
-				window.clearTimeout(reconnectTimeout);
-				reconnectTimeout = null;
-			}
-			reconnectAttemptCount = 0;
-			reconnectCooldownUntil = 0;
-			lastReconnectNotifyAt = 0;
-
-			// Notify user of successful connection if notification setting is enabled
-			if (prefer.s.earthquakeWarningConnectionNotify) {
-				toast(i18n.ts._earthquakeWarning.connectionEstablished, {
-					duration: 3000,
-				});
-			}
-		};
-
-		wsConnection.onmessage = (event) => {
-			try {
-				const data = JSON.parse(event.data) as EarthquakeAlertData;
-
-				// Log received data if detailed logging is enabled
-				const logLevel = prefer.s.earthquakeWarningLogLevel || 'none';
-				if (logLevel === 'detailed') {
-					addToDataLog('received', new Date(), data);
-				}
-
-				// Process jma_eew events (including training if not filtered)
-				if (data.type === 'jma_eew') {
-					showEarthquakeAlert(data);
-				}
-
-				// Respond to heartbeat with ping
-				if (data.type === 'heartbeat') {
-					wsConnection?.send('ping');
-				}
-			} catch (error) {
-				console.error('Error processing earthquake warning data:', error);
-			}
-		};
-
-		wsConnection.onclose = (event) => {
-			console.debug('Earthquake warning WebSocket closed', event);
-			wsConnection = null;
-
-			// Notify user of connection closure if notification setting is enabled
-			if (prefer.s.earthquakeWarningConnectionNotify) {
-				toast(i18n.ts._earthquakeWarning.connectionClosed, {
-					duration: 3000,
-				});
-			}
-
-			scheduleEarthquakeWarningReconnect();
-		};
-
-		wsConnection.onerror = (error) => {
-			console.error('Earthquake warning WebSocket error:', error);
-
-			// Notify user of connection error if notification setting is enabled
-			if (prefer.s.earthquakeWarningConnectionNotify) {
-				toast(i18n.ts._earthquakeWarning.connectionError, {
-					duration: 5000,
-				});
-			}
-
-			// Add error to connection log if logging is enabled
-			addToConnectionLog('error', new Date(), 'WebSocket connection error');
-
-			wsConnection?.close();
-		};
-	} catch (error: any) {
-		console.error('Failed to connect to earthquake warning WebSocket:', error);
-
-		// Add error to connection log if logging is enabled
-		addToConnectionLog('error', new Date(), `Connection failed: ${error.message}`);
-
-		// Notify user of connection failure if notification setting is enabled
-		if (prefer.s.earthquakeWarningConnectionNotify) {
-			toast(i18n.ts._earthquakeWarning.connectionFailed, {
-				duration: 5000,
-			});
+/** 設定に合わせて地震・津波 WebSocket の購読状態を同期する。 */
+export function syncEarthquakeWarningWs(): void {
+	for (const socket of sockets) {
+		if (prefer.s.enableEarthquakeWarning && socket.isEnabled()) {
+			socket.connect();
+		} else {
+			socket.close();
 		}
-
-		// WebSocket生成自体が失敗した場合も、一定回数だけリトライしてクールダウンする
-		scheduleEarthquakeWarningReconnect();
 	}
 }
 
-/**
- * Disconnect from earthquake warning WebSocket API
- */
+/** 地震速報 WebSocket に接続する。 */
+export function connectEarthquakeWarningWs(): void {
+	syncEarthquakeWarningWs();
+}
+
+/** 地震速報 WebSocket を切断する。 */
 export function disconnectEarthquakeWarningWs(): void {
-	if (wsConnection) {
-		wsConnection.close();
-		wsConnection = null;
+	for (const socket of sockets) {
+		socket.close();
 	}
-
-	if (reconnectTimeout) {
-		window.clearTimeout(reconnectTimeout);
-		reconnectTimeout = null;
-	}
-
-	reconnectAttemptCount = 0;
-	reconnectCooldownUntil = 0;
-	lastReconnectNotifyAt = 0;
 }

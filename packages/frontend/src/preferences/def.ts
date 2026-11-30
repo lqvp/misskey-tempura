@@ -778,6 +778,18 @@ export const PREF_DEF = definePreferences({
 	earthquakeWarningReportFilterMode: {
 		default: 'any' as 'any' | 'nth' | 'final' | 'both', // フィルタモード
 	},
+	enableTsunamiWarning: {
+		default: true,
+	},
+	enableTsunamiForecastNotification: {
+		default: false,
+	},
+	enableEarthquakeInfoNotification: {
+		default: false,
+	},
+	enableSpecialEqNotification: {
+		default: true,
+	},
 	useNoteVisibilityColoring: {
 		default: false,
 	},
