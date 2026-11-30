@@ -7,6 +7,13 @@ import { computed, reactive, watch } from 'vue';
 import type { Reactive } from 'vue';
 import { deepEqual } from '@/utility/deep-equal';
 
+export class FormSaveCancel extends Error {
+	constructor() {
+		super('form save canceled');
+		this.name = 'FormSaveCancel';
+	}
+}
+
 function copy<T>(v: T): T {
 	return JSON.parse(JSON.stringify(v));
 }
@@ -36,7 +43,12 @@ export function useForm<T extends Record<string, any>>(initialState: T, save: (n
 	}, { deep: true });
 
 	async function _save() {
-		await save(unwrapReactive(currentState));
+		try {
+			await save(unwrapReactive(currentState));
+		} catch (error) {
+			if (error instanceof FormSaveCancel) return;
+			throw error;
+		}
 		for (const key in currentState) {
 			previousState[key] = copy(currentState[key]);
 		}

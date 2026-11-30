@@ -6908,6 +6908,142 @@ export interface Locale extends ILocale {
          */
         "noteMissing": string;
     };
+    "_llmUsage": {
+        /**
+         * LLM利用統計
+         */
+        "title": string;
+        /**
+         * サーバー提供のOpenAI互換APIを利用した実行だけを日次集計しています。入力本文、生成結果、APIキー、対象ノート、実行時刻は保存されません。
+         */
+        "description": string;
+        /**
+         * 集計月
+         */
+        "month": string;
+        /**
+         * 概要
+         */
+        "overview": string;
+        /**
+         * 日次集計はUTC基準です
+         */
+        "utcNote": string;
+        /**
+         * 利用ユーザー数: {count}
+         */
+        "uniqueUsers": ParameterizedString<"count">;
+        /**
+         * 保存期間: {count}か月 (0は無制限)
+         */
+        "retentionMonths": ParameterizedString<"count">;
+        /**
+         * 日別リクエスト
+         */
+        "dailyChart": string;
+        /**
+         * 用途別
+         */
+        "byPurpose": string;
+        /**
+         * モデル別
+         */
+        "byModel": string;
+        /**
+         * ユーザー別
+         */
+        "byUser": string;
+        /**
+         * この期間の利用統計はありません
+         */
+        "noData": string;
+        /**
+         * リクエスト
+         */
+        "requests": string;
+        /**
+         * 成功
+         */
+        "successes": string;
+        /**
+         * 失敗
+         */
+        "failures": string;
+        /**
+         * 入力トークン
+         */
+        "inputTokens": string;
+        /**
+         * 出力トークン
+         */
+        "outputTokens": string;
+        /**
+         * 思考トークン
+         */
+        "thinkingTokens": string;
+        /**
+         * キャッシュトークン
+         */
+        "cachedTokens": string;
+        /**
+         * 合計トークン
+         */
+        "totalTokens": string;
+        /**
+         * ユーザー表示順
+         */
+        "userSort": string;
+        /**
+         * 合計トークン順
+         */
+        "sortTotalTokens": string;
+        /**
+         * リクエスト数順
+         */
+        "sortRequests": string;
+        /**
+         * 利用統計の保存期間 (か月)
+         */
+        "retentionSetting": string;
+        /**
+         * 当月を含めて保存する月数です。0を指定すると無制限に保存します。
+         */
+        "retentionSettingDescription": string;
+        /**
+         * 保存期間を短縮しますか？
+         */
+        "shortenRetention": string;
+        /**
+         * 短縮すると、期間外の統計は次回の清掃で削除されます。
+         */
+        "shortenRetentionDescription": string;
+        /**
+         * 利用統計を開く
+         */
+        "openUsage": string;
+        "purposes": {
+            /**
+             * ノート要約
+             */
+            "note-summary": string;
+            /**
+             * プロフィール要約
+             */
+            "profile-summary": string;
+            /**
+             * テキスト変換
+             */
+            "text-transform": string;
+            /**
+             * タイムラインダイジェスト
+             */
+            "tl-digest": string;
+            /**
+             * その他
+             */
+            "other": string;
+        };
+    };
     "_delivery": {
         /**
          * 配信状態

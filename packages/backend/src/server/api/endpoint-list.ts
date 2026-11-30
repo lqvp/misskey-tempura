@@ -19,6 +19,8 @@ export * as 'admin/abuse-user-reports' from './endpoints/admin/abuse-user-report
 export * as 'admin/llm-moderation/queue' from './endpoints/admin/llm-moderation/queue.js';
 export * as 'admin/llm-moderation/queue/resolve' from './endpoints/admin/llm-moderation/queue/resolve.js';
 export * as 'admin/llm-moderation/queue/update' from './endpoints/admin/llm-moderation/queue/update.js';
+export * as 'admin/llm-usage/overview' from './endpoints/admin/llm-usage/overview.js';
+export * as 'admin/llm-usage/users' from './endpoints/admin/llm-usage/users.js';
 export * as 'admin/accounts/create' from './endpoints/admin/accounts/create.js';
 export * as 'admin/accounts/delete' from './endpoints/admin/accounts/delete.js';
 export * as 'admin/accounts/find-by-email' from './endpoints/admin/accounts/find-by-email.js';

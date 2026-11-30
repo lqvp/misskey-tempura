@@ -8,7 +8,7 @@ import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MetaService } from '@/core/MetaService.js';
+import { MetaService, MetaUpdateConflictError } from '@/core/MetaService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
@@ -31,6 +31,11 @@ export const meta = {
 			message: 'loginRiskNotifyThreshold must be less than loginRiskStepUpThreshold.',
 			code: 'INVALID_LOGIN_RISK_THRESHOLDS',
 			id: '0b4b9a0e-6f0d-4c8e-9d3a-5f2f7a1c8e41',
+		},
+		conflictingLlmUsageRetention: {
+			message: 'LLM usage retention settings were changed concurrently. Reload and try again.',
+			code: 'CONFLICTING_LLM_USAGE_RETENTION',
+			id: '8f08a41f-6c70-4d76-a3f9-33eb2f2b78d2',
 		},
 	},
 } as const;
@@ -347,6 +352,9 @@ export const paramDef = {
 		entranceMarginRight: { type: 'integer' },
 		entranceMarginTop: { type: 'integer' },
 		entranceMarginBottom: { type: 'integer' },
+		llmUsageRetentionMonths: { type: 'integer', minimum: 0, maximum: 1200 },
+		expectedLlmUsageRetentionMonths: { type: 'integer', minimum: 0, maximum: 1200 },
+		expectedLlmUsageStartedAt: { type: 'string', maxLength: 64 },
 		serverOpenAIEnabled: { type: 'boolean' },
 		serverOpenAIApiKey: { type: 'string', nullable: true, maxLength: 1024 },
 		serverOpenAIBaseURL: { type: 'string', nullable: true, maxLength: 512 },
@@ -1305,6 +1313,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.entranceMarginBottom = ps.entranceMarginBottom;
 			}
 
+			if (ps.llmUsageRetentionMonths !== undefined) {
+				set.llmUsageRetentionMonths = ps.llmUsageRetentionMonths;
+			}
+
 			if (ps.serverOpenAIEnabled !== undefined) {
 				set.serverOpenAIEnabled = ps.serverOpenAIEnabled;
 			}
@@ -1379,8 +1391,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			const before = await this.metaService.fetch(true);
+			const expectsLlmUsageRetention = ps.expectedLlmUsageRetentionMonths !== undefined || ps.expectedLlmUsageStartedAt !== undefined;
+			if (expectsLlmUsageRetention && (ps.expectedLlmUsageRetentionMonths === undefined || ps.expectedLlmUsageStartedAt === undefined)) {
+				throw new ApiError(meta.errors.conflictingLlmUsageRetention);
+			}
 
-			await this.metaService.update(set);
+			try {
+				await this.metaService.update(set, expectsLlmUsageRetention ? {
+					llmUsageRetentionMonths: ps.expectedLlmUsageRetentionMonths,
+					llmUsageStartedAt: new Date(ps.expectedLlmUsageStartedAt as string),
+				} : undefined);
+			} catch (error) {
+				if (error instanceof MetaUpdateConflictError) {
+					throw new ApiError(meta.errors.conflictingLlmUsageRetention);
+				}
+				throw error;
+			}
 
 			const after = await this.metaService.fetch(true);
 

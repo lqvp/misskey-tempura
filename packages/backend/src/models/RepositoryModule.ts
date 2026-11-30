@@ -11,6 +11,7 @@ import {
 	MiAccessToken,
 	MiAd,
 	MiLlmModerationQueue,
+	MiLlmUsageDaily,
 	MiAnnouncement,
 	MiAnnouncementRole,
 	MiAnnouncementRead,
@@ -367,6 +368,12 @@ const $llmModerationQueueRepository: Provider = {
 	inject: [DI.db],
 };
 
+const $llmUsageDailyRepository: Provider = {
+	provide: DI.llmUsageDailyRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiLlmUsageDaily).extend(miRepository as MiRepository<MiLlmUsageDaily>),
+	inject: [DI.db],
+};
+
 const $registrationTicketsRepository: Provider = {
 	provide: DI.registrationTicketsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiRegistrationTicket).extend(miRepository as MiRepository<MiRegistrationTicket>),
@@ -655,6 +662,7 @@ const $contactFormsRepository: Provider = {
 		$abuseUserReportsRepository,
 		$abuseReportNotificationRecipientRepository,
 		$llmModerationQueueRepository,
+		$llmUsageDailyRepository,
 		$registrationTicketsRepository,
 		$authSessionsRepository,
 		$accessTokensRepository,
@@ -742,6 +750,7 @@ const $contactFormsRepository: Provider = {
 		$abuseUserReportsRepository,
 		$abuseReportNotificationRecipientRepository,
 		$llmModerationQueueRepository,
+		$llmUsageDailyRepository,
 		$registrationTicketsRepository,
 		$authSessionsRepository,
 		$accessTokensRepository,

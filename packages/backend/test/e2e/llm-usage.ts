@@ -1,0 +1,133 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+process.env.NODE_ENV = 'test';
+
+import * as assert from 'assert';
+import { afterAll, beforeAll, describe, test } from 'vitest';
+import { MiLlmUsageDaily } from '@/models/_.js';
+import { api, failedApiCall, initTestDb, signup, successfulApiCall } from '../utils.js';
+import type * as misskey from 'misskey-js';
+
+describe('LLM usage statistics', () => {
+	let admin: misskey.entities.SignupResponse;
+	let user: misskey.entities.SignupResponse;
+	let originalRetentionMonths: number;
+	let originalStartedAt: string;
+
+	const now = new Date();
+	const year = now.getUTCFullYear();
+	const month = now.getUTCMonth() + 1;
+	const date = new Date(Date.UTC(year, month - 1, 1)).toISOString().slice(0, 10);
+
+	beforeAll(async () => {
+		const db = await initTestDb(true);
+		admin = await signup({ username: 'llm_usage_admin' });
+		user = await signup({ username: 'llm_usage_user' });
+
+		const meta = await successfulApiCall({ endpoint: 'admin/meta', parameters: {}, user: admin });
+		originalRetentionMonths = meta.llmUsageRetentionMonths;
+		originalStartedAt = meta.llmUsageStartedAt;
+
+		await db.getRepository(MiLlmUsageDaily).insert({
+			id: 'llmusagetest00000000000001',
+			date,
+			userId: user.id,
+			purpose: 'note-summary',
+			model: 'test-model',
+			requests: '3',
+			successes: '2',
+			failures: '1',
+			inputTokens: '30',
+			inputTokenSamples: '2',
+			outputTokens: '60',
+			outputTokenSamples: '2',
+			thinkingTokens: '7',
+			thinkingTokenSamples: '1',
+			cachedTokens: '5',
+			cachedTokenSamples: '1',
+			totalTokens: '90',
+			totalTokenSamples: '2',
+		});
+		await db.destroy();
+	}, 1000 * 60 * 2);
+
+	afterAll(async () => {
+		if (admin == null || originalRetentionMonths == null) return;
+		await api('admin/update-meta', { llmUsageRetentionMonths: originalRetentionMonths }, admin);
+	});
+
+	test('月次概要を bigint を失わない decimal string で返す', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'admin/llm-usage/overview',
+			parameters: { year, month },
+			user: admin,
+		});
+
+		assert.strictEqual(res.timezone, 'UTC');
+		assert.strictEqual(res.retentionMonths, originalRetentionMonths);
+		assert.strictEqual(res.startedAt, originalStartedAt);
+		assert.strictEqual(res.uniqueUsers, '1');
+		assert.strictEqual(res.summary.requests, '3');
+		assert.strictEqual(res.summary.successes, '2');
+		assert.strictEqual(res.summary.failures, '1');
+		assert.strictEqual(res.summary.tokens.input.value, '30');
+		assert.strictEqual(res.summary.tokens.output.value, '60');
+		assert.strictEqual(res.summary.tokens.thinking.value, '7');
+		assert.strictEqual(res.summary.tokens.cached.value, '5');
+		assert.strictEqual(res.summary.tokens.total.value, '90');
+		assert.strictEqual(res.daily.length, 1);
+		assert.strictEqual(res.daily[0].date, date);
+		assert.strictEqual(res.byPurpose[0].purpose, 'note-summary');
+		assert.strictEqual(res.byModel[0].model, 'test-model');
+		assert.strictEqual(Object.hasOwn(res.summary, 'prompt'), false);
+		assert.strictEqual(Object.hasOwn(res.summary, 'text'), false);
+	});
+
+	test('ユーザー別集計を返し、非管理者には返さない', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'admin/llm-usage/users',
+			parameters: { year, month, sort: 'requests', limit: 10 },
+			user: admin,
+		});
+
+		assert.strictEqual(res.hasMore, false);
+		assert.strictEqual(res.items.length, 1);
+		assert.strictEqual(res.items[0].userId, user.id);
+		assert.strictEqual(res.items[0].user?.username, user.username);
+		assert.strictEqual(res.items[0].counters.requests, '3');
+
+		const forbidden = await api('admin/llm-usage/users', { year, month }, user);
+		assert.strictEqual(forbidden.status, 403);
+	});
+
+	test('保存期間更新は期待値が一致するときだけ適用し、競合を検知する', async () => {
+		const changedRetentionMonths = originalRetentionMonths === 0 ? 1 : originalRetentionMonths - 1;
+
+		const updated = await api('admin/update-meta', {
+			llmUsageRetentionMonths: changedRetentionMonths,
+			expectedLlmUsageRetentionMonths: originalRetentionMonths,
+			expectedLlmUsageStartedAt: originalStartedAt,
+		}, admin);
+		assert.strictEqual(updated.status, 204, JSON.stringify(updated.body));
+
+		const meta = await successfulApiCall({ endpoint: 'admin/meta', parameters: {}, user: admin });
+		assert.strictEqual(meta.llmUsageRetentionMonths, changedRetentionMonths);
+
+		await failedApiCall({
+			endpoint: 'admin/update-meta',
+			parameters: {
+				llmUsageRetentionMonths: originalRetentionMonths,
+				expectedLlmUsageRetentionMonths: originalRetentionMonths,
+				expectedLlmUsageStartedAt: originalStartedAt,
+			},
+			user: admin,
+		}, {
+			status: 400,
+			code: 'CONFLICTING_LLM_USAGE_RETENTION',
+			id: '8f08a41f-6c70-4d76-a3f9-33eb2f2b78d2',
+		});
+	});
+});

@@ -15,6 +15,8 @@ import type { LLMResponse } from '@/utility/tempura-script/llm-response.js';
 
 export type { LLMResponse };
 
+export type LlmUsagePurpose = 'note-summary' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'other';
+
 const instance = ref<Misskey.entities.MetaDetailed | null>(null);
 
 // サーバー提供モードの判定前に初回取得の完了を待てるよう Promise を保持する
@@ -815,6 +817,8 @@ export interface GenerateLLMOptions {
 	note?: Misskey.entities.Note;
 	userContent?: string;
 	systemInstruction?: string;
+	/** サーバー提供LLMの利用統計に使う用途 (直指定APIでは送信されない) */
+	usagePurpose?: LlmUsagePurpose;
 	/** 中止用シグナル (キャンセル時に HTTP 要求そのものを中断する) */
 	signal?: AbortSignal;
 	/**
@@ -1024,7 +1028,7 @@ async function fileToDataUrl(url: string): Promise<string> {
  * サーバー提供の LLM API (notes/llm-gen) を呼び出す
  */
 async function generateViaServer(
-	{ note, userContent, systemInstruction, signal }: GenerateLLMOptions,
+	{ note, userContent, systemInstruction, signal, usagePurpose = 'other' }: GenerateLLMOptions,
 	expectedDestinationId?: string,
 ): Promise<LLMResponse> {
 	const text = wrapUserData(userContent ?? note?.text ?? '');
@@ -1043,6 +1047,7 @@ async function generateViaServer(
 	}
 
 	return await misskeyApi('notes/llm-gen', {
+		purpose: usagePurpose,
 		text: text,
 		prompt: systemInstruction ?? '',
 		fileUris: fileUris.length > 0 ? fileUris.slice(0, 4) : undefined,
