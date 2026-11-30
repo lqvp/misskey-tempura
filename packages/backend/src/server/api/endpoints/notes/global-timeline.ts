@@ -117,6 +117,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			this.queryService.generateBaseNoteFilteringQuery(query, me);
 			if (me == null) {
+				query.andWhere('user.requireSigninToViewContents = FALSE');
+				query.andWhere('(renoteUser.id IS NULL OR renoteUser.requireSigninToViewContents = FALSE)');
+				query.andWhere('(replyUser.id IS NULL OR replyUser.requireSigninToViewContents = FALSE)');
 				this.queryService.generateUgcVisibilityQueryForVisitor(query);
 			}
 			if (me) this.queryService.generateMutedUserRenotesQueryForNotes(query, me);

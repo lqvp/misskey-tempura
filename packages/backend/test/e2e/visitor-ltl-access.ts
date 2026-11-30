@@ -19,6 +19,7 @@ describe('visitor local timeline switch', () => {
 	let remoteUser: misskey.entities.SignupResponse;
 	let remoteQuoteUser: misskey.entities.SignupResponse;
 	let remoteReplyUser: misskey.entities.SignupResponse;
+	let restrictedRemoteUser: misskey.entities.SignupResponse;
 	let note: misskey.entities.Note;
 	let remoteNote: misskey.entities.Note;
 
@@ -34,6 +35,8 @@ describe('visitor local timeline switch', () => {
 		remoteUser = await signup({ username: 'remote_ltl', host: 'remote.example' });
 		remoteQuoteUser = await signup({ username: 'remote_quote_ltl', host: 'remote.example' });
 		remoteReplyUser = await signup({ username: 'remote_reply_ltl', host: 'remote.example' });
+		restrictedRemoteUser = await signup({ username: 'restricted_remote', host: 'remote.example' });
+		await api('i/update', { requireSigninToViewContents: true }, restrictedRemoteUser);
 		note = await post(admin, { text: 'ltl access target' });
 		remoteNote = await post(remoteUser, { text: 'remote gtl target' });
 	}, 1000 * 60 * 2);
@@ -71,6 +74,9 @@ describe('visitor local timeline switch', () => {
 		const boost = await post(remoteUser, { renoteId: note.id });
 		const quote = await post(remoteQuoteUser, { text: 'remote quote target', renoteId: note.id });
 		const reply = await post(remoteReplyUser, { text: 'remote reply target', replyId: note.id });
+		const restrictedQuote = await post(restrictedRemoteUser, { text: 'restricted remote quote target', renoteId: note.id });
+		const restrictedTarget = await post(restrictedRemoteUser, { text: 'restricted remote target' });
+		const quoteOfRestricted = await post(remoteQuoteUser, { text: 'quote of restricted target', renoteId: restrictedTarget.id });
 		const quoteAndReply = await post(remoteQuoteUser, { text: 'remote quote reply target', renoteId: note.id, replyId: note.id });
 		const titledQuote = await post(remoteReplyUser, { renoteId: note.id });
 		const db = await initTestDb(true);
@@ -107,6 +113,8 @@ describe('visitor local timeline switch', () => {
 		assert.ok(!notes.some(n => n.id === newestBoost.id));
 		assert.ok(!notes.some(n => n.id === emptyTitledBoost.id));
 		assert.ok(!notes.some(n => n.id === missingTargetBoost.id));
+		assert.ok(!notes.some(n => n.id === restrictedQuote.id));
+		assert.ok(!notes.some(n => n.id === quoteOfRestricted.id));
 
 		const packedQuote = notes.find(n => n.id === quote.id);
 		assert.ok(packedQuote);
