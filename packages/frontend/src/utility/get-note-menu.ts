@@ -18,7 +18,7 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { store } from '@/store.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { getUserMenu } from '@/utility/get-user-menu.js';
-import { clipsCache, favoritedChannelsCache } from '@/cache.js';
+import { clipsCache, favoritedChannelsCache, updateCachedClipNotesCount } from '@/cache.js';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { isSupportShare } from '@/utility/navigator.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
@@ -51,19 +51,6 @@ export async function getNoteClipMenu(props: {
 	const clips = await clipsCache.fetch();
 	const containingClips = await misskeyApi('notes/clips', { noteId: appearNote.id }).catch(() => [] as Misskey.entities.Clip[]);
 	const containingClipIds = new Set(containingClips.map(clip => clip.id));
-
-	function updateCachedClipNotesCount(clipId: string, delta: number): void {
-		clipsCache.set(clips.map(c => {
-			if (c.id === clipId) {
-				return {
-					...c,
-					notesCount: Math.max(0, ((c.notesCount ?? 0) + delta)),
-				};
-			} else {
-				return c;
-			}
-		}));
-	}
 
 	const menu: MenuItem[] = [...clips.map(clip => {
 		const isClipped = containingClipIds.has(clip.id);
@@ -324,6 +311,7 @@ export function getNoteMenu(props: {
 	async function unclip(): Promise<void> {
 		if (!props.currentClip) return;
 		os.apiWithDialog('clips/remove-note', { clipId: props.currentClip.id, noteId: appearNote.id }).then(() => {
+			updateCachedClipNotesCount(props.currentClip!.id, -1);
 			globalEvents.emit('noteRemovedFromClip', props.currentClip!.id, appearNote.id);
 		});
 	}
