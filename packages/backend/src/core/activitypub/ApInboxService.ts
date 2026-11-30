@@ -9,7 +9,7 @@ import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
-import { ReactionService } from '@/core/ReactionService.js';
+import { ReactionService, decodeCustomEmojiRegexp } from '@/core/ReactionService.js';
 import { RelayService } from '@/core/RelayService.js';
 import { NotePiningService } from '@/core/NotePiningService.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
@@ -203,7 +203,19 @@ export class ApInboxService {
 		await this.apNoteService.extractEmojis(activity.tag ?? [], actor.host).catch(() => null);
 
 		try {
-			await this.reactionService.create(actor, note, activity._misskey_reaction ?? activity.content ?? activity.name);
+			let reaction = activity._misskey_reaction ?? activity.content ?? activity.name;
+
+			// tempuraはcontentにホスト付き、_misskey_reactionに本家互換のホストなしを入れる。
+			// 同名カスタム絵文字のペアのときだけホスト付きを採用する。
+			if (activity._misskey_reaction != null && activity.content != null) {
+				const misskeyCustom = activity._misskey_reaction.match(decodeCustomEmojiRegexp);
+				const contentCustom = activity.content.match(decodeCustomEmojiRegexp);
+				if (misskeyCustom?.[1] === contentCustom?.[1] && misskeyCustom?.[2] == null && contentCustom?.[2] != null) {
+					reaction = activity.content;
+				}
+			}
+
+			await this.reactionService.create(actor, note, reaction);
 			return 'ok';
 		} catch (err) {
 			if (err instanceof IdentifiableError && err.id === '51c42bb4-931a-456b-bff7-e5a8a70dd298') {
