@@ -7,9 +7,9 @@ import { prefer } from '@/preferences.js';
 import { toast } from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { showEarthquakeAlert } from './alert.js';
-import { processWolfxEarthquakeInfoData } from './earthquake-info.js';
+import { initializeEarthquakeInfoBaseline, processWolfxEarthquakeInfoData } from './earthquake-info.js';
 import { addToConnectionLog, addToDataLog } from './logs.js';
-import { processWolfxSpecialEqData } from './special-eq.js';
+import { initializeSpecialEqBaseline, processWolfxSpecialEqData } from './special-eq.js';
 import { processWolfxTsunamiData } from './tsunami.js';
 import { isWolfxHeartbeat, isWolfxPong, normalizeWolfxEarthquakeData } from './validation.js';
 
@@ -32,6 +32,7 @@ type WolfxSocketOptions = {
 	url: string;
 	isEnabled: () => boolean;
 	handlePayload: (payload: unknown) => void;
+	onOpen?: () => void;
 };
 
 /**
@@ -50,6 +51,10 @@ export class WolfxManagedSocket {
 	private closedIntentionally = false;
 
 	public constructor(private readonly options: WolfxSocketOptions) {}
+
+	public isEnabled(): boolean {
+		return this.options.isEnabled();
+	}
 
 	public connect(): void {
 		if (!prefer.s.enableEarthquakeWarning || !this.options.isEnabled()) return;
@@ -115,6 +120,7 @@ export class WolfxManagedSocket {
 		this.lastReconnectNotifyAt = 0;
 		this.log('info', 'WebSocket connection established');
 		notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionEstablished}`);
+		this.options.onOpen?.();
 	}
 
 	private handleMessage(event: MessageEvent): void {
@@ -234,6 +240,10 @@ export class WolfxManagedSocket {
 			this.reconnectAttemptCount = 0;
 			this.log('warning', `Reconnect suspended for ${Math.round(RECONNECT_COOLDOWN_MS / 1000)}s after ${MAX_RECONNECT_ATTEMPTS} attempts`);
 			notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionFailed}`, 5000);
+			this.reconnectTimeout = window.setTimeout(() => {
+				this.reconnectTimeout = null;
+				this.connect();
+			}, RECONNECT_COOLDOWN_MS);
 			return;
 		}
 
@@ -289,20 +299,31 @@ const sockets: WolfxManagedSocket[] = [
 		url: 'wss://ws-api.wolfx.jp/jma_eqlist',
 		isEnabled: () => prefer.s.enableEarthquakeInfoNotification,
 		handlePayload: processWolfxEarthquakeInfoData,
+		onOpen: initializeEarthquakeInfoBaseline,
 	}),
 	new WolfxManagedSocket({
 		label: 'jma_special_eq',
 		url: 'wss://ws-api.wolfx.jp/jma_special_eq',
 		isEnabled: () => prefer.s.enableSpecialEqNotification,
 		handlePayload: processWolfxSpecialEqData,
+		onOpen: initializeSpecialEqBaseline,
 	}),
 ];
 
+/** 設定に合わせて地震・津波 WebSocket の購読状態を同期する。 */
+export function syncEarthquakeWarningWs(): void {
+	for (const socket of sockets) {
+		if (prefer.s.enableEarthquakeWarning && socket.isEnabled()) {
+			socket.connect();
+		} else {
+			socket.close();
+		}
+	}
+}
+
 /** 地震速報 WebSocket に接続する。 */
 export function connectEarthquakeWarningWs(): void {
-	for (const socket of sockets) {
-		socket.connect();
-	}
+	syncEarthquakeWarningWs();
 }
 
 /** 地震速報 WebSocket を切断する。 */

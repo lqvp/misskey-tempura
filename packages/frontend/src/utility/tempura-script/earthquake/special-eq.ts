@@ -20,6 +20,9 @@ const PRODUCT_LABELS: Record<string, string> = {
 
 const trackedReports = new Map<string, string>();
 let hasBaseline = false;
+let baselinePromise: Promise<boolean> | null = null;
+let pendingPayload: WolfxSpecialEqData | null = null;
+let flushScheduled = false;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value != null;
@@ -67,7 +70,8 @@ function title(report: WolfxSpecialEqReport): string {
 }
 
 export function formatSpecialEqMessage(report: WolfxSpecialEqReport): string {
-	const lines = [`【${title(report)}】`];
+	const heading = report.status ? `${title(report)}・${report.status}` : title(report);
+	const lines = [`【${heading}】`];
 	if (report.time) lines.push(`発表時刻: ${formatJSTDateTimeMinutes(report.time)}`);
 	const body = compact(report.text ?? report.title);
 	if (body) lines.push(body);
@@ -84,10 +88,47 @@ function remember(data: WolfxSpecialEqData): void {
 	});
 }
 
-/** Wolfx `jma_special_eq` の新規・更新レポートだけを通知する。初回は baseline にする。 */
+/** 接続直後の履歴を REST snapshot から baseline 化し、最初の新着を誤って捨てないようにする。 */
+export function initializeSpecialEqBaseline(): void {
+	if (hasBaseline || baselinePromise) return;
+
+	baselinePromise = window.fetch('https://api.wolfx.jp/jma_special_eq.json', { cache: 'no-store' })
+		.then(response => {
+			if (!response.ok) throw new Error(`Failed to fetch special earthquake baseline: ${response.status}`);
+			return response.json() as Promise<unknown>;
+		})
+		.then(payload => {
+			if (!validateWolfxSpecialEqData(payload)) throw new Error('Invalid special earthquake baseline');
+			remember(payload);
+			hasBaseline = true;
+			addToConnectionLog('info', new Date(), `[jma_special_eq] Initialized baseline with ${payload.reports?.length ?? 0} reports`);
+			return true;
+		})
+		.catch(error => {
+			addToConnectionLog('error', new Date(), `[jma_special_eq] Failed to initialize baseline: ${error instanceof Error ? error.message : String(error)}`);
+			return false;
+		});
+}
+
+/** Wolfx `jma_special_eq` の新規・更新レポートだけを通知する。初回履歴は baseline にする。 */
 export function processWolfxSpecialEqData(input: unknown, now = Date.now()): void {
 	if (!validateWolfxSpecialEqData(input)) {
 		addToConnectionLog('error', new Date(), '[jma_special_eq] Invalid special earthquake payload');
+		return;
+	}
+
+	if (!hasBaseline && baselinePromise) {
+		pendingPayload = input;
+		if (!flushScheduled) {
+			flushScheduled = true;
+			void baselinePromise.finally(() => {
+				flushScheduled = false;
+				baselinePromise = null;
+				const next = pendingPayload;
+				pendingPayload = null;
+				if (next != null) processWolfxSpecialEqData(next, now);
+			});
+		}
 		return;
 	}
 
@@ -120,4 +161,7 @@ export function processWolfxSpecialEqData(input: unknown, now = Date.now()): voi
 export function resetSpecialEqState(): void {
 	trackedReports.clear();
 	hasBaseline = false;
+	baselinePromise = null;
+	pendingPayload = null;
+	flushScheduled = false;
 }

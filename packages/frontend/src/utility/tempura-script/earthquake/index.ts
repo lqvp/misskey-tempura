@@ -3,12 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { watch } from 'vue';
 import { prefer } from '@/preferences.js';
 import { formatAlertMessage } from './alert-format.js';
 import { deliverEarthquakeNotification } from './delivery.js';
 import { getIntensityThreshold, getSoundTypeForIntensity, intensityOrder } from './intensity.js';
 import { addToDataLog, initializeLogs } from './logs.js';
-import { connectEarthquakeWarningWs, disconnectEarthquakeWarningWs } from './ws-client.js';
+import { connectEarthquakeWarningWs, disconnectEarthquakeWarningWs, syncEarthquakeWarningWs } from './ws-client.js';
 import type { EarthquakeAlertData } from './types.js';
 
 /** テスト通知を表示する。実際のイベント状態には影響させない。 */
@@ -79,6 +80,15 @@ export function initEarthquakeWarning(): void {
 	if (prefer.s.enableEarthquakeWarning) {
 		connectEarthquakeWarningWs();
 	}
+
+	watch([
+		() => prefer.s.enableEarthquakeWarning,
+		() => prefer.s.enableTsunamiWarning,
+		() => prefer.s.enableEarthquakeInfoNotification,
+		() => prefer.s.enableSpecialEqNotification,
+	], () => {
+		syncEarthquakeWarningWs();
+	});
 }
 
 export type { ConnectionLogEntry, DataLogEntry, EarthquakeAlertData, EarthquakeListEntry } from './types.js';

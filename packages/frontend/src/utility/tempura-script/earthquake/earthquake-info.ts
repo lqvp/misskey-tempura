@@ -18,8 +18,10 @@ type TrackedEarthquakeInfo = {
 
 const events = new Map<string, TrackedEarthquakeInfo>();
 let hasBaseline = false;
+let baselinePromise: Promise<boolean> | null = null;
+let pendingPayload: unknown = null;
+let flushScheduled = false;
 const MAX_TRACKED_EVENTS = 100;
-const EVENT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function signature(entry: EarthquakeListEntry): string {
 	return JSON.stringify([
@@ -60,10 +62,7 @@ export function formatEarthquakeInfoMessage(entry: EarthquakeListEntry): string 
 	return lines.join('\n');
 }
 
-function pruneEvents(now: number): void {
-	for (const [eventId, event] of events) {
-		if (now - event.updatedAt > EVENT_TTL_MS) events.delete(eventId);
-	}
+function pruneEvents(): void {
 	while (events.size > MAX_TRACKED_EVENTS) {
 		const oldest = events.keys().next().value;
 		if (oldest == null) break;
@@ -77,9 +76,46 @@ function remember(entries: EarthquakeListEntry[], now: number): void {
 	}
 }
 
-/** Wolfx `jma_eqlist` の差分だけを確定地震情報として通知する。初回は baseline にする。 */
+/** 接続直後の履歴を REST snapshot から baseline 化し、最初の新着を誤って捨てないようにする。 */
+export function initializeEarthquakeInfoBaseline(): void {
+	if (hasBaseline || baselinePromise) return;
+
+	baselinePromise = window.fetch('https://api.wolfx.jp/jma_eqlist.json', { cache: 'no-store' })
+		.then(response => {
+			if (!response.ok) throw new Error(`Failed to fetch earthquake baseline: ${response.status}`);
+			return response.json() as Promise<unknown>;
+		})
+		.then(payload => {
+			const entries = extractEarthquakeListEntries(payload);
+			remember(entries, Date.now());
+			hasBaseline = true;
+			addToConnectionLog('info', new Date(), `[jma_eqlist] Initialized baseline with ${entries.length} entries`);
+			return true;
+		})
+		.catch(error => {
+			addToConnectionLog('error', new Date(), `[jma_eqlist] Failed to initialize baseline: ${error instanceof Error ? error.message : String(error)}`);
+			return false;
+		});
+}
+
+/** Wolfx `jma_eqlist` の差分だけを確定地震情報として通知する。初回履歴は baseline にする。 */
 export function processWolfxEarthquakeInfoData(input: unknown, now = Date.now()): void {
 	if ((input as { type?: unknown } | null)?.type !== 'jma_eqlist') return;
+
+	if (!hasBaseline && baselinePromise) {
+		pendingPayload = input;
+		if (!flushScheduled) {
+			flushScheduled = true;
+			void baselinePromise.finally(() => {
+				flushScheduled = false;
+				baselinePromise = null;
+				const next = pendingPayload;
+				pendingPayload = null;
+				if (next != null) processWolfxEarthquakeInfoData(next, now);
+			});
+		}
+		return;
+	}
 
 	const entries = extractEarthquakeListEntries(input);
 	if (entries.length === 0) {
@@ -87,7 +123,7 @@ export function processWolfxEarthquakeInfoData(input: unknown, now = Date.now())
 		return;
 	}
 
-	pruneEvents(now);
+	pruneEvents();
 
 	if (!hasBaseline) {
 		remember(entries, now);
@@ -117,4 +153,7 @@ export function processWolfxEarthquakeInfoData(input: unknown, now = Date.now())
 export function resetEarthquakeInfoState(): void {
 	events.clear();
 	hasBaseline = false;
+	baselinePromise = null;
+	pendingPayload = null;
+	flushScheduled = false;
 }
