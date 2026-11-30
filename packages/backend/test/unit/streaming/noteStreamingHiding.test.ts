@@ -26,7 +26,7 @@ const meta = (ugcVisibilityForVisitor: 'all' | 'local' | 'none', allowAnonymousL
 });
 
 const entity = (shouldHide = false) => ({
-	shouldHideNote: async () => shouldHide,
+	shouldHideNote: async (n: any, meId: string | null) => shouldHide || (n.localOnly && meId == null),
 	hideNote: (n: any) => { n.text = null; },
 });
 
@@ -119,6 +119,19 @@ describe('NoteStreamingHidingService reaction cache gating', () => {
 		const out = await svc.filter(reply as any, null);
 		expect(out).not.toBeNull();
 		expect(out!.reply!.text).toBeNull();
+	});
+
+	test('anonymous: local-only pure renote is suppressed even when its target is public', async () => {
+		const target = mkNote('target', { user: mkUser('target-u', 'remote.example') });
+		const boost = mkNote('boost', {
+			text: null,
+			cw: null,
+			localOnly: true,
+			renoteId: target.id,
+			renote: target,
+		});
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all') as any);
+		expect(await svc.filter(boost as any, null)).toBeNull();
 	});
 
 	test('anonymous + local timeline gate off: pure renote of a remote quote is delivered with only the local target hidden', async () => {
