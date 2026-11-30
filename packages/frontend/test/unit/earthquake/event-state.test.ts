@@ -102,6 +102,13 @@ describe('earthquake/event-state', () => {
 		expect(consumeEarthquakeReport(makeReport(), Date.now())).toEqual({ notify: true, reason: 'notify' });
 	});
 
+	it('both モードで finalOnly が有効なら途中の第n報を通知しない', () => {
+		setPref('earthquakeWarningReportFilterMode', 'both');
+		setPref('earthquakeWarningReportNumber', '1');
+		setPref('earthquakeWarningFinalOnly', true);
+		expect(consumeEarthquakeReport(makeReport(), Date.now()).reason).toBe('report-filtered');
+	});
+
 	it('最終報済みの通常報とキャンセル済みイベントの後続報は無視する', () => {
 		const now = Date.now();
 		expect(consumeEarthquakeReport(makeReport({ isFinal: true }), now).notify).toBe(true);
