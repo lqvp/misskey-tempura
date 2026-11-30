@@ -71,11 +71,13 @@ describe('visitor local timeline switch', () => {
 		const quote = await post(remoteQuoteUser, { text: 'remote quote target', renoteId: note.id });
 		const reply = await post(remoteReplyUser, { text: 'remote reply target', replyId: note.id });
 		const quoteAndReply = await post(remoteQuoteUser, { text: 'remote quote reply target', renoteId: note.id, replyId: note.id });
+		const newestBoost = await post(remoteUser, { renoteId: note.id });
 
 		const res = await api('notes/global-timeline', { limit: 100 });
 		assert.strictEqual(res.status, 200);
 		const notes = res.body as misskey.entities.Note[];
 		assert.ok(!notes.some(n => n.id === boost.id));
+		assert.ok(!notes.some(n => n.id === newestBoost.id));
 
 		const packedQuote = notes.find(n => n.id === quote.id);
 		assert.ok(packedQuote);
@@ -89,6 +91,11 @@ describe('visitor local timeline switch', () => {
 		assert.ok(packedQuoteAndReply);
 		assert.strictEqual(packedQuoteAndReply.renote?.text, null);
 		assert.strictEqual(packedQuoteAndReply.reply?.text, null);
+
+		const firstPage = await api('notes/global-timeline', { limit: 1 });
+		assert.strictEqual(firstPage.status, 200);
+		assert.strictEqual((firstPage.body as misskey.entities.Note[]).length, 1);
+		assert.notStrictEqual((firstPage.body as misskey.entities.Note[])[0].id, newestBoost.id);
 	});
 
 	test('ログイン済みユーザーはフラグに関係なく取得できる', async () => {

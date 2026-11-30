@@ -102,6 +102,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (me == null && !this.serverSettings.allowAnonymousLocalTimeline) {
 				query.andWhere('note.userHost IS NOT NULL');
+				query.andWhere(new Brackets(qb => {
+					qb.where('note.renoteId IS NULL');
+					qb.orWhere('renote.id IS NULL');
+					qb.orWhere('renote.userHost IS NOT NULL');
+					qb.orWhere(new Brackets(qb2 => {
+						qb2.where('note.text IS NOT NULL');
+						qb2.orWhere('note.cw IS NOT NULL');
+						qb2.orWhere('note.replyId IS NOT NULL');
+						qb2.orWhere('note.hasPoll = TRUE');
+						qb2.orWhere('note.fileIds != \'{}\'');
+					}));
+				}));
 			}
 
 			this.queryService.generateBaseNoteFilteringQuery(query, me);
