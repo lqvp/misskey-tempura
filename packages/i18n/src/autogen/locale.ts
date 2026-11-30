@@ -11893,6 +11893,32 @@ export interface Locale extends ILocale {
          */
         "global": string;
     };
+    "_customTimeline": {
+        /**
+         * カスタムTLを追加
+         */
+        "add": string;
+        /**
+         * カスタムTLを編集
+         */
+        "edit": string;
+        /**
+         * 受信元
+         */
+        "sources": string;
+        /**
+         * 含めるキーワード
+         */
+        "includeKeywords": string;
+        /**
+         * 除外するキーワード
+         */
+        "excludeKeywords": string;
+        /**
+         * 1行につき1キーワード
+         */
+        "keywordsCaption": string;
+    };
     "_play": {
         /**
          * Playの作成

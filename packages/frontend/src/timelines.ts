@@ -16,6 +16,26 @@ export const basicTimelineTypes = [
 
 export type BasicTimelineType = typeof basicTimelineTypes[number];
 
+export type CustomTimeline = {
+	id: string;
+	name: string;
+	useHome: boolean;
+	useLocal: boolean;
+	useSocial: boolean;
+	useGlobal: boolean;
+	listIds: string[];
+	relayIds: string[];
+	includeKeywords: string[];
+	excludeKeywords: string[];
+	withRenotes: boolean;
+	withReplies: boolean;
+	onlyFiles: boolean;
+};
+
+export function customTimelineHasSource(timeline: CustomTimeline): boolean {
+	return timeline.useHome || timeline.useLocal || timeline.useSocial || timeline.useGlobal || timeline.listIds.length > 0 || timeline.relayIds.length > 0;
+}
+
 export function isBasicTimeline(timeline: string): timeline is BasicTimelineType {
 	return basicTimelineTypes.includes(timeline as BasicTimelineType);
 }

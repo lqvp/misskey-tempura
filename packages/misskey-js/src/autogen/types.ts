@@ -3373,6 +3373,15 @@ export type paths = {
          */
         post: operations['notes___create'];
     };
+    '/notes/custom-timeline': {
+        /**
+         * notes/custom-timeline
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['notes___custom-timeline'];
+    };
     '/notes/delete': {
         /**
          * notes/delete
@@ -3877,6 +3886,15 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:account*
          */
         post: operations['reaction-stats'];
+    };
+    '/relays/list': {
+        /**
+         * relays/list
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['relays___list'];
     };
     '/renote-mute/create': {
         /**
@@ -33808,6 +33826,102 @@ export interface operations {
             };
         };
     };
+    'notes___custom-timeline': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default false */
+                    useHome?: boolean;
+                    /** @default false */
+                    useLocal?: boolean;
+                    /** @default false */
+                    useSocial?: boolean;
+                    /** @default false */
+                    useGlobal?: boolean;
+                    /** @default [] */
+                    listIds?: string[];
+                    /** @default [] */
+                    relayIds?: string[];
+                    /** @default [] */
+                    includeKeywords?: string[];
+                    /** @default [] */
+                    excludeKeywords?: string[];
+                    /** @default false */
+                    withFiles?: boolean;
+                    /** @default true */
+                    withRenotes?: boolean;
+                    /** @default false */
+                    withReplies?: boolean;
+                    /** @default 10 */
+                    limit?: number;
+                    /** @default false */
+                    allowPartial?: boolean;
+                    /** Format: misskey:id */
+                    sinceId?: string;
+                    /** Format: misskey:id */
+                    untilId?: string;
+                    sinceDate?: number;
+                    untilDate?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Note'][];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     notes___delete: {
         requestBody: {
             content: {
@@ -37849,6 +37963,71 @@ export interface operations {
                     'application/json': {
                         reaction: string;
                         count: number;
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    relays___list: {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** Format: id */
+                        id: string;
+                        /** Format: url */
+                        inbox: string;
+                        /** @enum {string} */
+                        status: 'requesting' | 'accepted' | 'rejected';
                     }[];
                 };
             };

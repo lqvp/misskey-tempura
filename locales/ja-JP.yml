@@ -3132,6 +3132,14 @@ _timelines:
   social: "ソーシャル"
   global: "グローバル"
 
+_customTimeline:
+  add: "カスタムTLを追加"
+  edit: "カスタムTLを編集"
+  sources: "受信元"
+  includeKeywords: "含めるキーワード"
+  excludeKeywords: "除外するキーワード"
+  keywordsCaption: "1行につき1キーワード"
+
 _play:
   new: "Playの作成"
   edit: "Playの編集"

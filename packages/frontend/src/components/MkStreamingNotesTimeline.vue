@@ -67,7 +67,7 @@ import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useDocumentVisibility } from '@@/js/use-document-visibility.js';
 import { getScrollContainer, scrollToTop } from '@@/js/scroll.js';
-import type { BasicTimelineType } from '@/timelines.js';
+import type { BasicTimelineType, CustomTimeline } from '@/timelines.js';
 import type { SoundStore } from '@/preferences/def.js';
 import type { IPaginator, MisskeyEntity } from '@/utility/paginator.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
@@ -88,11 +88,12 @@ import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-sep
 import { Paginator } from '@/utility/paginator.js';
 
 const props = withDefaults(defineProps<{
-	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role';
+	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role' | 'custom';
 	list?: string;
 	antenna?: string;
 	channel?: string;
 	role?: string;
+	customTimeline?: CustomTimeline;
 	sound?: boolean;
 	customSound?: SoundStore | null;
 	withRenotes?: boolean;
@@ -114,7 +115,24 @@ provide(DI.inChannel, computed(() => props.src === 'channel' ? props.channel ?? 
 
 let paginator: IPaginator<Misskey.entities.Note>;
 
-if (props.src === 'antenna') {
+if (props.src === 'custom') {
+	paginator = markRaw(new Paginator('notes/custom-timeline', {
+		computedParams: computed(() => ({
+			useHome: props.customTimeline?.useHome ?? false,
+			useLocal: props.customTimeline?.useLocal ?? false,
+			useSocial: props.customTimeline?.useSocial ?? false,
+			useGlobal: props.customTimeline?.useGlobal ?? false,
+			listIds: props.customTimeline?.listIds ?? [],
+			relayIds: props.customTimeline?.relayIds ?? [],
+			includeKeywords: props.customTimeline?.includeKeywords ?? [],
+			excludeKeywords: props.customTimeline?.excludeKeywords ?? [],
+			withRenotes: props.withRenotes,
+			withReplies: props.withReplies,
+			withFiles: props.onlyFiles ? true : undefined,
+		})),
+		useShallowRef: true,
+	}));
+} else if (props.src === 'antenna') {
 	paginator = markRaw(new Paginator('antennas/notes', {
 		computedParams: computed(() => ({
 			antennaId: props.antenna!,
@@ -290,7 +308,25 @@ function releaseQueue() {
 	scrollToTop(rootEl.value!);
 }
 
+function customTimelineNoteText(note: Misskey.entities.Note): string {
+	return [note.text, note.cw, note.renote?.text, note.renote?.cw].filter((x): x is string => x != null).join('\n').toLowerCase();
+}
+
+function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
+	if (props.src !== 'custom' || props.customTimeline == null) return true;
+	const text = customTimelineNoteText(note);
+	const includes = props.customTimeline.includeKeywords.map(x => x.trim().toLowerCase()).filter(x => x !== '');
+	const excludes = props.customTimeline.excludeKeywords.map(x => x.trim().toLowerCase()).filter(x => x !== '');
+	if (includes.length > 0 && !includes.some(x => text.includes(x))) return false;
+	if (excludes.some(x => text.includes(x))) return false;
+	if (props.onlyFiles && (note.fileIds == null || note.fileIds.length === 0)) return false;
+	if (!props.withRenotes && note.renoteId != null && note.text == null && (note.fileIds == null || note.fileIds.length === 0) && !note.poll) return false;
+	if (!props.withReplies && note.replyId != null && note.reply?.userId !== note.userId) return false;
+	return true;
+}
+
 function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+	if (!matchesCustomTimeline(note)) return;
 	adInsertionCounter++;
 
 	if (instance.notesPerOneAd > 0 && adInsertionCounter % instance.notesPerOneAd === 0) {
@@ -397,9 +433,25 @@ const connections = {
 	roleTimeline: null as Misskey.IChannelConnection<Misskey.Channels['roleTimeline']> | null,
 };
 
+const customConnections: { dispose(): void }[] = [];
+
 function connectChannel() {
 	if (stream == null) return;
-	if (props.src === 'antenna') {
+	if (props.src === 'custom') {
+		if (props.customTimeline == null) return;
+		type NoteConnection = { dispose(): void; on(event: 'note', callback: (note: Misskey.entities.Note) => void): void };
+		const register = (connection: NoteConnection) => {
+			connection.on('note', prepend);
+			customConnections.push(connection);
+		};
+		const params = { withRenotes: props.withRenotes, withFiles: props.onlyFiles ? true : undefined };
+		if (props.customTimeline.useHome && !props.customTimeline.useSocial) register(stream.useChannel('homeTimeline', params));
+		if (props.customTimeline.useLocal && !props.customTimeline.useSocial) register(stream.useChannel('localTimeline', { ...params, withReplies: props.withReplies }));
+		if (props.customTimeline.useSocial) register(stream.useChannel('hybridTimeline', { ...params, withReplies: props.withReplies }));
+		if (props.customTimeline.useGlobal) register(stream.useChannel('globalTimeline', params));
+		for (const listId of props.customTimeline.listIds) register(stream.useChannel('userList', { ...params, listId }));
+		for (const relayId of props.customTimeline.relayIds) register(stream.useChannel('relayTimeline', { relayId }));
+	} else if (props.src === 'antenna') {
 		if (props.antenna == null) return;
 		connections.antenna = stream.useChannel('antenna', {
 			antennaId: props.antenna,
@@ -470,6 +522,7 @@ function connectChannel() {
 }
 
 function disconnectChannel() {
+	while (customConnections.length > 0) customConnections.pop()?.dispose();
 	for (const key in connections) {
 		const conn = connections[key as keyof typeof connections];
 		if (conn != null) {

@@ -12,14 +12,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkPostForm v-if="prefer.r.showFixedPostForm.value" :class="$style.postForm" class="_panel" fixed style="margin-bottom: var(--MI-margin);"/>
 		<MkStreamingNotesTimeline
 			ref="tlComponent"
-			:key="src + withRenotes + withReplies + onlyFiles + withSensitive"
+			:key="src + withRenotes + withReplies + onlyFiles + withSensitive + JSON.stringify(currentCustomTimeline)"
 			:class="$style.tl"
-			:src="(src.split(':')[0] as (BasicTimelineType | 'list'))"
-			:list="src.split(':')[1]"
-			:withRenotes="withRenotes"
-			:withReplies="withReplies"
+			:src="(src.split(':')[0] as (BasicTimelineType | 'list' | 'custom'))"
+			:list="src.startsWith('list:') ? src.split(':')[1] : undefined"
+			:customTimeline="currentCustomTimeline"
+			:withRenotes="currentCustomTimeline?.withRenotes ?? withRenotes"
+			:withReplies="currentCustomTimeline?.withReplies ?? withReplies"
 			:withSensitive="withSensitive"
-			:onlyFiles="onlyFiles"
+			:onlyFiles="currentCustomTimeline?.onlyFiles ?? onlyFiles"
 			:sound="true"
 		/>
 	</div>
@@ -29,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, watch, provide, useTemplateRef, ref, onMounted, onActivated } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
-import type { BasicTimelineType } from '@/timelines.js';
+import type { BasicTimelineType, CustomTimeline } from '@/timelines.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
 import type { MenuItem } from '@/types/menu.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
@@ -44,11 +45,15 @@ import { deviceKind } from '@/utility/device-kind.js';
 import { deepMerge } from '@/utility/merge.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
+import MkCustomTimelineEditorDialog from '@/components/MkCustomTimelineEditorDialog.vue';
 import { prefer } from '@/preferences.js';
 
 const tlComponent = useTemplateRef('tlComponent');
 
-type TimelinePageSrc = BasicTimelineType | `list:${string}`;
+const customTimelines = prefer.model('customTimelines');
+const currentCustomTimeline = computed(() => src.value.startsWith('custom:') ? customTimelines.value.find(x => x.id === src.value.slice('custom:'.length)) ?? undefined : undefined);
+
+type TimelinePageSrc = BasicTimelineType | `list:${string}` | `custom:${string}`;
 
 const srcWhenNotSignin = ref<'local' | 'global'>(isAvailableBasicTimeline('local') ? 'local' : 'global');
 const src = computed<TimelinePageSrc>({
@@ -170,6 +175,27 @@ async function chooseChannel(ev: PointerEvent): Promise<void> {
 	os.popupMenu(items.filter(i => i != null), ev.currentTarget ?? ev.target);
 }
 
+function saveCustomTimeline(timeline: CustomTimeline) {
+	const next = [...customTimelines.value];
+	const index = next.findIndex(x => x.id === timeline.id);
+	if (index === -1) next.push(timeline);
+	else next[index] = timeline;
+	customTimelines.value = next;
+	src.value = `custom:${timeline.id}`;
+}
+
+function deleteCustomTimeline(timeline: CustomTimeline) {
+	customTimelines.value = customTimelines.value.filter(x => x.id !== timeline.id);
+	if (src.value === `custom:${timeline.id}`) src.value = availableBasicTimelines()[0];
+}
+
+function openCustomTimelineEditor(timeline?: CustomTimeline) {
+	os.popup(MkCustomTimelineEditorDialog, { timeline }, {
+		saved: saveCustomTimeline,
+		deleted: deleteCustomTimeline,
+	});
+}
+
 function saveSrc(newSrc: TimelinePageSrc): void {
 	const out = deepMerge({ src: newSrc }, store.s.tl);
 
@@ -210,6 +236,16 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 		text: i18n.ts.options,
 		handler: (ev) => {
 			const menuItems: MenuItem[] = [];
+
+			if (currentCustomTimeline.value != null) {
+				menuItems.push({
+					icon: 'ti ti-pencil',
+					text: i18n.ts._customTimeline.edit,
+					action: () => openCustomTimelineEditor(currentCustomTimeline.value),
+				}, {
+					type: 'divider',
+				});
+			}
 
 			menuItems.push({
 				type: 'switch',
@@ -292,6 +328,14 @@ const headerTabs = computed(() => {
 		})));
 	}
 
+	// カスタムタイムラインのタブを追加
+	tabs.push(...customTimelines.value.map(timeline => ({
+		key: `custom:${timeline.id}`,
+		title: timeline.name,
+		icon: 'ti ti-adjustments',
+		iconOnly: true,
+	})));
+
 	// 基本タイムラインのタブを追加
 	tabs.push(...availableBasicTimelines().map(tl => ({
 		key: tl,
@@ -299,6 +343,15 @@ const headerTabs = computed(() => {
 		icon: basicTimelineIconClass(tl),
 		iconOnly: true,
 	})));
+
+	tabs.push({
+		key: 'customTimelineAdd',
+		icon: 'ti ti-plus',
+		title: i18n.ts._customTimeline.add,
+		iconOnly: true,
+		selectable: false,
+		onClick: (ev) => openCustomTimelineEditor(),
+	});
 
 	if (isTabVisible('lists')) {
 		tabs.push({

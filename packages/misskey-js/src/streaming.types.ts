@@ -138,6 +138,15 @@ export type Channels = {
 		};
 		receives: null;
 	};
+	relayTimeline: {
+		params: {
+			relayId: string;
+		};
+		events: {
+			note: (payload: Note) => void;
+		};
+		receives: null;
+	};
 	antenna: {
 		params: {
 			antennaId: string;

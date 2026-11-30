@@ -1,0 +1,105 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+process.env.NODE_ENV = 'test';
+
+import * as assert from 'assert';
+import { describe, beforeAll, test } from 'vitest';
+import * as Redis from 'ioredis';
+import { api, castAsError, initTestDb, post, signup } from '../utils.js';
+import { loadConfig } from '@/config.js';
+import { MiRelay } from '@/models/Relay.js';
+import { genAidx } from '@/misc/id/aidx.js';
+import type * as misskey from 'misskey-js';
+
+describe('CustomTimeline', () => {
+	let alice: misskey.entities.SignupResponse;
+	let db: Awaited<ReturnType<typeof initTestDb>>;
+	let bob: misskey.entities.SignupResponse;
+
+	beforeAll(async () => {
+		db = await initTestDb(true);
+		alice = await signup({ username: 'alice' });
+		bob = await signup({ username: 'bob' });
+	}, 1000 * 60 * 2);
+
+	test('受信元がなければエラー', async () => {
+		const res = await api('notes/custom-timeline', {}, alice);
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body as unknown as Record<string, unknown>).error.code, 'NO_SOURCES');
+		assert.strictEqual(castAsError(res.body as unknown as Record<string, unknown>).error.id, '8d57e9d5-b775-43c9-a820-10f28eeeb082');
+	});
+
+	test('ローカル受信元とキーワード条件で絞り込める', async () => {
+		const apple = await post(alice, { text: 'custom-timeline apple' });
+		const banana = await post(alice, { text: 'custom-timeline banana' });
+
+		const included = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['apple'],
+		}, alice);
+		assert.strictEqual(included.status, 200);
+		assert.ok(included.body.some((note: misskey.entities.Note) => note.id === apple.id));
+		assert.ok(!included.body.some((note: misskey.entities.Note) => note.id === banana.id));
+
+		const excluded = await api('notes/custom-timeline', {
+			useLocal: true,
+			excludeKeywords: ['apple'],
+		}, alice);
+		assert.strictEqual(excluded.status, 200);
+		assert.ok(!excluded.body.some((note: misskey.entities.Note) => note.id === apple.id));
+		assert.ok(excluded.body.some((note: misskey.entities.Note) => note.id === banana.id));
+	});
+
+	test('ホーム受信元は自分のノートを返す', async () => {
+		const own = await post(alice, { text: 'custom-timeline home source' });
+		const res = await api('notes/custom-timeline', {
+			useHome: true,
+			includeKeywords: ['home source'],
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.ok(res.body.some((note: misskey.entities.Note) => note.id === own.id));
+	});
+	test('リスト受信元は複数リストのノートを返す', async () => {
+		const list1 = (await api('users/lists/create', { name: 'custom1' }, alice)).body;
+		const list2 = (await api('users/lists/create', { name: 'custom2' }, alice)).body;
+		await api('users/lists/push', { listId: list1.id, userId: bob.id }, alice);
+		await api('users/lists/push', { listId: list2.id, userId: bob.id }, alice);
+		const bobNote = await post(bob, { text: 'custom-timeline list source' });
+
+		const res = await api('notes/custom-timeline', {
+			listIds: [list1.id, list2.id],
+			includeKeywords: ['list source'],
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.ok(res.body.some((note: misskey.entities.Note) => note.id === bobNote.id));
+	});
+
+	test('受付済みリレー受信元はRedis上のリレー配送ノートを返す', async () => {
+		const relay = await db.getRepository(MiRelay).save({
+			id: genAidx(Date.now()),
+			inbox: 'https://relay.example.com/inbox',
+			status: 'accepted',
+		});
+		const relayNote = await post(alice, { text: 'custom-timeline relay source' });
+		const redis = new Redis.Redis(loadConfig().redis);
+		try {
+			await redis.lpush(`list:relayTimeline:${relay.id}`, relayNote.id);
+			const res = await api('notes/custom-timeline', {
+				relayIds: [relay.id],
+				includeKeywords: ['relay source'],
+			}, alice);
+			assert.strictEqual(res.status, 200);
+			assert.ok(res.body.some((note: misskey.entities.Note) => note.id === relayNote.id));
+
+			const relays = await api('relays/list', {}, alice);
+			assert.strictEqual(relays.status, 200);
+			assert.ok(relays.body.some((x) => x.id === relay.id && x.inbox === relay.inbox));
+		} finally {
+			redis.disconnect();
+		}
+	});
+
+});
