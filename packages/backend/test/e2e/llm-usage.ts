@@ -207,6 +207,9 @@ describe('LLM usage statistics', () => {
 				totalTokenSamples: '0',
 			});
 
+			const shortened = await api('admin/update-meta', { llmUsageRetentionMonths: 1 }, admin);
+			assert.strictEqual(shortened.status, 204, JSON.stringify(shortened.body));
+
 			await queryRunner.connect();
 			await queryRunner.startTransaction();
 			await queryRunner.query('SELECT pg_advisory_xact_lock(hashtext($1))', [llmUsageRetentionLockKey]);
