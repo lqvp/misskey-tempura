@@ -8,11 +8,12 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { beforeAll, beforeEach, describe, test } from 'vitest';
 import { MiInstance, MiNote, MiUser, MiUserProfile } from '@/models/_.js';
-import { api, failedApiCall, initTestDb, post, signup, successfulApiCall } from '../utils.js';
+import { api, failedApiCall, initTestDb, post, react, signup, successfulApiCall, waitFire } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('user server block', () => {
 	let alice: misskey.entities.SignupResponse;
+	let reactor: misskey.entities.SignupResponse;
 	let remoteNote: misskey.entities.Note;
 	let nestedQuoteNote: misskey.entities.Note;
 	let deepQuoteNote: misskey.entities.Note;
@@ -24,6 +25,7 @@ describe('user server block', () => {
 	beforeAll(async () => {
 		const db = await initTestDb(true);
 		alice = await signup();
+		reactor = await signup();
 
 		await db.getRepository(MiInstance).insert({
 			id: 'usbremoteinstance00000001',
@@ -202,6 +204,20 @@ describe('user server block', () => {
 			user: alice,
 		});
 		assert.deepStrictEqual(after, []);
+	});
+
+	test('深い引用元にブロックしたサーバーのノートを含むリアクション通知をリアルタイム配信しない', async () => {
+		await successfulApiCall({ endpoint: 'i/update', parameters: { blockedInstances: [REMOTE_HOST] }, user: alice });
+		await api('notifications/mark-all-as-read', {}, alice);
+
+		const fired = await waitFire(
+			alice,
+			'main',
+			() => react(reactor, deepQuoteNote, 'like'),
+			msg => msg.type === 'unreadNotification',
+		);
+
+		assert.strictEqual(fired, false);
 	});
 
 	test('ブロックしたサーバーの URI を ap/show で拒否する', async () => {

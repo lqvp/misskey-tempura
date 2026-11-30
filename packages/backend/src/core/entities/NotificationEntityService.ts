@@ -85,7 +85,7 @@ export class NotificationEntityService implements OnModuleInit {
 		if (options.checkValidNotifier !== false && !(await this.#isValidNotifier(notification, meId))) return null;
 
 		const needsNote = NOTE_REQUIRED_NOTIFICATION_TYPES.has(notification.type) && 'noteId' in notification;
-		const noteIfNeed = needsNote ? (
+		const noteIfNeed = needsNote ? await (
 			hint?.packedNotes != null
 				? hint.packedNotes.get(notification.noteId)
 				: this.noteEntityService.pack(notification.noteId, { id: meId }, {
@@ -94,6 +94,14 @@ export class NotificationEntityService implements OnModuleInit {
 		) : undefined;
 		// if the note has been deleted, don't show this notification
 		if (needsNote && !noteIfNeed) return null;
+
+		// packMany 経路では再帰展開後のノートが既にフィルタ済み。単独 pack でも同じ判定を行い、
+		// 深い引用チェーンにブロック対象サーバーのノートを含む通知をリアルタイム配信しない。
+		if (noteIfNeed != null && hint?.packedNotes == null) {
+			const userProfile = await this.cacheService.userProfileCache.fetch(meId);
+			const blockedInstances = new Set(userProfile.blockedInstances ?? []);
+			if (isInstanceBlocked(noteIfNeed, blockedInstances)) return null;
+		}
 
 		const needsUser = 'notifierId' in notification;
 		const userIfNeed = needsUser ? (
