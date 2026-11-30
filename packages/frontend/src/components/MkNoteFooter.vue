@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button v-else-if="action === 'renote'" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.renote.title" disabled>
 			<i class="ti ti-ban"></i>
 		</button>
-		<button v-else-if="action === 'like' && note.reactionAcceptance !== 'likeOnly' && reactiveNote.myReaction == null && prefer.s.showLikeButton" :ref="registerLikeRef" v-tooltip="i18n.ts.like" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.like.title" @click="emit('toggleHeartReact')">
+		<button v-else-if="action === 'like' && note.reactionAcceptance !== 'likeOnly' && reactiveNote.myReaction == null && prefer.r.showLikeButton.value" :ref="registerLikeRef" v-tooltip="i18n.ts.like" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.like.title" @click="emit('toggleHeartReact')">
 			<i class="ti ti-heart"></i>
 		</button>
 		<button v-else-if="action === 'reaction'" :ref="registerReactionRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.reaction.title" @click="emit('toggleReact')">
@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i v-else-if="reactiveNote.myReaction != null" class="ti ti-minus" style="color: var(--MI_THEME-accent);"></i>
 			<i v-else-if="note.reactionAcceptance === 'likeOnly'" class="ti ti-heart"></i>
 			<i v-else class="ti ti-mood-plus"></i>
-			<p v-if="(note.reactionAcceptance === 'likeOnly' || prefer.s.showReactionsCount) && reactiveNote.reactionCount > 0" :class="countClass">{{ number(reactiveNote.reactionCount) }}</p>
+			<p v-if="(note.reactionAcceptance === 'likeOnly' || prefer.r.showReactionsCount.value) && reactiveNote.reactionCount > 0" :class="countClass">{{ number(reactiveNote.reactionCount) }}</p>
 		</button>
 		<button v-else-if="action === 'clip'" :ref="registerClipRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.clip.title" @mousedown.prevent="emit('clip')">
 			<i class="ti ti-paperclip"></i>
@@ -86,7 +86,7 @@ const webTranslatorAvailable = (
 	'Translator' in window
 );
 
-const actions = computed(() => getEffectiveNoteFooterActions(prefer.r.noteFooterActions.value, prefer.s.showClipButtonInNoteFooter));
+const actions = computed(() => getEffectiveNoteFooterActions(prefer.r.noteFooterActions.value, prefer.r.showClipButtonInNoteFooter.value));
 
 const visibleActions = computed(() => actions.value.filter(action => {
 	if (!isNoteFooterMenuActionKey(action)) return true;
@@ -96,13 +96,13 @@ const visibleActions = computed(() => actions.value.filter(action => {
 		userId: $i?.id,
 		isModerator: $i?.isModerator,
 		isAdmin: $i?.isAdmin,
-		directRenote: prefer.s.directRenote,
-		devMode: prefer.s.devMode,
+		directRenote: prefer.r.directRenote.value,
+		devMode: prefer.r.devMode.value,
 		shareSupported: isSupportShare(),
-		webTranslatorAvailable: prefer.s['experimental.enableWebTranslatorApi'] && webTranslatorAvailable,
+		webTranslatorAvailable: prefer.r['experimental.enableWebTranslatorApi'].value && webTranslatorAvailable,
 		canUseTranslator: $i?.policies.canUseTranslator ?? false,
 		translatorAvailable: instance.translatorAvailable,
-		canUseLlm: Boolean(($i?.policies.canUseGeminiLLMAPI ?? false) || prefer.s.openaiToken),
+		canUseLlm: Boolean(($i?.policies.canUseGeminiLLMAPI ?? false) || prefer.r.openaiToken.value),
 		canUseMakePrivate: $i?.policies.canUseMakePrivate ?? false,
 		currentClip: props.currentClip,
 		currentAntenna: props.currentAntenna,
