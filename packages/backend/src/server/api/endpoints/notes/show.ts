@@ -88,9 +88,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.contentRestrictedByServer);
 			}
 
+			const blockedInstances = new Set<string>();
 			if (me != null) {
 				const profile = await this.cacheService.userProfileCache.fetch(me.id);
-				const blockedInstances = new Set(profile.blockedInstances ?? []);
+				for (const host of profile.blockedInstances ?? []) blockedInstances.add(host);
 				if (isInstanceBlocked(note, blockedInstances)) {
 					throw new ApiError(meta.errors.instanceBlockedByUser);
 				}
@@ -99,6 +100,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const packedNote = await this.noteEntityService.pack(note, me, {
 				detail: true,
 			});
+
+			if (isInstanceBlocked(packedNote, blockedInstances)) {
+				throw new ApiError(meta.errors.instanceBlockedByUser);
+			}
 
 			return packedNote;
 		});

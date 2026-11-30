@@ -21,17 +21,28 @@ export function isUserFromMutedInstance(notif: Packed<'Notification'>, mutedInst
 }
 
 export function isInstanceBlocked(note: Packed<'Note'> | MiNote, blockedInstances: Set<string>): boolean {
-	if (blockedInstances.has((note as MiNote).userHost ?? note.user?.host ?? '')) return true;
-	if (blockedInstances.has((note as MiNote).replyUserHost ?? note.reply?.user?.host ?? '')) return true;
-	if (blockedInstances.has((note as MiNote).renoteUserHost ?? note.renote?.user?.host ?? '')) return true;
+	if (blockedInstances.size === 0) return false;
 
-	const renote = note.renote as MiNote | Packed<'Note'> | null | undefined;
-	if (renote != null) {
-		if (blockedInstances.has((renote as MiNote).replyUserHost ?? renote.reply?.user?.host ?? '')) return true;
-		if (blockedInstances.has((renote as MiNote).renoteUserHost ?? renote.renote?.user?.host ?? '')) return true;
-	}
+	const seenNotes = new Set<Packed<'Note'> | MiNote>();
+	const seenNoteIds = new Set<string>();
+	const checkNote = (current: Packed<'Note'> | MiNote): boolean => {
+		if (typeof current.id === 'string') {
+			if (seenNoteIds.has(current.id)) return false;
+			seenNoteIds.add(current.id);
+		} else {
+			if (seenNotes.has(current)) return false;
+			seenNotes.add(current);
+		}
 
-	return false;
+		if (blockedInstances.has((current as MiNote).userHost ?? current.user?.host ?? '')) return true;
+		if (blockedInstances.has((current as MiNote).replyUserHost ?? current.reply?.user?.host ?? '')) return true;
+		if (blockedInstances.has((current as MiNote).renoteUserHost ?? current.renote?.user?.host ?? '')) return true;
+
+		const renote = current.renote as MiNote | Packed<'Note'> | null | undefined;
+		return renote != null && checkNote(renote);
+	};
+
+	return checkNote(note);
 }
 
 export function isUserFromBlockedInstance(notif: Packed<'Notification'>, blockedInstances: Set<string>): boolean {

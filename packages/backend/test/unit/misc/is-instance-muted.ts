@@ -43,6 +43,28 @@ describe('misc:is-instance-muted', () => {
 			} as any, new Set(['blocked.example']))).toBe(true);
 		});
 
+		test('follows nested renotes beyond the second level', () => {
+			expect(isInstanceBlocked({
+				user: { host: null },
+				renote: {
+					user: { host: null },
+					renote: {
+						user: { host: null },
+						renote: { user: { host: 'blocked.example' } },
+					},
+				},
+			} as any, new Set(['blocked.example']))).toBe(true);
+		});
+
+		test('stops on cyclic renote data', () => {
+			const a: any = { user: { host: null } };
+			const b: any = { user: { host: null } };
+			a.renote = b;
+			b.renote = a;
+
+			expect(isInstanceBlocked(a, new Set(['blocked.example']))).toBe(false);
+		});
+
 		test('returns false for unrelated and local notes', () => {
 			expect(isInstanceBlocked({ user: { host: null } } as any, new Set(['blocked.example']))).toBe(false);
 			expect(isInstanceBlocked({ user: { host: 'other.example' } } as any, new Set(['blocked.example']))).toBe(false);
