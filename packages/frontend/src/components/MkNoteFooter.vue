@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i v-else class="ti ti-mood-plus"></i>
 			<p v-if="(note.reactionAcceptance === 'likeOnly' || prefer.r.showReactionsCount.value) && reactiveNote.reactionCount > 0" :class="countClass">{{ number(reactiveNote.reactionCount) }}</p>
 		</button>
-		<button v-else-if="action === 'clip'" :ref="registerClipRef" v-tooltip="clipActionTitle" :class="buttonClass" class="_button" :aria-label="clipActionTitle" @mousedown.prevent="emit('clip')">
+		<button v-else-if="action === 'clip'" :ref="registerClipRef" v-tooltip="clipActionTitle" :class="buttonClass" class="_button" :aria-label="clipActionTitle" @mousedown.left.prevent="emit('clip')">
 			<i class="ti" :class="clipActionIcon"></i>
 		</button>
 		<button v-else-if="action === 'menu'" :ref="registerMenuRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.menu.title" @mousedown.prevent="emit('menu')">
