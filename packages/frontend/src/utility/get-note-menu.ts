@@ -27,6 +27,7 @@ import { showNoteSummary } from '@/utility/tempura-script/note-summarization.js'
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { globalEvents } from '@/events.js';
+import { canRenoteNote } from '@/utility/note-footer.js';
 
 const isInBrowserTranslationAvailable = (
 	'LanguageDetector' in window &&
@@ -48,59 +49,70 @@ export async function getNoteClipMenu(props: {
 	const appearNote = getAppearNote(props.note) ?? props.note;
 
 	const clips = await clipsCache.fetch();
-	const menu: MenuItem[] = [...clips.map(clip => ({
-		text: getClipName(clip),
-		action: () => {
-			claimAchievement('noteClipped1');
-			os.promiseDialog(
-				misskeyApi('clips/add-note', { clipId: clip.id, noteId: appearNote.id }),
-				null,
-				async (err) => {
-					if (err.id === '734806c4-542c-463a-9311-15c512803965') {
-						const confirm = await os.confirm({
-							type: 'warning',
-							text: i18n.tsx.confirmToUnclipAlreadyClippedNote({ name: clip.name }),
-						});
-						if (!confirm.canceled) {
-							os.apiWithDialog('clips/remove-note', { clipId: clip.id, noteId: appearNote.id }).then(() => {
-								clipsCache.set(clips.map(c => {
-									if (c.id === clip.id) {
-										return {
-											...c,
-											notesCount: Math.max(0, ((c.notesCount ?? 0) - 1)),
-										};
-									} else {
-										return c;
-									}
-								}));
+	const containingClips = await misskeyApi('notes/clips', { noteId: appearNote.id }).catch(() => [] as Misskey.entities.Clip[]);
+	const containingClipIds = new Set(containingClips.map(clip => clip.id));
+
+	function updateCachedClipNotesCount(clipId: string, delta: number): void {
+		clipsCache.set(clips.map(c => {
+			if (c.id === clipId) {
+				return {
+					...c,
+					notesCount: Math.max(0, ((c.notesCount ?? 0) + delta)),
+				};
+			} else {
+				return c;
+			}
+		}));
+	}
+
+	const menu: MenuItem[] = [...clips.map(clip => {
+		const isClipped = containingClipIds.has(clip.id);
+		return {
+			text: isClipped ? `${getClipName(clip)} (${i18n.ts.unclip})` : getClipName(clip),
+			icon: isClipped ? 'ti ti-backspace' : 'ti ti-paperclip',
+			action: () => {
+				if (isClipped) {
+					os.apiWithDialog('clips/remove-note', { clipId: clip.id, noteId: appearNote.id }).then(() => {
+						updateCachedClipNotesCount(clip.id, -1);
+						globalEvents.emit('noteRemovedFromClip', clip.id, appearNote.id);
+					});
+					return;
+				}
+
+				claimAchievement('noteClipped1');
+				os.promiseDialog(
+					misskeyApi('clips/add-note', { clipId: clip.id, noteId: appearNote.id }),
+					null,
+					async (err) => {
+						if (err.id === '734806c4-542c-463a-9311-15c512803965') {
+							const confirm = await os.confirm({
+								type: 'warning',
+								text: i18n.tsx.confirmToUnclipAlreadyClippedNote({ name: clip.name }),
+							});
+							if (!confirm.canceled) {
+								os.apiWithDialog('clips/remove-note', { clipId: clip.id, noteId: appearNote.id }).then(() => {
+									updateCachedClipNotesCount(clip.id, -1);
+									globalEvents.emit('noteRemovedFromClip', clip.id, appearNote.id);
+								});
+							}
+						} else if (err.id === 'f0dba960-ff73-4615-8df4-d6ac5d9dc118') {
+							os.alert({
+								type: 'error',
+								text: i18n.ts.clipNoteLimitExceeded,
+							});
+						} else {
+							os.alert({
+								type: 'error',
+								text: err.message + '\n' + err.id,
 							});
 						}
-					} else if (err.id === 'f0dba960-ff73-4615-8df4-d6ac5d9dc118') {
-						os.alert({
-							type: 'error',
-							text: i18n.ts.clipNoteLimitExceeded,
-						});
-					} else {
-						os.alert({
-							type: 'error',
-							text: err.message + '\n' + err.id,
-						});
-					}
-				},
-			).then(() => {
-				clipsCache.set(clips.map(c => {
-					if (c.id === clip.id) {
-						return {
-							...c,
-							notesCount: (c.notesCount ?? 0) + 1,
-						};
-					} else {
-						return c;
-					}
-				}));
-			});
-		},
-	})), { type: 'divider' }, {
+					},
+				).then(() => {
+					updateCachedClipNotesCount(clip.id, 1);
+				});
+			},
+		};
+	}), { type: 'divider' }, {
 		icon: 'ti ti-plus',
 		text: i18n.ts.createNew,
 		action: async () => {
@@ -247,6 +259,7 @@ export function getNoteMenu(props: {
 			await misskeyApi('notes/delete', {
 				noteId: appearNote.id,
 			});
+			globalEvents.emit('noteDeleted', appearNote.id);
 
 			if (appearNote.files && appearNote.files.length > 0) {
 				await Promise.all(
@@ -310,7 +323,9 @@ export function getNoteMenu(props: {
 
 	async function unclip(): Promise<void> {
 		if (!props.currentClip) return;
-		os.apiWithDialog('clips/remove-note', { clipId: props.currentClip.id, noteId: appearNote.id });
+		os.apiWithDialog('clips/remove-note', { clipId: props.currentClip.id, noteId: appearNote.id }).then(() => {
+			globalEvents.emit('noteRemovedFromClip', props.currentClip!.id, appearNote.id);
+		});
 	}
 
 	async function removeFromAntenna(): Promise<void> {
@@ -426,7 +441,7 @@ export function getNoteMenu(props: {
 			icon: 'ti ti-info-circle',
 			text: i18n.ts.details,
 			action: openDetail,
-		}, ...(prefer.s.directRenote && $i ? [{
+		}, ...(prefer.s.directRenote && canRenoteNote(appearNote, $i.id) ? [{
 			noteFooterAction: 'quote',
 			icon: 'ti ti-quote',
 			text: i18n.ts.quote,
@@ -738,6 +753,14 @@ export async function runNoteFooterMenuAction(props: {
 	currentAntenna?: Misskey.entities.Antenna | null;
 }, action: string, ev: MouseEvent): Promise<void> {
 	const anchorElement = ev.currentTarget as HTMLElement;
+	const appearNote = getAppearNote(props.note) ?? props.note;
+
+	if (action === 'quote') {
+		if (!canRenoteNote(appearNote, $i?.id)) return;
+		directQuote({ note: props.note });
+		return;
+	}
+
 	const { menu, cleanup } = getNoteMenu({
 		...props,
 		includeStateDependentItems: action === 'favorite' || action === 'muteThread',
@@ -779,11 +802,90 @@ export function smallerVisibility(a: Visibility, b: Visibility): Visibility {
 	return 'public';
 }
 
-export function getRenoteMenu(props: {
+type RenoteMenuProps = {
 	note: Misskey.entities.Note;
 	renoteButton: ShallowRef<HTMLElement | null | undefined>;
 	mock?: boolean;
-}) {
+};
+
+function rippleRenoteButton(renoteButton: ShallowRef<HTMLElement | null | undefined>): void {
+	const el = renoteButton.value;
+	if (el && prefer.s.animation) {
+		const rect = el.getBoundingClientRect();
+		const x = rect.left + (el.offsetWidth / 2);
+		const y = rect.top + (el.offsetHeight / 2);
+		const { dispose } = os.popup(MkRippleEffect, { x, y }, {
+			end: () => dispose(),
+		});
+	}
+}
+
+function renoteToTimeline(props: RenoteMenuProps): void {
+	const appearNote = getAppearNote(props.note) ?? props.note;
+	rippleRenoteButton(props.renoteButton);
+
+	if (!props.mock) {
+		const configuredVisibility = (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility) as (typeof Misskey.noteVisibilities)[number];
+		const localOnly = prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly;
+
+		let visibility: (typeof Misskey.noteVisibilities)[number] = appearNote.visibility as (typeof Misskey.noteVisibilities)[number];
+		visibility = smallerVisibility(visibility, configuredVisibility);
+		if (appearNote.channel?.isSensitive) {
+			visibility = smallerVisibility(visibility, 'home');
+		}
+
+		misskeyApi('notes/create', {
+			localOnly,
+			visibility,
+			renoteId: appearNote.id,
+		}).then((res) => {
+			os.toast(i18n.ts.renoted);
+			globalEvents.emit('notePosted', res.createdNote);
+		});
+	}
+}
+
+function renoteToCurrentChannel(props: RenoteMenuProps): void {
+	const appearNote = getAppearNote(props.note) ?? props.note;
+	if (appearNote.channel == null) return;
+	rippleRenoteButton(props.renoteButton);
+
+	if (!props.mock) {
+		misskeyApi('notes/create', {
+			renoteId: appearNote.id,
+			channelId: appearNote.channelId,
+		}).then((res) => {
+			os.toast(i18n.ts.renoted);
+			globalEvents.emit('notePosted', res.createdNote);
+		});
+	}
+}
+
+function renoteToOtherChannel(props: RenoteMenuProps, channel: Misskey.entities.Channel): void {
+	const appearNote = getAppearNote(props.note) ?? props.note;
+	rippleRenoteButton(props.renoteButton);
+
+	if (!props.mock) {
+		misskeyApi('notes/create', {
+			renoteId: appearNote.id,
+			channelId: channel.id,
+		}).then((res) => {
+			os.toast(i18n.tsx.renotedToX({ name: channel.name }));
+			globalEvents.emit('notePosted', res.createdNote);
+		});
+	}
+}
+
+export function performDefaultRenote(props: RenoteMenuProps): void {
+	const appearNote = getAppearNote(props.note) ?? props.note;
+	if (appearNote.channel != null && !appearNote.channel.allowRenoteToExternal) {
+		renoteToCurrentChannel(props);
+	} else {
+		renoteToTimeline(props);
+	}
+}
+
+export function getRenoteMenu(props: RenoteMenuProps) {
 	const appearNote = getAppearNote(props.note) ?? props.note;
 
 	const channelRenoteItems: MenuItem[] = [];
@@ -795,25 +897,7 @@ export function getRenoteMenu(props: {
 			text: i18n.ts.inChannelRenote,
 			icon: 'ti ti-repeat',
 			action: () => {
-				const el = props.renoteButton.value;
-				if (el && prefer.s.animation) {
-					const rect = el.getBoundingClientRect();
-					const x = rect.left + (el.offsetWidth / 2);
-					const y = rect.top + (el.offsetHeight / 2);
-					const { dispose } = os.popup(MkRippleEffect, { x, y }, {
-						end: () => dispose(),
-					});
-				}
-
-				if (!props.mock) {
-					misskeyApi('notes/create', {
-						renoteId: appearNote.id,
-						channelId: appearNote.channelId,
-					}).then((res) => {
-						os.toast(i18n.ts.renoted);
-						globalEvents.emit('notePosted', res.createdNote);
-					});
-				}
+				renoteToCurrentChannel(props);
 			},
 		}, {
 			text: i18n.ts.inChannelQuote,
@@ -834,35 +918,7 @@ export function getRenoteMenu(props: {
 			text: i18n.ts.renote,
 			icon: 'ti ti-repeat',
 			action: () => {
-				const el = props.renoteButton.value;
-				if (el && prefer.s.animation) {
-					const rect = el.getBoundingClientRect();
-					const x = rect.left + (el.offsetWidth / 2);
-					const y = rect.top + (el.offsetHeight / 2);
-					const { dispose } = os.popup(MkRippleEffect, { x, y }, {
-						end: () => dispose(),
-					});
-				}
-
-				const configuredVisibility = (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility) as (typeof Misskey.noteVisibilities)[number];
-				const localOnly = prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly;
-
-				let visibility: (typeof Misskey.noteVisibilities)[number] = appearNote.visibility as (typeof Misskey.noteVisibilities)[number];
-				visibility = smallerVisibility(visibility, configuredVisibility);
-				if (appearNote.channel?.isSensitive) {
-					visibility = smallerVisibility(visibility, 'home');
-				}
-
-				if (!props.mock) {
-					misskeyApi('notes/create', {
-						localOnly,
-						visibility,
-						renoteId: appearNote.id,
-					}).then((res) => {
-						os.toast(i18n.ts.renoted);
-						globalEvents.emit('notePosted', res.createdNote);
-					});
-				}
+				renoteToTimeline(props);
 			},
 		}, ...(props.mock ? [] : [{
 			text: i18n.ts.quote,
@@ -886,25 +942,7 @@ export function getRenoteMenu(props: {
 				}).map((channel) => ({
 					text: channel.name,
 					action: () => {
-						const el = props.renoteButton.value;
-						if (el && prefer.s.animation) {
-							const rect = el.getBoundingClientRect();
-							const x = rect.left + (el.offsetWidth / 2);
-							const y = rect.top + (el.offsetHeight / 2);
-							const { dispose } = os.popup(MkRippleEffect, { x, y }, {
-								end: () => dispose(),
-							});
-						}
-
-						if (!props.mock) {
-							misskeyApi('notes/create', {
-								renoteId: appearNote.id,
-								channelId: channel.id,
-							}).then((res) => {
-								os.toast(i18n.tsx.renotedToX({ name: channel.name }));
-								globalEvents.emit('notePosted', res.createdNote);
-							});
-						}
+						renoteToOtherChannel(props, channel);
 					},
 				}));
 			},

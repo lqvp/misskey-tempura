@@ -36,13 +36,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkButton primary class="save" @click="saveNoteFooter"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
 						</div>
 						<div :class="$style.footerItemsDescription"><SearchLabel>{{ i18n.ts._tempuraSettings.notesFooterActionsDescription }}</SearchLabel></div>
-					</div>
-				</FormSection>
 
-				<FormSection>
-					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.notesConfirm }}</SearchLabel></template>
-					<div class="_gaps_m">
-						<SearchMarker :keywords="['direct', 'renote']">
+						<SearchMarker :keywords="['direct', 'renote', 'quote']">
 							<MkPreferenceContainer k="directRenote">
 								<MkSwitch v-model="directRenote">
 									<template #label>
@@ -52,7 +47,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkSwitch>
 							</MkPreferenceContainer>
 						</SearchMarker>
+					</div>
+				</FormSection>
 
+				<FormSection>
+					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.notesConfirm }}</SearchLabel></template>
+					<div class="_gaps_m">
 						<SearchMarker :keywords="['reaction', 'users', 'hide']">
 							<MkPreferenceContainer k="hideReactionUsers">
 								<MkSwitch v-model="hideReactionUsers">

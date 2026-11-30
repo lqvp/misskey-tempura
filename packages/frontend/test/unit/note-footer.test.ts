@@ -42,9 +42,7 @@ describe('note-footer', () => {
 			note,
 			signedIn: true,
 			userId: 'me',
-			directRenote: true,
 			devMode: true,
-			shareSupported: true,
 			webTranslatorAvailable: false,
 			canUseTranslator: true,
 			translatorAvailable: true,
@@ -55,5 +53,29 @@ describe('note-footer', () => {
 		assert.isFalse(isNoteFooterMenuActionAvailable('deleteAndEdit', ctx));
 		assert.isFalse(isNoteFooterMenuActionAvailable('pin', ctx));
 		assert.isTrue(isNoteFooterMenuActionAvailable('reportAbuse', ctx));
+	});
+
+	test('quote is available independently of direct renote', () => {
+		const note = {
+			userId: 'other-user',
+			visibility: 'public',
+			files: [],
+		} as unknown as Misskey.entities.Note;
+
+		assert.isTrue(isNoteFooterMenuActionAvailable('quote', {
+			note,
+			signedIn: true,
+			userId: 'me',
+			devMode: false,
+			webTranslatorAvailable: false,
+			canUseTranslator: false,
+			translatorAvailable: false,
+			canUseLlm: false,
+			canUseMakePrivate: false,
+		}));
+	});
+
+	test('drops actions that are not valid note footer buttons', () => {
+		assert.deepEqual(normalizeNoteFooterActions(['reply', 'share', 'unclip', 'user', 'channel', 'removeFromAntenna', 'quote']), ['reply', 'quote']);
 	});
 });

@@ -66,10 +66,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				noteId: note.id,
 			});
 
-			const clips = await this.clipsRepository.findBy({
-				id: In(clipNotes.map(x => x.clipId)),
+			const clipIds = clipNotes.map(x => x.clipId);
+			const clips = await this.clipsRepository.findBy(me == null ? {
+				id: In(clipIds),
 				isPublic: true,
-			});
+			} : [{
+				id: In(clipIds),
+				isPublic: true,
+			}, {
+				id: In(clipIds),
+				userId: me.id,
+			}]);
 
 			return await this.clipEntityService.packMany(clips, me);
 		});

@@ -48,6 +48,7 @@ import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { assertServerContext, serverContext } from '@/server-context.js';
 import { Paginator } from '@/utility/paginator.js';
+import { useGlobalEvent } from '@/events.js';
 
 // contextは非ログイン状態の情報しかないためログイン時は利用できない
 const CTX_CLIP = !$i && assertServerContext(serverContext, 'clip') ? serverContext.clip : null;
@@ -84,6 +85,12 @@ watch(() => props.clipId, async () => {
 });
 
 provide('currentClip', clip);
+
+useGlobalEvent('noteRemovedFromClip', (clipId) => {
+	if (clipId === props.clipId) {
+		paginator.reload();
+	}
+});
 
 function favorite() {
 	os.apiWithDialog('clips/favorite', {
