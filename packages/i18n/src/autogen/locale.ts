@@ -15816,6 +15816,10 @@ export interface Locale extends ILocale {
          */
         "earthquakeNotification": string;
         /**
+         * 追加の地震・津波情報
+         */
+        "earthquakeAdditionalFeeds": string;
+        /**
          * 通知音と読み上げ
          */
         "earthquakeSound": string;
@@ -16337,6 +16341,22 @@ export interface Locale extends ILocale {
          * 最終報（地震情報の最終版）のみ通知します
          */
         "finalOnlyCaption": string;
+        /**
+         * 津波警報・注意報を通知
+         */
+        "tsunamiWarning": string;
+        /**
+         * 気象庁の津波警報・注意報を受信したときに通知します
+         */
+        "tsunamiWarningCaption": string;
+        /**
+         * 津波予報も通知
+         */
+        "tsunamiForecastNotification": string;
+        /**
+         * 被害の心配がない若干の海面変動予報まで通知します。通常はオフのままで問題ありません
+         */
+        "tsunamiForecastNotificationCaption": string;
         /**
          * 接続
          */

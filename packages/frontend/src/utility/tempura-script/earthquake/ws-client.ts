@@ -8,6 +8,7 @@ import { toast } from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { showEarthquakeAlert } from './alert.js';
 import { addToConnectionLog, addToDataLog } from './logs.js';
+import { processWolfxTsunamiData } from './tsunami.js';
 import { isWolfxHeartbeat, isWolfxPong, normalizeWolfxEarthquakeData } from './validation.js';
 
 const MAX_RECONNECT_ATTEMPTS = 5;
@@ -274,6 +275,12 @@ const sockets: WolfxManagedSocket[] = [
 		url: 'wss://ws-api.wolfx.jp/jma_eew',
 		isEnabled: () => true,
 		handlePayload: handleEewPayload,
+	}),
+	new WolfxManagedSocket({
+		label: 'jma_tsunami',
+		url: 'wss://ws-api.wolfx.jp/jma_tsunami',
+		isEnabled: () => prefer.s.enableTsunamiWarning,
+		handlePayload: processWolfxTsunamiData,
 	}),
 ];
 

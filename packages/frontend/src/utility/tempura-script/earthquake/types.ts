@@ -79,6 +79,54 @@ export interface EarthquakeListEntry {
 	info: string;
 }
 
+export interface WolfxTsunamiWave {
+	time?: string | null;
+	height?: number | null;
+	text?: string;
+	condition?: string;
+	heightCondition?: string;
+	revise?: string;
+}
+
+export interface WolfxTsunamiArea {
+	code?: string;
+	name: string;
+	level: string;
+	kind?: string;
+	previousKind?: string;
+	firstWave?: WolfxTsunamiWave;
+	maxWave?: WolfxTsunamiWave;
+}
+
+/** Wolfx `jma_tsunami` の全国スナップショット。 */
+export interface WolfxTsunamiData {
+	type: 'jma_tsunami';
+	status: 'uninitialized' | 'unknown' | 'active' | 'forecast_only' | 'cleared' | 'expired' | 'none_reported' | string;
+	reason?: string;
+	trusted?: boolean;
+	validUntil?: string | null;
+	report?: {
+		id?: string;
+		product?: string;
+		time?: string;
+		status?: string;
+		issuedAt?: string;
+		title?: string;
+		validUntil?: string;
+		eventIds?: string[];
+	} | null;
+	areas?: WolfxTsunamiArea[];
+	observations?: unknown[];
+	comments?: {
+		forecast?: string;
+		warning?: string;
+		note?: string;
+		text?: string;
+	};
+	text?: string;
+	md5?: string;
+}
+
 /** 接続イベントログのエントリ */
 export interface ConnectionLogEntry {
 	type: 'info' | 'error' | 'warning';
