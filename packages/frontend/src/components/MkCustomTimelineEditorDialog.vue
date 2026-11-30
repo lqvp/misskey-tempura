@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkInput>
 
 			<MkFolder :defaultOpen="true">
-				<template #icon><i class="ti ti-antenna"></i></template>
+				<template #icon><i class="ti ti-timeline"></i></template>
 				<template #label>{{ i18n.ts._customTimeline.sources }}</template>
 
 				<div class="_gaps">
@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkFolder>
 
 			<MkFolder v-if="relays.length > 0">
-				<template #icon><i class="ti ti-refresh"></i></template>
+				<template #icon><i class="ti ti-planet"></i></template>
 				<template #label>{{ i18n.ts.relays }}</template>
 
 				<div class="_gaps">
