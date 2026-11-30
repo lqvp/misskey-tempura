@@ -17,10 +17,10 @@ import { RoleService } from '@/core/RoleService.js';
 import { ApiError } from '../../error.js';
 
 function hideEmbeddedLocalNotes(note: Packed<'Note'>, noteEntityService: NoteEntityService): void {
-	const seen = new Set<string>();
+	const seen = new Set<Packed<'Note'>>();
 	const visit = (packedNote: Packed<'Note'>) => {
-		if (seen.has(packedNote.id)) return;
-		seen.add(packedNote.id);
+		if (seen.has(packedNote)) return;
+		seen.add(packedNote);
 		if (packedNote.user.host == null) noteEntityService.hideNote(packedNote);
 		if (packedNote.reply) visit(packedNote.reply);
 		if (packedNote.renote) visit(packedNote.renote);

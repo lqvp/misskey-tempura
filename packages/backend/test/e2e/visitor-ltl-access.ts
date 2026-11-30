@@ -70,6 +70,7 @@ describe('visitor local timeline switch', () => {
 		const boost = await post(remoteUser, { renoteId: note.id });
 		const quote = await post(remoteQuoteUser, { text: 'remote quote target', renoteId: note.id });
 		const reply = await post(remoteReplyUser, { text: 'remote reply target', replyId: note.id });
+		const quoteAndReply = await post(remoteQuoteUser, { text: 'remote quote reply target', renoteId: note.id, replyId: note.id });
 
 		const res = await api('notes/global-timeline', { limit: 100 });
 		assert.strictEqual(res.status, 200);
@@ -83,6 +84,11 @@ describe('visitor local timeline switch', () => {
 		const packedReply = notes.find(n => n.id === reply.id);
 		assert.ok(packedReply);
 		assert.strictEqual(packedReply.reply?.text, null);
+
+		const packedQuoteAndReply = notes.find(n => n.id === quoteAndReply.id);
+		assert.ok(packedQuoteAndReply);
+		assert.strictEqual(packedQuoteAndReply.renote?.text, null);
+		assert.strictEqual(packedQuoteAndReply.reply?.text, null);
 	});
 
 	test('ログイン済みユーザーはフラグに関係なく取得できる', async () => {
