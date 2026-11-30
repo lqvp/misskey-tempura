@@ -84,7 +84,11 @@ const form = useForm({
 	serverOpenAIModels: props.meta.serverOpenAIModels || 'gpt-4o-mini',
 	llmUsageRetentionMonths: props.meta.llmUsageRetentionMonths,
 }, async (state) => {
-	if (state.llmUsageRetentionMonths < form.savedState.llmUsageRetentionMonths) {
+	const retentionChanged = state.llmUsageRetentionMonths !== form.savedState.llmUsageRetentionMonths;
+	const shortensRetention = form.savedState.llmUsageRetentionMonths === 0
+		? state.llmUsageRetentionMonths > 0
+		: state.llmUsageRetentionMonths < form.savedState.llmUsageRetentionMonths;
+	if (retentionChanged && shortensRetention) {
 		const { canceled } = await os.confirm({
 			type: 'warning',
 			title: i18n.ts._llmUsage.shortenRetention,
@@ -98,8 +102,8 @@ const form = useForm({
 		serverOpenAIApiKey: state.serverOpenAIApiKey,
 		serverOpenAIBaseURL: state.serverOpenAIBaseURL,
 		serverOpenAIModels: state.serverOpenAIModels,
-		llmUsageRetentionMonths: state.llmUsageRetentionMonths,
-		...(state.llmUsageRetentionMonths !== form.savedState.llmUsageRetentionMonths ? {
+		...(retentionChanged ? {
+			llmUsageRetentionMonths: state.llmUsageRetentionMonths,
 			expectedLlmUsageRetentionMonths: form.savedState.llmUsageRetentionMonths,
 			expectedLlmUsageStartedAt: props.meta.llmUsageStartedAt,
 		} : {}),
