@@ -115,60 +115,73 @@ const visibleActions = computed(() => actions.value.filter(action => {
 	});
 }));
 
-const noteState = ref<Misskey.entities.NotesStateResponse | null>(null);
+const noteState = ref<{
+	isFavorited?: boolean;
+	isMutedThread?: boolean;
+} | null>(null);
 let noteStateRequestId = 0;
+let noteStateLoading = false;
 
 const needsNoteState = computed(() => !props.mock && $i != null && actions.value.some(action => action === 'favorite' || action === 'muteThread'));
 
 watch(() => props.note.id, () => {
 	noteState.value = null;
 	noteStateRequestId++;
+	noteStateLoading = false;
 });
 
-function fetchNoteState(force = false): void {
-	if (!needsNoteState.value || (!force && noteState.value != null)) return;
+function fetchNoteState(): void {
+	if (!needsNoteState.value || noteStateLoading) return;
 
 	const noteId = props.note.id;
 	const requestId = ++noteStateRequestId;
+	noteStateLoading = true;
 	misskeyApi('notes/state', { noteId }).then(state => {
 		if (requestId === noteStateRequestId && noteId === props.note.id) {
 			noteState.value = state;
 		}
-	}).catch(() => {});
+	}).catch(() => {}).finally(() => {
+		if (requestId === noteStateRequestId) {
+			noteStateLoading = false;
+		}
+	});
 }
 
 function prefetchNoteState(action: NoteFooterActionKey): void {
-	if (action === 'favorite' || action === 'muteThread') {
+	if (action === 'favorite' && noteState.value?.isFavorited == null) {
+		fetchNoteState();
+	} else if (action === 'muteThread' && noteState.value?.isMutedThread == null) {
 		fetchNoteState();
 	}
 }
 
 useGlobalEvent('noteFavoriteChanged', (noteId, favorited) => {
 	if (noteId !== props.note.id) return;
-	if (noteState.value == null) {
-		fetchNoteState(true);
-	} else {
-		noteState.value = { ...noteState.value, isFavorited: favorited };
-	}
+	noteStateRequestId++;
+	noteStateLoading = false;
+	noteState.value = { ...(noteState.value ?? {}), isFavorited: favorited };
 });
 
 useGlobalEvent('noteThreadMuteChanged', (noteId, muted) => {
 	if (noteId === props.note.id) {
-		if (noteState.value == null) {
-			fetchNoteState(true);
-		} else {
-			noteState.value = { ...noteState.value, isMutedThread: muted };
-		}
-	} else if (noteState.value != null) {
+		noteStateRequestId++;
+		noteStateLoading = false;
+		noteState.value = { ...(noteState.value ?? {}), isMutedThread: muted };
+	} else if (noteState.value != null || noteStateLoading) {
 		noteState.value = null;
+		noteStateRequestId++;
+		noteStateLoading = false;
 	}
 });
 
 function getMenuActionTitle(action: NoteFooterActionKey): string {
-	if (action === 'favorite' && noteState.value?.isFavorited) return i18n.ts.unfavorite;
+	if (action === 'favorite') {
+		if (noteState.value?.isFavorited) return i18n.ts.unfavorite;
+		if (noteState.value?.isFavorited == null) return i18n.ts.favoriteToggle;
+	}
 	if (action === 'muteThread') {
 		if (noteState.value?.isMutedThread) return i18n.ts.unmuteThread;
-		if (noteState.value == null) return i18n.ts.muteThreadToggle;
+		if (noteState.value?.isMutedThread == null) return i18n.ts.muteThreadToggle;
 	}
 	return noteFooterItemDef[action].title;
 }

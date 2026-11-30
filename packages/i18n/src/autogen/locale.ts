@@ -189,6 +189,10 @@ export interface Locale extends ILocale {
      */
     "favorite": string;
     /**
+     * お気に入りを切り替え
+     */
+    "favoriteToggle": string;
+    /**
      * お気に入り
      */
     "favorites": string;
