@@ -169,7 +169,8 @@ export class ReactionService {
 
 				for (const host of hosts) {
 					emoji = host == null
-						? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? null
+						// localEmojisCache はプロセス間で無効化されず、追加直後の絵文字を古いまま返すことがある
+						? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
 						: await this.emojisRepository.findOneBy({
 							host: host,
 							name,

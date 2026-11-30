@@ -53,6 +53,24 @@ describe('Emoji', () => {
 		deepStrictEqual(noteInB.reactionEmojis[`${emoji.name}@a.test`], emoji.url);
 	});
 
+	test('Remote custom emoji reaction can be piggybacked without falling back to heart', async () => {
+		const emoji = await addCustomEmoji('a.test');
+		const note = (await alice.client.request('notes/create', { text: 'piggyback' })).createdNote;
+		await waitForNoteInB(noteInB => noteInB.uri === `https://a.test/notes/${note.id}`);
+
+		await alice.client.request('notes/reactions/create', { noteId: note.id, reaction: `:${emoji.name}:` });
+		const noteInB = await waitForNoteInB(noteInB => noteInB.reactions[`:${emoji.name}@a.test:`] === 1);
+
+		await bob.client.request('notes/reactions/create', { noteId: noteInB.id, reaction: `:${emoji.name}@a.test:` });
+
+		const noteInA = await vi.waitFor(async () => {
+			const noteInA = await alice.client.request('notes/show', { noteId: note.id });
+			strictEqual(noteInA.reactions[`:${emoji.name}@.:`] === 2, true);
+			return noteInA;
+		}, WAIT_FOR_FEDERATION);
+		deepStrictEqual(noteInA.reactions['❤'], undefined);
+	});
+
 	test('Custom emoji are delivered with Profile delivery', async () => {
 		const emoji = await addCustomEmoji('a.test');
 		const renewedAlice = await alice.client.request('i/update', { name: `:${emoji.name}:` });
