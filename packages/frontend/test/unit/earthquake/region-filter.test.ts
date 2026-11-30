@@ -19,18 +19,18 @@ function makeAlert(latitude: number, longitude: number): EarthquakeAlertData {
 		CodeType: '',
 		Issue: { Source: '', Status: '' },
 		EventID: 'test',
-		Serial: '1',
+		Serial: 1,
 		AnnouncedTime: '',
 		OriginTime: '',
 		Hypocenter: '',
 		Latitude: latitude,
 		Longitude: longitude,
-		magnitude: 0,
+		Magnitude: 0,
 		Depth: 0,
 		MaxIntensity: '3',
 		Accuracy: { Epicenter: '', Depth: '', Magnitude: '' },
 		MaxIntChange: { String: '', Reason: '' },
-		WarnArea: { Chiiki: '', Shindo1: '', Shindo2: '', Time: '', Type: '', Arrive: false },
+		WarnArea: [],
 		isSea: false,
 		isTraining: false,
 		isAssumption: false,
@@ -84,6 +84,21 @@ describe('earthquake/region-filter', () => {
 			setPref('enableEarthquakeWarningRegionFilter', true);
 			setPref('earthquakeWarningRegionFilter', ['kanto']);
 			expect(passesRegionFilter(makeAlert(31.0, 130.0))).toBe(false);
+		});
+
+		it('警戒地域が分かる場合は震源座標より警戒地域を優先する', () => {
+			setPref('enableEarthquakeWarningRegionFilter', true);
+			setPref('earthquakeWarningRegionFilter', ['kanto']);
+			const alert = makeAlert(31.0, 130.0);
+			alert.WarnArea = [{
+				Chiiki: '東京都23区',
+				Shindo1: '4',
+				Shindo2: '3',
+				Time: '',
+				Type: '予報',
+				Arrive: '',
+			}];
+			expect(passesRegionFilter(alert)).toBe(true);
 		});
 	});
 });

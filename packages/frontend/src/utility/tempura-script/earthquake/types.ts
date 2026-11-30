@@ -4,64 +4,89 @@
  */
 
 /**
- * Interface for earthquake alert data from jma_eew WebSocket API
+ * Wolfx `jma_eew` WebSocket API の正規化済みデータ。
+ *
+ * Wolfx は一部フィールドを省略することがあり、マグニチュードだけ
+ * 歴史的な綴り `Magunitude` も併用されている。受信直後に
+ * `validation.ts` でこの形へ正規化してから使う。
  */
 export interface EarthquakeAlertData {
-	type: string; // jma_eew
-	Title: string; // EEW发报报头
-	CodeType: string; // EEW发报说明
+	type: 'jma_eew';
+	Title: string;
+	CodeType: string;
 	Issue: {
-		Source: string; // EEW发报机构位置
-		Status: string; // EEW发报状态
+		Source: string;
+		Status: string;
 	};
-	EventID: string; // EEW发报ID
-	Serial: string; // EEW发报数
-	AnnouncedTime: string; // EEW发报时间(UTC+9)
-	OriginTime: string; // 发震时间(UTC+9)
-	Hypocenter: string; // 震源地
-	Latitude: number; // 震源地纬度
-	Longitude: number; // 震源地经度
-	magnitude: number; // 震级
-	Depth: number; // 震源深度
-	MaxIntensity: string; // 最大震度
+	EventID: string;
+	Serial: number;
+	AnnouncedTime: string;
+	OriginTime: string;
+	Hypocenter: string;
+	Latitude: number;
+	Longitude: number;
+	/** 推奨フィールド。Wolfx 2026-11 時点では Magunitude と同じ値が入る。 */
+	Magnitude?: number;
+	/** Wolfx 互換フィールド。将来削除される可能性がある。 */
+	Magunitude?: number;
+	Depth: number;
+	MaxIntensity: string;
 	Accuracy: {
-		Epicenter: string; // 震中精度说明
-		Depth: string; // 深度精度说明
-		Magnitude: string; // 震级精度说明
+		Epicenter: string;
+		Depth: string;
+		Magnitude: string;
 	};
 	MaxIntChange: {
-		String: string; // 最大震度变更说明
-		Reason: string; // 最大震度变更原因
+		String: string;
+		Reason: string;
 	};
 	WarnArea: {
-		Chiiki: string; // 警报区域
-		Shindo1: string; // 区域最大震度
-		Shindo2: string; // 区域最小震度
-		Time: string; // 区域警报时间
-		Type: string; // 区域发报类型，分为 "予報" 和 "警報"
-		Arrive: boolean; // 区域地震波是否已到达
-	};
-	isSea: boolean; // 是否为海域地震
-	isTraining: boolean; // 是否为训练报
-	isAssumption: boolean; // 是否为推定震源（PLUM/レベル/IPF法）
-	isWarn: boolean; // 是否为警报
-	isFinal: boolean; // 是否为最终报
-	isCancel: boolean; // 是否为取消报
-	OriginalText: string; // JMA气象厅原电文
+		Chiiki: string;
+		Shindo1: string;
+		Shindo2: string;
+		Time: string;
+		Type: string;
+		Arrive: string;
+	}[];
+	isSea: boolean;
+	isTraining: boolean;
+	isAssumption: boolean;
+	isWarn: boolean;
+	isFinal: boolean;
+	isCancel: boolean;
+	OriginalText: string;
 }
 
-/**
- * 接続イベントログのエントリ
- */
+export interface WolfxHeartbeatData {
+	type: 'heartbeat';
+	ver?: number;
+	id?: string;
+	timestamp?: number | string;
+}
+
+/** Wolfx `jma_eqlist` の `No1`〜`No50` に入る確定済み地震情報。 */
+export interface EarthquakeListEntry {
+	Title: string;
+	EventID: string;
+	time: string;
+	time_full: string;
+	location: string;
+	magnitude: string;
+	shindo: string;
+	depth: string;
+	latitude: string;
+	longitude: string;
+	info: string;
+}
+
+/** 接続イベントログのエントリ */
 export interface ConnectionLogEntry {
 	type: 'info' | 'error' | 'warning';
 	timestamp: Date;
 	message: string;
 }
 
-/**
- * 受信データログのエントリ
- */
+/** 受信データログのエントリ */
 export interface DataLogEntry {
 	type: 'received' | 'processed' | 'error';
 	timestamp: Date;
