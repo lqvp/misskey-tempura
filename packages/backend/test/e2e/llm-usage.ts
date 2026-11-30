@@ -101,10 +101,11 @@ describe('LLM usage statistics', () => {
 			const recordDate = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
 			const completedAt = new Date(`${recordDate}T12:00:00.000Z`);
 			const usage = { input: 10, output: 20, thinking: 3, cached: 2, total: 30 };
+			const model = `upsert-model-${'x'.repeat(499)}`;
 			const input = {
 				userId: user.id,
 				purpose: 'text-transform' as const,
-				model: 'upsert-model',
+				model,
 				completedAt,
 				usage,
 			};
@@ -116,8 +117,10 @@ describe('LLM usage statistics', () => {
 				date: recordDate,
 				userId: user.id,
 				purpose: 'text-transform',
-				model: 'upsert-model',
+				model,
 			});
+			assert.strictEqual(row.model, model);
+			assert.strictEqual(row.model.length, 512);
 			assert.strictEqual(String(row.requests), '2');
 			assert.strictEqual(String(row.successes), '1');
 			assert.strictEqual(String(row.failures), '1');
