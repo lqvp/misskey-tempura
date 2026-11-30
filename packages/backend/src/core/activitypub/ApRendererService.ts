@@ -339,7 +339,7 @@ export class ApRendererService {
 			const name = custom[1];
 			const host = custom[2] === '.' ? null : custom[2];
 			const emoji = host == null
-				? (await this.customEmojiService.localEmojisCache.fetch()).get(name)
+				? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
 				: await this.emojisRepository.findOneBy({
 					host: host,
 					name,

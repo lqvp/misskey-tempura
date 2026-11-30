@@ -9,7 +9,7 @@ import { describe, test, vi } from 'vitest';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import type { MiEmoji } from '@/models/Emoji.js';
 
-function createRendererService(emoji: MiEmoji | null): ApRendererService {
+function createRendererService(emoji: MiEmoji | null, localEmoji: MiEmoji | null = null): ApRendererService {
 	return new ApRendererService(
 		{ url: 'https://a.test', host: 'a.test' } as never,
 		undefined as never,
@@ -23,6 +23,7 @@ function createRendererService(emoji: MiEmoji | null): ApRendererService {
 			localEmojisCache: {
 				fetch: vi.fn().mockResolvedValue(new Map()),
 			},
+			getEmojiByName: vi.fn().mockResolvedValue(localEmoji),
 		} as never,
 		undefined as never,
 		undefined as never,
@@ -83,6 +84,38 @@ describe('ApRendererService', () => {
 
 			assert.strictEqual(like.content, ':local_emoji:');
 			assert.strictEqual(like._misskey_reaction, ':local_emoji:');
+		});
+
+		test('ローカル絵文字キャッシュが古くてもDB参照でEmojiタグを配送する', async () => {
+			const emoji = {
+				id: 'emoji-id',
+				name: 'local_emoji',
+				host: null,
+				uri: null,
+				category: null,
+				aliases: [],
+				updatedAt: new Date('2026-01-01T00:00:00Z'),
+				type: 'image/png',
+				publicUrl: 'https://a.test/files/emoji.png',
+				originalUrl: 'https://a.test/files/emoji.png',
+				license: null,
+				localOnly: false,
+				isSensitive: false,
+				roleIdsThatCanBeUsedThisEmojiAsReaction: [],
+			} as MiEmoji;
+			const service = createRendererService(null, emoji);
+
+			const like = await service.renderLike({
+				id: 'reaction-id',
+				userId: 'user-id',
+				noteId: 'note-id',
+				reaction: ':local_emoji:',
+			} as never, { uri: null });
+
+			assert.strictEqual(Array.isArray(like.tag), true);
+			if (Array.isArray(like.tag)) {
+				assert.strictEqual(like.tag[0]?.name, ':local_emoji:');
+			}
 		});
 	});
 });
