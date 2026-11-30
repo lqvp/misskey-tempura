@@ -95,6 +95,13 @@ describe('earthquake/event-state', () => {
 		expect(consumeEarthquakeReport(makeReport({ Serial: 2, isCancel: true }), now + 1000).reason).toBe('unnotified-cancellation');
 	});
 
+	it('第n報モードでは legacy finalOnly 設定に遮られない', () => {
+		setPref('earthquakeWarningReportFilterMode', 'nth');
+		setPref('earthquakeWarningReportNumber', '1');
+		setPref('earthquakeWarningFinalOnly', true);
+		expect(consumeEarthquakeReport(makeReport(), Date.now())).toEqual({ notify: true, reason: 'notify' });
+	});
+
 	it('最終報済みの通常報とキャンセル済みイベントの後続報は無視する', () => {
 		const now = Date.now();
 		expect(consumeEarthquakeReport(makeReport({ isFinal: true }), now).notify).toBe(true);

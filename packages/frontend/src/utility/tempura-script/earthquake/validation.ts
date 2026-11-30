@@ -176,13 +176,39 @@ export function validateEarthquakeListEntry(input: unknown): input is Earthquake
 	);
 }
 
-/** `jma_eqlist` の `No1`〜`No50` から有効な地震情報だけを順序付きで取り出す。 */
+function normalizeEarthquakeListEntry(input: unknown): EarthquakeListEntry | null {
+	if (!isRecord(input)) return null;
+	if (validateEarthquakeListEntry(input)) return input;
+
+	if (typeof input.location !== 'string' || typeof input.time !== 'string') return null;
+	if ((typeof input.shindo !== 'string' && typeof input.shindo !== 'number') ||
+		(typeof input.magnitude !== 'string' && typeof input.magnitude !== 'number') ||
+		(typeof input.depth !== 'string' && typeof input.depth !== 'number')) return null;
+
+	const timeFull = typeof input.time_full === 'string' ? input.time_full : input.time;
+	return {
+		Title: asString(input.Title, '地震情報'),
+		EventID: asString(input.EventID, `legacy:${timeFull}:${input.location}`),
+		time: input.time,
+		time_full: timeFull,
+		location: input.location,
+		magnitude: String(input.magnitude),
+		shindo: String(input.shindo),
+		...(typeof input.max_lpgm === 'string' ? { max_lpgm: input.max_lpgm } : {}),
+		depth: String(input.depth),
+		latitude: asString(input.latitude),
+		longitude: asString(input.longitude),
+		info: asString(input.info),
+	};
+}
+
+/** `jma_eqlist` の `No1`〜`No50` から有効な地震情報だけを順序付きで取り出す。従来形式の必須項目だけは正規化して受け入れる。 */
 export function extractEarthquakeListEntries(input: unknown): EarthquakeListEntry[] {
 	if (!isRecord(input)) return [];
 
 	return Object.keys(input)
 		.filter((key) => /^No\d+$/.test(key))
 		.sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)))
-		.map((key) => input[key])
-		.filter(validateEarthquakeListEntry);
+		.map((key) => normalizeEarthquakeListEntry(input[key]))
+		.filter((entry): entry is EarthquakeListEntry => entry != null);
 }

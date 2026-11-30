@@ -101,6 +101,22 @@ describe('earthquake/validation', () => {
 		expect(entries[0]).toEqual(entry);
 	});
 
+	it('従来形式の地震履歴項目を正規化して抽出する', () => {
+		const entries = extractEarthquakeListEntries({
+			No1: {
+				location: '千葉県東方沖',
+				time: '2026/01/01 12:00:00',
+				magnitude: 5.8,
+				shindo: 4,
+				depth: '30km',
+			},
+		});
+		expect(entries).toHaveLength(1);
+		expect(entries[0].shindo).toBe('4');
+		expect(entries[0].time_full).toBe('2026/01/01 12:00:00');
+		expect(entries[0].EventID).toContain('legacy:');
+	});
+
 	it('タイムゾーンを持たない Wolfx 日時を JST として解釈する', () => {
 		expect(parseJSTDateTime('2026/01/01 12:00:00').toISOString()).toBe('2026-01-01T03:00:00.000Z');
 	});
