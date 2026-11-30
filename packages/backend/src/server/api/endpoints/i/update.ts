@@ -403,6 +403,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				for (const value of hosts) {
 					const input = value.trim().toLowerCase().replace(/\.$/, '');
 					if (input.length === 0) continue;
+					if (/[\\/?#]/.test(input)) {
+						throw new ApiError(meta.errors.invalidInstanceHost);
+					}
 
 					const host = this.utilityService.toPuny(input);
 					if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(host)) {

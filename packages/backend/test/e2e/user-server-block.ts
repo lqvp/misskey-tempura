@@ -76,6 +76,16 @@ describe('user server block', () => {
 			code: 'INVALID_INSTANCE_HOST',
 			id: '76f19352-0faa-479b-a112-ef81fcc645b4',
 		});
+
+		await failedApiCall({
+			endpoint: 'i/update',
+			parameters: { blockedInstances: ['remote.example/users/alice'] },
+			user: alice,
+		}, {
+			status: 422,
+			code: 'INVALID_INSTANCE_HOST',
+			id: '76f19352-0faa-479b-a112-ef81fcc645b4',
+		});
 	});
 
 	test('blockedInstances にローカルホストを設定できない', async () => {
