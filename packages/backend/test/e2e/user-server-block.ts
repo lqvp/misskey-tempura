@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { beforeAll, beforeEach, describe, test } from 'vitest';
 import { MiInstance, MiNote, MiUser, MiUserProfile } from '@/models/_.js';
-import { api, failedApiCall, initTestDb, post, react, signup, successfulApiCall, waitFire } from '../utils.js';
+import { api, failedApiCall, initTestDb, post, signup, successfulApiCall, waitFire } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('user server block', () => {
@@ -213,7 +213,11 @@ describe('user server block', () => {
 		const fired = await waitFire(
 			alice,
 			'main',
-			() => react(reactor, deepQuoteNote, 'like'),
+			() => successfulApiCall({
+				endpoint: 'notes/reactions/create',
+				parameters: { noteId: deepQuoteNote.id, reaction: 'like' },
+				user: reactor,
+			}),
 			msg => msg.type === 'unreadNotification',
 		);
 
