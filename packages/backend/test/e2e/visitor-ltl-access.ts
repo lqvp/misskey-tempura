@@ -77,6 +77,7 @@ describe('visitor local timeline switch', () => {
 		const restrictedQuote = await post(restrictedRemoteUser, { text: 'restricted remote quote target', renoteId: note.id });
 		const restrictedTarget = await post(restrictedRemoteUser, { text: 'restricted remote target' });
 		const quoteOfRestricted = await post(remoteQuoteUser, { text: 'quote of restricted target', renoteId: restrictedTarget.id });
+		const replyToRestricted = await post(remoteReplyUser, { text: 'reply to restricted target', replyId: restrictedTarget.id });
 		const quoteAndReply = await post(remoteQuoteUser, { text: 'remote quote reply target', renoteId: note.id, replyId: note.id });
 		const titledQuote = await post(remoteReplyUser, { renoteId: note.id });
 		const db = await initTestDb(true);
@@ -115,6 +116,11 @@ describe('visitor local timeline switch', () => {
 		assert.ok(!notes.some(n => n.id === missingTargetBoost.id));
 		assert.ok(!notes.some(n => n.id === restrictedQuote.id));
 		assert.ok(!notes.some(n => n.id === quoteOfRestricted.id));
+		assert.ok(!notes.some(n => n.id === replyToRestricted.id));
+
+		const authedRes = await api('notes/global-timeline', { limit: 100 }, admin);
+		assert.strictEqual(authedRes.status, 200);
+		assert.ok((authedRes.body as misskey.entities.Note[]).some(n => n.id === replyToRestricted.id));
 
 		const packedQuote = notes.find(n => n.id === quote.id);
 		assert.ok(packedQuote);
