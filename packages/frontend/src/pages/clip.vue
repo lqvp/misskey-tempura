@@ -89,6 +89,9 @@ provide('currentClip', clip);
 useGlobalEvent('noteRemovedFromClip', (clipId, noteId) => {
 	if (clipId === props.clipId) {
 		paginator.removeItem(noteId);
+		if (paginator.items.value.length === 0) {
+			paginator.reload();
+		}
 	}
 });
 
