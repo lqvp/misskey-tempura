@@ -43,7 +43,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkSwitch v-model="onlyFiles">{{ i18n.ts.fileAttachedOnly }}</MkSwitch>
 		</div>
 		<div :class="$style.footer">
-			<MkButton v-if="timeline != null" transparent rounded danger @click="remove">{{ i18n.ts.delete }}</MkButton>
+			<template v-if="timeline != null">
+				<template v-if="confirmingDelete">
+					<span :class="$style.deleteConfirm">{{ i18n.ts.deleteConfirm }}</span>
+					<MkButton rounded danger @click="remove">{{ i18n.ts.delete }}</MkButton>
+					<MkButton rounded @click="confirmingDelete = false">{{ i18n.ts.cancel }}</MkButton>
+				</template>
+				<MkButton v-else transparent rounded danger @click="confirmingDelete = true">{{ i18n.ts.delete }}</MkButton>
+			</template>
 			<MkButton primary rounded :disabled="!canSave" @click="save">{{ i18n.ts.save }}</MkButton>
 		</div>
 	</div>
@@ -61,7 +68,6 @@ import type { CustomTimeline } from '@/timelines.js';
 import { customTimelineHasSource } from '@/timelines.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import * as os from '@/os.js';
 import { genId } from '@/utility/id.js';
 
 const props = defineProps<{
@@ -87,6 +93,7 @@ const excludeKeywordsText = ref((props.timeline?.excludeKeywords ?? []).join('\n
 const withRenotes = ref(props.timeline?.withRenotes ?? true);
 const withReplies = ref(props.timeline?.withReplies ?? false);
 const onlyFiles = ref(props.timeline?.onlyFiles ?? false);
+const confirmingDelete = ref(false);
 const lists = ref<{ id: string; name: string }[]>([]);
 const relays = ref<{ id: string; inbox: string }[]>([]);
 
@@ -127,10 +134,8 @@ function save() {
 	modal.value?.close();
 }
 
-async function remove() {
+function remove() {
 	if (props.timeline == null) return;
-	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts.deleteConfirm });
-	if (canceled) return;
 	emit('deleted', props.timeline);
 	modal.value?.close();
 }
@@ -174,8 +179,14 @@ onMounted(async () => {
 
 .footer {
 	display: flex;
+	align-items: center;
 	justify-content: flex-end;
 	gap: 8px;
 	padding: 8px 24px 16px;
+}
+
+.deleteConfirm {
+	font-size: 0.9em;
+	margin-right: auto;
 }
 </style>
