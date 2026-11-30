@@ -745,7 +745,7 @@ export async function runNoteFooterMenuAction(props: {
 
 	if (action === 'quote') {
 		if (!canRenoteNote(appearNote, $i?.id)) return;
-		directQuote({ note: props.note });
+		directQuote({ note: props.note, anchorElement });
 		return;
 	}
 
