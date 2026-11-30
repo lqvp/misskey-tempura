@@ -56,7 +56,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private clipEntityService: ClipEntityService,
 		private getterService: GetterService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			const note = await this.getterService.getNote(ps.noteId).catch(err => {
 				if (err.id === '9725d0ce-ba28-4dde-95a7-2cbb2c15de24') throw new ApiError(meta.errors.noSuchNote);
 				throw err;
@@ -67,7 +67,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			const clipIds = clipNotes.map(x => x.clipId);
-			const clips = await this.clipsRepository.findBy(me == null ? {
+			const canReadOwnPrivateClips = me != null && (token == null || token.permission.includes('read:account'));
+			const clips = await this.clipsRepository.findBy(!canReadOwnPrivateClips ? {
 				id: In(clipIds),
 				isPublic: true,
 			} : [{
