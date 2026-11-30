@@ -27,7 +27,9 @@ export function directQuote(props: {
 	}
 
 	const channel = appearNote?.channel != null && !appearNote.channel.allowRenoteToExternal ? appearNote.channel : undefined;
-	return os.post({
+	return os.post(channel == null ? {
+		renote: appearNote,
+	} : {
 		renote: appearNote,
 		channel,
 	});
