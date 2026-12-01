@@ -296,14 +296,14 @@ function remove() {
 onMounted(async () => {
 	try {
 		const userIds = props.timeline?.userIds ?? [];
-		const [fetchedLists, fetchedRelays, fetchedUsers] = await Promise.all([
+		const [listsResult, relaysResult, usersResult] = await Promise.allSettled([
 			misskeyApi('users/lists/list'),
 			misskeyApi('relays/list'),
 			userIds.length > 0 ? misskeyApi('users/show', { userIds }) as Promise<Misskey.entities.UserLite[]> : Promise.resolve([]),
 		]);
-		lists.value = fetchedLists;
-		relays.value = fetchedRelays;
-		selectedUsers.value = fetchedUsers;
+		if (listsResult.status === 'fulfilled') lists.value = listsResult.value;
+		if (relaysResult.status === 'fulfilled') relays.value = relaysResult.value;
+		if (usersResult.status === 'fulfilled') selectedUsers.value = usersResult.value;
 	} catch {
 		// 一覧が取れなくても基本TLだけのカスタムTLは編集できる
 	}
