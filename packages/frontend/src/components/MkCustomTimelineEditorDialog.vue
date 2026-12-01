@@ -303,8 +303,16 @@ onMounted(async () => {
 			misskeyApi('relays/list'),
 			userIds.length > 0 ? misskeyApi('users/show', { userIds }) as Promise<Misskey.entities.UserLite[]> : Promise.resolve([]),
 		]);
-		if (listsResult.status === 'fulfilled') lists.value = listsResult.value;
-		if (relaysResult.status === 'fulfilled') relays.value = relaysResult.value;
+		if (listsResult.status === 'fulfilled') {
+			lists.value = listsResult.value;
+			const existingListIds = new Set(lists.value.map(x => x.id));
+			listIds.value = listIds.value.filter(x => existingListIds.has(x));
+		}
+		if (relaysResult.status === 'fulfilled') {
+			relays.value = relaysResult.value;
+			const existingRelayIds = new Set(relays.value.map(x => x.id));
+			relayIds.value = relayIds.value.filter(x => existingRelayIds.has(x));
+		}
 		if (usersResult.status === 'fulfilled') selectedUsers.value = usersResult.value;
 	} catch {
 		// 一覧が取れなくても基本TLだけのカスタムTLは編集できる
