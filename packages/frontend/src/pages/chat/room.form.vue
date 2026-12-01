@@ -260,7 +260,10 @@ function send() {
 		}).then(() => {
 			emit('endEdit');
 		}).catch(err => {
-			console.error(err);
+			os.alert({
+				type: 'error',
+				text: err.message + '\n' + err.id,
+			});
 		}).then(() => {
 			sending.value = false;
 		});
