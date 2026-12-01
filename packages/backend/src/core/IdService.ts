@@ -27,6 +27,11 @@ export class IdService {
 	}
 
 	@bindThis
+	public isSecondPrecision(): boolean {
+		return this.method === 'objectid';
+	}
+
+	@bindThis
 	public isSafeT(t: number): boolean {
 		switch (this.method) {
 			case 'aid': return isSafeAidT(t);

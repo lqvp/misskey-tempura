@@ -166,7 +166,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// 日時境界は同じミリ秒のIDを取りこぼさない最小IDで固定する。
 			// until は指定ミリ秒を含めるため、次のミリ秒の最小IDを上限にする。
 			const sinceDateBoundary = useDateBounds && ps.sinceDate != null ? this.idService.genMinimum(ps.sinceDate) : null;
-			const untilDateBoundary = useDateBounds && ps.untilDate != null ? this.idService.genMinimum(ps.untilDate + 1) : null;
+			const untilDateBoundaryTime = ps.untilDate != null
+				? this.idService.isSecondPrecision()
+					? Math.floor(ps.untilDate / 1000) * 1000 + 1000
+					: ps.untilDate + 1
+				: null;
+			const untilDateBoundary = useDateBounds && untilDateBoundaryTime != null ? this.idService.genMinimum(untilDateBoundaryTime) : null;
 			const buildQuery = (sinceId: string | undefined, untilId: string | undefined, limit: number) => {
 				const effectiveSinceId = sinceId ?? sinceDateBoundary ?? undefined;
 				const effectiveUntilId = untilId ?? untilDateBoundary ?? undefined;
