@@ -3,13 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import bcrypt from 'bcryptjs';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
-import type { MiMeta, UsersRepository } from '@/models/_.js';
+import type { MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { MetaService } from '@/core/MetaService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { UserAuthService } from '@/core/UserAuthService.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -39,6 +41,17 @@ export const meta = {
 			code: 'INVALID_TARGET_USER',
 			id: '5bd637a1-ac58-4ec5-9f2b-250199b8965c',
 		},
+		authenticationFailed: {
+			message: 'Authentication failed.',
+			code: 'AUTHENTICATION_FAILED',
+			id: 'c081cd40-eac2-464a-8d7d-97fde2a1d5d9',
+			kind: 'permission',
+		},
+		incorrectPassword: {
+			message: 'Incorrect password.',
+			code: 'INCORRECT_PASSWORD',
+			id: 'c88634d4-8781-445c-a4c7-dd5ddfc6bc27',
+		},
 	},
 
 	res: {
@@ -58,8 +71,10 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		userId: { type: 'string', format: 'misskey:id' },
+		password: { type: 'string' },
+		token: { type: 'string', nullable: true },
 	},
-	required: ['userId'],
+	required: ['userId', 'password'],
 } as const;
 
 @Injectable()
@@ -71,12 +86,35 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
+		@Inject(DI.userProfilesRepository)
+		private userProfilesRepository: UserProfilesRepository,
+
+		private userAuthService: UserAuthService,
 		private metaService: MetaService,
 		private moderationLogService: ModerationLogService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (this.serverSettings.rootUserId !== me.id) {
 				throw new ApiError(meta.errors.accessDenied);
+			}
+
+			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: me.id });
+
+			if (profile.twoFactorEnabled) {
+				if (ps.token == null) {
+					throw new ApiError(meta.errors.authenticationFailed);
+				}
+
+				try {
+					await this.userAuthService.twoFactorAuthenticate(profile, ps.token);
+				} catch (_) {
+					throw new ApiError(meta.errors.authenticationFailed);
+				}
+			}
+
+			const passwordMatched = await bcrypt.compare(ps.password, profile.password!);
+			if (!passwordMatched) {
+				throw new ApiError(meta.errors.incorrectPassword);
 			}
 
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });

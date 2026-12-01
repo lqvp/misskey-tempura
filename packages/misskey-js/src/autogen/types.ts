@@ -15286,6 +15286,8 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     userId: string;
+                    password: string;
+                    token?: string | null;
                 };
             };
         };

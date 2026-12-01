@@ -44,7 +44,7 @@ describe('admin/transfer-root', () => {
 		assert.strictEqual(initialMeta.status, 200);
 		assert.strictEqual(initialMeta.body.rootUserId, root.id);
 
-		const res = await api('admin/transfer-root', { userId: target.id }, root);
+		const res = await api('admin/transfer-root', { userId: target.id, password: 'test' }, root);
 		assert.strictEqual(res.status, 200);
 		assert.strictEqual(res.body.rootUserId, target.id);
 
@@ -55,7 +55,7 @@ describe('admin/transfer-root', () => {
 		const oldRootMeta = await api('admin/meta', {}, root);
 		assert.strictEqual(oldRootMeta.status, 403);
 
-		const restored = await api('admin/transfer-root', { userId: root.id }, target);
+		const restored = await api('admin/transfer-root', { userId: root.id, password: 'test' }, target);
 		assert.strictEqual(restored.status, 200);
 		assert.strictEqual(restored.body.rootUserId, root.id);
 
@@ -72,7 +72,7 @@ describe('admin/transfer-root', () => {
 		assert.strictEqual(assign.status, 204);
 		await waitForAdminAccess(adminUser);
 
-		const res = await api('admin/transfer-root', { userId: target.id }, adminUser);
+		const res = await api('admin/transfer-root', { userId: target.id, password: 'test' }, adminUser);
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual((res.body as any).error.code, 'ACCESS_DENIED');
 
@@ -86,8 +86,41 @@ describe('admin/transfer-root', () => {
 		const suspend = await api('admin/suspend-user', { userId: target.id }, root);
 		assert.strictEqual(suspend.status, 204);
 
-		const res = await api('admin/transfer-root', { userId: target.id }, root);
+		const res = await api('admin/transfer-root', { userId: target.id, password: 'test' }, root);
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual((res.body as any).error.code, 'INVALID_TARGET_USER');
+	});
+
+	test('パスワードが一致しない場合は root 権限を移譲できない', async () => {
+		const target = await signup({ username: 'tr_bad_password' });
+
+		const res = await api('admin/transfer-root', { userId: target.id, password: 'wrong-password' }, root);
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual((res.body as any).error.code, 'INCORRECT_PASSWORD');
+
+		const meta = await api('admin/meta', {}, root);
+		assert.strictEqual(meta.status, 200);
+		assert.strictEqual(meta.body.rootUserId, root.id);
+	});
+
+	test('2FA有効時は token がないと root 権限を移譲できない', async () => {
+		const target = await signup({ username: 'tr_2fa_target' });
+
+		const register = await api('i/2fa/register', { password: 'test' }, root);
+		assert.strictEqual(register.status, 200);
+
+		const done = await api('i/2fa/done', { token: '000000' }, root);
+		assert.strictEqual(done.status, 200);
+
+		const missingToken = await api('admin/transfer-root', { userId: target.id, password: 'test' }, root);
+		assert.strictEqual(missingToken.status, 403);
+		assert.strictEqual((missingToken.body as any).error.code, 'AUTHENTICATION_FAILED');
+
+		const meta = await api('admin/meta', {}, root);
+		assert.strictEqual(meta.status, 200);
+		assert.strictEqual(meta.body.rootUserId, root.id);
+
+		const unregister = await api('i/2fa/unregister', { password: 'test', token: '000000' }, root);
+		assert.strictEqual(unregister.status, 204);
 	});
 });
