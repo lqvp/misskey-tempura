@@ -262,9 +262,9 @@ function send() {
 		}).catch(err => {
 			os.alert({
 				type: 'error',
-				text: err.message + '\n' + err.id,
+				text: err?.message != null ? err.message + (err.id != null ? '\n' + err.id : '') : i18n.ts.somethingHappened,
 			});
-		}).then(() => {
+		}).finally(() => {
 			sending.value = false;
 		});
 		return;
