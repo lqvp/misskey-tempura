@@ -446,11 +446,11 @@ function connectChannel() {
 			customConnections.push(connection);
 		};
 		const params = { withRenotes: props.withRenotes, withFiles: props.onlyFiles ? true : undefined };
-		if (props.customTimeline.useHome && !props.customTimeline.useSocial) register(stream.useChannel('homeTimeline', params));
+		if (props.customTimeline.useHome && !props.customTimeline.useSocial) register(stream.useChannel('homeTimeline', { ...params, withReplies: props.withReplies }));
 		if (props.customTimeline.useLocal && !props.customTimeline.useSocial) register(stream.useChannel('localTimeline', { ...params, withReplies: props.withReplies }));
 		if (props.customTimeline.useSocial) register(stream.useChannel('hybridTimeline', { ...params, withReplies: props.withReplies }));
 		if (props.customTimeline.useGlobal) register(stream.useChannel('globalTimeline', params));
-		for (const listId of props.customTimeline.listIds) register(stream.useChannel('userList', { ...params, listId }));
+		for (const listId of props.customTimeline.listIds) register(stream.useChannel('userList', { ...params, listId, withReplies: props.withReplies }));
 		for (const relayId of props.customTimeline.relayIds) register(stream.useChannel('relayTimeline', { relayId }));
 	} else if (props.src === 'antenna') {
 		if (props.antenna == null) return;

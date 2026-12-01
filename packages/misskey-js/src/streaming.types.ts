@@ -71,6 +71,7 @@ export type Channels = {
 		params: {
 			withRenotes?: boolean;
 			withFiles?: boolean;
+			withReplies?: boolean;
 		};
 		events: {
 			note: (payload: Note) => void;
@@ -114,6 +115,7 @@ export type Channels = {
 			listId: string;
 			withFiles?: boolean;
 			withRenotes?: boolean;
+			withReplies?: boolean;
 		};
 		events: {
 			note: (payload: Note) => void;
