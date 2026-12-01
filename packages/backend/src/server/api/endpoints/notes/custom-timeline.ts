@@ -160,11 +160,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const keywordFiltering = includeKeywords.length > 0 || excludeKeywords.length > 0;
 
 			const useDateBounds = ps.sinceId == null && ps.untilId == null;
-			const ascending = (ps.sinceId != null || ps.sinceDate != null) && ps.untilId == null && ps.untilDate == null;
-			// 日時から採番されるIDは同じ時刻でも呼び出しごとに変わるため、
-			// 走査中に境界が動かないようリクエストごとに一度だけ採番する。
-			const sinceDateBoundary = useDateBounds && ps.sinceDate != null ? this.idService.gen(ps.sinceDate) : null;
-			const untilDateBoundary = useDateBounds && ps.untilDate != null ? this.idService.gen(ps.untilDate) : null;
+			const ascending = ps.sinceId != null
+				? ps.untilId == null
+				: ps.untilId == null && useDateBounds && ps.sinceDate != null && ps.untilDate == null;
+			// 日時境界は同じミリ秒のIDを取りこぼさない最小IDで固定する。
+			// until は指定ミリ秒を含めるため、次のミリ秒の最小IDを上限にする。
+			const sinceDateBoundary = useDateBounds && ps.sinceDate != null ? this.idService.genMinimum(ps.sinceDate) : null;
+			const untilDateBoundary = useDateBounds && ps.untilDate != null ? this.idService.genMinimum(ps.untilDate + 1) : null;
 			const buildQuery = (sinceId: string | undefined, untilId: string | undefined, limit: number) => {
 				const effectiveSinceId = sinceId ?? sinceDateBoundary ?? undefined;
 				const effectiveUntilId = untilId ?? untilDateBoundary ?? undefined;

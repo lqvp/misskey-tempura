@@ -343,6 +343,47 @@ describe('CustomTimeline', () => {
 		assert.strictEqual(res.body[0].id, olderVisible.id);
 	});
 
+	test('sinceId指定時は未使用のuntilDateで走査方向を変えない', async () => {
+		const boundary = await post(alice, { text: 'mixed-boundary' });
+		for (let i = 0; i < 20; i++) {
+			const target = await post(bob, { text: `mixed-scan-include mixed-scan-exclude ${i}` });
+			await post(alice, { renoteId: target.id });
+		}
+		const visible = await post(alice, { text: 'mixed-scan-include visible' });
+
+		const res = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['mixed-scan-include'],
+			excludeKeywords: ['mixed-scan-exclude'],
+			sinceId: boundary.id,
+			untilDate: Date.now(),
+			limit: 1,
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.strictEqual(res.body.length, 1);
+		assert.strictEqual(res.body[0].id, visible.id);
+	});
+
+	test('epochの日時境界を指定時刻として扱う', async () => {
+		const note = await post(alice, { text: 'epoch-boundary-include visible' });
+
+		const sinceRes = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['epoch-boundary-include'],
+			sinceDate: 0,
+		}, alice);
+		assert.strictEqual(sinceRes.status, 200);
+		assert.ok(sinceRes.body.some((x: misskey.entities.Note) => x.id === note.id));
+
+		const untilRes = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['epoch-boundary-include'],
+			untilDate: 0,
+		}, alice);
+		assert.strictEqual(untilRes.status, 200);
+		assert.ok(!untilRes.body.some((x: misskey.entities.Note) => x.id === note.id));
+	});
+
 	test('ローカルとグローバルのロールポリシー制限を適用する', async () => {
 		const restricted = await signup({ username: 'restricted' });
 		const createRole = async (policies: Record<string, unknown>) => (await api('admin/roles/create', {
