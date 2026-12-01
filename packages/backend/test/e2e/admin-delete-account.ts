@@ -70,6 +70,10 @@ describe('admin/delete-account', () => {
 
 			const actor = await userRepository.findOneByOrFail({ id: log.userId });
 			assert.strictEqual(actor.username, 'system.actor');
+
+			const filtered = await api('admin/show-moderation-logs', { userId: target.id, type: 'updateServerSettings', limit: 100 }, root);
+			assert.strictEqual(filtered.status, 200);
+			assert.ok((filtered.body as Array<{ id: string }>).some(x => x.id === 'modlogpreservation00000001'));
 		} finally {
 			await db.destroy();
 		}
