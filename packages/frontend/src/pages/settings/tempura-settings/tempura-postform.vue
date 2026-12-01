@@ -30,7 +30,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_buttons">
 				<MkButton @click="addItem"><i class="ti ti-plus"></i>{{ i18n.ts.addItem }}</MkButton>
 				<MkButton danger @click="reset_postform"><i class="ti ti-reload"></i> {{ i18n.ts.default }}</MkButton>
-				<MkButton primary class="save" @click="save_postform"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
 			</div>
 			<div :class="$style.label"><SearchLabel>{{ i18n.ts.postFormBottomSettingsDescription }}</SearchLabel></div>
 
@@ -74,8 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch } from 'vue';
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -88,6 +86,7 @@ import MkContainer from '@/components/MkContainer.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import type { DeleteScheduleEditorModelValue } from '@/components/MkDeleteScheduleEditor.vue';
 import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
+import type { PostFormActionKey } from '@/utility/post-form.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
 
 const useTextAreaAutoSize = prefer.model('useTextAreaAutoSize');
@@ -100,10 +99,21 @@ const chooseFileFromItems = [
 	{ value: 'old', label: i18n.ts._chooseFileFrom.old },
 ];
 
-const items = ref<{ id: string; type: keyof typeof bottomItemDef; }[]>(normalizePostFormActions(prefer.s.postFormActions).map(x => ({
-	id: Math.random().toString(),
-	type: x as keyof typeof bottomItemDef,
-})));
+type PostFormActionItem = { id: string; type: PostFormActionKey };
+
+function createItems(actions: readonly string[]): PostFormActionItem[] {
+	return normalizePostFormActions(actions).map(x => ({
+		id: x,
+		type: x,
+	}));
+}
+
+const items = computed<PostFormActionItem[]>({
+	get: () => createItems(prefer.r.postFormActions.value),
+	set: (value) => {
+		prefer.commit('postFormActions', normalizePostFormActions(value.map(x => x.type)));
+	},
+});
 
 function getHTMLElement(ev: MouseEvent): HTMLElement {
 	const target = ev.currentTarget ?? ev.target;
@@ -123,8 +133,8 @@ async function addItem() {
 	});
 	if (canceled || item == null) return;
 	items.value = [...items.value, {
-		id: Math.random().toString(),
-		type: item as keyof typeof bottomItemDef,
+		id: item as string,
+		type: item as PostFormActionKey,
 	}];
 }
 
@@ -141,10 +151,6 @@ function removeItem(type: keyof typeof bottomItemDef, ev: MouseEvent) {
 	}], getHTMLElement(ev));
 }
 
-async function save_postform() {
-	prefer.commit('postFormActions', normalizePostFormActions(items.value.map(x => x.type)));
-}
-
 async function reset_postform() {
 	const result = await os.confirm({
 		type: 'warning',
@@ -152,11 +158,7 @@ async function reset_postform() {
 	});
 	if (result.canceled) return;
 
-	items.value = PREF_DEF.postFormActions.default.map(x => ({
-		id: Math.random().toString(),
-		type: x as keyof typeof bottomItemDef,
-	}));
-	save_postform();
+	items.value = createItems(PREF_DEF.postFormActions.default);
 }
 
 watch(scheduledNoteDelete, () => {
