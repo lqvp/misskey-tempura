@@ -13,6 +13,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span><i class="ti ti-pencil"></i> {{ i18n.ts.edit }}</span>
 		<button class="_button" :class="$style.editingCancel" :title="i18n.ts.cancel" :aria-label="i18n.ts.cancel" @click="cancelEdit"><i class="ti ti-x"></i></button>
 	</div>
+	<XPostFormAttaches
+		v-model="files"
+		:showCounter="false"
+		@detach="detachFile"
+		@changeSensitive="updateFileSensitive"
+		@changeName="updateFileName"
+	/>
 	<textarea
 		ref="textareaEl"
 		v-model="text"
@@ -23,13 +30,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@keydown="onKeydown"
 		@paste="onPaste"
 	></textarea>
-	<XPostFormAttaches
-		v-model="files"
-		:showCounter="false"
-		@detach="detachFile"
-		@changeSensitive="updateFileSensitive"
-		@changeName="updateFileName"
-	/>
 	<footer :class="$style.footer">
 		<div :class="$style.buttons">
 			<button class="_button" :class="$style.button" @click="chooseFile"><i class="ti ti-photo-plus"></i></button>
