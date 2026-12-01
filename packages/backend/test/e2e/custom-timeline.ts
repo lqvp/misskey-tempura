@@ -128,6 +128,10 @@ describe('CustomTimeline', () => {
 		const pollNote = await post(alice, { text: 'custom-timeline extra poll', poll: { choices: ['custom-timeline extra poll choice 1', 'custom-timeline extra poll choice 2'] } });
 		const quoteTarget = await post(bob, { text: 'custom-timeline extra quote target' });
 		const quote = await post(alice, { renoteId: quoteTarget.id, text: 'custom-timeline extra quote' });
+		const pureRenote = await post(alice, { renoteId: quoteTarget.id });
+		const channel = (await api('channels/create', { name: 'custom-timeline extra channel' }, alice)).body;
+		await api('channels/follow', { channelId: channel.id }, alice);
+		const channelNote = await post(alice, { text: 'custom-timeline extra channel note', channelId: channel.id });
 		const homeNote = await post(alice, { text: 'custom-timeline extra home visibility', visibility: 'home' });
 		const fetchFiltered = async (params: Record<string, unknown>) => {
 			const res = await api('notes/custom-timeline', { useHome: true, limit: 100, ...params }, alice);
@@ -141,9 +145,47 @@ describe('CustomTimeline', () => {
 		assert.ok((await fetchFiltered({ pollFilter: 'only' })).includes(pollNote.id));
 		assert.ok((await fetchFiltered({ quoteFilter: 'only' })).includes(quote.id));
 		assert.ok(!(await fetchFiltered({ quoteFilter: 'only' })).includes(normal.id));
+		assert.ok(!(await fetchFiltered({ quoteFilter: 'only' })).includes(pureRenote.id));
 		assert.ok((await fetchFiltered({ visibilityFilter: 'home' })).includes(homeNote.id));
 		assert.ok(!(await fetchFiltered({ visibilityFilter: 'home' })).includes(normal.id));
 		assert.ok((await fetchFiltered({ channelFilter: 'exclude' })).includes(normal.id));
+		assert.ok(!(await fetchFiltered({ channelFilter: 'exclude' })).includes(channelNote.id));
+		assert.ok((await fetchFiltered({ channelFilter: 'only' })).includes(channelNote.id));
+	});
+
+	test('非表示ノートは内容条件の対象から外れる', async () => {
+		const hiddenAuthor = await signup({ username: 'hiddentypeauthor' });
+		const hiddenCw = await post(hiddenAuthor, { text: 'custom-timeline hidden cw body', cw: 'custom-timeline hidden cw' });
+		await api('i/update', { makeNotesHiddenBefore: Math.floor(Date.now() / 1000) + 3600 }, hiddenAuthor);
+
+		for (const cwFilter of ['only', 'exclude'] as const) {
+			const res = await api('notes/custom-timeline', {
+				useLocal: true,
+				cwFilter,
+			}, alice);
+			assert.strictEqual(res.status, 200);
+			assert.ok(!res.body.some((note: misskey.entities.Note) => note.id === hiddenCw.id));
+		}
+	});
+
+	test('公開範囲フィルターは過去ノートの降格後の公開範囲で判定する', async () => {
+		const author = await signup({ username: 'visibilityauthor' });
+		const note = await post(author, { text: 'custom-timeline demoted visibility' });
+		await api('i/update', { makeNotesFollowersOnlyBefore: Math.floor(Date.now() / 1000) + 3600 }, author);
+
+		const followersRes = await api('notes/custom-timeline', {
+			useHome: true,
+			visibilityFilter: 'followers',
+		}, author);
+		assert.strictEqual(followersRes.status, 200);
+		assert.ok(followersRes.body.some((x: misskey.entities.Note) => x.id === note.id));
+
+		const publicRes = await api('notes/custom-timeline', {
+			useHome: true,
+			visibilityFilter: 'public',
+		}, author);
+		assert.strictEqual(publicRes.status, 200);
+		assert.ok(!publicRes.body.some((x: misskey.entities.Note) => x.id === note.id));
 	});
 
 	test('ホーム受信元は自分のノートを返す', async () => {

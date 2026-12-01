@@ -197,77 +197,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				} else if (ps.replyFilter === 'only') {
 					query.andWhere('note.replyId IS NOT NULL');
 				}
-				if (ps.fileFilter === 'only') {
-					query.andWhere('note.fileIds != \'{}\'');
-				} else if (ps.fileFilter === 'exclude') {
-					query.andWhere('note.fileIds = \'{}\'');
-				}
+				// 内容や引用形式に関わる条件は、pack時の非表示処理や公開範囲降格の影響を受ける。
+				// 非表示ノートの属性をSQL事前絞り込みから推測させないよう、これらはpack後に判定する。
 				if (ps.localOnlyFilter === 'only') query.andWhere('note.localOnly = true');
 				else if (ps.localOnlyFilter === 'exclude') query.andWhere('note.localOnly = false');
-				if (ps.cwFilter === 'only') query.andWhere('note.cw IS NOT NULL');
-				else if (ps.cwFilter === 'exclude') query.andWhere('note.cw IS NULL');
-				if (ps.pollFilter === 'only') query.andWhere('note.hasPoll = true');
-				else if (ps.pollFilter === 'exclude') query.andWhere('note.hasPoll = false');
 				if (ps.channelFilter === 'only') query.andWhere('note.channelId IS NOT NULL');
 				else if (ps.channelFilter === 'exclude') query.andWhere('note.channelId IS NULL');
-				if (ps.visibilityFilter !== 'all') query.andWhere('note.visibility = :visibilityFilter', { visibilityFilter: ps.visibilityFilter });
-				const quoteCondition = new Brackets(qb => {
-					qb.where('note.renoteId IS NOT NULL');
-					qb.andWhere(new Brackets(qb2 => {
-						qb2.where('note.text IS NOT NULL');
-						qb2.orWhere('note.cw IS NOT NULL');
-						qb2.orWhere('note.replyId IS NOT NULL');
-						qb2.orWhere('note.fileIds != \'{}\'');
-						qb2.orWhere('note.hasPoll = true');
-					}));
-				});
-				if (ps.quoteFilter === 'only') query.andWhere(quoteCondition);
-				else if (ps.quoteFilter === 'exclude') {
-					query.andWhere(new Brackets(qb => {
-						qb.where('note.renoteId IS NULL');
-						qb.orWhere(new Brackets(qb2 => {
-							qb2.where('note.text IS NULL');
-							qb2.andWhere('note.cw IS NULL');
-							qb2.andWhere('note.replyId IS NULL');
-							qb2.andWhere('note.fileIds = \'{}\'');
-							qb2.andWhere('note.hasPoll = false');
-						}));
-					}));
-				}
-				if (ps.renoteFilter === 'exclude') {
-					query.andWhere(new Brackets(qb => {
-						qb.where('note.renoteId IS NULL');
-						qb.orWhere(new Brackets(qb2 => {
-							qb2.where('note.text IS NOT NULL');
-							qb2.orWhere('note.cw IS NOT NULL');
-							qb2.orWhere('note.replyId IS NOT NULL');
-							qb2.orWhere('note.fileIds != \'{}\'');
-							qb2.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
-						}));
-					}));
-				} else if (ps.renoteFilter === 'only') {
-					query.andWhere('note."renoteId" IS NOT NULL AND note.text IS NULL AND note.cw IS NULL AND note."replyId" IS NULL AND note."fileIds" = \'{}\' AND NOT EXISTS (SELECT 1 FROM poll WHERE poll."noteId" = note.id)');
-				}
-
-				// SQL はあくまで候補の事前絞り込みに使い、最終判定は pack 後の本文だけに対して行う。
-				// include は隠れた renote 本文まで候補に含めても false positive にしかならないが、
-				// exclude を renote に掛けると非表示本文の有無を結果から推測できるため掛けない。
-				if (includeKeywords.length > 0) {
-					query.andWhere(new Brackets(qb => {
-						for (const [i, keyword] of includeKeywords.entries()) {
-							const key = `includeKeyword${i}`;
-							const contains = (column: string) => `STRPOS(LOWER(COALESCE(${column}, '')), LOWER(:${key})) > 0`;
-							const condition = `(${['note.text', 'note.cw', 'renote.text', 'renote.cw'].map(contains).join(' OR ')})`;
-							if (i === 0) qb.where(condition, { [key]: keyword });
-							else qb.orWhere(condition, { [key]: keyword });
-						}
-					}));
-				}
-
-				for (const [i, keyword] of excludeKeywords.entries()) {
-					const key = `excludeKeyword${i}`;
-					query.andWhere(`STRPOS(LOWER(COALESCE(note.text, '')), LOWER(:${key})) = 0 AND STRPOS(LOWER(COALESCE(note.cw, '')), LOWER(:${key})) = 0`, { [key]: keyword });
-				}
 
 				// 新しい側へ進む走査で上限側の日時境界もある場合だけ、
 				// makePaginationQuery の両端指定時の降順を昇順へ戻す。
@@ -278,7 +213,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				return query.limit(limit);
 			};
 
-			if (!keywordFiltering) {
+			const contentSensitiveFiltering = keywordFiltering ||
+				ps.renoteFilter !== 'all' ||
+				ps.fileFilter !== 'all' ||
+				ps.cwFilter !== 'all' ||
+				ps.pollFilter !== 'all' ||
+				ps.quoteFilter !== 'all';
+			const postFiltering = contentSensitiveFiltering || ps.visibilityFilter !== 'all';
+
+			if (!postFiltering) {
 				return await this.noteEntityService.packMany(await buildQuery(ps.sinceId, ps.untilId, ps.limit).getMany(), me);
 			}
 
@@ -286,12 +229,28 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const renote = note.renote != null && typeof note.renote === 'object' ? note.renote : null;
 				return [note.text, note.cw, renote?.text, renote?.cw].filter((x): x is string => typeof x === 'string').join('\n').toLowerCase();
 			};
-			const matchesKeywords = (note: Packed<'Note'>): boolean => {
-				if (note.isHidden) return false;
+			const hasFiles = (note: Packed<'Note'>): boolean => note.fileIds != null && note.fileIds.length > 0;
+			const isPureRenote = (note: Packed<'Note'>): boolean => note.renoteId != null && note.text == null && note.cw == null && note.replyId == null && !hasFiles(note) && note.poll == null;
+			const matchesTriState = (value: 'all' | 'exclude' | 'only', target: boolean): boolean => !(value === 'exclude' && target) && !(value === 'only' && !target);
+			const matchesVisibility = (note: Packed<'Note'>): boolean => {
+				if (ps.visibilityFilter === 'all') return true;
+				if (ps.visibilityFilter === 'public_non_ltl') return note.dontShowOnLtl === true;
+				if (ps.visibilityFilter === 'public') return note.visibility === 'public' && note.dontShowOnLtl !== true;
+				return note.visibility === ps.visibilityFilter;
+			};
+			const matchesPostFilters = (note: Packed<'Note'>): boolean => {
+				// 中身が隠れたノートを条件ごとに残す/落とすと、隠れたCW・ファイル・引用形式を結果から推測できる。
+				if (note.isHidden && contentSensitiveFiltering) return false;
 				const text = keywordText(note);
 				if (includeKeywords.length > 0 && !includeKeywords.some(x => text.includes(x.toLowerCase()))) return false;
 				if (excludeKeywords.some(x => text.includes(x.toLowerCase()))) return false;
-				return true;
+				const pureRenote = isPureRenote(note);
+				if (!matchesTriState(ps.renoteFilter, pureRenote)) return false;
+				if (!matchesTriState(ps.fileFilter, hasFiles(note))) return false;
+				if (!matchesTriState(ps.cwFilter, note.cw != null)) return false;
+				if (!matchesTriState(ps.pollFilter, note.poll != null)) return false;
+				if (!matchesTriState(ps.quoteFilter, note.renoteId != null && !pureRenote)) return false;
+				return matchesVisibility(note);
 			};
 
 			const results: Packed<'Note'>[] = [];
@@ -307,7 +266,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				const packed = await this.noteEntityService.packMany(batch, me);
 				for (const note of packed) {
-					if (!matchesKeywords(note)) continue;
+					if (!matchesPostFilters(note)) continue;
 					results.push(note);
 					if (results.length >= ps.limit) break;
 				}

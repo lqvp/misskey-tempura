@@ -330,6 +330,13 @@ function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
 	if (excludes.some(x => text.includes(x))) return false;
 	const userIds = props.customTimeline.userIds ?? [];
 	if (userIds.length > 0 && !userIds.includes(note.userId)) return false;
+	const contentSensitiveFiltering = includes.length > 0 || excludes.length > 0 ||
+		customTimelineRenoteFilter(props.customTimeline) !== 'all' ||
+		customTimelineFileFilter(props.customTimeline) !== 'all' ||
+		(props.customTimeline.cwFilter ?? 'all') !== 'all' ||
+		(props.customTimeline.pollFilter ?? 'all') !== 'all' ||
+		(props.customTimeline.quoteFilter ?? 'all') !== 'all';
+	if (note.isHidden && contentSensitiveFiltering) return false;
 	const hasFiles = note.fileIds != null && note.fileIds.length > 0;
 	const isPureRenote = Misskey.note.isPureRenote(note);
 	const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
