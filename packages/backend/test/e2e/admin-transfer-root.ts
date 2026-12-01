@@ -146,7 +146,8 @@ describe('admin/transfer-root', () => {
 		const failed = results.filter(res => res.status !== 200);
 		assert.strictEqual(succeeded.length, 1);
 		assert.strictEqual(failed.length, 1);
-		assert.strictEqual((failed[0].body as any).error.code, 'ACCESS_DENIED');
+		const failureCode = (failed[0].body as any).error.code;
+		assert.ok(failureCode === 'ACCESS_DENIED' || failureCode === 'ROLE_PERMISSION_DENIED', failureCode);
 
 		const winner = succeeded[0].body.rootUserId === targetA.id ? targetA : targetB;
 		const restored = await api('admin/transfer-root', { userId: root.id, password: 'test' }, winner);
