@@ -16288,6 +16288,14 @@ export interface Locale extends ILocale {
          */
         "regenerate": string;
         /**
+         * 他{count}人
+         */
+        "showMoreRefUsers": ParameterizedString<"count">;
+        /**
+         * {n}番目のノート
+         */
+        "refNoteNth": ParameterizedString<"n">;
+        /**
          * LLM設定を開く
          */
         "openLlmSettings": string;

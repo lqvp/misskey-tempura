@@ -35,6 +35,11 @@ const SAMPLE_RESULT: TlDigestResult = {
 			refs: [
 				{ seqId: 'n1', noteId: 'story-result-1', username: '@haru' },
 				{ seqId: 'n2', noteId: 'story-result-2', username: '@mio' },
+				{ seqId: 'n6', noteId: 'story-result-6', username: '@haru' },
+				{ seqId: 'n7', noteId: 'story-result-7', username: '@haru' },
+				{ seqId: 'n8', noteId: 'story-result-8', username: '@sora' },
+				{ seqId: 'n9', noteId: 'story-result-9', username: '@yuki' },
+				{ seqId: 'n10', noteId: 'story-result-10', username: '@aoi' },
 			],
 		},
 		{

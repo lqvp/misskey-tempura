@@ -4352,6 +4352,8 @@ _tlDigest:
   resultFooter: "{count}件から生成・{time}・AI生成のため不正確な場合があります"
   resultFooterTruncated: "{count}件から生成・{time}・期間全体ではない可能性・AI生成のため不正確な場合があります"
   regenerate: "再生成"
+  showMoreRefUsers: "他{count}人"
+  refNoteNth: "{n}番目のノート"
   openLlmSettings: "LLM設定を開く"
   durationHoursMinutes: "{hours}時間{minutes}分"
   durationHours: "{hours}時間"
