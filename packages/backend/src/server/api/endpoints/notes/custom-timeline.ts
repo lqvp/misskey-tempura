@@ -35,13 +35,13 @@ export const meta = {
 		ltlDisabled: {
 			message: 'Local timeline has been disabled.',
 			code: 'LTL_DISABLED',
-			id: '45a6eb02-7695-4393-b023-dd3be9aaaefd',
+			id: '6e801884-a014-4132-b67a-88fe75b9375e',
 		},
 
 		gtlDisabled: {
 			message: 'Global timeline has been disabled.',
 			code: 'GTL_DISABLED',
-			id: '0332fc13-6ab2-4427-ae80-a9fadffd1a6b',
+			id: '1d4edcca-b671-4b89-afd2-f1b10fbd43f7',
 		},
 
 		noSources: {
