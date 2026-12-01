@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'node:assert';
 import { beforeAll, describe, test } from 'vitest';
 import * as OTPAuth from 'otpauth';
-import { MiUser } from '@/models/_.js';
+import { MiModerationLog, MiUser } from '@/models/_.js';
 import { api, initTestDb, role, sendEnvUpdateRequest, signup } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
@@ -190,5 +190,32 @@ describe('admin/transfer-root', () => {
 		const res = await api('admin/transfer-root', { userId: target.id, password: 'test' }, root);
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual((res.body as any).error.code, 'INVALID_TARGET_USER');
+	});
+
+	test('退会してもモデレーションログはsystem.actorへ付け替えられて残る', async () => {
+		const target = await signup({ username: 'tr_modlog_target' });
+		const db = await initTestDb(true);
+		try {
+			await db.getRepository(MiModerationLog).insert({
+				id: 'modlogpreservation00000001',
+				userId: target.id,
+				type: 'updateServerSettings',
+				info: {},
+			});
+
+			const res = await api('admin/delete-account', { userId: target.id }, root);
+			assert.strictEqual(res.status, 204);
+
+			const log = await db.getRepository(MiModerationLog).findOneByOrFail({ id: 'modlogpreservation00000001' });
+			assert.notStrictEqual(log.userId, target.id);
+			assert.strictEqual(log.info.originalModeratorId, target.id);
+			assert.strictEqual(log.info.originalModeratorUsername, target.username);
+			assert.strictEqual(log.info.originalModeratorHost, null);
+
+			const actor = await db.getRepository(MiUser).findOneByOrFail({ id: log.userId });
+			assert.strictEqual(actor.username, 'system.actor');
+		} finally {
+			await db.destroy();
+		}
 	});
 });
