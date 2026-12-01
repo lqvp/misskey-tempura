@@ -36,7 +36,6 @@ type Scope = Partial<{
 
 type ValueMeta = Partial<{
 	sync: boolean;
-	syncPending: boolean;
 }>;
 
 type PrefRecord<K extends keyof PREF> = [scope: Scope, value: ValueOf<K>, meta: ValueMeta];
@@ -52,7 +51,7 @@ type CloudSetQueueRequest = {
 
 type CloudSetQueueState = {
 	processing: boolean;
-	pending?: CloudSetQueueRequest;
+	pending: Map<string, CloudSetQueueRequest>;
 };
 
 function parseScope(scope: Scope): {
@@ -262,15 +261,20 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		this.r[key].value = this.s[key] = v;
 	}
 
+	// クラウド側はkey単位の配列をread-modify-writeするため、scope間でも同じkeyの書き込みは直列化する
 	private queueCloudSet<K extends keyof PREF>(key: K, scope: Scope, value: ValueOf<K>, record: PrefRecord<K>) {
-		const queueKey = `${String(key)}:${JSON.stringify(parseScope(scope))}`;
-		const state = this.cloudSetQueues.get(queueKey) ?? { processing: false };
-		state.pending = {
+		const queueKey = String(key);
+		const scopeKey = JSON.stringify(parseScope(scope));
+		const state = this.cloudSetQueues.get(queueKey) ?? {
+			processing: false,
+			pending: new Map(),
+		};
+		state.pending.set(scopeKey, {
 			key,
 			scope: JSON.parse(JSON.stringify(scope)),
 			value: JSON.parse(JSON.stringify(value)),
 			record,
-		} as CloudSetQueueRequest;
+		} as CloudSetQueueRequest);
 		this.cloudSetQueues.set(queueKey, state);
 
 		if (!state.processing) {
@@ -279,21 +283,30 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		}
 	}
 
+	private cancelQueuedCloudSet<K extends keyof PREF>(key: K, record: PrefRecord<K>) {
+		const state = this.cloudSetQueues.get(String(key));
+		if (state == null) return;
+
+		for (const [scopeKey, request] of state.pending) {
+			if (isSameScope(request.scope, record[0])) {
+				state.pending.delete(scopeKey);
+			}
+		}
+	}
+
 	private async processCloudSetQueue(queueKey: string) {
 		const state = this.cloudSetQueues.get(queueKey);
 		if (state == null) return;
 
 		try {
-			while (state.pending != null) {
-				const request = state.pending;
-				state.pending = undefined;
+			while (true) {
+				const next = state.pending.entries().next().value;
+				if (next == null) break;
+				const [scopeKey, request] = next;
+				state.pending.delete(scopeKey);
 
 				try {
 					await this.io.cloudSet({ key: request.key, scope: request.scope, value: request.value });
-					if (deepEqual(request.record[1], request.value)) {
-						delete request.record[2].syncPending;
-						this.save();
-					}
 				} catch (err) {
 					console.error('Failed to sync preference', request.key, err);
 				}
@@ -345,9 +358,6 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		}
 
 		record[1] = v;
-		if (record[2].sync) {
-			record[2].syncPending = true;
-		}
 		_save();
 
 		if (record[2].sync) {
@@ -412,7 +422,6 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			scope: Scope;
 			record: PrefRecord<keyof PREF>;
 			valueAtFetch: ValueOf<keyof PREF>;
-			wasSyncPending: boolean;
 		}[];
 		for (const _key in PREF_DEF) {
 			const key = _key as keyof PREF;
@@ -423,11 +432,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 					scope: record[0],
 					record,
 					valueAtFetch: JSON.parse(JSON.stringify(record[1])),
-					wasSyncPending: record[2].syncPending === true,
 				});
-				if (record[2].syncPending) {
-					this.queueCloudSet(key, record[0], record[1], record);
-				}
 			}
 		}
 
@@ -436,7 +441,8 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		for (const need of needs) {
 			const { key, record } = need;
 			if (!Object.hasOwn(cloudValues, key) || cloudValues[key] === undefined) continue;
-			if (need.wasSyncPending || record[2].syncPending || !deepEqual(record[1], need.valueAtFetch)) continue;
+			if (this.getMatchedRecordOf(key) !== record || !record[2].sync) continue;
+			if (!deepEqual(record[1], need.valueAtFetch)) continue;
 
 			const cloudValue = cloudValues[key];
 			if (!deepEqual(cloudValue, record[1])) {
@@ -515,6 +521,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		const index = records.findIndex(([scope, v]) => parseScope(scope).server === host && parseScope(scope).account === currentAccount.id);
 		if (index === -1) return;
 
+		this.cancelQueuedCloudSet(key, records[index]);
 		records.splice(index, 1);
 
 		this.rewriteRawState(key, this.getMatchedRecordOf(key)[1]);
@@ -586,7 +593,6 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		try {
 			await this.io.cloudSet({ key, scope: record[0], value: newValue });
-			delete record[2].syncPending;
 		} catch (err) {
 			done();
 
@@ -612,8 +618,8 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		if (!this.isSyncEnabled(key)) return;
 
 		const record = this.getMatchedRecordOf(key);
+		this.cancelQueuedCloudSet(key, record);
 		delete record[2].sync;
-		delete record[2].syncPending;
 		this.save();
 	}
 
