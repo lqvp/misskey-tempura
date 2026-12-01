@@ -401,14 +401,19 @@ export class ApInboxService {
 		}) ?? note;
 
 		const relayTimeline = `relayTimeline:${relay.id}` as const;
-		if (await this.fanoutTimelineService.exists(relayTimeline, storedNote.id)) return;
+		const unlock = await acquireApObjectLock(this.redisClient, `relay-delivered:${relay.id}:${storedNote.id}`);
+		try {
+			if (await this.fanoutTimelineService.exists(relayTimeline, storedNote.id)) return;
 
-		if (!await this.fanoutTimelineService.pushImmediate(relayTimeline, storedNote.id, 200)) return;
+			const noteObj = await this.noteEntityService.pack(storedNote, null, { skipHide: true, withReactionAndUserPairCache: true });
+			const pushed = await this.fanoutTimelineService.pushImmediate(relayTimeline, storedNote.id, 200);
+			if (publishToNotesStream) this.globalEventService.publishNotesStream(noteObj);
+			if (!pushed) return;
 
-		const noteObj = await this.noteEntityService.pack(storedNote, null, { skipHide: true, withReactionAndUserPairCache: true });
-		if (publishToNotesStream) this.globalEventService.publishNotesStream(noteObj);
-
-		this.globalEventService.publishRelayTimelineStream(relay.id, 'note', noteObj);
+			this.globalEventService.publishRelayTimelineStream(relay.id, 'note', noteObj);
+		} finally {
+			unlock();
+		}
 	}
 
 	@bindThis

@@ -19,6 +19,7 @@ export class RelayTimelineChannel extends Channel {
 	public readonly chName = 'relayTimeline';
 	public static shouldShare = false;
 	public static requireCredential = true as const;
+	public static kind = 'read:account';
 	private relayId: string;
 
 	constructor(
