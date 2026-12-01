@@ -173,6 +173,13 @@ jobs:
         run: |
           set -euo pipefail
 
+          # PRを作成・編集する前にorigin/developの先端を照合し、既に後続pushで進んでいた場合はPRを変更せず終了する
+          REMOTE_HEAD=$(git ls-remote --heads origin refs/heads/develop | awk '{print $1}')
+          if [ -z "$REMOTE_HEAD" ] || [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
+            echo "::error::origin/develop (${REMOTE_HEAD:-unknown}) does not match workflow commit (${GITHUB_SHA}); refusing to create or update release PR for a superseded commit. Trigger this workflow via workflow_dispatch on develop to check the latest commit."
+            exit 1
+          fi
+
           PR_TITLE="Release: ${TAG_NAME}"
           MARKER_START="<!-- auto-release-pr-info:start -->"
           MARKER_END="<!-- auto-release-pr-info:end -->"
