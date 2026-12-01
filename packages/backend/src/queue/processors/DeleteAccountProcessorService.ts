@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { MoreThan } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import type { DriveFilesRepository, NotesRepository, PagesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { DriveFilesRepository, ModerationLogsRepository, NotesRepository, PagesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { DriveService } from '@/core/DriveService.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
@@ -14,6 +14,7 @@ import type { MiNote } from '@/models/Note.js';
 import { EmailService } from '@/core/EmailService.js';
 import { bindThis } from '@/decorators.js';
 import { SearchService } from '@/core/SearchService.js';
+import { SystemAccountService } from '@/core/SystemAccountService.js';
 import { PageService } from '@/core/PageService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -39,11 +40,15 @@ export class DeleteAccountProcessorService {
 		@Inject(DI.pagesRepository)
 		private pagesRepository: PagesRepository,
 
+		@Inject(DI.moderationLogsRepository)
+		private moderationLogsRepository: ModerationLogsRepository,
+
 		private driveService: DriveService,
 		private pageService: PageService,
 		private emailService: EmailService,
 		private queueLoggerService: QueueLoggerService,
 		private searchService: SearchService,
+		private systemAccountService: SystemAccountService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('delete-account');
 	}
@@ -152,6 +157,18 @@ export class DeleteAccountProcessorService {
 		if (job.data.soft) {
 		// nop
 		} else {
+			const systemActor = await this.systemAccountService.fetch('actor');
+			if (systemActor.id !== user.id) {
+				const originalModerator = JSON.stringify({
+					originalModeratorId: user.id,
+					originalModeratorUsername: user.username,
+					originalModeratorHost: user.host,
+				});
+				await this.moderationLogsRepository.query(
+					'UPDATE "moderation_log" SET "userId" = $1, "info" = "info" || $2::jsonb WHERE "userId" = $3',
+					[systemActor.id, originalModerator, user.id],
+				);
+			}
 			await this.usersRepository.delete(job.data.user.id);
 		}
 

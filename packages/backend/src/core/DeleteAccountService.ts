@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Not, IsNull } from 'typeorm';
-import type { FollowingsRepository, MiMeta, MiUser, ModerationLogsRepository, UsersRepository } from '@/models/_.js';
+import type { FollowingsRepository, MiMeta, MiUser, UsersRepository } from '@/models/_.js';
 import { QueueService } from '@/core/QueueService.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
@@ -26,9 +26,6 @@ export class DeleteAccountService {
 
 		@Inject(DI.followingsRepository)
 		private followingsRepository: FollowingsRepository,
-
-		@Inject(DI.moderationLogsRepository)
-		private moderationLogsRepository: ModerationLogsRepository,
 
 		private userEntityService: UserEntityService,
 		private apRendererService: ApRendererService,
@@ -91,24 +88,6 @@ export class DeleteAccountService {
 			isDeleted: true,
 		});
 
-		await this.preserveModerationLogs(_user);
-
 		this.globalEventService.publishInternalEvent('userChangeDeletedState', { id: user.id, isDeleted: true });
-	}
-
-	@bindThis
-	private async preserveModerationLogs(user: MiUser): Promise<void> {
-		const systemActor = await this.systemAccountService.fetch('actor');
-		if (systemActor.id === user.id) return;
-
-		const originalModerator = JSON.stringify({
-			originalModeratorId: user.id,
-			originalModeratorUsername: user.username,
-			originalModeratorHost: user.host,
-		});
-		await this.moderationLogsRepository.query(
-			'UPDATE "moderation_log" SET "userId" = $1, "info" = "info" || $2::jsonb WHERE "userId" = $3',
-			[systemActor.id, originalModerator, user.id],
-		);
 	}
 }
