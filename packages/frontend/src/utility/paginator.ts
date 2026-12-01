@@ -108,6 +108,8 @@ export class Paginator<
 	private canFetchDetection: 'safe' | 'limit' | null = null;
 	private aheadQueue: T[] = [];
 	private useShallowRef: SRef;
+	private useDateCursorWhenEmpty: boolean;
+	private newestDateCursor: number | null = null;
 
 	// 配列内の要素をどのような順序で並べるか
 	// newest: 新しいものが先頭 (default)
@@ -139,6 +141,10 @@ export class Paginator<
 
 		useShallowRef?: SRef;
 
+		// 結果が空のまま新着取得を繰り返す場合に、前回取得時刻以降だけを見る。
+		// IDカーソルが作れない状態で全履歴を毎回走査するのを防ぐ。
+		useDateCursorWhenEmpty?: boolean;
+
 		canSearch?: boolean;
 		searchParamName?: keyof E['req'];
 	}) {
@@ -162,6 +168,7 @@ export class Paginator<
 		this.offsetMode = props.offsetMode ?? false;
 		this.canSearch = props.canSearch ?? false;
 		this.searchParamName = props.searchParamName ?? 'search';
+		this.useDateCursorWhenEmpty = props.useDateCursorWhenEmpty ?? false;
 
 		this.getNewestId = this.getNewestId.bind(this);
 		this.getOldestId = this.getOldestId.bind(this);
@@ -221,6 +228,7 @@ export class Paginator<
 			} : {}),
 		};
 
+		const requestedAt = Date.now();
 		const apiRes = (await misskeyApi(this.endpoint, data).catch(_ => {
 			this.error.value = true;
 			this.fetching.value = false;
@@ -230,6 +238,7 @@ export class Paginator<
 		if (apiRes == null) {
 			return;
 		}
+		if (this.useDateCursorWhenEmpty) this.newestDateCursor = requestedAt;
 
 		// 逆順で返ってくるので
 		if ((this.initialId || this.initialDate) && this.initialDirection === 'newer') {
@@ -327,6 +336,8 @@ export class Paginator<
 	} = {}): Promise<void> {
 		this.fetchingNewer.value = true;
 
+		const newestId = this.getNewestId();
+		const requestedAt = Date.now();
 		const data = {
 			...(typeof this.params === 'function' ? this.params() : this.params),
 			...(this.computedParams ? this.computedParams.value : {}),
@@ -335,7 +346,10 @@ export class Paginator<
 			...(this.offsetMode ? {
 				offset: this.items.value.length,
 			} : {
-				sinceId: this.getNewestId(),
+				sinceId: newestId,
+				...(this.useDateCursorWhenEmpty && newestId == null && this.newestDateCursor != null ? {
+					sinceDate: this.newestDateCursor,
+				} : {}),
 			}),
 		} as E['req'];
 
@@ -344,6 +358,7 @@ export class Paginator<
 		})) as T[] | null;
 
 		this.fetchingNewer.value = false;
+		if (apiRes != null && this.useDateCursorWhenEmpty) this.newestDateCursor = requestedAt;
 
 		if (apiRes == null || apiRes.length === 0) {
 			this.canFetchNewer.value = false;

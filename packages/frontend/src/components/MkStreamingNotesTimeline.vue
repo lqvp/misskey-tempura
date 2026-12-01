@@ -131,6 +131,7 @@ if (props.src === 'custom') {
 			withFiles: props.onlyFiles ? true : undefined,
 		})),
 		useShallowRef: true,
+		useDateCursorWhenEmpty: true,
 	}));
 } else if (props.src === 'antenna') {
 	paginator = markRaw(new Paginator('antennas/notes', {
