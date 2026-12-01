@@ -193,17 +193,19 @@ describe('CustomTimeline', () => {
 			const target = await post(bob, { text: `since-only-include since-only-exclude ${i}` });
 			await post(alice, { renoteId: target.id });
 		}
-		const visible = await post(alice, { text: 'since-only-include visible' });
+		const olderVisible = await post(alice, { text: 'since-only-include older visible' });
+		await post(alice, { text: 'since-only-include newer visible' });
 
 		const res = await api('notes/custom-timeline', {
 			useLocal: true,
 			includeKeywords: ['since-only-include'],
 			excludeKeywords: ['since-only-exclude'],
 			sinceDate,
+			limit: 1,
 		}, alice);
 		assert.strictEqual(res.status, 200);
 		assert.strictEqual(res.body.length, 1);
-		assert.strictEqual(res.body[0].id, visible.id);
+		assert.strictEqual(res.body[0].id, olderVisible.id);
 	});
 
 	test('ローカルとグローバルのロールポリシー制限を適用する', async () => {
