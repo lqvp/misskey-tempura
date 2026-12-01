@@ -464,8 +464,8 @@ export class UserFollowingService implements OnModuleInit {
 		}
 
 		void Promise.resolve()
-			.then(() => this.cacheService.userFollowingsCache.refresh(follower.id))
-			.catch(err => logger.warn(`Failed to refresh followings cache for ${follower.id}: ${err}`));
+			.then(() => this.cacheService.userFollowingsCache.delete(follower.id))
+			.catch(err => logger.warn(`Failed to invalidate followings cache for ${follower.id}: ${err}`));
 
 		this.publishUnfollowSideEffects(following.follower, following.followee);
 

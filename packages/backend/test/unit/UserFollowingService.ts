@@ -568,7 +568,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(followings.delete).not.toHaveBeenCalled();
 		expect(users.decrement).not.toHaveBeenCalled();
 		// コミット後の副作用は実行されること
-		expect(cache.userFollowingsCache.refresh).toHaveBeenCalledExactlyOnceWith(localFollower.id);
+		expect(cache.userFollowingsCache.delete).toHaveBeenCalledExactlyOnceWith(localFollower.id);
 		expect(globalEvent.publishInternalEvent).toHaveBeenCalledExactlyOnceWith('unfollow', {
 			followerId: localFollower.id,
 			followeeId: remoteFollowee.id,
@@ -647,7 +647,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(txCallbackError).toBe(dbError);
 		expect(txFollowings.delete).toHaveBeenCalledExactlyOnceWith('following1');
 		expect(followings.delete).not.toHaveBeenCalled();
-		expect(cache.userFollowingsCache.refresh).not.toHaveBeenCalled();
+		expect(cache.userFollowingsCache.delete).not.toHaveBeenCalled();
 		expect(globalEvent.publishInternalEvent).not.toHaveBeenCalled();
 		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
 		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();
@@ -668,7 +668,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(txFollowings.delete).toHaveBeenCalledExactlyOnceWith('following1');
 		expect(txUsers.decrement).not.toHaveBeenCalled();
 		expect(txUsers.update).not.toHaveBeenCalled();
-		expect(cache.userFollowingsCache.refresh).not.toHaveBeenCalled();
+		expect(cache.userFollowingsCache.delete).not.toHaveBeenCalled();
 		expect(globalEvent.publishInternalEvent).not.toHaveBeenCalled();
 		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
 		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();
