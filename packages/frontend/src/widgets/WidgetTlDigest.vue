@@ -81,15 +81,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.topicTitle">{{ topic.title }}</div>
 					<div v-if="topic.summary" :class="$style.topicSummary">{{ topic.summary }}</div>
 					<div v-if="topic.refs.length > 0" :class="$style.refList">
-						<MkA
-							v-for="refItem in topic.refs"
-							:key="refItem.noteId"
-							:to="`/notes/${refItem.noteId}`"
-							:class="$style.refChip"
+						<template v-for="group in visibleRefGroups(idx)" :key="group.username">
+							<MkA
+								v-if="group.refs.length === 1"
+								:to="`/notes/${group.refs[0].noteId}`"
+								:class="$style.refChip"
+							>
+								<i class="ti ti-note" aria-hidden="true"></i>
+								<span>{{ group.username }}</span>
+							</MkA>
+							<button
+								v-else
+								type="button"
+								class="_button"
+								:class="$style.refChip"
+								@click="openUserNotes($event, group)"
+							>
+								<i class="ti ti-notes" aria-hidden="true"></i>
+								<span>{{ group.username }}</span>
+								<span :class="$style.refCount">×{{ group.refs.length }}</span>
+							</button>
+						</template>
+						<button
+							v-if="hasRefGroupOverflow(idx)"
+							type="button"
+							class="_button"
+							:class="$style.refMore"
+							@click="toggleRefs(idx)"
 						>
-							<i class="ti ti-note" aria-hidden="true"></i>
-							<span>{{ refItem.username }}</span>
-						</MkA>
+							{{ isRefsExpanded(idx) ? i18n.ts.showLess : i18n.tsx._tlDigest.showMoreRefUsers({ count: hiddenRefGroupCount(idx) }) }}
+						</button>
 					</div>
 				</div>
 			</div>
@@ -170,15 +191,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, onBeforeUnmount, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import { useWidgetPropsManager } from './widget.js';
 import { widgetPreviewContext } from './widget-preview.js';
 import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import type { TlDigestPendingCount, TlDigestWindow } from '@/utility/tempura-script/tl-digest/digest.js';
+import type { TlDigestTopicRef } from '@/utility/tempura-script/tl-digest/core.js';
 import MkContainer from '@/components/MkContainer.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import { i18n } from '@/i18n.js';
+import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import {
@@ -374,6 +397,81 @@ const liveMessage = computed(() => {
 	if (pendingView.value === 'ready' || pendingView.value === 'error') return pendingSummaryText.value;
 	return '';
 });
+
+interface RefGroup {
+	username: string;
+	refs: TlDigestTopicRef[];
+}
+
+const REF_GROUPS_COLLAPSED_COUNT = 3;
+
+function groupRefsByUser(refs: TlDigestTopicRef[]): RefGroup[] {
+	const map = new Map<string, RefGroup>();
+	for (const refItem of refs) {
+		const group = map.get(refItem.username);
+		if (group != null) {
+			group.refs.push(refItem);
+		} else {
+			map.set(refItem.username, { username: refItem.username, refs: [refItem] });
+		}
+	}
+	return [...map.values()];
+}
+
+// ref チップは同一ユーザーで集約して表示する (連投で縦に伸びるのを防ぐ)
+const refGroupsByTopic = computed<RefGroup[][]>(() => {
+	const result = latestDigestResult.value;
+	if (result == null) return [];
+	return result.topics.map(topic => groupRefsByUser(topic.refs));
+});
+
+const expandedRefTopics = ref(new Set<number>());
+
+watch(latestDigestResult, () => {
+	expandedRefTopics.value = new Set();
+});
+
+function visibleRefGroups(topicIndex: number): RefGroup[] {
+	const groups = refGroupsByTopic.value[topicIndex] ?? [];
+	if (expandedRefTopics.value.has(topicIndex)) return groups;
+	return groups.slice(0, REF_GROUPS_COLLAPSED_COUNT);
+}
+
+function hiddenRefGroupCount(topicIndex: number): number {
+	const groups = refGroupsByTopic.value[topicIndex] ?? [];
+	if (expandedRefTopics.value.has(topicIndex)) return 0;
+	return Math.max(0, groups.length - REF_GROUPS_COLLAPSED_COUNT);
+}
+
+function isRefsExpanded(topicIndex: number): boolean {
+	return expandedRefTopics.value.has(topicIndex);
+}
+
+function hasRefGroupOverflow(topicIndex: number): boolean {
+	const groups = refGroupsByTopic.value[topicIndex] ?? [];
+	return groups.length > REF_GROUPS_COLLAPSED_COUNT;
+}
+
+// 展開・折りたたみは同じボタン要素のままラベルだけ切り替える。
+// ボタンを差し替えるとフォーカスが失われるため (キーボード操作で操作位置が飛ばないようにする)
+function toggleRefs(topicIndex: number): void {
+	const next = new Set(expandedRefTopics.value);
+	if (next.has(topicIndex)) {
+		next.delete(topicIndex);
+	} else {
+		next.add(topicIndex);
+	}
+	expandedRefTopics.value = next;
+}
+
+function openUserNotes(ev: MouseEvent, group: RefGroup): void {
+	os.popupMenu(group.refs.map((refItem, i) => ({
+		type: 'link' as const,
+		text: i18n.tsx._tlDigest.refNoteNth({ n: i + 1 }),
+		icon: 'ti ti-note',
+		to: `/notes/${refItem.noteId}`,
+	})), ev.currentTarget as HTMLElement);
+}
 
 function isSameWindow(a: TlDigestWindow | null, b: TlDigestWindow): boolean {
 	return a != null && a.since === b.since && a.until === b.until;
@@ -720,6 +818,28 @@ defineExpose<WidgetComponentExpose>({
 
 	&:hover {
 		text-decoration: underline;
+	}
+}
+
+button.refChip {
+	cursor: pointer;
+	font-family: inherit;
+}
+
+.refCount {
+	font-weight: 700;
+	opacity: 0.85;
+}
+
+.refMore {
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 0.78em;
+	color: color(from var(--MI_THEME-fg) srgb r g b / 0.65);
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+		color: var(--MI_THEME-fg);
 	}
 }
 
