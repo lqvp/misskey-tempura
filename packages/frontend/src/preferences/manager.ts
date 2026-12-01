@@ -196,6 +196,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	private currentAccount: { id: string } | null;
 	public profile: PreferencesProfile;
 	public cloudReady: Promise<void>;
+	private cloudSetQueues = new Map<string, Promise<void>>();
 
 	/**
 	 * static / state の略 (static が予約語のため)
@@ -246,6 +247,24 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		this.r[key].value = this.s[key] = v;
 	}
 
+	private queueCloudSet<K extends keyof PREF>(key: K, scope: Scope) {
+		const queueKey = `${String(key)}:${JSON.stringify(parseScope(scope))}`;
+		const previous = this.cloudSetQueues.get(queueKey) ?? Promise.resolve();
+		const task = previous.catch(() => {}).then(() => {
+			const record = this.getMatchedRecordOf(key);
+			if (!record[2].sync || !isSameScope(record[0], scope)) return;
+			return this.io.cloudSet({ key, scope: record[0], value: record[1] });
+		});
+		this.cloudSetQueues.set(queueKey, task);
+		void task.catch((err) => {
+			console.error('Failed to sync preference', key, err);
+		}).finally(() => {
+			if (this.cloudSetQueues.get(queueKey) === task) {
+				this.cloudSetQueues.delete(queueKey);
+			}
+		});
+	}
+
 	// TODO: desync対策 cloudの値のfetchが正常に完了していない状態でcommitすると多分値が上書きされる
 	public commit<K extends keyof PREF>(key: K, value: ValueOf<K>) {
 		const currentAccount = this.currentAccount; // TSを黙らせるため
@@ -292,9 +311,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		_save();
 
 		if (record[2].sync) {
-			// awaitの必要なし
-			// TODO: リクエストを間引く
-			this.io.cloudSet({ key, scope: record[0], value: record[1] });
+			this.queueCloudSet(key, record[0]);
 		}
 	}
 
