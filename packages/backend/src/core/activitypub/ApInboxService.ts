@@ -27,8 +27,11 @@ import { QueueService } from '@/core/QueueService.js';
 import type { UsersRepository, NotesRepository, FollowingsRepository, AbuseUserReportsRepository, FollowRequestsRepository, MiMeta } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import type { MiRemoteUser } from '@/models/User.js';
+import type { MiRelay } from '@/models/Relay.js';
+import type { MiNote } from '@/models/Note.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
+import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { getApHrefNullable, getApId, getApIds, getApType, isAccept, isActor, isAdd, isAnnounce, isBlock, isCollection, isCollectionOrOrderedCollection, isCreate, isDelete, isFlag, isFollow, isLike, isMove, isPost, isReject, isRemove, isTombstone, isUndo, isUpdate, validActor, validPost } from './type.js';
 import { ApNoteService } from './models/ApNoteService.js';
@@ -85,6 +88,7 @@ export class ApInboxService {
 		private apQuestionService: ApQuestionService,
 		private queueService: QueueService,
 		private globalEventService: GlobalEventService,
+		private fanoutTimelineService: FanoutTimelineService,
 	) {
 		this.logger = this.apLoggerService.logger;
 	}
@@ -319,7 +323,8 @@ export class ApInboxService {
 		}
 
 		// リレーからのAnnounceかチェック
-		const fromRelay = await this.relayService.isRelayActor(actor);
+		const relay = await this.relayService.getRelayActor(actor);
+		const fromRelay = relay != null;
 		const uri = getApId(fromRelay ? target : activity);
 
 		// アナウンス先が許可されているかチェック
@@ -332,6 +337,7 @@ export class ApInboxService {
 			// 既に同じURIを持つものが登録されていないかチェック
 			const exist = await this.apNoteService.fetchNote(uri);
 			if (exist) {
+				if (relay != null) await this.processRelayDeliveredNote(relay, exist);
 				return;
 			}
 
@@ -352,10 +358,9 @@ export class ApInboxService {
 			}
 
 			// リレーからのAnnounceはリノートを作成せず、ノートを直接公開する
-			if (fromRelay) {
+			if (relay != null) {
 				this.logger.info(`Publishing relay-delivered note: ${uri}`);
-				const noteObj = await this.noteEntityService.pack(renote, null, { skipHide: true, withReactionAndUserPairCache: true });
-				this.globalEventService.publishNotesStream(noteObj);
+				await this.processRelayDeliveredNote(relay, renote, true);
 				return;
 			}
 
@@ -383,6 +388,29 @@ export class ApInboxService {
 				visibleUsers: activityAudience.visibleUsers,
 				uri,
 			});
+		} finally {
+			unlock();
+		}
+	}
+
+	@bindThis
+	private async processRelayDeliveredNote(relay: MiRelay, note: MiNote, publishToNotesStream = false): Promise<void> {
+		const storedNote = await this.notesRepository.findOne({
+			where: { id: note.id },
+			relations: { user: true, channel: true },
+		}) ?? note;
+
+		const relayTimeline = `relayTimeline:${relay.id}` as const;
+		const unlock = await acquireApObjectLock(this.redisClient, `relay-delivered:${relay.id}:${storedNote.id}`);
+		try {
+			if (await this.fanoutTimelineService.exists(relayTimeline, storedNote.id)) return;
+
+			const noteObj = await this.noteEntityService.pack(storedNote, null, { skipHide: true, withReactionAndUserPairCache: true });
+			const pushed = await this.fanoutTimelineService.pushImmediate(relayTimeline, storedNote.id, 200);
+			if (publishToNotesStream) this.globalEventService.publishNotesStream(noteObj);
+			if (!pushed) return;
+
+			this.globalEventService.publishRelayTimelineStream(relay.id, 'note', noteObj);
 		} finally {
 			unlock();
 		}

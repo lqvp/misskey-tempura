@@ -71,6 +71,8 @@ export type Channels = {
 		params: {
 			withRenotes?: boolean;
 			withFiles?: boolean;
+			/** true のとき返信を常に配信する。false や省略時も、フォローごとの返信設定では配信される場合がある。 */
+			withReplies?: boolean;
 		};
 		events: {
 			note: (payload: Note) => void;
@@ -114,6 +116,8 @@ export type Channels = {
 			listId: string;
 			withFiles?: boolean;
 			withRenotes?: boolean;
+			/** true のとき返信を常に配信する。false や省略時も、リストメンバーごとの返信設定では配信される場合がある。 */
+			withReplies?: boolean;
 		};
 		events: {
 			note: (payload: Note) => void;
@@ -132,6 +136,15 @@ export type Channels = {
 	roleTimeline: {
 		params: {
 			roleId: string;
+		};
+		events: {
+			note: (payload: Note) => void;
+		};
+		receives: null;
+	};
+	relayTimeline: {
+		params: {
+			relayId: string;
 		};
 		events: {
 			note: (payload: Note) => void;

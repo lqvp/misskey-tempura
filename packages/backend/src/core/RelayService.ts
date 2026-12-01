@@ -68,6 +68,7 @@ export class RelayService {
 		this.queueService.deliver(relayActor, activity, relay.inbox, false);
 
 		await this.relaysRepository.delete(relay.id);
+		this.relaysCache.delete();
 	}
 
 	@bindThis
@@ -94,23 +95,34 @@ export class RelayService {
 		if (actor.inbox !== relay.inbox && actor.sharedInbox !== relay.inbox) return { affected: 0 };
 
 		const result = await this.relaysRepository.update({ id, status: 'requesting' }, { status });
+		this.relaysCache.delete();
 		return { affected: result.affected ?? 0 };
 	}
 
 	@bindThis
-	public async isRelayActor(actor: { inbox: string | null; sharedInbox: string | null }): Promise<boolean> {
+	public async getRelayActor(actor: { inbox: string | null; sharedInbox: string | null }): Promise<MiRelay | null> {
 		const relays = await this.getAcceptedRelays();
-		return relays.some(relay =>
+		return relays.find(relay =>
 			(actor.inbox != null && relay.inbox === actor.inbox)
 			|| (actor.sharedInbox != null && relay.inbox === actor.sharedInbox),
-		);
+		) ?? null;
+	}
+
+	@bindThis
+	public async isRelayActor(actor: { inbox: string | null; sharedInbox: string | null }): Promise<boolean> {
+		return await this.getRelayActor(actor) != null;
+	}
+
+	@bindThis
+	public async listAcceptedRelays(): Promise<MiRelay[]> {
+		return await this.relaysRepository.findBy({
+			status: 'accepted',
+		});
 	}
 
 	@bindThis
 	public async getAcceptedRelays(): Promise<MiRelay[]> {
-		return await this.relaysCache.fetch(() => this.relaysRepository.findBy({
-			status: 'accepted',
-		}));
+		return await this.relaysCache.fetch(() => this.listAcceptedRelays());
 	}
 
 	@bindThis

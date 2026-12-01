@@ -67,7 +67,8 @@ import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useDocumentVisibility } from '@@/js/use-document-visibility.js';
 import { getScrollContainer, scrollToTop } from '@@/js/scroll.js';
-import type { BasicTimelineType } from '@/timelines.js';
+import { customTimelineFileFilter, customTimelineRenoteFilter, customTimelineReplyFilter } from '@/timelines.js';
+import type { BasicTimelineType, CustomTimeline } from '@/timelines.js';
 import type { SoundStore } from '@/preferences/def.js';
 import type { IPaginator, MisskeyEntity } from '@/utility/paginator.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
@@ -88,11 +89,12 @@ import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-sep
 import { Paginator } from '@/utility/paginator.js';
 
 const props = withDefaults(defineProps<{
-	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role';
+	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role' | 'custom';
 	list?: string;
 	antenna?: string;
 	channel?: string;
 	role?: string;
+	customTimeline?: CustomTimeline;
 	sound?: boolean;
 	customSound?: SoundStore | null;
 	withRenotes?: boolean;
@@ -114,7 +116,32 @@ provide(DI.inChannel, computed(() => props.src === 'channel' ? props.channel ?? 
 
 let paginator: IPaginator<Misskey.entities.Note>;
 
-if (props.src === 'antenna') {
+if (props.src === 'custom') {
+	paginator = markRaw(new Paginator('notes/custom-timeline', {
+		computedParams: computed(() => ({
+			useHome: props.customTimeline?.useHome ?? false,
+			useLocal: props.customTimeline?.useLocal ?? false,
+			useSocial: props.customTimeline?.useSocial ?? false,
+			useGlobal: props.customTimeline?.useGlobal ?? false,
+			listIds: props.customTimeline?.listIds ?? [],
+			relayIds: props.customTimeline?.relayIds ?? [],
+			includeKeywords: props.customTimeline?.includeKeywords ?? [],
+			excludeKeywords: props.customTimeline?.excludeKeywords ?? [],
+			userIds: props.customTimeline?.userIds ?? [],
+			renoteFilter: customTimelineRenoteFilter(props.customTimeline),
+			replyFilter: customTimelineReplyFilter(props.customTimeline),
+			fileFilter: customTimelineFileFilter(props.customTimeline),
+			localOnlyFilter: props.customTimeline?.localOnlyFilter ?? 'all',
+			cwFilter: props.customTimeline?.cwFilter ?? 'all',
+			pollFilter: props.customTimeline?.pollFilter ?? 'all',
+			quoteFilter: props.customTimeline?.quoteFilter ?? 'all',
+			channelFilter: props.customTimeline?.channelFilter ?? 'all',
+			visibilityFilter: props.customTimeline?.visibilityFilter ?? 'all',
+		})),
+		useShallowRef: true,
+		useDateCursorWhenEmpty: true,
+	}));
+} else if (props.src === 'antenna') {
 	paginator = markRaw(new Paginator('antennas/notes', {
 		computedParams: computed(() => ({
 			antennaId: props.antenna!,
@@ -290,7 +317,55 @@ function releaseQueue() {
 	scrollToTop(rootEl.value!);
 }
 
+function customTimelineNoteText(note: Misskey.entities.Note): string {
+	return [note.text, note.cw, note.renote?.text, note.renote?.cw].filter((x): x is string => x != null).join('\n').toLowerCase();
+}
+
+function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
+	if (props.src !== 'custom' || props.customTimeline == null) return true;
+	const text = customTimelineNoteText(note);
+	const includes = props.customTimeline.includeKeywords.map(x => x.trim().toLowerCase()).filter(x => x !== '');
+	const excludes = props.customTimeline.excludeKeywords.map(x => x.trim().toLowerCase()).filter(x => x !== '');
+	if (includes.length > 0 && !includes.some(x => text.includes(x))) return false;
+	if (excludes.some(x => text.includes(x))) return false;
+	const userIds = props.customTimeline.userIds ?? [];
+	if (userIds.length > 0 && !userIds.includes(note.userId)) return false;
+	const contentSensitiveFiltering = includes.length > 0 || excludes.length > 0 ||
+		customTimelineRenoteFilter(props.customTimeline) !== 'all' ||
+		customTimelineFileFilter(props.customTimeline) !== 'all' ||
+		(props.customTimeline.cwFilter ?? 'all') !== 'all' ||
+		(props.customTimeline.pollFilter ?? 'all') !== 'all' ||
+		(props.customTimeline.quoteFilter ?? 'all') !== 'all';
+	if (note.isHidden && contentSensitiveFiltering) return false;
+	const hasFiles = note.fileIds != null && note.fileIds.length > 0;
+	const isPureRenote = Misskey.note.isPureRenote(note);
+	const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
+	if (renoteFilter === 'exclude' && isPureRenote) return false;
+	if (renoteFilter === 'only' && !isPureRenote) return false;
+	const replyFilter = customTimelineReplyFilter(props.customTimeline);
+	const isReplyToOther = note.replyId != null && note.reply?.userId !== note.userId;
+	if (replyFilter === 'exclude' && isReplyToOther) return false;
+	if (replyFilter === 'only' && note.replyId == null) return false;
+	const fileFilter = customTimelineFileFilter(props.customTimeline);
+	if (fileFilter === 'exclude' && hasFiles) return false;
+	if (fileFilter === 'only' && !hasFiles) return false;
+	const matchTriState = (value: 'all' | 'exclude' | 'only' | undefined, target: boolean) => !(value === 'exclude' && target) && !(value === 'only' && !target);
+	if (!matchTriState(props.customTimeline.localOnlyFilter, note.localOnly === true)) return false;
+	if (!matchTriState(props.customTimeline.cwFilter, note.cw != null)) return false;
+	if (!matchTriState(props.customTimeline.pollFilter, note.poll != null)) return false;
+	if (!matchTriState(props.customTimeline.channelFilter, note.channelId != null)) return false;
+	const isQuote = note.renoteId != null && !isPureRenote;
+	if (!matchTriState(props.customTimeline.quoteFilter, isQuote)) return false;
+	const visibilityFilter = props.customTimeline.visibilityFilter ?? 'all';
+	if (visibilityFilter === 'public_non_ltl' && note.dontShowOnLtl !== true) return false;
+	if (visibilityFilter === 'public' && (note.visibility !== 'public' || note.dontShowOnLtl === true)) return false;
+	if (!['all', 'public', 'public_non_ltl'].includes(visibilityFilter) && note.visibility !== visibilityFilter) return false;
+	return true;
+}
+
 function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+	if (props.src === 'custom' && paginator.getRetainedIds().has(note.id)) return;
+	if (!matchesCustomTimeline(note)) return;
 	adInsertionCounter++;
 
 	if (instance.notesPerOneAd > 0 && adInsertionCounter % instance.notesPerOneAd === 0) {
@@ -397,9 +472,33 @@ const connections = {
 	roleTimeline: null as Misskey.IChannelConnection<Misskey.Channels['roleTimeline']> | null,
 };
 
+const customConnections: { dispose(): void }[] = [];
+
 function connectChannel() {
 	if (stream == null) return;
-	if (props.src === 'antenna') {
+	if (props.src === 'custom') {
+		if (props.customTimeline == null) return;
+		type NoteConnection = { dispose(): void; on(event: 'note', callback: (note: Misskey.entities.Note) => void): void };
+		const register = (connection: NoteConnection) => {
+			connection.on('note', prepend);
+			customConnections.push(connection);
+		};
+		const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
+		const replyFilter = customTimelineReplyFilter(props.customTimeline);
+		const fileFilter = customTimelineFileFilter(props.customTimeline);
+		const params = { withRenotes: renoteFilter !== 'exclude', withFiles: fileFilter === 'only' ? true : undefined };
+		const withReplies = replyFilter !== 'exclude';
+		const ltlAvailable = $i?.policies.ltlAvailable ?? false;
+		const useHomeSource = props.customTimeline.useHome;
+		const useLocalSource = props.customTimeline.useLocal && ltlAvailable;
+		const useSocialSource = props.customTimeline.useSocial && ltlAvailable;
+		if (useHomeSource && !useSocialSource) register(stream.useChannel('homeTimeline', { ...params, withReplies }));
+		if (useLocalSource && !useSocialSource) register(stream.useChannel('localTimeline', { ...params, withReplies }));
+		if (useSocialSource) register(stream.useChannel('hybridTimeline', { ...params, withReplies }));
+		if (props.customTimeline.useGlobal && ($i?.policies.gtlAvailable ?? false)) register(stream.useChannel('globalTimeline', params));
+		for (const listId of props.customTimeline.listIds) register(stream.useChannel('userList', { ...params, listId, withReplies }));
+		for (const relayId of props.customTimeline.relayIds) register(stream.useChannel('relayTimeline', { relayId }));
+	} else if (props.src === 'antenna') {
 		if (props.antenna == null) return;
 		connections.antenna = stream.useChannel('antenna', {
 			antennaId: props.antenna,
@@ -470,6 +569,7 @@ function connectChannel() {
 }
 
 function disconnectChannel() {
+	while (customConnections.length > 0) customConnections.pop()?.dispose();
 	for (const key in connections) {
 		const conn = connections[key as keyof typeof connections];
 		if (conn != null) {
