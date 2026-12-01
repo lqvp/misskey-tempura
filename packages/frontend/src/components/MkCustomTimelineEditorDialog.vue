@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.lists }}</template>
 
 				<div class="_gaps">
-					<MkSwitch v-for="list in lists" :key="list.id" :modelValue="listIds.includes(list.id)" @update:modelValue="toggleListId(list.id, $event)">{{ list.name }}</MkSwitch>
+					<MkSwitch v-for="list in lists" :key="list.id" :modelValue="listIds.includes(list.id)" :disabled="listIds.length >= 32 && !listIds.includes(list.id)" @update:modelValue="toggleListId(list.id, $event)">{{ list.name }}</MkSwitch>
 				</div>
 			</MkFolder>
 
@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.relays }}</template>
 
 				<div class="_gaps">
-					<MkSwitch v-for="relay in relays" :key="relay.id" :modelValue="relayIds.includes(relay.id)" @update:modelValue="toggleRelayId(relay.id, $event)">{{ relay.inbox }}</MkSwitch>
+					<MkSwitch v-for="relay in relays" :key="relay.id" :modelValue="relayIds.includes(relay.id)" :disabled="relayIds.length >= 32 && !relayIds.includes(relay.id)" @update:modelValue="toggleRelayId(relay.id, $event)">{{ relay.inbox }}</MkSwitch>
 				</div>
 			</MkFolder>
 
@@ -261,10 +261,12 @@ function draft(): CustomTimeline {
 }
 
 function toggleListId(id: string, enabled: boolean) {
+	if (enabled && listIds.value.length >= 32) return;
 	listIds.value = enabled ? [...new Set([...listIds.value, id])] : listIds.value.filter(x => x !== id);
 }
 
 function toggleRelayId(id: string, enabled: boolean) {
+	if (enabled && relayIds.value.length >= 32) return;
 	relayIds.value = enabled ? [...new Set([...relayIds.value, id])] : relayIds.value.filter(x => x !== id);
 }
 

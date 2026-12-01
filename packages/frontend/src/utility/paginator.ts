@@ -418,6 +418,7 @@ export class Paginator<
 	}
 
 	public enqueue(item: T): void {
+		if (this.aheadQueue.some(x => x.id === item.id)) return;
 		this.aheadQueue.unshift(item);
 		if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
 			this.aheadQueue.pop();
