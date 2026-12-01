@@ -55,10 +55,17 @@ const isEmpty = (x: string | null) => x == null || x === '';
 
 const router = useRouter();
 const $i = ensureSignin();
-const adminMeta = $i.isAdmin ? await misskeyApi('admin/meta') : null;
+const adminMeta = ref<{ rootUserId: string | null } | null>(null);
+if ($i.isAdmin) {
+	misskeyApi('admin/meta').then(meta => {
+		adminMeta.value = meta;
+	}).catch(err => {
+		console.error('Failed to load admin meta for search filtering.', err);
+	});
+}
 const searchIndex = computed(() => {
 	const items = $i.isAdmin ? rawSearchIndex : excludeSearchIndexByPath(rawSearchIndex, ['/admin/tempura-admin']);
-	return adminMeta?.rootUserId === $i.id ? items : excludeSearchIndexById(items, ['rootUserTransfer']);
+	return adminMeta.value?.rootUserId === $i.id ? items : excludeSearchIndexById(items, ['rootUserTransfer']);
 });
 
 const indexInfo = {
