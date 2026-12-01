@@ -184,6 +184,28 @@ describe('CustomTimeline', () => {
 		assert.ok(!res.body.some((note: misskey.entities.Note) => note.id === oldVisible.id));
 	});
 
+	test('下限日時だけの新着取得は複数バッチを古い順に走査する', async () => {
+		await setTimeout(5);
+		const sinceDate = Date.now();
+		await setTimeout(5);
+
+		for (let i = 0; i < 20; i++) {
+			const target = await post(bob, { text: `since-only-include since-only-exclude ${i}` });
+			await post(alice, { renoteId: target.id });
+		}
+		const visible = await post(alice, { text: 'since-only-include visible' });
+
+		const res = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['since-only-include'],
+			excludeKeywords: ['since-only-exclude'],
+			sinceDate,
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.strictEqual(res.body.length, 1);
+		assert.strictEqual(res.body[0].id, visible.id);
+	});
+
 	test('ローカルとグローバルのロールポリシー制限を適用する', async () => {
 		const restricted = await signup({ username: 'restricted' });
 		const createRole = async (policies: Record<string, unknown>) => (await api('admin/roles/create', {
