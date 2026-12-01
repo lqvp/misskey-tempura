@@ -9,6 +9,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@dragover.stop="onDragover"
 	@drop.stop="onDrop"
 >
+	<div v-if="editingMessage" :class="$style.editing">
+		<span><i class="ti ti-pencil"></i> {{ i18n.ts.edit }}</span>
+		<button class="_button" :class="$style.editingCancel" :title="i18n.ts.cancel" :aria-label="i18n.ts.cancel" @click="cancelEdit"><i class="ti ti-x"></i></button>
+	</div>
 	<textarea
 		ref="textareaEl"
 		v-model="text"
@@ -19,8 +23,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@keydown="onKeydown"
 		@paste="onPaste"
 	></textarea>
+	<XPostFormAttaches
+		v-model="files"
+		:showCounter="false"
+		@detach="detachFile"
+		@changeSensitive="updateFileSensitive"
+		@changeName="updateFileName"
+	/>
 	<footer :class="$style.footer">
-		<div v-if="file" :class="$style.file" @click="file = null">{{ file.name }}</div>
 		<div :class="$style.buttons">
 			<button class="_button" :class="$style.button" @click="chooseFile"><i class="ti ti-photo-plus"></i></button>
 			<button class="_button" :class="$style.button" @click="insertEmoji"><i class="ti ti-mood-happy"></i></button>
@@ -34,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, watch, ref, shallowRef, computed, nextTick, readonly, onBeforeUnmount } from 'vue';
+import { onMounted, watch, ref, shallowRef, computed, nextTick, onBeforeUnmount } from 'vue';
 import * as Misskey from 'misskey-js';
 //import insertTextAtCursor from 'insert-text-at-cursor';
 import { formatTimeString } from '@/utility/format-time-string.js';
@@ -42,6 +52,7 @@ import { selectFile } from '@/utility/drive.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
+import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
@@ -51,6 +62,11 @@ import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
 const props = defineProps<{
 	user?: Misskey.entities.UserDetailed | null;
 	room?: Misskey.entities.ChatRoom | null;
+	editingMessage?: Misskey.entities.ChatMessageLite | null;
+}>();
+
+const emit = defineEmits<{
+	(ev: 'endEdit'): void;
 }>();
 
 const textareaEl = shallowRef<HTMLTextAreaElement>();
@@ -62,13 +78,32 @@ const sending = ref(false);
 const textareaReadOnly = ref(false);
 let autocompleteInstance: Autocomplete | null = null;
 
+const files = computed({
+	get: () => file.value ? [file.value] : [],
+	set: (value: Misskey.entities.DriveFile[]) => {
+		file.value = value[0] ?? null;
+	},
+});
+
 const canSend = computed(() => (text.value != null && text.value !== '') || file.value != null);
 
 function getDraftKey() {
 	return props.user ? 'user:' + props.user.id : 'room:' + props.room?.id;
 }
 
-watch([text, file], saveDraft);
+watch([text, file], () => {
+	if (!props.editingMessage) saveDraft();
+});
+
+watch(() => props.editingMessage, (message, previousMessage) => {
+	if (message) {
+		text.value = message.text ?? '';
+		file.value = message.file ?? null;
+		nextTick(() => textareaEl.value?.focus());
+	} else if (previousMessage) {
+		restoreDraft();
+	}
+});
 
 async function onPaste(ev: ClipboardEvent) {
 	if (!ev.clipboardData) return;
@@ -131,7 +166,9 @@ function onDrop(ev: DragEvent): void {
 	// ファイルだったら
 	if (ev.dataTransfer.files.length === 1) {
 		ev.preventDefault();
-		os.launchUploader([Array.from(ev.dataTransfer.files)[0]], { multiple: false });
+		os.launchUploader([Array.from(ev.dataTransfer.files)[0]], { multiple: false }).then(driveFiles => {
+			file.value = driveFiles[0];
+		});
 		return;
 	} else if (ev.dataTransfer.files.length > 1) {
 		ev.preventDefault();
@@ -188,10 +225,47 @@ function onChangeFile() {
 	}
 }
 
+function detachFile(id: Misskey.entities.DriveFile['id']) {
+	if (file.value?.id === id) {
+		file.value = null;
+	}
+}
+
+function updateFileSensitive(target: Misskey.entities.DriveFile, isSensitive: boolean) {
+	if (file.value?.id === target.id) {
+		file.value.isSensitive = isSensitive;
+	}
+}
+
+function updateFileName(target: Misskey.entities.DriveFile, name: Misskey.entities.DriveFile['name']) {
+	if (file.value?.id === target.id) {
+		file.value.name = name;
+	}
+}
+
+function cancelEdit() {
+	emit('endEdit');
+}
+
 function send() {
 	if (!canSend.value) return;
 
 	sending.value = true;
+
+	if (props.editingMessage) {
+		misskeyApi('chat/messages/update', {
+			messageId: props.editingMessage.id,
+			text: text.value ? text.value : null,
+			fileId: file.value ? file.value.id : null,
+		}).then(() => {
+			emit('endEdit');
+		}).catch(err => {
+			console.error(err);
+		}).then(() => {
+			sending.value = false;
+		});
+		return;
+	}
 
 	if (props.user) {
 		misskeyApi('chat/messages/create-to-user', {
@@ -248,6 +322,17 @@ function deleteDraft() {
 	miLocalStorage.setItem('chatMessageDrafts', JSON.stringify(drafts));
 }
 
+function restoreDraft() {
+	const draft = JSON.parse(miLocalStorage.getItem('chatMessageDrafts') || '{}')[getDraftKey()];
+	if (draft) {
+		text.value = draft.data.text;
+		file.value = draft.data.file;
+	} else {
+		text.value = '';
+		file.value = null;
+	}
+}
+
 async function insertEmoji(ev: MouseEvent) {
 	textareaReadOnly.value = true;
 	const target = ev.currentTarget ?? ev.target;
@@ -282,11 +367,8 @@ onMounted(() => {
 		autocompleteInstance = new Autocomplete(textareaEl.value, text);
 	}
 
-	// 書きかけの投稿を復元
-	const draft = JSON.parse(miLocalStorage.getItem('chatMessageDrafts') || '{}')[getDraftKey()];
-	if (draft) {
-		text.value = draft.data.text;
-		file.value = draft.data.file;
+	if (!props.editingMessage) {
+		restoreDraft();
 	}
 });
 
@@ -333,9 +415,18 @@ onBeforeUnmount(() => {
 	background: var(--MI_THEME-panel);
 }
 
-.file {
-	padding: 8px;
-	cursor: pointer;
+.editing {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 8px 16px;
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-accent);
+	font-size: 90%;
+}
+
+.editingCancel {
+	padding: 4px;
 }
 
 .buttons {

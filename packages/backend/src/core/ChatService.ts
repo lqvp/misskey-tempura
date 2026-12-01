@@ -390,6 +390,41 @@ export class ChatService {
 	}
 
 	@bindThis
+	public async updateMessage(message: MiChatMessage, params: {
+		text: string | null;
+		file: MiDriveFile | null;
+	}): Promise<Packed<'ChatMessageLite'>> {
+		const text = params.text?.trim() || null;
+		if (text == null && params.file == null) {
+			throw new Error('content required');
+		}
+
+		message.text = text;
+		message.fileId = params.file?.id ?? null;
+		message.file = params.file;
+		message.updatedAt = new Date();
+
+		const updated = await this.chatMessagesRepository.save(message);
+		const packedMessage = message.toRoomId
+			? await this.chatEntityService.packMessageLiteForRoom(updated)
+			: await this.chatEntityService.packMessageLiteFor1on1(updated);
+
+		if (message.toUserId) {
+			const [fromUser, toUser] = await Promise.all([
+				this.usersRepository.findOneByOrFail({ id: message.fromUserId }),
+				this.usersRepository.findOneByOrFail({ id: message.toUserId }),
+			]);
+
+			if (this.userEntityService.isLocalUser(fromUser)) this.globalEventService.publishChatUserStream(message.fromUserId, message.toUserId, 'updated', packedMessage);
+			if (this.userEntityService.isLocalUser(toUser)) this.globalEventService.publishChatUserStream(message.toUserId, message.fromUserId, 'updated', packedMessage);
+		} else if (message.toRoomId) {
+			this.globalEventService.publishChatRoomStream(message.toRoomId, 'updated', packedMessage);
+		}
+
+		return packedMessage;
+	}
+
+	@bindThis
 	public async userTimeline(meId: MiUser['id'], otherId: MiUser['id'], limit: number, sinceId?: MiChatMessage['id'] | null, untilId?: MiChatMessage['id'] | null) {
 		const query = this.queryService.makePaginationQuery(this.chatMessagesRepository.createQueryBuilder('message'), sinceId, untilId)
 			.andWhere(new Brackets(qb => {
