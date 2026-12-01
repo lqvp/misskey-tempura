@@ -109,18 +109,24 @@ export class FanoutTimelineService {
 			return true;
 		}
 
-		const lastId = await this.redisForTimelines.lindex('list:' + tl, -1);
-		if (lastId == null || (this.idService.parse(id).date.getTime() > this.idService.parse(lastId).date.getTime())) {
-			const pipeline = this.redisForTimelines.pipeline();
-			pipeline.lpush('list:' + tl, id);
-			if (Math.random() < 0.1) {
-				pipeline.ltrim('list:' + tl, 0, maxlen - 1);
-			}
-			await pipeline.exec();
-			return true;
-		}
+		const [lastId, length] = await Promise.all([
+			this.redisForTimelines.lindex('list:' + tl, -1),
+			this.redisForTimelines.llen('list:' + tl),
+		]);
+		const shouldUnshift = lastId == null || (this.idService.parse(id).date.getTime() > this.idService.parse(lastId).date.getTime());
+		if (!shouldUnshift && length >= maxlen) return false;
 
-		return false;
+		const pipeline = this.redisForTimelines.pipeline();
+		if (shouldUnshift) {
+			pipeline.lpush('list:' + tl, id);
+		} else {
+			pipeline.rpush('list:' + tl, id);
+		}
+		if (Math.random() < 0.1) {
+			pipeline.ltrim('list:' + tl, 0, maxlen - 1);
+		}
+		await pipeline.exec();
+		return true;
 	}
 
 	@bindThis

@@ -8,7 +8,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository, MutingsRepository, PollsRepository, PollVotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { CacheService } from '@/core/CacheService.js';
 import { DI } from '@/di-symbols.js';
+import type { Packed } from '@/misc/json-schema.js';
 
 export const meta = {
 	tags: ['notes'],
@@ -53,66 +55,106 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private mutingsRepository: MutingsRepository,
 
 		private noteEntityService: NoteEntityService,
+		private cacheService: CacheService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.pollsRepository.createQueryBuilder('poll')
-				.where('poll.userHost IS NULL')
-				.andWhere('poll.userId != :meId', { meId: me.id })
-				.andWhere('poll.noteVisibility = \'public\'')
-				.andWhere(new Brackets(qb => {
-					qb
-						.where('poll.expiresAt IS NULL')
-						.orWhere('poll.expiresAt > :now', { now: new Date() });
-				}));
+			const buildQuery = () => {
+				const query = this.pollsRepository.createQueryBuilder('poll')
+					.where('poll.userHost IS NULL')
+					.andWhere('poll.userId != :meId', { meId: me.id })
+					.andWhere('poll.noteVisibility = \'public\'')
+					.andWhere(new Brackets(qb => {
+						qb
+							.where('poll.expiresAt IS NULL')
+							.orWhere('poll.expiresAt > :now', { now: new Date() });
+					}));
 
-			//#region exclude arleady voted polls
-			const votedQuery = this.pollVotesRepository.createQueryBuilder('vote')
-				.select('vote.noteId')
-				.where('vote.userId = :meId', { meId: me.id });
+				//#region exclude arleady voted polls
+				const votedQuery = this.pollVotesRepository.createQueryBuilder('vote')
+					.select('vote.noteId')
+					.where('vote.userId = :meId', { meId: me.id });
 
-			query
-				.andWhere(`poll.noteId NOT IN (${ votedQuery.getQuery() })`);
+				query
+					.andWhere(`poll.noteId NOT IN (${ votedQuery.getQuery() })`);
 
-			query.setParameters(votedQuery.getParameters());
-			//#endregion
+				query.setParameters(votedQuery.getParameters());
+				//#endregion
 
-			//#region mute
-			const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
-				.select('muting.muteeId')
-				.where('muting.muterId = :muterId', { muterId: me.id });
+				//#region mute
+				const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
+					.select('muting.muteeId')
+					.where('muting.muterId = :muterId', { muterId: me.id });
 
-			query
-				.andWhere(`poll.userId NOT IN (${ mutingQuery.getQuery() })`);
+				query
+					.andWhere(`poll.userId NOT IN (${ mutingQuery.getQuery() })`);
 
-			query.setParameters(mutingQuery.getParameters());
-			//#endregion
+				query.setParameters(mutingQuery.getParameters());
+				//#endregion
 
-			//#region exclude channels
-			if (ps.excludeChannels) {
-				query.andWhere('poll.channelId IS NULL');
-			}
-			//#endregion
+				//#region exclude channels
+				if (ps.excludeChannels) {
+					query.andWhere('poll.channelId IS NULL');
+				}
+				//#endregion
 
-			const polls = await query
-				.orderBy('poll.noteId', 'DESC')
-				.limit(ps.limit)
-				.offset(ps.offset)
-				.getMany();
+				return query;
+			};
 
-			if (polls.length === 0) return [];
-
-			const notes = await this.notesRepository.find({
+			const fetchNotes = async (noteIds: string[]) => await this.notesRepository.find({
 				where: {
-					id: In(polls.map(poll => poll.noteId)),
+					id: In(noteIds),
 				},
 				order: {
 					id: 'DESC',
 				},
 			});
 
-			return await this.noteEntityService.packMany(notes, me, {
-				detail: true,
-			});
+			const userProfile = await this.cacheService.userProfileCache.fetch(me.id);
+			if ((userProfile.blockedInstances ?? []).length === 0) {
+				const polls = await buildQuery()
+					.orderBy('poll.noteId', 'DESC')
+					.limit(ps.limit)
+					.offset(ps.offset)
+					.getMany();
+
+				if (polls.length === 0) return [];
+
+				return await this.noteEntityService.packMany(await fetchNotes(polls.map(poll => poll.noteId)), me, {
+					detail: true,
+				});
+			}
+
+			const results: Packed<'Note'>[] = [];
+			const batchSize = Math.max(ps.limit, 20);
+			let rawOffset = 0;
+			let visibleSeen = 0;
+
+			while (results.length < ps.limit) {
+				const polls = await buildQuery()
+					.orderBy('poll.noteId', 'DESC')
+					.limit(batchSize)
+					.offset(rawOffset)
+					.getMany();
+				if (polls.length === 0) break;
+				rawOffset += polls.length;
+
+				const notes = await fetchNotes(polls.map(poll => poll.noteId));
+				if (notes.length === 0) continue;
+
+				const packedNotes = await this.noteEntityService.packMany(notes, me, {
+					detail: true,
+				});
+				for (const note of packedNotes) {
+					if (visibleSeen < ps.offset) {
+						visibleSeen++;
+						continue;
+					}
+					results.push(note);
+					if (results.length >= ps.limit) break;
+				}
+			}
+
+			return results;
 		});
 	}
 }

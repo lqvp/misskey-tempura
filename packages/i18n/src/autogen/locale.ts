@@ -11959,7 +11959,7 @@ export interface Locale extends ILocale {
          */
         "excludeKeywords": string;
         /**
-         * 1行につき1キーワード
+         * 1行につき1キーワード（最大32件、各128文字）
          */
         "keywordsCaption": string;
         /**

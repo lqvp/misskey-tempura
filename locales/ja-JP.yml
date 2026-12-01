@@ -3149,7 +3149,7 @@ _customTimeline:
   sources: "受信元"
   includeKeywords: "含めるキーワード"
   excludeKeywords: "除外するキーワード"
-  keywordsCaption: "1行につき1キーワード"
+  keywordsCaption: "1行につき1キーワード（最大32件、各128文字）"
   usersToShow: "表示するユーザー"
   usersCaption: "最大32人まで指定できます。ホストを指定するとリモートユーザーも選択できます。指定しない場合はすべてのユーザーのノートを表示します"
   renoteFilter: "純リノート"

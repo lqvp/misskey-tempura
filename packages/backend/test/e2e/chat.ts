@@ -125,6 +125,29 @@ describe('Chat', () => {
 		}
 	});
 
+	test('受信範囲を狭められた後は自分のメッセージを編集できない', async () => {
+		const sender = await signup();
+		const recipient = await signup();
+		await api('i/update', { chatScope: 'everyone' }, recipient);
+
+		const created = await api('chat/messages/create-to-user', {
+			toUserId: recipient.id,
+			text: 'before',
+		}, sender);
+		assert.strictEqual(created.status, 200);
+
+		await api('i/update', { chatScope: 'none' }, recipient);
+		const res = await api('chat/messages/update', {
+			messageId: created.body.id,
+			text: 'after scope change',
+			fileId: null,
+		}, sender);
+
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body).error.code, 'RECIPIENT_CANNOT_CHAT');
+		assert.strictEqual(castAsError(res.body).error.id, '7222bedd-8200-4fdf-bd79-1a014ef79993');
+	});
+
 	test('退室後はルームの自分のメッセージを編集できない', async () => {
 		const room = await api('chat/rooms/create', {
 			name: 'update restriction test',

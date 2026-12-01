@@ -57,6 +57,12 @@ export const meta = {
 			id: '6520435e-b743-4ae7-999b-ddc647b37b66',
 		},
 
+		recipientCannotChat: {
+			message: 'You cannot update this message because the recipient does not accept chat messages.',
+			code: 'RECIPIENT_CANNOT_CHAT',
+			id: '7222bedd-8200-4fdf-bd79-1a014ef79993',
+		},
+
 		notRoomMember: {
 			message: 'You cannot update this message because you are not a member of the room.',
 			code: 'NOT_ROOM_MEMBER',
@@ -96,6 +102,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const blocked = await this.userBlockingService.checkBlockedFromMaster(message.toUserId, me.id);
 				if (blocked) {
 					throw new ApiError(meta.errors.youHaveBeenBlocked);
+				}
+
+				const denialReason = await this.chatService.getMessageToUserDenialReasonById(me.id, message.toUserId);
+				if (denialReason != null) {
+					throw new ApiError(meta.errors.recipientCannotChat);
 				}
 			} else if (message.toRoomId) {
 				if (!(await this.chatService.isRoomMemberFromMaster(message.toRoomId, me.id))) {

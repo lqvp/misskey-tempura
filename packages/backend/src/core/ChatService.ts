@@ -135,15 +135,7 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async createMessageToUser(fromUser: { id: MiUser['id']; host: MiUser['host']; }, toUser: MiUser, params: {
-		text?: string | null;
-		file?: MiDriveFile | null;
-		uri?: string | null;
-	}): Promise<Packed<'ChatMessageLiteFor1on1'>> {
-		if (fromUser.id === toUser.id) {
-			throw new Error('yourself');
-		}
-
+	private async getMessageToUserDenialReason(fromUser: { id: MiUser['id'] }, toUser: MiUser): Promise<'none' | 'followers' | 'following' | 'mutual' | 'policy' | 'blocked' | null> {
 		const approvals = await this.chatApprovalsRepository.createQueryBuilder('approval')
 			.where(new Brackets(qb => { // 自分が相手を許可しているか
 				qb.where('approval.userId = :fromUserId', { fromUserId: fromUser.id })
@@ -157,37 +149,68 @@ export class ChatService {
 			.getMany();
 
 		const otherApprovedMe = approvals.some(approval => approval.userId === toUser.id);
-		const iApprovedOther = approvals.some(approval => approval.userId === fromUser.id);
 
 		if (!otherApprovedMe) {
 			if (toUser.chatScope === 'none') {
-				throw new Error('recipient is cannot chat (none)');
+				return 'none';
 			} else if (toUser.chatScope === 'followers') {
 				const isFollower = await this.userFollowingService.isFollowing(fromUser.id, toUser.id);
 				if (!isFollower) {
-					throw new Error('recipient is cannot chat (followers)');
+					return 'followers';
 				}
 			} else if (toUser.chatScope === 'following') {
 				const isFollowing = await this.userFollowingService.isFollowing(toUser.id, fromUser.id);
 				if (!isFollowing) {
-					throw new Error('recipient is cannot chat (following)');
+					return 'following';
 				}
 			} else if (toUser.chatScope === 'mutual') {
 				const isMutual = await this.userFollowingService.isMutual(fromUser.id, toUser.id);
 				if (!isMutual) {
-					throw new Error('recipient is cannot chat (mutual)');
+					return 'mutual';
 				}
 			}
 		}
 
 		if (!(await this.getChatAvailability(toUser.id)).write) {
-			throw new Error('recipient is cannot chat (policy)');
+			return 'policy';
 		}
 
 		const blocked = await this.userBlockingService.checkBlocked(toUser.id, fromUser.id);
 		if (blocked) {
-			throw new Error('blocked');
+			return 'blocked';
 		}
+
+		return null;
+	}
+
+	@bindThis
+	public async getMessageToUserDenialReasonById(fromUserId: MiUser['id'], toUserId: MiUser['id']): Promise<'none' | 'followers' | 'following' | 'mutual' | 'policy' | 'blocked' | null> {
+		const toUser = await this.usersRepository.findOneByOrFail({ id: toUserId });
+		return await this.getMessageToUserDenialReason({ id: fromUserId }, toUser);
+	}
+
+	@bindThis
+	public async createMessageToUser(fromUser: { id: MiUser['id']; host: MiUser['host']; }, toUser: MiUser, params: {
+		text?: string | null;
+		file?: MiDriveFile | null;
+		uri?: string | null;
+	}): Promise<Packed<'ChatMessageLiteFor1on1'>> {
+		if (fromUser.id === toUser.id) {
+			throw new Error('yourself');
+		}
+
+		const denialReason = await this.getMessageToUserDenialReason(fromUser, toUser);
+		if (denialReason === 'blocked') {
+			throw new Error('blocked');
+		} else if (denialReason != null) {
+			throw new Error(`recipient is cannot chat (${denialReason})`);
+		}
+
+		const approvals = await this.chatApprovalsRepository.createQueryBuilder('approval')
+			.where('approval.userId = :fromUserId', { fromUserId: fromUser.id })
+			.andWhere('approval.otherId = :toUserId', { toUserId: toUser.id })
+			.getMany();
+		const iApprovedOther = approvals.length > 0;
 
 		const message = {
 			id: this.idService.gen(),

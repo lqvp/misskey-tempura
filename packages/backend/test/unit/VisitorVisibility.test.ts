@@ -7,6 +7,7 @@ import { describe, test, expect, vi } from 'vitest';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { SearchService } from '@/core/SearchService.js';
 import FeaturedEndpoint from '@/server/api/endpoints/notes/featured.js';
+import PollRecommendationEndpoint from '@/server/api/endpoints/notes/polls/recommendation.js';
 import { FeedService } from '@/server/web/FeedService.js';
 import { RoleTimelineChannel } from '@/server/api/stream/channels/role-timeline.js';
 
@@ -42,6 +43,57 @@ describe('visitor visibility before limits', () => {
 			{ packMany: async (notes: any) => notes } as any, { getGlobalNotesRanking: async () => rows.map(n => n.id) } as any,
 			{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateUgcVisibilityQueryForVisitor: () => { local = true; } } as any);
 		expect(await endpoint.exec({ limit: 2 }, null, null)).toEqual(rows.slice(2));
+	});
+
+	test('featured fills the limit with later notes when leading notes are instance-blocked', async () => {
+		const rows = [{ id: '4', userHost: 'blocked.example' }, { id: '3', userHost: 'blocked.example' }, { id: '2', userHost: null }, { id: '1', userHost: null }];
+		let ids: string[] = [];
+		const query: any = {
+			where: (_: string, params: any) => { ids = params.noteIds; return query; },
+			innerJoinAndSelect: () => query, leftJoinAndSelect: () => query,
+			getMany: async () => rows.filter(n => ids.includes(n.id)),
+		};
+		const endpoint = new FeaturedEndpoint({ entranceShowFeatured: true, allowAnonymousFeatured: true } as any, { createQueryBuilder: () => query } as any, {
+			userMutingsCache: { fetch: async () => new Set() },
+			userBlockedCache: { fetch: async () => new Set() },
+			userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) },
+		} as any,
+		{ packMany: async (notes: any[]) => notes.filter(note => note.userHost !== 'blocked.example') } as any,
+		{ getGlobalNotesRanking: async () => rows.map(n => n.id) } as any,
+		{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateUgcVisibilityQueryForVisitor: () => {} } as any);
+		expect(await endpoint.exec({ limit: 2 }, { id: 'me' } as any, null)).toEqual(rows.slice(2));
+	});
+
+	test('poll recommendations use visible-note offsets when leading notes are instance-blocked', async () => {
+		const rows = [{ id: '4', userHost: 'blocked.example' }, { id: '3', userHost: 'blocked.example' }, { id: '2', userHost: null }, { id: '1', userHost: null }];
+		const makeQuery = (): any => {
+			const query: any = {
+				where: () => query,
+				andWhere: () => query,
+				orderBy: () => query,
+				limit: (value: number) => { query.limitValue = value; return query; },
+				offset: (value: number) => { query.offsetValue = value; return query; },
+				setParameters: () => query,
+				getMany: async () => rows.slice(query.offsetValue ?? 0, (query.offsetValue ?? 0) + query.limitValue).map(note => ({ noteId: note.id })),
+			};
+			return query;
+		};
+		const subQuery = {
+			select: () => subQuery,
+			where: () => subQuery,
+			getQuery: () => 'subquery',
+			getParameters: () => ({}),
+		};
+		const endpoint = new PollRecommendationEndpoint(
+			{ find: async () => rows } as any,
+			{ createQueryBuilder: () => makeQuery() } as any,
+			{ createQueryBuilder: () => subQuery } as any,
+			{ createQueryBuilder: () => subQuery } as any,
+			{ packMany: async (notes: any[]) => notes.filter(note => note.userHost !== 'blocked.example') } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+		);
+
+		expect(await endpoint.exec({ limit: 1, offset: 1, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([rows[3]]);
 	});
 
 	test.each(['public', 'home'])('feeds hide old %s notes demoted to followers-only', async visibility => {

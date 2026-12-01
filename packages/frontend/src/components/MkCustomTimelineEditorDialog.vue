@@ -158,6 +158,9 @@ const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
 
+const KEYWORDS_MAX_COUNT = 32;
+const KEYWORD_MAX_LENGTH = 128;
+
 const dialog = useTemplateRef('dialog');
 const name = ref(props.timeline?.name ?? '');
 const useHome = ref(props.timeline?.useHome ?? true);
@@ -228,10 +231,15 @@ const confirmingDelete = ref(false);
 const lists = ref<{ id: string; name: string }[]>([]);
 const relays = ref<{ id: string; inbox: string }[]>([]);
 
-const canSave = computed(() => name.value.trim() !== '' && customTimelineHasSource(draft()));
+const canSave = computed(() => name.value.trim() !== '' && customTimelineHasSource(draft()) && validKeywords(includeKeywordsText.value) && validKeywords(excludeKeywordsText.value));
 
 function lines(value: string): string[] {
 	return value.split('\n').map(x => x.trim()).filter(x => x !== '');
+}
+
+function validKeywords(value: string): boolean {
+	const keywords = lines(value);
+	return keywords.length <= KEYWORDS_MAX_COUNT && keywords.every(keyword => keyword.length <= KEYWORD_MAX_LENGTH);
 }
 
 function draft(): CustomTimeline {
