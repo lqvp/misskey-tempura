@@ -553,7 +553,32 @@ const proxyAccountForm = useForm({
 async function transferRoot() {
 	if (transferringRoot.value) return;
 
-	const user = await os.selectUser({ includeSelf: false, localOnly: true });
+	const targetInput = await os.inputText({
+		title: i18n.ts._serverSettings.transferRootUser,
+		text: i18n.ts._serverSettings.transferRootUserTargetPrompt,
+		minLength: 1,
+	});
+	if (targetInput.canceled || targetInput.result == null) return;
+
+	const username = targetInput.result.trim().replace(/^@/, '');
+	if (username === '') return;
+
+	const user = await misskeyApi('users/show', { username }).catch(() => null);
+	if (user == null) {
+		await os.alert({
+			type: 'error',
+			text: i18n.ts.noSuchUser,
+		});
+		return;
+	}
+
+	if (user.id === $i.id) {
+		await os.alert({
+			type: 'error',
+			text: i18n.ts._serverSettings.transferRootUserCannotTransferToSelf,
+		});
+		return;
+	}
 
 	const { canceled } = await os.confirm({
 		type: 'warning',

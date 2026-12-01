@@ -7588,6 +7588,14 @@ export interface Locale extends ILocale {
          */
         "transferRootUser": string;
         /**
+         * 移譲先のローカルユーザー名を入力してください。
+         */
+        "transferRootUserTargetPrompt": string;
+        /**
+         * 自分自身にはroot権限を移譲できません。
+         */
+        "transferRootUserCannotTransferToSelf": string;
+        /**
          * root権限を移譲しますか？
          */
         "transferRootUserConfirmTitle": string;

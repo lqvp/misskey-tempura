@@ -1935,6 +1935,8 @@ _serverSettings:
   rootUserTransferDescription: "現在のrootユーザーだけが、承認済みで凍結・削除されていないローカルユーザーへroot権限を移譲できます。"
   currentRootUser: "現在のrootユーザー"
   transferRootUser: "root権限を移譲"
+  transferRootUserTargetPrompt: "移譲先のローカルユーザー名を入力してください。"
+  transferRootUserCannotTransferToSelf: "自分自身にはroot権限を移譲できません。"
   transferRootUserConfirmTitle: "root権限を移譲しますか？"
   transferRootUserConfirmText: "@{username} にroot権限を移譲します。この操作後、あなたは管理者ロールを持っていない限りroot由来の管理操作権限を失います。"
   transferRootUserCompletedTitle: "root権限を移譲しました"
