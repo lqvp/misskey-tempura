@@ -419,12 +419,11 @@ onBeforeUnmount(() => {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin: 8px 16px 0;
 	padding: 8px 16px;
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-accent);
 	font-size: 90%;
-	border-radius: var(--MI-radius);
+	border-radius: 14px 14px 0 0;
 }
 
 .editingCancel {
