@@ -11923,7 +11923,7 @@ export interface Locale extends ILocale {
          */
         "usersToShow": string;
         /**
-         * 指定しない場合はすべてのユーザーのノートを表示します
+         * 最大32人まで指定できます。指定しない場合はすべてのユーザーのノートを表示します
          */
         "usersCaption": string;
         /**

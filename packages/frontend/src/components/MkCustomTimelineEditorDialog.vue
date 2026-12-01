@@ -60,13 +60,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.userFilter">
 						<div :class="$style.userFilterHeader">
 							<span>{{ i18n.ts._customTimeline.usersToShow }}</span>
-							<MkButton small rounded @click="addUser"><i class="ti ti-plus"></i> {{ i18n.ts.selectUser }}</MkButton>
+							<MkButton small rounded :disabled="selectedUserIds.length >= 32" @click="addUser"><i class="ti ti-plus"></i> {{ i18n.ts.selectUser }}</MkButton>
 						</div>
-						<div v-if="selectedUsers.length > 0" :class="$style.selectedUsers">
-							<div v-for="user in selectedUsers" :key="user.id" :class="$style.selectedUser">
-								<MkAvatar :class="$style.userAvatar" :user="user"/>
-								<MkUserName :class="$style.userName" :user="user"/>
-								<button class="_button" :class="$style.userRemove" :title="i18n.ts.remove" @click="removeUser(user.id)"><i class="ti ti-x"></i></button>
+						<div v-if="selectedUserEntries.length > 0" :class="$style.selectedUsers">
+							<div v-for="entry in selectedUserEntries" :key="entry.id" :class="$style.selectedUser">
+								<template v-if="entry.user">
+									<MkAvatar :class="$style.userAvatar" :user="entry.user"/>
+									<MkUserName :class="$style.userName" :user="entry.user"/>
+								</template>
+								<template v-else>
+									<i class="ti ti-user-question" :class="$style.unknownUserIcon"></i>
+									<span :class="$style.userName">{{ entry.id }}</span>
+								</template>
+								<button class="_button" :class="$style.userRemove" :title="i18n.ts.remove" @click="removeUser(entry.id)"><i class="ti ti-x"></i></button>
 							</div>
 						</div>
 						<span :class="$style.userFilterCaption">{{ i18n.ts._customTimeline.usersCaption }}</span>
@@ -156,6 +162,7 @@ const listIds = ref([...(props.timeline?.listIds ?? [])]);
 const relayIds = ref([...(props.timeline?.relayIds ?? [])]);
 const includeKeywordsText = ref((props.timeline?.includeKeywords ?? []).join('\n'));
 const excludeKeywordsText = ref((props.timeline?.excludeKeywords ?? []).join('\n'));
+const selectedUserIds = ref([...(props.timeline?.userIds ?? [])]);
 const selectedUsers = ref<Misskey.entities.UserLite[]>([]);
 const withSensitive = ref(props.timeline?.withSensitive ?? true);
 const filterOptions = [
@@ -188,6 +195,10 @@ const {
 	items: [...filterOptions],
 	initialValue: customTimelineFileFilter(props.timeline),
 });
+const selectedUserEntries = computed(() => selectedUserIds.value.map(id => ({
+	id,
+	user: selectedUsers.value.find(user => user.id === id),
+})));
 const confirmingDelete = ref(false);
 const lists = ref<{ id: string; name: string }[]>([]);
 const relays = ref<{ id: string; inbox: string }[]>([]);
@@ -210,7 +221,7 @@ function draft(): CustomTimeline {
 		relayIds: [...relayIds.value],
 		includeKeywords: lines(includeKeywordsText.value),
 		excludeKeywords: lines(excludeKeywordsText.value),
-		userIds: selectedUsers.value.map(user => user.id),
+		userIds: [...selectedUserIds.value],
 		renoteFilter: renoteFilter.value ?? 'all',
 		replyFilter: replyFilter.value ?? 'exclude',
 		fileFilter: fileFilter.value ?? 'all',
@@ -227,13 +238,16 @@ function toggleRelayId(id: string, enabled: boolean) {
 }
 
 async function addUser() {
+	if (selectedUserIds.value.length >= 32) return;
 	const user = await os.selectUser({ includeSelf: true });
-	if (!selectedUsers.value.some(x => x.id === user.id)) {
+	if (!selectedUserIds.value.includes(user.id)) {
+		selectedUserIds.value = [...selectedUserIds.value, user.id];
 		selectedUsers.value = [...selectedUsers.value, user];
 	}
 }
 
 function removeUser(id: string) {
+	selectedUserIds.value = selectedUserIds.value.filter(userId => userId !== id);
 	selectedUsers.value = selectedUsers.value.filter(user => user.id !== id);
 }
 
@@ -340,6 +354,14 @@ onMounted(async () => {
 	height: 24px;
 	border-radius: 999px;
 	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.unknownUserIcon {
+	width: 24px;
+	height: 24px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 }
 
 .userRemove:hover {

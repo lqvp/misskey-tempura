@@ -3140,7 +3140,7 @@ _customTimeline:
   excludeKeywords: "除外するキーワード"
   keywordsCaption: "1行につき1キーワード"
   usersToShow: "表示するユーザー"
-  usersCaption: "指定しない場合はすべてのユーザーのノートを表示します"
+  usersCaption: "最大32人まで指定できます。指定しない場合はすべてのユーザーのノートを表示します"
   renoteFilter: "リノート"
   replyFilter: "返信"
   fileFilter: "ファイル付きノート"
