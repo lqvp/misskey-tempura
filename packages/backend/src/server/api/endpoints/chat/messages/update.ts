@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ChatService } from '@/core/ChatService.js';
+import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { ApiError } from '@/server/api/error.js';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository } from '@/models/_.js';
@@ -49,6 +50,18 @@ export const meta = {
 			code: 'CONTENT_REQUIRED',
 			id: '0545590e-749a-400c-ba3a-8bebd3bc4aca',
 		},
+
+		youHaveBeenBlocked: {
+			message: 'You cannot update this message because you have been blocked by the recipient.',
+			code: 'YOU_HAVE_BEEN_BLOCKED',
+			id: '6520435e-b743-4ae7-999b-ddc647b37b66',
+		},
+
+		notRoomMember: {
+			message: 'You cannot update this message because you are not a member of the room.',
+			code: 'NOT_ROOM_MEMBER',
+			id: '15a60109-fc60-4715-9401-2f891c69ddfd',
+		},
 	},
 } as const;
 
@@ -69,6 +82,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private driveFilesRepository: DriveFilesRepository,
 
 		private chatService: ChatService,
+		private userBlockingService: UserBlockingService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			await this.chatService.checkChatAvailability(me.id, 'write');
@@ -76,6 +90,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const message = await this.chatService.findMyMessageById(me.id, ps.messageId);
 			if (message == null) {
 				throw new ApiError(meta.errors.noSuchMessage);
+			}
+
+			if (message.toUserId) {
+				const blocked = await this.userBlockingService.checkBlocked(message.toUserId, me.id);
+				if (blocked) {
+					throw new ApiError(meta.errors.youHaveBeenBlocked);
+				}
+			} else if (message.toRoomId) {
+				const room = await this.chatService.findRoomById(message.toRoomId);
+				if (room == null || !(await this.chatService.isRoomMember(room, me.id))) {
+					throw new ApiError(meta.errors.notRoomMember);
+				}
 			}
 
 			let file = null;

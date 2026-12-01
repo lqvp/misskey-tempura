@@ -101,4 +101,62 @@ describe('Chat', () => {
 		assert.strictEqual(castAsError(res.body).error.code, 'NO_SUCH_MESSAGE');
 		assert.strictEqual(castAsError(res.body).error.id, '70166c8e-8882-4066-b472-5c6453b7732f');
 	});
+
+	test('ブロックされた後は自分のメッセージを編集できない', async () => {
+		const created = await api('chat/messages/create-to-user', {
+			toUserId: bob.id,
+			text: 'before',
+		}, alice);
+		assert.strictEqual(created.status, 200);
+
+		await api('blocking/create', { userId: alice.id }, bob);
+		try {
+			const res = await api('chat/messages/update', {
+				messageId: created.body.id,
+				text: 'after block',
+				fileId: null,
+			}, alice);
+
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body).error.code, 'YOU_HAVE_BEEN_BLOCKED');
+			assert.strictEqual(castAsError(res.body).error.id, '6520435e-b743-4ae7-999b-ddc647b37b66');
+		} finally {
+			await api('blocking/delete', { userId: alice.id }, bob);
+		}
+	});
+
+	test('退室後はルームの自分のメッセージを編集できない', async () => {
+		const room = await api('chat/rooms/create', {
+			name: 'update restriction test',
+		}, alice);
+		assert.strictEqual(room.status, 200);
+
+		await api('chat/rooms/invitations/create', {
+			roomId: room.body.id,
+			userId: bob.id,
+		}, alice);
+		await api('chat/rooms/join', {
+			roomId: room.body.id,
+		}, bob);
+
+		const created = await api('chat/messages/create-to-room', {
+			toRoomId: room.body.id,
+			text: 'before leave',
+		}, bob);
+		assert.strictEqual(created.status, 200);
+
+		await api('chat/rooms/leave', {
+			roomId: room.body.id,
+		}, bob);
+
+		const res = await api('chat/messages/update', {
+			messageId: created.body.id,
+			text: 'after leave',
+			fileId: null,
+		}, bob);
+
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body).error.code, 'NOT_ROOM_MEMBER');
+		assert.strictEqual(castAsError(res.body).error.id, '15a60109-fc60-4715-9401-2f891c69ddfd');
+	});
 });
