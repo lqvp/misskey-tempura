@@ -194,7 +194,10 @@ describe('CustomTimeline', () => {
 			await post(alice, { renoteId: target.id });
 		}
 		const olderVisible = await post(alice, { text: 'since-only-include older visible' });
-		await post(alice, { text: 'since-only-include newer visible' });
+		const newerVisible = await post(alice, { text: 'since-only-include newer visible' });
+		assert.ok(olderVisible.id);
+		assert.ok(newerVisible.id);
+		assert.notStrictEqual(olderVisible.id, newerVisible.id);
 
 		const res = await api('notes/custom-timeline', {
 			useLocal: true,
