@@ -60,6 +60,11 @@ export class MiChatMessage {
 	})
 	public uri: string | null;
 
+	@Column('timestamp with time zone', {
+		nullable: true,
+	})
+	public updatedAt: Date | null;
+
 	@Column({
 		...id(),
 		array: true, default: '{}',

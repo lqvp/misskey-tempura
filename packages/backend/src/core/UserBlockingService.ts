@@ -5,7 +5,7 @@
 
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { In } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { IdService } from '@/core/IdService.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiBlocking } from '@/models/Blocking.js';
@@ -35,6 +35,9 @@ export class UserBlockingService implements OnModuleInit {
 
 	constructor(
 		private moduleRef: ModuleRef,
+
+		@Inject(DI.db)
+		private db: DataSource,
 
 		@Inject(DI.meta)
 		private serverSettings: MiMeta,
@@ -235,5 +238,18 @@ export class UserBlockingService implements OnModuleInit {
 	@bindThis
 	public async checkBlocked(blockerId: MiUser['id'], blockeeId: MiUser['id']): Promise<boolean> {
 		return (await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId);
+	}
+
+	@bindThis
+	public async checkBlockedFromMaster(blockerId: MiUser['id'], blockeeId: MiUser['id']): Promise<boolean> {
+		const runner = this.db.createQueryRunner('master');
+		try {
+			const blocking = await this.blockingsRepository.createQueryBuilder('blocking', runner)
+				.where('blocking.blockerId = :blockerId AND blocking.blockeeId = :blockeeId', { blockerId, blockeeId })
+				.getOne();
+			return blocking != null;
+		} finally {
+			await runner.release();
+		}
 	}
 }

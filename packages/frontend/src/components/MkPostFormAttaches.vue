@@ -30,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</template>
 	</MkDraggable>
 	<p
+		v-if="props.showCounter"
 		:class="[$style.remain, {
 			[$style.exceeded]: props.modelValue.length > 16,
 		}]"
@@ -55,10 +56,13 @@ import { globalEvents } from '@/events.js';
 import type { Content } from '@/components/MkLightbox.item.vue';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	modelValue: Misskey.entities.DriveFile[];
 	detachMediaFn?: (id: string) => void;
-}>();
+	showCounter?: boolean;
+}>(), {
+	showCounter: true,
+});
 
 const mock = inject(DI.mock, false);
 

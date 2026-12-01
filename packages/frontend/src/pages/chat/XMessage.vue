@@ -25,6 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.footer">
 			<button class="_textButton" style="color: currentColor;" @click="showMenu"><i class="ti ti-dots-circle-horizontal"></i></button>
 			<MkTime :class="$style.time" :time="message.createdAt"/>
+			<span v-if="message.updatedAt" :class="$style.edited">{{ i18n.ts.edited }}</span>
 			<MkA v-if="isSearchResult && 'toRoom' in message && message.toRoom != null" :to="`/chat/room/${message.toRoomId}`">{{ message.toRoom.name }}</MkA>
 			<MkA v-if="isSearchResult && 'toUser' in message && message.toUser != null && isMe" :to="`/chat/user/${message.toUserId}`">@{{ message.toUser.username }}</MkA>
 		</div>
@@ -79,6 +80,11 @@ const $i = ensureSignin();
 const props = defineProps<{
 	message: NormalizedChatMessage | Misskey.entities.ChatMessage;
 	isSearchResult?: boolean;
+	editable?: boolean;
+}>();
+
+const emit = defineEmits<{
+	(ev: 'edit', message: NormalizedChatMessage | Misskey.entities.ChatMessage): void;
 }>();
 
 const isMe = computed(() => props.message.fromUserId === $i.id);
@@ -165,11 +171,27 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	});
 
 	if (isMe.value && $i.policies.chatAvailability === 'available') {
+		if (props.editable) {
+			menu.push({
+				text: i18n.ts.edit,
+				icon: 'ti ti-pencil',
+				action: () => {
+					emit('edit', props.message);
+				},
+			});
+		}
+
 		menu.push({
 			text: i18n.ts.delete,
 			icon: 'ti ti-trash',
 			danger: true,
-			action: () => {
+			action: async () => {
+				const { canceled } = await os.confirm({
+					type: 'warning',
+					text: i18n.ts.deleteConfirm,
+				});
+				if (canceled) return;
+
 				misskeyApi('chat/messages/delete', {
 					messageId: props.message.id,
 				});
@@ -292,6 +314,10 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .time {
+	opacity: 0.5;
+}
+
+.edited {
 	opacity: 0.5;
 }
 

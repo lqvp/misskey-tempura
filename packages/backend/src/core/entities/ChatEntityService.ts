@@ -68,6 +68,7 @@ export class ChatEntityService {
 		return {
 			id: message.id,
 			createdAt: this.idService.parse(message.id).date.toISOString(),
+			updatedAt: message.updatedAt?.toISOString() ?? null,
 			text: message.text,
 			fromUserId: message.fromUserId,
 			fromUser: packedUsers?.get(message.fromUserId) ?? (await this.userEntityService.pack(message.fromUser ?? message.fromUserId, me)),
@@ -147,6 +148,7 @@ export class ChatEntityService {
 		return {
 			id: message.id,
 			createdAt: this.idService.parse(message.id).date.toISOString(),
+			updatedAt: message.updatedAt?.toISOString() ?? null,
 			text: message.text,
 			fromUserId: message.fromUserId,
 			toUserId: message.toUserId!,
@@ -199,6 +201,7 @@ export class ChatEntityService {
 		return {
 			id: message.id,
 			createdAt: this.idService.parse(message.id).date.toISOString(),
+			updatedAt: message.updatedAt?.toISOString() ?? null,
 			text: message.text,
 			fromUserId: message.fromUserId,
 			fromUser: packedUsers?.get(message.fromUserId) ?? (await this.userEntityService.pack(message.fromUser ?? message.fromUserId)),

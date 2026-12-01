@@ -15,6 +15,11 @@ export const packedChatMessageSchema = {
 			format: 'date-time',
 			optional: false, nullable: false,
 		},
+		updatedAt: {
+			type: 'string',
+			format: 'date-time',
+			optional: true, nullable: true,
+		},
 		fromUserId: {
 			type: 'string',
 			optional: false, nullable: false,
@@ -93,6 +98,11 @@ export const packedChatMessageLiteSchema = {
 			format: 'date-time',
 			optional: false, nullable: false,
 		},
+		updatedAt: {
+			type: 'string',
+			format: 'date-time',
+			optional: true, nullable: true,
+		},
 		fromUserId: {
 			type: 'string',
 			optional: false, nullable: false,
@@ -157,6 +167,11 @@ export const packedChatMessageLiteFor1on1Schema = {
 			format: 'date-time',
 			optional: false, nullable: false,
 		},
+		updatedAt: {
+			type: 'string',
+			format: 'date-time',
+			optional: true, nullable: true,
+		},
 		fromUserId: {
 			type: 'string',
 			optional: false, nullable: false,
@@ -206,6 +221,11 @@ export const packedChatMessageLiteForRoomSchema = {
 			type: 'string',
 			format: 'date-time',
 			optional: false, nullable: false,
+		},
+		updatedAt: {
+			type: 'string',
+			format: 'date-time',
+			optional: true, nullable: true,
 		},
 		fromUserId: {
 			type: 'string',

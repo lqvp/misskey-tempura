@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { Brackets } from 'typeorm';
+import { Brackets, DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -16,7 +16,7 @@ import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { bindThis } from '@/decorators.js';
-import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomInvitationsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatMessage, MiChatRoom, MiChatRoomMembership, MiDriveFile, MiUser, MutingsRepository, UsersRepository } from '@/models/_.js';
+import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomInvitationsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatRoom, MiChatRoomMembership, MiDriveFile, MiUser, MutingsRepository, UsersRepository } from '@/models/_.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -28,6 +28,7 @@ import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { emojiRegex } from '@/misc/emoji-regex.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { MiChatMessage } from '@/models/ChatMessage.js';
 
 export class ChatMessageAccessError extends Error {}
 
@@ -54,6 +55,9 @@ export class ChatService {
 	constructor(
 		@Inject(DI.config)
 		private config: Config,
+
+		@Inject(DI.db)
+		private db: DataSource,
 
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
@@ -390,6 +394,47 @@ export class ChatService {
 	}
 
 	@bindThis
+	public async updateMessage(message: MiChatMessage, params: {
+		text: string | null;
+		file: MiDriveFile | null;
+	}): Promise<Packed<'ChatMessageLite'>> {
+		const text = params.text?.trim() || null;
+		if (text == null && params.file == null) {
+			throw new Error('content required');
+		}
+
+		const updated = await this.db.transaction(async transactionalEntityManager => {
+			await transactionalEntityManager.createQueryBuilder().update(MiChatMessage)
+				.set({
+					text,
+					fileId: params.file?.id ?? null,
+					updatedAt: new Date(),
+				})
+				.where('id = :id', { id: message.id })
+				.execute();
+
+			return await transactionalEntityManager.findOneByOrFail(MiChatMessage, { id: message.id });
+		});
+		const packedMessage = message.toRoomId
+			? await this.chatEntityService.packMessageLiteForRoom(updated)
+			: await this.chatEntityService.packMessageLiteFor1on1(updated);
+
+		if (message.toUserId) {
+			const [fromUser, toUser] = await Promise.all([
+				this.usersRepository.findOneByOrFail({ id: message.fromUserId }),
+				this.usersRepository.findOneByOrFail({ id: message.toUserId }),
+			]);
+
+			if (this.userEntityService.isLocalUser(fromUser)) this.globalEventService.publishChatUserStream(message.fromUserId, message.toUserId, 'updated', packedMessage);
+			if (this.userEntityService.isLocalUser(toUser)) this.globalEventService.publishChatUserStream(message.toUserId, message.fromUserId, 'updated', packedMessage);
+		} else if (message.toRoomId) {
+			this.globalEventService.publishChatRoomStream(message.toRoomId, 'updated', packedMessage);
+		}
+
+		return packedMessage;
+	}
+
+	@bindThis
 	public async userTimeline(meId: MiUser['id'], otherId: MiUser['id'], limit: number, sinceId?: MiChatMessage['id'] | null, untilId?: MiChatMessage['id'] | null) {
 		const query = this.queryService.makePaginationQuery(this.chatMessagesRepository.createQueryBuilder('message'), sinceId, untilId)
 			.andWhere(new Brackets(qb => {
@@ -657,6 +702,25 @@ export class ChatService {
 		if (room.ownerId === userId) return true;
 		const membership = await this.chatRoomMembershipsRepository.findOneBy({ roomId: room.id, userId });
 		return membership != null;
+	}
+
+	@bindThis
+	public async isRoomMemberFromMaster(roomId: MiChatRoom['id'], userId: MiUser['id']) {
+		const runner = this.db.createQueryRunner('master');
+		try {
+			const room = await this.chatRoomsRepository.createQueryBuilder('room', runner)
+				.where('room.id = :roomId', { roomId })
+				.getOne();
+			if (room == null) return false;
+			if (room.ownerId === userId) return true;
+
+			const membership = await this.chatRoomMembershipsRepository.createQueryBuilder('membership', runner)
+				.where('membership.roomId = :roomId AND membership.userId = :userId', { roomId, userId })
+				.getOne();
+			return membership != null;
+		} finally {
+			await runner.release();
+		}
 	}
 
 	@bindThis
