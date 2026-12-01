@@ -96,6 +96,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
+				<SearchMarker v-slot="slotProps" :keywords="['root', 'transfer']">
+					<MkFolder v-if="isRootUser" :defaultOpen="slotProps.isParentOfTarget">
+						<template #icon><SearchIcon><i class="ti ti-crown"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts._serverSettings.rootUserTransfer }}</SearchLabel></template>
+
+						<div class="_gaps">
+							<MkInfo warn>{{ i18n.ts._serverSettings.rootUserTransferDescription }}</MkInfo>
+
+							<div class="_gaps_s">
+								<div :class="$style.rootUserLabel">{{ i18n.ts._serverSettings.currentRootUser }}</div>
+								<MkUserCardMini v-if="rootUser" :user="rootUser" :withChart="false"/>
+							</div>
+
+							<MkButton danger :wait="transferringRoot" @click="transferRoot">
+								<i class="ti ti-crown"></i> {{ i18n.ts._serverSettings.transferRootUser }}
+							</MkButton>
+						</div>
+					</MkFolder>
+				</SearchMarker>
+
 				<SearchMarker v-slot="slotProps" :keywords="['pinned', 'users']">
 					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-user-star"></i></SearchIcon></template>
@@ -384,7 +404,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import * as Misskey from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -400,10 +421,21 @@ import MkFolder from '@/components/MkFolder.vue';
 import { useForm } from '@/composables/use-form.js';
 import MkFormFooter from '@/components/MkFormFooter.vue';
 import MkRadios from '@/components/MkRadios.vue';
+import MkUserCardMini from '@/components/MkUserCardMini.vue';
+import { ensureSignin } from '@/i.js';
 
+const $i = ensureSignin();
 const meta = await misskeyApi('admin/meta');
 
 const proxyAccount = await misskeyApi('users/show', { userId: meta.proxyAccountId });
+const rootUserId = ref(meta.rootUserId);
+const rootUser = ref<Misskey.entities.UserDetailed | null>(null);
+const transferringRoot = ref(false);
+const isRootUser = computed(() => rootUserId.value === $i.id);
+
+if (meta.rootUserId != null) {
+	rootUser.value = await misskeyApi('users/show', { userId: meta.rootUserId }).catch(() => null);
+}
 
 const infoForm = useForm({
 	name: meta.name ?? '',
@@ -518,6 +550,49 @@ const proxyAccountForm = useForm({
 	fetchInstance(true);
 });
 
+async function transferRoot() {
+	if (transferringRoot.value) return;
+
+	const user = await os.selectUser({ includeSelf: false, localOnly: true });
+
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		title: i18n.ts._serverSettings.transferRootUserConfirmTitle,
+		text: i18n.tsx._serverSettings.transferRootUserConfirmText({ username: user.username }),
+		okText: i18n.ts._serverSettings.transferRootUser,
+	});
+	if (canceled) return;
+
+	const typed = await os.inputText({
+		text: i18n.tsx.typeToConfirm({ x: user.username }),
+	});
+	if (typed.canceled) return;
+
+	if (typed.result !== user.username) {
+		await os.alert({
+			type: 'error',
+			text: i18n.ts.retypedNotMatch,
+		});
+		return;
+	}
+
+	transferringRoot.value = true;
+	try {
+		const res = await os.apiWithDialog('admin/transfer-root', { userId: user.id });
+		rootUserId.value = res.rootUserId;
+		rootUser.value = await misskeyApi('users/show', { userId: res.rootUserId });
+
+		await os.alert({
+			type: 'success',
+			title: i18n.ts._serverSettings.transferRootUserCompletedTitle,
+			text: i18n.ts._serverSettings.transferRootUserCompletedText,
+		});
+		window.location.href = '/';
+	} finally {
+		transferringRoot.value = false;
+	}
+}
+
 async function openSetupWizard() {
 	const { canceled } = await os.confirm({
 		type: 'warning',
@@ -542,6 +617,11 @@ definePage(() => ({
 
 <style lang="scss" module>
 .subCaption {
+	font-size: 0.85em;
+	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
+}
+
+.rootUserLabel {
 	font-size: 0.85em;
 	color: color(from var(--MI_THEME-fg) srgb r g b / 0.75);
 }

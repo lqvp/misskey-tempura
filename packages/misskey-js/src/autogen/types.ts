@@ -11838,6 +11838,8 @@ export interface operations {
                         sensitiveMediaDetectionMaxImagesPerRequest: number;
                         /** Format: id */
                         proxyAccountId: string;
+                        /** Format: id */
+                        rootUserId: string | null;
                         email: string | null;
                         smtpSecure: boolean;
                         smtpHost: string | null;

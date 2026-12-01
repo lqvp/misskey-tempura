@@ -16,7 +16,17 @@ describe('admin/transfer-root', () => {
 	beforeAll(async () => {
 		// 最初のユーザーは root になる
 		root = await signup({ username: 'root_transfer_root' });
+		await waitForRootUserId(root, root.id);
 	}, 1000 * 60 * 2);
+
+	async function waitForRootUserId(user: misskey.entities.SignupResponse, expected: string): Promise<void> {
+		for (let i = 0; i < 1000; i++) {
+			const res = await api('admin/meta', {}, user);
+			if (res.status === 200 && res.body.rootUserId === expected) return;
+			await new Promise(x => setTimeout(x, 10));
+		}
+		assert.fail('timed out waiting for root user id');
+	}
 
 	async function waitForAdminAccess(user: misskey.entities.SignupResponse): Promise<void> {
 		for (let i = 0; i < 100; i++) {
@@ -30,12 +40,17 @@ describe('admin/transfer-root', () => {
 	test('root はアクティブなローカルユーザーへ root 権限を移譲できる', async () => {
 		const target = await signup({ username: 'transfer_root_target' });
 
+		const initialMeta = await api('admin/meta', {}, root);
+		assert.strictEqual(initialMeta.status, 200);
+		assert.strictEqual(initialMeta.body.rootUserId, root.id);
+
 		const res = await api('admin/transfer-root', { userId: target.id }, root);
 		assert.strictEqual(res.status, 200);
 		assert.strictEqual(res.body.rootUserId, target.id);
 
 		const newRootMeta = await api('admin/meta', {}, target);
 		assert.strictEqual(newRootMeta.status, 200);
+		assert.strictEqual(newRootMeta.body.rootUserId, target.id);
 
 		const oldRootMeta = await api('admin/meta', {}, root);
 		assert.strictEqual(oldRootMeta.status, 403);

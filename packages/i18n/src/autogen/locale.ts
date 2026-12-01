@@ -7572,6 +7572,38 @@ export interface Locale extends ILocale {
          */
         "shortNameDescription": string;
         /**
+         * root権限の移譲
+         */
+        "rootUserTransfer": string;
+        /**
+         * 現在のrootユーザーだけが、承認済みで凍結・削除されていないローカルユーザーへroot権限を移譲できます。
+         */
+        "rootUserTransferDescription": string;
+        /**
+         * 現在のrootユーザー
+         */
+        "currentRootUser": string;
+        /**
+         * root権限を移譲
+         */
+        "transferRootUser": string;
+        /**
+         * root権限を移譲しますか？
+         */
+        "transferRootUserConfirmTitle": string;
+        /**
+         * @{username} にroot権限を移譲します。この操作後、あなたは管理者ロールを持っていない限りroot由来の管理操作権限を失います。
+         */
+        "transferRootUserConfirmText": ParameterizedString<"username">;
+        /**
+         * root権限を移譲しました
+         */
+        "transferRootUserCompletedTitle": string;
+        /**
+         * 新しいrootユーザーへ権限が移りました。このアカウントで管理操作を続けるには管理者ロールが必要です。
+         */
+        "transferRootUserCompletedText": string;
+        /**
          * 有効にすると、各種タイムラインを取得する際のパフォーマンスが大幅に向上し、データベースへの負荷を軽減することが可能です。ただし、Redisのメモリ使用量は増加します。サーバーのメモリ容量が少ない場合、または動作が不安定な場合は無効にすることができます。
          */
         "fanoutTimelineDescription": string;
