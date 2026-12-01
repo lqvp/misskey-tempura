@@ -23,6 +23,7 @@ import { RoleService } from '@/core/RoleService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
 import { HistoryService } from '@/core/HistoryService.js';
+import { NotificationService } from '@/core/NotificationService.js';
 import PerUserFollowingChart from '@/core/chart/charts/per-user-following.js';
 import type { UserBlockingService } from '@/core/UserBlockingService.js';
 import type { DeepMockProxy } from 'vitest-mock-extended';
@@ -462,6 +463,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 	const role = mockDeep<RoleService>();
 	const globalEvent = mockDeep<GlobalEventService>();
 	const webhook = mockDeep<UserWebhookService>();
+	const notification = mockDeep<NotificationService>();
 	const history = mockDeep<HistoryService>();
 	const perUserFollowingChart = mockDeep<PerUserFollowingChart>();
 	const blocking = mockDeep<UserBlockingService>();
@@ -490,6 +492,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		mockReset(role);
 		mockReset(globalEvent);
 		mockReset(webhook);
+		mockReset(notification);
 		mockReset(history);
 		mockReset(perUserFollowingChart);
 		mockReset(blocking);
@@ -514,6 +517,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 				{ provide: RoleService, useValue: role },
 				{ provide: GlobalEventService, useValue: globalEvent },
 				{ provide: UserWebhookService, useValue: webhook },
+				{ provide: NotificationService, useValue: notification },
 				{ provide: HistoryService, useValue: history },
 				{ provide: PerUserFollowingChart, useValue: perUserFollowingChart },
 				{ provide: 'UserBlockingService', useValue: blocking },
@@ -606,6 +610,20 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		await service.unfollow(localFollower, remoteFollowee, true);
 
 		expect(role.getUserPolicies).not.toHaveBeenCalled();
+		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
+		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();
+	});
+
+	test('silent指定のunfollowはローカルのフォロー先への通知やstreamを発行しない', async () => {
+		followings.findOne.mockResolvedValue({
+			id: 'following1', follower: localFollower, followee: localFollowee, requestId: null,
+		} as MiFollowing);
+		role.getUserPolicies.mockResolvedValue({ canUseUnFollowNotification: true } as never);
+
+		await service.unfollow(localFollower, localFollowee, true);
+
+		expect(role.getUserPolicies).not.toHaveBeenCalled();
+		expect(notification.createNotification).not.toHaveBeenCalled();
 		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
 		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();
 	});
