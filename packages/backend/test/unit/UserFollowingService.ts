@@ -576,7 +576,6 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(globalEvent.publishInternalEvent).toHaveBeenCalledExactlyOnceWith('unfollow', {
 			followerId: localFollower.id,
 			followeeId: remoteFollowee.id,
-			moved: false,
 		});
 		expect(perUserFollowingChart.update).toHaveBeenCalledExactlyOnceWith(localFollower, remoteFollowee, false);
 		expect(queue.deliver).toHaveBeenCalledTimes(1);
@@ -651,11 +650,6 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(followings.delete).not.toHaveBeenCalled();
 		expect(followings.count).not.toHaveBeenCalled();
 		expect(users.update).not.toHaveBeenCalled();
-		expect(globalEvent.publishInternalEvent).toHaveBeenCalledExactlyOnceWith('unfollow', {
-			followerId: localFollower.id,
-			followeeId: movedRemoteFollowee.id,
-			moved: true,
-		});
 	});
 
 	test('リモートユーザーの unfollow でカウント減算が失敗したとき、トランザクションが reject し副作用・Undo 配送を行わない', async () => {
