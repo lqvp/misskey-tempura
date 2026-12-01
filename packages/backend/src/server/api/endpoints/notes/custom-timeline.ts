@@ -243,7 +243,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const ascending = (ps.sinceId != null || ps.sinceDate != null) && ps.untilId == null && ps.untilDate == null;
 			const scanLimit = Math.min(100, Math.max(ps.limit * 2, 20));
 
-			for (let iteration = 0; iteration < 10 && results.length < ps.limit; iteration++) {
+			// pack後の条件で落ちた分を補わないと、空ページが履歴終端として扱われる。
+			// そのため上限を設けず、十分な件数になるか候補が尽きるまでカーソルを進める。
+			while (results.length < ps.limit) {
 				const batch = await buildQuery(sinceId, untilId, scanLimit).getMany();
 				if (batch.length === 0) break;
 
