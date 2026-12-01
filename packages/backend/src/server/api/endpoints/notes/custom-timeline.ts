@@ -231,7 +231,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					for (const [i, keyword] of includeKeywords.entries()) {
 						const key = `includeKeyword${i}`;
 						const contains = (column: string) => `STRPOS(LOWER(COALESCE(${column}, '')), LOWER(:${key})) > 0`;
-						conditions.push(`(${['note.text', 'note.cw', 'renote.text', 'renote.cw'].map(contains).join(' OR ')})`);
+						conditions.push(`(${['note.text', 'note.cw', 'note.name', 'renote.text', 'renote.cw', 'renote.name'].map(contains).join(' OR ')})`);
 						query.setParameter(key, keyword);
 					}
 					andPackedAwareWhere(conditions.join(' OR '));
@@ -240,7 +240,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				for (const [i, keyword] of excludeKeywords.entries()) {
 					const key = `excludeKeyword${i}`;
 					query.setParameter(key, keyword);
-					andPackedAwareWhere(`STRPOS(LOWER(COALESCE(note.text, '')), LOWER(:${key})) = 0 AND STRPOS(LOWER(COALESCE(note.cw, '')), LOWER(:${key})) = 0`);
+					andPackedAwareWhere(`STRPOS(LOWER(COALESCE(note.text, '')), LOWER(:${key})) = 0 AND STRPOS(LOWER(COALESCE(note.cw, '')), LOWER(:${key})) = 0 AND STRPOS(LOWER(COALESCE(note.name, '')), LOWER(:${key})) = 0`);
 				}
 
 				// 新しい側へ進む走査で上限側の日時境界もある場合だけ、
