@@ -152,8 +152,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const keywordFiltering = includeKeywords.length > 0 || excludeKeywords.length > 0;
 
 			const useDateBounds = ps.sinceId == null && ps.untilId == null;
+			// 日時から採番されるIDは同じ時刻でも呼び出しごとに変わるため、
+			// 走査中に境界が動かないようリクエストごとに一度だけ採番する。
+			const sinceDateBoundary = useDateBounds && ps.sinceDate != null ? this.idService.gen(ps.sinceDate) : null;
+			const untilDateBoundary = useDateBounds && ps.untilDate != null ? this.idService.gen(ps.untilDate) : null;
 			const buildQuery = (sinceId: string | undefined, untilId: string | undefined, limit: number) => {
-				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId, ps.sinceDate, ps.untilDate)
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)
 					.andWhere(new Brackets(qb => {
 						for (const [i, condition] of sourceConditions.entries()) {
 							if (i === 0) qb.where(condition, parameters);
@@ -211,11 +215,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				// 走査用のIDカーソルを使うと makePaginationQuery では日時側の境界が無視されるため、
 				// 初回で日時境界が有効だった場合は明示的に保持する。
-				if (useDateBounds && ps.sinceDate != null) {
-					query.andWhere('note.id > :sinceDateBoundary', { sinceDateBoundary: this.idService.gen(ps.sinceDate) });
+				if (sinceDateBoundary != null) {
+					query.andWhere('note.id > :sinceDateBoundary', { sinceDateBoundary });
 				}
-				if (useDateBounds && ps.untilDate != null) {
-					query.andWhere('note.id < :untilDateBoundary', { untilDateBoundary: this.idService.gen(ps.untilDate) });
+				if (untilDateBoundary != null) {
+					query.andWhere('note.id < :untilDateBoundary', { untilDateBoundary });
 				}
 
 				return query.limit(limit);
