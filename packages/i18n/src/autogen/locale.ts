@@ -7580,7 +7580,7 @@ export interface Locale extends ILocale {
          */
         "rootUserTransfer": string;
         /**
-         * 現在のrootユーザーだけが、承認済みで凍結・削除されていないローカルユーザーへroot権限を移譲できます。移譲時にはパスワード認証が必要で、2要素認証を有効にしている場合は認証コードも必要です。
+         * 現在のrootユーザーだけが、承認済みで凍結・削除・移行されていないローカルユーザーへroot権限を移譲できます。移譲時にはパスワード認証が必要で、2要素認証を有効にしている場合は認証コードも必要です。
          */
         "rootUserTransferDescription": string;
         /**
