@@ -19,6 +19,7 @@ export const meta = {
 	secure: true,
 	requireCredential: true,
 	requireAdmin: true,
+	kind: 'write:admin:transfer-root',
 	prohibitMoved: true,
 	limit: {
 		duration: 1000 * 60 * 60,

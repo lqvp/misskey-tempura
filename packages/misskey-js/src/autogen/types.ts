@@ -1055,7 +1055,7 @@ export type paths = {
          * @description No description provided.
          *
          *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
-         *     **Credential required**: *Yes*
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:transfer-root*
          */
         post: operations['admin___transfer-root'];
     };
