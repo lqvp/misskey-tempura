@@ -57,6 +57,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.filter }}</template>
 
 				<div class="_gaps">
+					<div :class="$style.userFilter">
+						<div :class="$style.userFilterHeader">
+							<span>{{ i18n.ts._customTimeline.usersToShow }}</span>
+							<MkButton small rounded @click="addUser"><i class="ti ti-plus"></i> {{ i18n.ts.selectUser }}</MkButton>
+						</div>
+						<div v-if="selectedUsers.length > 0" :class="$style.selectedUsers">
+							<div v-for="user in selectedUsers" :key="user.id" :class="$style.selectedUser">
+								<MkAvatar :class="$style.userAvatar" :user="user"/>
+								<MkUserName :class="$style.userName" :user="user"/>
+								<button class="_button" :class="$style.userRemove" :title="i18n.ts.remove" @click="removeUser(user.id)"><i class="ti ti-x"></i></button>
+							</div>
+						</div>
+						<span :class="$style.userFilterCaption">{{ i18n.ts._customTimeline.usersCaption }}</span>
+					</div>
 					<MkTextarea v-model="includeKeywordsText">
 						<template #label>{{ i18n.ts._customTimeline.includeKeywords }}</template>
 						<template #caption>{{ i18n.ts._customTimeline.keywordsCaption }}</template>
@@ -73,9 +87,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.displayOfNote }}</template>
 
 				<div class="_gaps">
-					<MkSwitch v-model="withRenotes">{{ i18n.ts.showRenotes }}</MkSwitch>
-					<MkSwitch v-model="withReplies">{{ i18n.ts.withReplies }}</MkSwitch>
-					<MkSwitch v-model="onlyFiles">{{ i18n.ts.fileAttachedOnly }}</MkSwitch>
+					<MkSelect v-model="renoteFilter" :items="renoteFilterDef">
+						<template #label>{{ i18n.ts._customTimeline.renoteFilter }}</template>
+					</MkSelect>
+					<MkSelect v-model="replyFilter" :items="replyFilterDef">
+						<template #label>{{ i18n.ts._customTimeline.replyFilter }}</template>
+					</MkSelect>
+					<MkSelect v-model="fileFilter" :items="fileFilterDef">
+						<template #label>{{ i18n.ts._customTimeline.fileFilter }}</template>
+					</MkSelect>
+					<MkSwitch v-model="withSensitive">{{ i18n.ts.withSensitive }}</MkSwitch>
 				</div>
 			</MkFolder>
 		</div>
@@ -99,17 +120,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import * as Misskey from 'misskey-js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkFolder from '@/components/MkFolder.vue';
+import MkSelect from '@/components/MkSelect.vue';
 import type { CustomTimeline } from '@/timelines.js';
-import { customTimelineHasSource } from '@/timelines.js';
+import { customTimelineFileFilter, customTimelineHasSource, customTimelineRenoteFilter, customTimelineReplyFilter } from '@/timelines.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { genId } from '@/utility/id.js';
+import { useMkSelect } from '@/composables/use-mkselect.js';
+import * as os from '@/os.js';
 
 const props = defineProps<{
 	timeline?: CustomTimeline;
@@ -131,9 +156,38 @@ const listIds = ref([...(props.timeline?.listIds ?? [])]);
 const relayIds = ref([...(props.timeline?.relayIds ?? [])]);
 const includeKeywordsText = ref((props.timeline?.includeKeywords ?? []).join('\n'));
 const excludeKeywordsText = ref((props.timeline?.excludeKeywords ?? []).join('\n'));
-const withRenotes = ref(props.timeline?.withRenotes ?? true);
-const withReplies = ref(props.timeline?.withReplies ?? false);
-const onlyFiles = ref(props.timeline?.onlyFiles ?? false);
+const selectedUsers = ref<Misskey.entities.UserLite[]>([]);
+const withSensitive = ref(props.timeline?.withSensitive ?? true);
+const filterOptions = [
+	{ label: i18n.ts._customTimeline.filterAll, value: 'all' },
+	{ label: i18n.ts._customTimeline.filterExclude, value: 'exclude' },
+	{ label: i18n.ts._customTimeline.filterOnly, value: 'only' },
+] as const;
+const {
+	model: renoteFilter,
+	def: renoteFilterDef,
+} = useMkSelect({
+	items: [...filterOptions],
+	initialValue: customTimelineRenoteFilter(props.timeline),
+});
+const {
+	model: replyFilter,
+	def: replyFilterDef,
+} = useMkSelect({
+	items: [
+		{ label: i18n.ts._customTimeline.filterInclude, value: 'include' },
+		{ label: i18n.ts._customTimeline.filterExclude, value: 'exclude' },
+		{ label: i18n.ts._customTimeline.filterOnly, value: 'only' },
+	],
+	initialValue: customTimelineReplyFilter(props.timeline),
+});
+const {
+	model: fileFilter,
+	def: fileFilterDef,
+} = useMkSelect({
+	items: [...filterOptions],
+	initialValue: customTimelineFileFilter(props.timeline),
+});
 const confirmingDelete = ref(false);
 const lists = ref<{ id: string; name: string }[]>([]);
 const relays = ref<{ id: string; inbox: string }[]>([]);
@@ -156,9 +210,11 @@ function draft(): CustomTimeline {
 		relayIds: [...relayIds.value],
 		includeKeywords: lines(includeKeywordsText.value),
 		excludeKeywords: lines(excludeKeywordsText.value),
-		withRenotes: withRenotes.value,
-		withReplies: withReplies.value,
-		onlyFiles: onlyFiles.value,
+		userIds: selectedUsers.value.map(user => user.id),
+		renoteFilter: renoteFilter.value ?? 'all',
+		replyFilter: replyFilter.value ?? 'exclude',
+		fileFilter: fileFilter.value ?? 'all',
+		withSensitive: withSensitive.value,
 	};
 }
 
@@ -168,6 +224,17 @@ function toggleListId(id: string, enabled: boolean) {
 
 function toggleRelayId(id: string, enabled: boolean) {
 	relayIds.value = enabled ? [...new Set([...relayIds.value, id])] : relayIds.value.filter(x => x !== id);
+}
+
+async function addUser() {
+	const user = await os.selectUser({ includeSelf: true });
+	if (!selectedUsers.value.some(x => x.id === user.id)) {
+		selectedUsers.value = [...selectedUsers.value, user];
+	}
+}
+
+function removeUser(id: string) {
+	selectedUsers.value = selectedUsers.value.filter(user => user.id !== id);
 }
 
 function save() {
@@ -183,10 +250,15 @@ function remove() {
 
 onMounted(async () => {
 	try {
-		[lists.value, relays.value] = await Promise.all([
+		const userIds = props.timeline?.userIds ?? [];
+		const [fetchedLists, fetchedRelays, fetchedUsers] = await Promise.all([
 			misskeyApi('users/lists/list'),
 			misskeyApi('relays/list'),
+			userIds.length > 0 ? misskeyApi('users/show', { userIds }) as Promise<Misskey.entities.UserLite[]> : Promise.resolve([]),
 		]);
+		lists.value = fetchedLists;
+		relays.value = fetchedRelays;
+		selectedUsers.value = fetchedUsers;
 	} catch {
 		// 一覧が取れなくても基本TLだけのカスタムTLは編集できる
 	}
@@ -211,5 +283,66 @@ onMounted(async () => {
 .deleteConfirm {
 	font-size: 0.9em;
 	margin-right: auto;
+}
+
+.userFilter {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.userFilterHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 0.9em;
+}
+
+.userFilterCaption {
+	font-size: 0.8em;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.selectedUsers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.selectedUser {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	padding: 4px 6px 4px 4px;
+	border-radius: 999px;
+	background: var(--MI_THEME-buttonBg);
+}
+
+.userAvatar {
+	width: 24px;
+	height: 24px;
+}
+
+.userName {
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.userRemove {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 999px;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.userRemove:hover {
+	color: var(--MI_THEME-error);
 }
 </style>

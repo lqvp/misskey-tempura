@@ -11918,6 +11918,42 @@ export interface Locale extends ILocale {
          * 1行につき1キーワード
          */
         "keywordsCaption": string;
+        /**
+         * 表示するユーザー
+         */
+        "usersToShow": string;
+        /**
+         * 指定しない場合はすべてのユーザーのノートを表示します
+         */
+        "usersCaption": string;
+        /**
+         * リノート
+         */
+        "renoteFilter": string;
+        /**
+         * 返信
+         */
+        "replyFilter": string;
+        /**
+         * ファイル付きノート
+         */
+        "fileFilter": string;
+        /**
+         * すべて表示
+         */
+        "filterAll": string;
+        /**
+         * 含める
+         */
+        "filterInclude": string;
+        /**
+         * 除外する
+         */
+        "filterExclude": string;
+        /**
+         * のみ表示
+         */
+        "filterOnly": string;
     };
     "_play": {
         /**

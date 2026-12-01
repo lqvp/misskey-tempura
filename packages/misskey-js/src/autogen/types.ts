@@ -33846,12 +33846,23 @@ export interface operations {
                     includeKeywords?: string[];
                     /** @default [] */
                     excludeKeywords?: string[];
-                    /** @default false */
-                    withFiles?: boolean;
-                    /** @default true */
-                    withRenotes?: boolean;
-                    /** @default false */
-                    withReplies?: boolean;
+                    /** @default [] */
+                    userIds?: string[];
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    renoteFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default exclude
+                     * @enum {string}
+                     */
+                    replyFilter?: 'include' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    fileFilter?: 'all' | 'exclude' | 'only';
                     /** @default 10 */
                     limit?: number;
                     /** @default false */

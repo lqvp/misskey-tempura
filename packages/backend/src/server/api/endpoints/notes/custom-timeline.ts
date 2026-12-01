@@ -64,9 +64,10 @@ export const paramDef = {
 		relayIds: { type: 'array', items: { type: 'string', format: 'misskey:id' }, maxItems: 32, default: [] },
 		includeKeywords: { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 32, default: [] },
 		excludeKeywords: { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 32, default: [] },
-		withFiles: { type: 'boolean', default: false },
-		withRenotes: { type: 'boolean', default: true },
-		withReplies: { type: 'boolean', default: false },
+		userIds: { type: 'array', items: { type: 'string', format: 'misskey:id' }, maxItems: 32, default: [] },
+		renoteFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
+		replyFilter: { type: 'string', enum: ['include', 'exclude', 'only'], default: 'exclude' },
+		fileFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		allowPartial: { type: 'boolean', default: false },
 		sinceId: { type: 'string', format: 'misskey:id' },
@@ -100,6 +101,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const relayIds = ps.relayIds ?? [];
 			const includeKeywordParams = ps.includeKeywords ?? [];
 			const excludeKeywordParams = ps.excludeKeywords ?? [];
+			const filterUserIds = ps.userIds ?? [];
 			const ownedLists = listIds.length === 0 ? [] : await this.userListsRepository.find({
 				where: { id: In(listIds), userId: me.id },
 			});
@@ -178,14 +180,23 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				this.queryService.generateMutedUserRenotesQueryForNotes(query, me);
 				this.queryService.generateMutedUserQuoteQueryForNotes(query, me);
 
-				if (!ps.withReplies) {
+				if (filterUserIds.length > 0) {
+					query.andWhere('note.userId IN (:...filterUserIds)', { filterUserIds });
+				}
+				if (ps.replyFilter === 'exclude') {
 					query.andWhere(new Brackets(qb => {
 						qb.where('note.replyId IS NULL')
 							.orWhere('note.replyUserId = note.userId');
 					}));
+				} else if (ps.replyFilter === 'only') {
+					query.andWhere('note.replyId IS NOT NULL');
 				}
-				if (ps.withFiles) query.andWhere('note.fileIds != \'{}\'');
-				if (!ps.withRenotes) {
+				if (ps.fileFilter === 'only') {
+					query.andWhere('note.fileIds != \'{}\'');
+				} else if (ps.fileFilter === 'exclude') {
+					query.andWhere('note.fileIds = \'{}\'');
+				}
+				if (ps.renoteFilter === 'exclude') {
 					query.andWhere(new Brackets(qb => {
 						qb.where('note.renoteId IS NULL');
 						qb.orWhere(new Brackets(qb2 => {
@@ -194,6 +205,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 							qb2.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
 						}));
 					}));
+				} else if (ps.renoteFilter === 'only') {
+					query.andWhere('note."renoteId" IS NOT NULL AND note.text IS NULL AND note."fileIds" = \'{}\' AND NOT EXISTS (SELECT 1 FROM poll WHERE poll."noteId" = note.id)');
 				}
 
 				// SQL はあくまで候補の事前絞り込みに使い、最終判定は pack 後の本文だけに対して行う。

@@ -17,10 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:src="(src.split(':')[0] as (BasicTimelineType | 'list' | 'custom'))"
 			:list="src.startsWith('list:') ? src.split(':')[1] : undefined"
 			:customTimeline="currentCustomTimeline"
-			:withRenotes="currentCustomTimeline?.withRenotes ?? withRenotes"
-			:withReplies="currentCustomTimeline?.withReplies ?? withReplies"
-			:withSensitive="withSensitive"
-			:onlyFiles="currentCustomTimeline?.onlyFiles ?? onlyFiles"
+			:withRenotes="withRenotes"
+			:withReplies="withReplies"
+			:withSensitive="currentCustomTimeline?.withSensitive ?? withSensitive"
+			:onlyFiles="onlyFiles"
 			:sound="true"
 		/>
 	</div>
@@ -44,13 +44,17 @@ import { antennasCache, userListsCache, favoritedChannelsCache } from '@/cache.j
 import { deviceKind } from '@/utility/device-kind.js';
 import { deepMerge } from '@/utility/merge.js';
 import { miLocalStorage } from '@/local-storage.js';
-import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
+import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass, normalizeCustomTimeline } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
 
 const tlComponent = useTemplateRef('tlComponent');
 
 const customTimelines = prefer.model('customTimelines');
-const currentCustomTimeline = computed(() => src.value.startsWith('custom:') ? customTimelines.value.find(x => x.id === src.value.slice('custom:'.length)) ?? undefined : undefined);
+const currentCustomTimeline = computed(() => {
+	if (!src.value.startsWith('custom:')) return undefined;
+	const timeline = customTimelines.value.find(x => x.id === src.value.slice('custom:'.length));
+	return timeline == null ? undefined : normalizeCustomTimeline(timeline);
+});
 
 type TimelinePageSrc = BasicTimelineType | `list:${string}` | `custom:${string}`;
 

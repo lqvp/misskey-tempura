@@ -3139,6 +3139,15 @@ _customTimeline:
   includeKeywords: "含めるキーワード"
   excludeKeywords: "除外するキーワード"
   keywordsCaption: "1行につき1キーワード"
+  usersToShow: "表示するユーザー"
+  usersCaption: "指定しない場合はすべてのユーザーのノートを表示します"
+  renoteFilter: "リノート"
+  replyFilter: "返信"
+  fileFilter: "ファイル付きノート"
+  filterAll: "すべて表示"
+  filterInclude: "含める"
+  filterExclude: "除外する"
+  filterOnly: "のみ表示"
 
 _play:
   new: "Playの作成"

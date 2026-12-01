@@ -16,6 +16,10 @@ export const basicTimelineTypes = [
 
 export type BasicTimelineType = typeof basicTimelineTypes[number];
 
+export type CustomTimelineRenoteFilter = 'all' | 'exclude' | 'only';
+export type CustomTimelineReplyFilter = 'include' | 'exclude' | 'only';
+export type CustomTimelineFileFilter = 'all' | 'exclude' | 'only';
+
 export type CustomTimeline = {
 	id: string;
 	name: string;
@@ -27,10 +31,47 @@ export type CustomTimeline = {
 	relayIds: string[];
 	includeKeywords: string[];
 	excludeKeywords: string[];
-	withRenotes: boolean;
-	withReplies: boolean;
-	onlyFiles: boolean;
+	userIds?: string[];
+	renoteFilter?: CustomTimelineRenoteFilter;
+	replyFilter?: CustomTimelineReplyFilter;
+	fileFilter?: CustomTimelineFileFilter;
+	withSensitive?: boolean;
+	// 初期版のカスタムTLが保存していた項目。閲覧時は新しい三択条件へ読み替える。
+	withRenotes?: boolean;
+	withReplies?: boolean;
+	onlyFiles?: boolean;
 };
+
+export type ResolvedCustomTimeline = CustomTimeline & {
+	userIds: string[];
+	renoteFilter: CustomTimelineRenoteFilter;
+	replyFilter: CustomTimelineReplyFilter;
+	fileFilter: CustomTimelineFileFilter;
+	withSensitive: boolean;
+};
+
+export function customTimelineRenoteFilter(timeline: CustomTimeline | undefined): CustomTimelineRenoteFilter {
+	return timeline?.renoteFilter ?? (timeline?.withRenotes === false ? 'exclude' : 'all');
+}
+
+export function customTimelineReplyFilter(timeline: CustomTimeline | undefined): CustomTimelineReplyFilter {
+	return timeline?.replyFilter ?? (timeline?.withReplies === true ? 'include' : 'exclude');
+}
+
+export function customTimelineFileFilter(timeline: CustomTimeline | undefined): CustomTimelineFileFilter {
+	return timeline?.fileFilter ?? (timeline?.onlyFiles === true ? 'only' : 'all');
+}
+
+export function normalizeCustomTimeline(timeline: CustomTimeline): ResolvedCustomTimeline {
+	return {
+		...timeline,
+		userIds: timeline.userIds ?? [],
+		renoteFilter: customTimelineRenoteFilter(timeline),
+		replyFilter: customTimelineReplyFilter(timeline),
+		fileFilter: customTimelineFileFilter(timeline),
+		withSensitive: timeline.withSensitive ?? true,
+	};
+}
 
 export function customTimelineHasSource(timeline: CustomTimeline): boolean {
 	return timeline.useHome || timeline.useLocal || timeline.useSocial || timeline.useGlobal || timeline.listIds.length > 0 || timeline.relayIds.length > 0;

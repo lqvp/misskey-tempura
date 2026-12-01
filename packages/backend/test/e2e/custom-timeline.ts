@@ -9,7 +9,7 @@ import * as assert from 'assert';
 import { describe, beforeAll, test } from 'vitest';
 import { setTimeout } from 'node:timers/promises';
 import * as Redis from 'ioredis';
-import { api, castAsError, initTestDb, post, signup } from '../utils.js';
+import { api, castAsError, initTestDb, post, signup, uploadFile } from '../utils.js';
 import { loadConfig } from '@/config.js';
 import { MiRelay } from '@/models/Relay.js';
 import { genAidx } from '@/misc/id/aidx.js';
@@ -54,6 +54,68 @@ describe('CustomTimeline', () => {
 		assert.strictEqual(excluded.status, 200);
 		assert.ok(!excluded.body.some((note: misskey.entities.Note) => note.id === apple.id));
 		assert.ok(excluded.body.some((note: misskey.entities.Note) => note.id === banana.id));
+	});
+
+	test('ユーザーと投稿種別で絞り込める', async () => {
+		const bobNote = await post(bob, { text: 'custom-timeline type-filter target' });
+		const aliceNormal = await post(alice, { text: 'custom-timeline type-filter normal' });
+		const aliceRenote = await post(alice, { renoteId: bobNote.id });
+		const aliceReply = await post(alice, { text: 'custom-timeline type-filter reply', replyId: bobNote.id });
+		const uploaded = await uploadFile(alice);
+		assert.ok(uploaded.body);
+		const aliceFile = await post(alice, { text: 'custom-timeline type-filter file', fileIds: [uploaded.body.id] });
+
+		const userRes = await api('notes/custom-timeline', {
+			useLocal: true,
+			userIds: [alice.id],
+		}, alice);
+		assert.strictEqual(userRes.status, 200);
+		assert.ok(userRes.body.some((note: misskey.entities.Note) => note.id === aliceNormal.id));
+		assert.ok(!userRes.body.some((note: misskey.entities.Note) => note.id === bobNote.id));
+		assert.ok(!userRes.body.some((note: misskey.entities.Note) => note.id === aliceReply.id));
+
+		const renoteRes = await api('notes/custom-timeline', {
+			useLocal: true,
+			userIds: [alice.id],
+			renoteFilter: 'only',
+		}, alice);
+		assert.strictEqual(renoteRes.status, 200);
+		assert.ok(renoteRes.body.some((note: misskey.entities.Note) => note.id === aliceRenote.id));
+		assert.ok(!renoteRes.body.some((note: misskey.entities.Note) => note.id === aliceNormal.id));
+		assert.ok(!renoteRes.body.some((note: misskey.entities.Note) => note.id === aliceReply.id));
+
+		const renoteExcludeRes = await api('notes/custom-timeline', {
+			useLocal: true,
+			userIds: [alice.id],
+			renoteFilter: 'exclude',
+		}, alice);
+		assert.strictEqual(renoteExcludeRes.status, 200);
+		assert.ok(renoteExcludeRes.body.some((note: misskey.entities.Note) => note.id === aliceNormal.id));
+		assert.ok(!renoteExcludeRes.body.some((note: misskey.entities.Note) => note.id === aliceRenote.id));
+
+		const replyRes = await api('notes/custom-timeline', {
+			useLocal: true,
+			replyFilter: 'only',
+		}, alice);
+		assert.strictEqual(replyRes.status, 200);
+		assert.ok(replyRes.body.some((note: misskey.entities.Note) => note.id === aliceReply.id));
+		assert.ok(!replyRes.body.some((note: misskey.entities.Note) => note.id === aliceNormal.id));
+
+		const fileOnlyRes = await api('notes/custom-timeline', {
+			useLocal: true,
+			fileFilter: 'only',
+		}, alice);
+		assert.strictEqual(fileOnlyRes.status, 200);
+		assert.ok(fileOnlyRes.body.some((note: misskey.entities.Note) => note.id === aliceFile.id));
+		assert.ok(!fileOnlyRes.body.some((note: misskey.entities.Note) => note.id === aliceNormal.id));
+
+		const fileExcludeRes = await api('notes/custom-timeline', {
+			useLocal: true,
+			fileFilter: 'exclude',
+		}, alice);
+		assert.strictEqual(fileExcludeRes.status, 200);
+		assert.ok(fileExcludeRes.body.some((note: misskey.entities.Note) => note.id === aliceNormal.id));
+		assert.ok(!fileExcludeRes.body.some((note: misskey.entities.Note) => note.id === aliceFile.id));
 	});
 
 	test('ホーム受信元は自分のノートを返す', async () => {

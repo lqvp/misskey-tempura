@@ -67,6 +67,7 @@ import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useDocumentVisibility } from '@@/js/use-document-visibility.js';
 import { getScrollContainer, scrollToTop } from '@@/js/scroll.js';
+import { customTimelineFileFilter, customTimelineRenoteFilter, customTimelineReplyFilter } from '@/timelines.js';
 import type { BasicTimelineType, CustomTimeline } from '@/timelines.js';
 import type { SoundStore } from '@/preferences/def.js';
 import type { IPaginator, MisskeyEntity } from '@/utility/paginator.js';
@@ -126,9 +127,10 @@ if (props.src === 'custom') {
 			relayIds: props.customTimeline?.relayIds ?? [],
 			includeKeywords: props.customTimeline?.includeKeywords ?? [],
 			excludeKeywords: props.customTimeline?.excludeKeywords ?? [],
-			withRenotes: props.withRenotes,
-			withReplies: props.withReplies,
-			withFiles: props.onlyFiles ? true : undefined,
+			userIds: props.customTimeline?.userIds ?? [],
+			renoteFilter: customTimelineRenoteFilter(props.customTimeline),
+			replyFilter: customTimelineReplyFilter(props.customTimeline),
+			fileFilter: customTimelineFileFilter(props.customTimeline),
 		})),
 		useShallowRef: true,
 		useDateCursorWhenEmpty: true,
@@ -320,9 +322,20 @@ function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
 	const excludes = props.customTimeline.excludeKeywords.map(x => x.trim().toLowerCase()).filter(x => x !== '');
 	if (includes.length > 0 && !includes.some(x => text.includes(x))) return false;
 	if (excludes.some(x => text.includes(x))) return false;
-	if (props.onlyFiles && (note.fileIds == null || note.fileIds.length === 0)) return false;
-	if (!props.withRenotes && note.renoteId != null && note.text == null && (note.fileIds == null || note.fileIds.length === 0) && !note.poll) return false;
-	if (!props.withReplies && note.replyId != null && note.reply?.userId !== note.userId) return false;
+	const userIds = props.customTimeline.userIds ?? [];
+	if (userIds.length > 0 && !userIds.includes(note.userId)) return false;
+	const hasFiles = note.fileIds != null && note.fileIds.length > 0;
+	const isPureRenote = note.renoteId != null && note.text == null && !hasFiles && !note.poll;
+	const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
+	if (renoteFilter === 'exclude' && isPureRenote) return false;
+	if (renoteFilter === 'only' && !isPureRenote) return false;
+	const replyFilter = customTimelineReplyFilter(props.customTimeline);
+	const isReplyToOther = note.replyId != null && note.reply?.userId !== note.userId;
+	if (replyFilter === 'exclude' && isReplyToOther) return false;
+	if (replyFilter === 'only' && note.replyId == null) return false;
+	const fileFilter = customTimelineFileFilter(props.customTimeline);
+	if (fileFilter === 'exclude' && hasFiles) return false;
+	if (fileFilter === 'only' && !hasFiles) return false;
 	return true;
 }
 
@@ -446,16 +459,20 @@ function connectChannel() {
 			connection.on('note', prepend);
 			customConnections.push(connection);
 		};
-		const params = { withRenotes: props.withRenotes, withFiles: props.onlyFiles ? true : undefined };
+		const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
+		const replyFilter = customTimelineReplyFilter(props.customTimeline);
+		const fileFilter = customTimelineFileFilter(props.customTimeline);
+		const params = { withRenotes: renoteFilter !== 'exclude', withFiles: fileFilter === 'only' ? true : undefined };
+		const withReplies = replyFilter !== 'exclude';
 		const ltlAvailable = $i?.policies.ltlAvailable ?? false;
 		const useHomeSource = props.customTimeline.useHome;
 		const useLocalSource = props.customTimeline.useLocal && ltlAvailable;
 		const useSocialSource = props.customTimeline.useSocial && ltlAvailable;
-		if (useHomeSource && !useSocialSource) register(stream.useChannel('homeTimeline', { ...params, withReplies: props.withReplies }));
-		if (useLocalSource && !useSocialSource) register(stream.useChannel('localTimeline', { ...params, withReplies: props.withReplies }));
-		if (useSocialSource) register(stream.useChannel('hybridTimeline', { ...params, withReplies: props.withReplies }));
+		if (useHomeSource && !useSocialSource) register(stream.useChannel('homeTimeline', { ...params, withReplies }));
+		if (useLocalSource && !useSocialSource) register(stream.useChannel('localTimeline', { ...params, withReplies }));
+		if (useSocialSource) register(stream.useChannel('hybridTimeline', { ...params, withReplies }));
 		if (props.customTimeline.useGlobal && ($i?.policies.gtlAvailable ?? false)) register(stream.useChannel('globalTimeline', params));
-		for (const listId of props.customTimeline.listIds) register(stream.useChannel('userList', { ...params, listId, withReplies: props.withReplies }));
+		for (const listId of props.customTimeline.listIds) register(stream.useChannel('userList', { ...params, listId, withReplies }));
 		for (const relayId of props.customTimeline.relayIds) register(stream.useChannel('relayTimeline', { relayId }));
 	} else if (props.src === 'antenna') {
 		if (props.antenna == null) return;
