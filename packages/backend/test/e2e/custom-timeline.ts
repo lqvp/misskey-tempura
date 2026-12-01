@@ -221,7 +221,7 @@ describe('CustomTimeline', () => {
 		const relayNote = await post(alice, { text: 'custom-timeline relay source' });
 		const redis = new Redis.Redis(loadConfig().redis);
 		try {
-			await redis.lpush(`list:relayTimeline:${relay.id}`, relayNote.id);
+			await redis.zadd(`zset:relayTimeline:${relay.id}`, Date.now(), relayNote.id);
 			const res = await api('notes/custom-timeline', {
 				relayIds: [relay.id],
 				includeKeywords: ['relay source'],

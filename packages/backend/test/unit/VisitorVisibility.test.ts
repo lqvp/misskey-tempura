@@ -84,16 +84,63 @@ describe('visitor visibility before limits', () => {
 			getQuery: () => 'subquery',
 			getParameters: () => ({}),
 		};
+		const packedInputs: any[][] = [];
 		const endpoint = new PollRecommendationEndpoint(
 			{ find: async () => rows } as any,
 			{ createQueryBuilder: () => makeQuery() } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
-			{ packMany: async (notes: any[]) => notes.filter(note => note.userHost !== 'blocked.example') } as any,
+			{ packMany: async (notes: any[]) => { packedInputs.push(notes); return notes.filter(note => note.userHost !== 'blocked.example'); } } as any,
 			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
 		);
 
 		expect(await endpoint.exec({ limit: 1, offset: 1, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([rows[3]]);
+		expect(packedInputs).toEqual([[rows[3]]]);
+	});
+
+	test('poll recommendations treat recursively blocked quotes as hidden without packing skipped notes', async () => {
+		const nestedBlocked = { id: 'nested', userHost: 'blocked.example' };
+		const middleQuote = { id: 'middle', userHost: null, renoteId: 'nested', renoteUserHost: null };
+		const quote = { id: 'quote', userHost: null, renoteId: 'middle', renoteUserHost: null };
+		const visibleNewer = { id: 'visible2', userHost: null };
+		const visibleOlder = { id: 'visible1', userHost: null };
+		const rows = [quote, visibleNewer, visibleOlder];
+		const allNotes = [...rows, middleQuote, nestedBlocked];
+		const makeQuery = (): any => {
+			const query: any = {
+				where: () => query,
+				andWhere: () => query,
+				orderBy: () => query,
+				limit: (value: number) => { query.limitValue = value; return query; },
+				offset: (value: number) => { query.offsetValue = value; return query; },
+				setParameters: () => query,
+				getMany: async () => rows.slice(query.offsetValue ?? 0, (query.offsetValue ?? 0) + query.limitValue).map(note => ({ noteId: note.id })),
+			};
+			return query;
+		};
+		const subQuery = {
+			select: () => subQuery,
+			where: () => subQuery,
+			getQuery: () => 'subquery',
+			getParameters: () => ({}),
+		};
+		const packedInputs: any[][] = [];
+		const endpoint = new PollRecommendationEndpoint(
+			{
+				find: async (options: any) => {
+					const ids = options.where.id.value as string[];
+					return allNotes.filter(note => ids.includes(note.id));
+				},
+			} as any,
+			{ createQueryBuilder: () => makeQuery() } as any,
+			{ createQueryBuilder: () => subQuery } as any,
+			{ createQueryBuilder: () => subQuery } as any,
+			{ packMany: async (notes: any[]) => { packedInputs.push(notes); return notes; } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+		);
+
+		expect(await endpoint.exec({ limit: 1, offset: 1, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([visibleOlder]);
+		expect(packedInputs).toEqual([[visibleOlder]]);
 	});
 
 	test.each(['public', 'home'])('feeds hide old %s notes demoted to followers-only', async visibility => {

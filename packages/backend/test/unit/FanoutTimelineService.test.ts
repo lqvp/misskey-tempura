@@ -3,75 +3,104 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { IdService } from '@/core/IdService.js';
 
-function makeService(initialIds: string[] = []) {
-	const list = [...initialIds];
+function compareIdsDesc(a: string, b: string): number {
+	return a === b ? 0 : a > b ? -1 : 1;
+}
+
+function makeService() {
+	const zset = new Map<string, number>();
+	const ascendingEntries = () => [...zset.entries()].sort(([aId, aScore], [bId, bScore]) =>
+		aScore === bScore ? (aId === bId ? 0 : aId < bId ? -1 : 1) : aScore - bScore);
+	const descendingIds = () => [...zset.entries()].sort(([aId, aScore], [bId, bScore]) =>
+		aScore === bScore ? compareIdsDesc(aId, bId) : bScore - aScore).map(([id]) => id);
 	const redis = {
-		lindex: async (_key: string, index: number) => index === -1 ? list.at(-1) ?? null : list[index] ?? null,
-		llen: async () => list.length,
-		lpos: async (_key: string, id: string) => list.indexOf(id) === -1 ? null : list.indexOf(id),
-		lrange: async () => [...list],
+		eval: async (_script: string, _keyCount: number, _key: string, score: string, id: string, maxlen: string) => {
+			if (zset.has(id)) return 0;
+			zset.set(id, Number(score));
+			const max = Number(maxlen);
+			const entries = ascendingEntries();
+			for (const [oldId] of entries.slice(0, Math.max(0, entries.length - max))) {
+				zset.delete(oldId);
+			}
+			return zset.has(id) ? 1 : 0;
+		},
+		zscore: async (_key: string, id: string) => zset.get(id)?.toString() ?? null,
+		zrevrange: async () => descendingIds(),
+		zrem: async (_key: string, id: string) => zset.delete(id) ? 1 : 0,
+		del: async () => zset.size,
+		lpos: async () => null,
+		lrange: async () => [],
 		pipeline: () => {
-			const commands: (() => void)[] = [];
+			const commands: [string, string[]][] = [];
 			const pipeline: any = {
-				lpush: (_key: string, id: string) => {
-					commands.push(() => list.unshift(id));
+				zrevrange: (key: string, start: number, stop: number) => {
+					commands.push(['zrevrange', [key, String(start), String(stop)]]);
 					return pipeline;
 				},
-				rpush: (_key: string, id: string) => {
-					commands.push(() => list.push(id));
+				lrange: (key: string, start: number, stop: number) => {
+					commands.push(['lrange', [key, String(start), String(stop)]]);
 					return pipeline;
 				},
-				ltrim: (_key: string, start: number, stop: number) => {
-					commands.push(() => {
-						const trimmed = list.slice(start, stop + 1);
-						list.splice(0, list.length, ...trimmed);
-					});
-					return pipeline;
-				},
-				exec: async () => {
-					for (const command of commands) command();
-					return [];
-				},
+				exec: async () => commands.map(([command]) => [null, command === 'zrevrange' ? descendingIds() : []]),
 			};
 			return pipeline;
 		},
 	};
 	const idService = new IdService({ id: 'aid' } as any);
 	return {
-		list,
+		zset,
 		service: new FanoutTimelineService(redis as any, idService),
 		idService,
 	};
 }
 
 describe('FanoutTimelineService', () => {
-	afterEach(() => {
-		vi.restoreAllMocks();
-	});
-
-	test('pushImmediate appends a late old note when the timeline has capacity', async () => {
-		vi.spyOn(Math, 'random').mockReturnValue(1);
-		const { list, service, idService } = makeService();
+	test('pushRelayImmediate stores a late old note when the timeline has capacity', async () => {
+		const { service, idService } = makeService();
 		const tailId = idService.gen(Date.now() - 1000 * 60 * 5);
 		const oldId = idService.gen(Date.now() - 1000 * 60 * 10);
-		list.push(tailId);
 
-		await expect(service.pushImmediate('relayTimeline:relay', oldId, 2)).resolves.toBe(true);
-		expect(list).toEqual([tailId, oldId]);
+		await expect(service.pushRelayImmediate('relayTimeline:relay', tailId, 2)).resolves.toBe(true);
+		await expect(service.pushRelayImmediate('relayTimeline:relay', oldId, 2)).resolves.toBe(true);
+		await expect(service.get('relayTimeline:relay')).resolves.toEqual([tailId, oldId]);
 	});
 
-	test('pushImmediate drops a late old note when the timeline is full', async () => {
-		vi.spyOn(Math, 'random').mockReturnValue(1);
-		const { list, service, idService } = makeService();
+	test('pushRelayImmediate drops a late old note when the timeline is full', async () => {
+		const { service, idService } = makeService();
 		const tailId = idService.gen(Date.now() - 1000 * 60 * 5);
 		const oldId = idService.gen(Date.now() - 1000 * 60 * 10);
-		list.push(tailId);
 
-		await expect(service.pushImmediate('relayTimeline:relay', oldId, 1)).resolves.toBe(false);
-		expect(list).toEqual([tailId]);
+		await expect(service.pushRelayImmediate('relayTimeline:relay', tailId, 1)).resolves.toBe(true);
+		await expect(service.pushRelayImmediate('relayTimeline:relay', oldId, 1)).resolves.toBe(false);
+		await expect(service.get('relayTimeline:relay')).resolves.toEqual([tailId]);
+	});
+
+	test('pushRelayImmediate keeps the newest notes when delayed deliveries arrive out of order', async () => {
+		const { service, idService } = makeService();
+		const now = Date.now() - 1000 * 60 * 10;
+		const newest = idService.gen(now + 1000 * 60 * 3);
+		const middle = idService.gen(now + 1000 * 60 * 2);
+		const delayedMiddle = idService.gen(now + 1000 * 60);
+		const oldest = idService.gen(now);
+
+		await expect(service.pushRelayImmediate('relayTimeline:relay', middle, 2)).resolves.toBe(true);
+		await expect(service.pushRelayImmediate('relayTimeline:relay', oldest, 2)).resolves.toBe(true);
+		await expect(service.pushRelayImmediate('relayTimeline:relay', delayedMiddle, 2)).resolves.toBe(true);
+		await expect(service.pushRelayImmediate('relayTimeline:relay', newest, 2)).resolves.toBe(true);
+
+		await expect(service.get('relayTimeline:relay')).resolves.toEqual([newest, middle]);
+	});
+
+	test('pushRelayImmediate rejects a duplicate delivery', async () => {
+		const { service, idService } = makeService();
+		const id = idService.gen();
+
+		await expect(service.pushRelayImmediate('relayTimeline:relay', id, 2)).resolves.toBe(true);
+		await expect(service.pushRelayImmediate('relayTimeline:relay', id, 2)).resolves.toBe(false);
+		await expect(service.exists('relayTimeline:relay', id)).resolves.toBe(true);
 	});
 });

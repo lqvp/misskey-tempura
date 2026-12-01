@@ -239,7 +239,7 @@ function lines(value: string): string[] {
 
 function validKeywords(value: string): boolean {
 	const keywords = lines(value);
-	return keywords.length <= KEYWORDS_MAX_COUNT && keywords.every(keyword => keyword.length <= KEYWORD_MAX_LENGTH);
+	return keywords.length <= KEYWORDS_MAX_COUNT && keywords.every(keyword => Array.from(keyword).length <= KEYWORD_MAX_LENGTH);
 }
 
 function draft(): CustomTimeline {
