@@ -9,10 +9,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@dragover.stop="onDragover"
 	@drop.stop="onDrop"
 >
-	<div v-if="editingMessage" :class="$style.editing">
-		<span><i class="ti ti-pencil"></i> {{ i18n.ts.edit }}</span>
-		<button class="_button" :class="$style.editingCancel" :title="i18n.ts.cancel" :aria-label="i18n.ts.cancel" @click="cancelEdit"><i class="ti ti-x"></i></button>
-	</div>
 	<XPostFormAttaches
 		v-model="files"
 		:showCounter="false"
@@ -20,6 +16,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		@changeSensitive="updateFileSensitive"
 		@changeName="updateFileName"
 	/>
+	<div v-if="editingMessage" :class="$style.editing">
+		<span><i class="ti ti-pencil"></i> {{ i18n.ts.edit }}</span>
+		<button class="_button" :class="$style.editingCancel" :title="i18n.ts.cancel" :aria-label="i18n.ts.cancel" @click="cancelEdit"><i class="ti ti-x"></i></button>
+	</div>
 	<textarea
 		ref="textareaEl"
 		v-model="text"
