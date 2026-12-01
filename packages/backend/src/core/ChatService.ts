@@ -16,7 +16,7 @@ import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { bindThis } from '@/decorators.js';
-import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomInvitationsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatMessage, MiChatRoom, MiChatRoomMembership, MiDriveFile, MiUser, MutingsRepository, UsersRepository } from '@/models/_.js';
+import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomInvitationsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatRoom, MiChatRoomMembership, MiDriveFile, MiUser, MutingsRepository, UsersRepository } from '@/models/_.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -28,6 +28,7 @@ import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { emojiRegex } from '@/misc/emoji-regex.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { MiChatMessage } from '@/models/ChatMessage.js';
 
 export class ChatMessageAccessError extends Error {}
 
@@ -402,16 +403,18 @@ export class ChatService {
 			throw new Error('content required');
 		}
 
-		await this.chatMessagesRepository.createQueryBuilder().update()
-			.set({
-				text,
-				fileId: params.file?.id ?? null,
-				updatedAt: new Date(),
-			})
-			.where('id = :id', { id: message.id })
-			.execute();
+		const updated = await this.db.transaction(async transactionalEntityManager => {
+			await transactionalEntityManager.createQueryBuilder().update(MiChatMessage)
+				.set({
+					text,
+					fileId: params.file?.id ?? null,
+					updatedAt: new Date(),
+				})
+				.where('id = :id', { id: message.id })
+				.execute();
 
-		const updated = await this.chatMessagesRepository.findOneByOrFail({ id: message.id });
+			return await transactionalEntityManager.findOneByOrFail(MiChatMessage, { id: message.id });
+		});
 		const packedMessage = message.toRoomId
 			? await this.chatEntityService.packMessageLiteForRoom(updated)
 			: await this.chatEntityService.packMessageLiteFor1on1(updated);
