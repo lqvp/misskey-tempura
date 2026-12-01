@@ -152,6 +152,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const keywordFiltering = includeKeywords.length > 0 || excludeKeywords.length > 0;
 
 			const useDateBounds = ps.sinceId == null && ps.untilId == null;
+			const ascending = (ps.sinceId != null || ps.sinceDate != null) && ps.untilId == null && ps.untilDate == null;
 			// 日時から採番されるIDは同じ時刻でも呼び出しごとに変わるため、
 			// 走査中に境界が動かないようリクエストごとに一度だけ採番する。
 			const sinceDateBoundary = useDateBounds && ps.sinceDate != null ? this.idService.gen(ps.sinceDate) : null;
@@ -243,7 +244,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const results: Packed<'Note'>[] = [];
 			let sinceId = ps.sinceId;
 			let untilId = ps.untilId;
-			const ascending = (ps.sinceId != null || ps.sinceDate != null) && ps.untilId == null && ps.untilDate == null;
 			const scanLimit = Math.min(100, Math.max(ps.limit * 2, 20));
 
 			// pack後の条件で落ちた分を補わないと、空ページが履歴終端として扱われる。
