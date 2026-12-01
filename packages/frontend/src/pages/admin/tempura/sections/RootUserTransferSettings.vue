@@ -31,17 +31,16 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import * as os from '@/os.js';
-import { ensureSignin } from '@/i.js';
+import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 const props = defineProps<{ meta: Misskey.Endpoints['admin/meta']['res'] }>();
 
-const $i = ensureSignin();
 const rootUserId = ref(props.meta.rootUserId);
 const rootUser = ref<Misskey.entities.UserDetailed | null>(null);
 const transferringRoot = ref(false);
-const isRootUser = computed(() => rootUserId.value === $i.id);
+const isRootUser = computed(() => rootUserId.value === $i?.id);
 
 async function fetchRootUser() {
 	if (rootUserId.value == null) return;
@@ -72,7 +71,7 @@ async function transferRoot() {
 		return;
 	}
 
-	if (user.id === $i.id) {
+	if (user.id === $i?.id) {
 		await os.alert({
 			type: 'error',
 			text: i18n.ts._serverSettings.transferRootUserCannotTransferToSelf,
