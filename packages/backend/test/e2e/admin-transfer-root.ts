@@ -7,8 +7,9 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'node:assert';
 import { beforeAll, describe, test } from 'vitest';
+import * as OTPAuth from 'otpauth';
 import { MiUser } from '@/models/_.js';
-import { api, initTestDb, role, signup } from '../utils.js';
+import { api, initTestDb, role, sendEnvUpdateRequest, signup } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('admin/transfer-root', () => {
@@ -19,6 +20,14 @@ describe('admin/transfer-root', () => {
 		root = await signup({ username: 'root_transfer_root' });
 		await waitForRootUserId(root, root.id);
 	}, 1000 * 60 * 2);
+
+	function otpToken(secret: string, timestamp?: number): string {
+		return OTPAuth.TOTP.generate({
+			secret: OTPAuth.Secret.fromBase32(secret),
+			digits: 6,
+			timestamp,
+		});
+	}
 
 	async function waitForRootUserId(user: misskey.entities.SignupResponse, expected: string): Promise<void> {
 		for (let i = 0; i < 1000; i++) {
@@ -143,6 +152,32 @@ describe('admin/transfer-root', () => {
 		const restored = await api('admin/transfer-root', { userId: root.id, password: 'test' }, winner);
 		assert.strictEqual(restored.status, 200);
 		assert.strictEqual(restored.body.rootUserId, root.id);
+	});
+
+	test('2FA有効時は正しいTOTPで root 権限を移譲できる', async () => {
+		const target = await signup({ username: 'tr_2fa_success' });
+		await sendEnvUpdateRequest({ key: 'MISSKEY_TEST_CHECK_DUPLICATED_TOTP', value: '1' });
+
+		try {
+			const register = await api('i/2fa/register', { password: 'test' }, root);
+			assert.strictEqual(register.status, 200);
+			const secret = register.body.secret;
+
+			const done = await api('i/2fa/done', { token: otpToken(secret) }, root);
+			assert.strictEqual(done.status, 200);
+
+			const nextStepTimestamp = (Math.floor(Date.now() / 30000) + 1) * 30000 + 1000;
+			const res = await api('admin/transfer-root', { userId: target.id, password: 'test', token: otpToken(secret, nextStepTimestamp) }, root);
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(res.body.rootUserId, target.id);
+
+			const restored = await api('admin/transfer-root', { userId: root.id, password: 'test' }, target);
+			assert.strictEqual(restored.status, 200);
+			assert.strictEqual(restored.body.rootUserId, root.id);
+		} finally {
+			await sendEnvUpdateRequest({ key: 'MISSKEY_TEST_CHECK_DUPLICATED_TOTP', value: '' });
+			await api('i/2fa/unregister', { password: 'test', token: '000000' }, root);
+		}
 	});
 
 	test('移行済みユーザーへは root 権限を移譲できない', async () => {
