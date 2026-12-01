@@ -201,12 +201,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						qb.where('note.renoteId IS NULL');
 						qb.orWhere(new Brackets(qb2 => {
 							qb2.where('note.text IS NOT NULL');
+							qb2.orWhere('note.cw IS NOT NULL');
+							qb2.orWhere('note.replyId IS NOT NULL');
 							qb2.orWhere('note.fileIds != \'{}\'');
 							qb2.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
 						}));
 					}));
 				} else if (ps.renoteFilter === 'only') {
-					query.andWhere('note."renoteId" IS NOT NULL AND note.text IS NULL AND note."fileIds" = \'{}\' AND NOT EXISTS (SELECT 1 FROM poll WHERE poll."noteId" = note.id)');
+					query.andWhere('note."renoteId" IS NOT NULL AND note.text IS NULL AND note.cw IS NULL AND note."replyId" IS NULL AND note."fileIds" = \'{}\' AND NOT EXISTS (SELECT 1 FROM poll WHERE poll."noteId" = note.id)');
 				}
 
 				// SQL はあくまで候補の事前絞り込みに使い、最終判定は pack 後の本文だけに対して行う。

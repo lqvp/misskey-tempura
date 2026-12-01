@@ -325,7 +325,7 @@ function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
 	const userIds = props.customTimeline.userIds ?? [];
 	if (userIds.length > 0 && !userIds.includes(note.userId)) return false;
 	const hasFiles = note.fileIds != null && note.fileIds.length > 0;
-	const isPureRenote = note.renoteId != null && note.text == null && !hasFiles && !note.poll;
+	const isPureRenote = note.renoteId != null && note.text == null && note.cw == null && note.replyId == null && !hasFiles && !note.poll;
 	const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
 	if (renoteFilter === 'exclude' && isPureRenote) return false;
 	if (renoteFilter === 'only' && !isPureRenote) return false;

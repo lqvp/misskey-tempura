@@ -60,6 +60,7 @@ describe('CustomTimeline', () => {
 		const bobNote = await post(bob, { text: 'custom-timeline type-filter target' });
 		const aliceNormal = await post(alice, { text: 'custom-timeline type-filter normal' });
 		const aliceRenote = await post(alice, { renoteId: bobNote.id });
+		const aliceCwQuote = await post(alice, { renoteId: bobNote.id, cw: 'custom-timeline type-filter cw quote' });
 		const aliceReply = await post(alice, { text: 'custom-timeline type-filter reply', replyId: bobNote.id });
 		const uploaded = await uploadFile(alice);
 		assert.ok(uploaded.body);
@@ -83,6 +84,7 @@ describe('CustomTimeline', () => {
 		assert.ok(renoteRes.body.some((note: misskey.entities.Note) => note.id === aliceRenote.id));
 		assert.ok(!renoteRes.body.some((note: misskey.entities.Note) => note.id === aliceNormal.id));
 		assert.ok(!renoteRes.body.some((note: misskey.entities.Note) => note.id === aliceReply.id));
+		assert.ok(!renoteRes.body.some((note: misskey.entities.Note) => note.id === aliceCwQuote.id));
 
 		const renoteExcludeRes = await api('notes/custom-timeline', {
 			useLocal: true,
@@ -92,6 +94,7 @@ describe('CustomTimeline', () => {
 		assert.strictEqual(renoteExcludeRes.status, 200);
 		assert.ok(renoteExcludeRes.body.some((note: misskey.entities.Note) => note.id === aliceNormal.id));
 		assert.ok(!renoteExcludeRes.body.some((note: misskey.entities.Note) => note.id === aliceRenote.id));
+		assert.ok(renoteExcludeRes.body.some((note: misskey.entities.Note) => note.id === aliceCwQuote.id));
 
 		const replyRes = await api('notes/custom-timeline', {
 			useLocal: true,
