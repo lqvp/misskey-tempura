@@ -31,7 +31,7 @@ const SAMPLE_RESULT: TlDigestResult = {
 		{
 			title: 'Storybook 10 の移行と動作確認',
 			summary: 'Storybook 10 へ更新したあとの起動手順と表示確認について活発に情報が交わされました。MSW を使った API モックの事例も共有されています。',
-			noteIds: ['story-result-1', 'story-result-2'],
+			noteIds: ['story-result-1', 'story-result-2', 'story-result-6', 'story-result-7', 'story-result-8', 'story-result-9', 'story-result-10'],
 			refs: [
 				{ seqId: 'n1', noteId: 'story-result-1', username: '@haru' },
 				{ seqId: 'n2', noteId: 'story-result-2', username: '@mio' },
