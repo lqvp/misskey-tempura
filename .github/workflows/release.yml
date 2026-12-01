@@ -124,6 +124,7 @@ jobs:
           fi
 
           {
+            echo "full_version=$VERSION"
             echo "tempura_part=$TEMPURA_PART"
             echo "tag_name=$TAG_NAME"
             echo "is_stable=$IS_STABLE"
@@ -168,15 +169,37 @@ jobs:
         id: release_pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_VERSION: ${{ steps.parse_version.outputs.full_version }}
           TAG_NAME: ${{ steps.parse_version.outputs.tag_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
 
-          # PRを作成・編集する前にorigin/developの先端を照合し、既に後続pushで進んでいた場合はPRを変更せず終了する
-          REMOTE_HEAD=$(git ls-remote --heads origin refs/heads/develop | awk '{print $1}')
-          if [ -z "$REMOTE_HEAD" ] || [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
-            echo "::error::origin/develop (${REMOTE_HEAD:-unknown}) does not match workflow commit (${GITHUB_SHA}); refusing to create or update release PR for a superseded commit. Trigger this workflow via workflow_dispatch on develop to check the latest commit."
+          # PRを作成・編集する前に最新のorigin/developを確認する。
+          # - 同一の安定版のまま後続コミットが進んでいれば、その最新先端(TARGET_HEAD)でPR作成・CI待機を引き継ぐ
+          # - -devへの取り消しや別バージョンへの変更・misskey-js不一致があれば、PRを変更せず中止する
+          git fetch origin develop
+          REMOTE_HEAD=$(git rev-parse FETCH_HEAD)
+          TARGET_HEAD="$GITHUB_SHA"
+          if [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
+            REMOTE_VERSION=$(git show "${REMOTE_HEAD}:package.json" 2>/dev/null | jq -r '.version // ""' || true)
+            if [ "$REMOTE_VERSION" != "$EXPECTED_VERSION" ]; then
+              echo "::error::origin/develop (${REMOTE_HEAD}) version is '${REMOTE_VERSION}' (expected '${EXPECTED_VERSION}'); refusing to create or update release PR for a superseded commit."
+              exit 1
+            fi
+            if REMOTE_MJS_PKG=$(git show "${REMOTE_HEAD}:packages/misskey-js/package.json" 2>/dev/null); then
+              REMOTE_MJS_VERSION=$(jq -r '.version // ""' <<<"$REMOTE_MJS_PKG" 2>/dev/null || true)
+              if [ "$REMOTE_MJS_VERSION" != "$EXPECTED_VERSION" ]; then
+                echo "::error::origin/develop (${REMOTE_HEAD}) packages/misskey-js/package.json version is '${REMOTE_MJS_VERSION}' (expected '${EXPECTED_VERSION}'); refusing to create or update release PR."
+                exit 1
+              fi
+            fi
+            echo "::notice::origin/develop advanced from ${GITHUB_SHA} to ${REMOTE_HEAD} with the same version (${EXPECTED_VERSION}); targeting ${REMOTE_HEAD}"
+            TARGET_HEAD="$REMOTE_HEAD"
+          fi
+
+          if [ -z "$TARGET_HEAD" ]; then
+            echo "::error::Failed to determine target head commit for origin/develop"
             exit 1
           fi
 
@@ -247,8 +270,8 @@ jobs:
           PR_URL=$(jq -r '.url // ""' <<<"$PR_JSON")
           PR_HEAD_SHA=$(jq -r '.headRefOid // ""' <<<"$PR_JSON")
 
-          if [ -z "$PR_HEAD_SHA" ] || [ "$PR_HEAD_SHA" != "$GITHUB_SHA" ]; then
-            echo "::error::Release PR #${PR_NUMBER} head (${PR_HEAD_SHA}) does not match workflow commit (${GITHUB_SHA}); develop has already moved ahead. Trigger this workflow via workflow_dispatch on develop to check the latest commit: ${PR_URL}"
+          if [ -z "$PR_HEAD_SHA" ] || [ "$PR_HEAD_SHA" != "$TARGET_HEAD" ]; then
+            echo "::error::Release PR #${PR_NUMBER} head (${PR_HEAD_SHA}) does not match target commit (${TARGET_HEAD}); develop has already moved ahead. Trigger this workflow via workflow_dispatch on develop to check the latest commit: ${PR_URL}"
             exit 1
           fi
 
@@ -609,7 +632,7 @@ jobs:
           for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
             # developブランチを最新化して切り替え
             git fetch origin develop
-            git checkout -B develop origin/develop
+            git checkout -B develop FETCH_HEAD
 
             # 現在のバージョンを取得
             CURRENT_VERSION=$(jq -r '.version // ""' package.json)
