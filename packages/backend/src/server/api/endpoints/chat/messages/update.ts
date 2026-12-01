@@ -93,13 +93,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (message.toUserId) {
-				const blocked = await this.userBlockingService.checkBlocked(message.toUserId, me.id);
+				const blocked = await this.userBlockingService.checkBlockedFromMaster(message.toUserId, me.id);
 				if (blocked) {
 					throw new ApiError(meta.errors.youHaveBeenBlocked);
 				}
 			} else if (message.toRoomId) {
-				const room = await this.chatService.findRoomById(message.toRoomId);
-				if (room == null || !(await this.chatService.isRoomMember(room, me.id))) {
+				if (!(await this.chatService.isRoomMemberFromMaster(message.toRoomId, me.id))) {
 					throw new ApiError(meta.errors.notRoomMember);
 				}
 			}

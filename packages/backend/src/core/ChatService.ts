@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { Brackets } from 'typeorm';
+import { Brackets, DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -54,6 +54,9 @@ export class ChatService {
 	constructor(
 		@Inject(DI.config)
 		private config: Config,
+
+		@Inject(DI.db)
+		private db: DataSource,
 
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
@@ -696,6 +699,25 @@ export class ChatService {
 		if (room.ownerId === userId) return true;
 		const membership = await this.chatRoomMembershipsRepository.findOneBy({ roomId: room.id, userId });
 		return membership != null;
+	}
+
+	@bindThis
+	public async isRoomMemberFromMaster(roomId: MiChatRoom['id'], userId: MiUser['id']) {
+		const runner = this.db.createQueryRunner('master');
+		try {
+			const room = await this.chatRoomsRepository.createQueryBuilder('room', runner)
+				.where('room.id = :roomId', { roomId })
+				.getOne();
+			if (room == null) return false;
+			if (room.ownerId === userId) return true;
+
+			const membership = await this.chatRoomMembershipsRepository.createQueryBuilder('membership', runner)
+				.where('membership.roomId = :roomId AND membership.userId = :userId', { roomId, userId })
+				.getOne();
+			return membership != null;
+		} finally {
+			await runner.release();
+		}
 	}
 
 	@bindThis
