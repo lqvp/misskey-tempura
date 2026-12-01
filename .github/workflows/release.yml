@@ -29,6 +29,7 @@ jobs:
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
+      queue: max
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -336,6 +337,7 @@ jobs:
               | ($workflows | sort_by(.id)) as $sorted_wfs
               | ($sorted_wfs | map({key: (.id | tostring), value: .}) | from_entries) as $wf_by_id
               | ($sorted_wfs | map(select(.check_suite_id != null) | {key: (.check_suite_id | tostring), value: .}) | from_entries) as $wf_by_suite
+              | $wf_by_id[$self_run_id] as $self_wf
               | ($runs
                   | map(
                       ([((.html_url // "") | capture("/actions/runs/(?<id>[0-9]+)(/|$)").id)?] | .[0]) as $run_id_str
@@ -344,7 +346,10 @@ jobs:
                           // (if (.suite_id // 0) != 0 then $wf_by_suite[.suite_id | tostring] else null end)
                         ) as $wf
                       | select(
-                          (($wf != null and $wf.path == ".github/workflows/release.yml")
+                          (($wf != null and (
+                              ("/" + (($wf.path // "") | split("@")[0]) | endswith("/.github/workflows/release.yml"))
+                              or ($self_wf != null and $wf.workflow_id == $self_wf.workflow_id)
+                            ))
                            or ($run_id_str != null and $run_id_str == $self_run_id)
                            or ($wf == null and .app_slug == "github-actions" and .name == $self_job))
                           | not
