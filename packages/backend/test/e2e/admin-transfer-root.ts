@@ -8,7 +8,8 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'node:assert';
 import { beforeAll, describe, test } from 'vitest';
 import type * as misskey from 'misskey-js';
-import { api, role, signup } from '../utils.js';
+import { MiUser } from '@/models/_.js';
+import { api, initTestDb, role, signup } from '../utils.js';
 
 describe('admin/transfer-root', () => {
 	let root: misskey.entities.SignupResponse;
@@ -122,5 +123,16 @@ describe('admin/transfer-root', () => {
 
 		const unregister = await api('i/2fa/unregister', { password: 'test', token: '000000' }, root);
 		assert.strictEqual(unregister.status, 204);
+	});
+
+	test('移行済みユーザーへは root 権限を移譲できない', async () => {
+		const target = await signup({ username: 'tr_moved_target' });
+		const db = await initTestDb(true);
+		await db.getRepository(MiUser).update({ id: target.id }, { movedToUri: 'https://example.com/users/moved' });
+		await db.destroy();
+
+		const res = await api('admin/transfer-root', { userId: target.id, password: 'test' }, root);
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual((res.body as any).error.code, 'INVALID_TARGET_USER');
 	});
 });

@@ -110,7 +110,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchUser);
 			}
 
-			if (user.host != null || user.isSuspended || user.isDeleted || !user.approved || user.username.includes('.')) {
+			if (user.host != null || user.isSuspended || user.isDeleted || !user.approved || user.username.includes('.') || user.movedToUri != null) {
 				throw new ApiError(meta.errors.invalidTargetUser);
 			}
 
