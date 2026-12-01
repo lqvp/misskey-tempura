@@ -14,7 +14,7 @@ import { components } from '@/components/index.js';
 import { DI } from '@/di.js';
 import { i18n } from '@/i18n.js';
 import { updateDeviceKind } from '@/utility/device-kind.js';
-import { excludeSearchIndexByPath, genSearchIndexes } from '@/utility/inapp-search.js';
+import { excludeSearchIndexById, excludeSearchIndexByPath, genSearchIndexes } from '@/utility/inapp-search.js';
 import { preferState } from '../setup.unit.js';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -435,6 +435,23 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 			{ id: 'b', parentId: 'a', label: 'B', keywords: [], texts: [] },
 		];
 		expect(excludeSearchIndexByPath(cyclic, ['/admin/tempura-admin'])).toHaveLength(2);
+	});
+
+	test('root以外向けフィルタでroot権限移譲の検索項目だけが除外される', async () => {
+		const { searchIndexes: rawIndexes } = await import('search-index:admin');
+		const indexed = genSearchIndexes(structuredClone(rawIndexes));
+		const filtered = excludeSearchIndexById(indexed, ['rootUserTransfer']);
+
+		expect(indexed.some((item) => item.id === 'rootUserTransfer')).toBe(true);
+		expect(filtered.some((item) => item.id === 'rootUserTransfer')).toBe(false);
+		expect(filtered).toHaveLength(indexed.length - 1);
+		expect(excludeSearchIndexById(indexed, [])).toBe(indexed);
+
+		const cyclic = [
+			{ id: 'a', parentId: 'b', label: 'A', keywords: [], texts: [] },
+			{ id: 'b', parentId: 'a', label: 'B', keywords: [], texts: [] },
+		];
+		expect(excludeSearchIndexById(cyclic, ['rootUserTransfer'])).toHaveLength(2);
 	});
 
 	test('search-index:admin が全33項目(ルート1+カテゴリ5+セクション27)を非循環・解決済みラベルで含む', async () => {

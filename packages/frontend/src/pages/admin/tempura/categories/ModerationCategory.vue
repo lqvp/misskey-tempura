@@ -22,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<SearchMarker :label="i18n.ts._contactForm._settings.title" icon="ti ti-mail" :keywords="['contact', 'form', 'inquiry', 'report']">
 				<ContactFormSettings :meta="meta"/>
 			</SearchMarker>
-			<SearchMarker :label="i18n.ts._serverSettings.rootUserTransfer" icon="ti ti-crown" :keywords="['root', 'transfer', 'privilege', 'security']">
+			<SearchMarker markerId="rootUserTransfer" :label="i18n.ts._serverSettings.rootUserTransfer" icon="ti ti-crown" :keywords="['root', 'transfer', 'privilege', 'security']">
 				<RootUserTransferSettings :meta="meta"/>
 			</SearchMarker>
 		</div>
