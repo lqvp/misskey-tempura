@@ -8,6 +8,7 @@ on:
       - develop
     paths:
       - 'package.json'
+      - 'packages/misskey-js/package.json'
 
 permissions:
   contents: write
@@ -24,28 +25,71 @@ jobs:
     # CI待ちの上限(60分)に、PR作成などの前後処理の余裕を加えた値
     timeout-minutes: 90
     # 同じブランチの実行を直列化する。待機中の実行は打ち切らない
+    # (masterとdevelopを同一グループにすると、develop待機中に後続のdevelop pushで待機中のmaster公開がキャンセルされうるためブランチ単位を維持する)
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4.3.0
+        uses: actions/checkout@v7.0.1
         with:
+          # BEFORE_SHAとのバージョン比較およびdevelopブランチ更新に必要
           fetch-depth: 0
           # developブランチへのバージョン更新のpushに必要
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Parse version from package.json
         id: parse_version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
+          set -euo pipefail
+
+          # master / develop 以外のブランチ（featureブランチからのworkflow_dispatch等）は拒否する
+          if [ "$GITHUB_REF" != "refs/heads/master" ] && [ "$GITHUB_REF" != "refs/heads/develop" ]; then
+            echo "::error::Unsupported ref '${GITHUB_REF}'. This workflow only supports refs/heads/master and refs/heads/develop."
+            exit 1
+          fi
+
           # package.jsonからバージョンを取得
-          VERSION=$(jq -r .version package.json)
+          VERSION=$(jq -r '.version // ""' package.json)
           echo "Full Version: $VERSION"
 
-          # 'tempura-X.X.X' の部分を抽出（より厳密な正規表現）
-          TEMPURA_PART=$(echo "$VERSION" | sed -n 's/.*tempura-\([0-9]\+\.[0-9]\+\.[0-9]\+[^[:space:]]*\).*/\1/p')
-          if [ -z "$TEMPURA_PART" ]; then
-            echo "::notice::No tempura version found in $VERSION, skipping release creation"
+          MISSKEY_JS_VERSION=""
+          if [ -f "packages/misskey-js/package.json" ]; then
+            MISSKEY_JS_VERSION=$(jq -r '.version // ""' packages/misskey-js/package.json)
+          fi
+
+          # pushイベント時は直前コミットとpackage.json / misskey-jsのversionを比較し、どちらも変更がなければスキップする
+          if [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            if PREV_PKG=$(git show "${BEFORE_SHA}:package.json" 2>/dev/null); then
+              PREVIOUS_VERSION=$(jq -r '.version // ""' <<<"$PREV_PKG" 2>/dev/null || true)
+              MISSKEY_JS_UNCHANGED=true
+              if [ -f "packages/misskey-js/package.json" ]; then
+                if PREV_MJS_PKG=$(git show "${BEFORE_SHA}:packages/misskey-js/package.json" 2>/dev/null); then
+                  PREVIOUS_MJS_VERSION=$(jq -r '.version // ""' <<<"$PREV_MJS_PKG" 2>/dev/null || true)
+                  if [ "$PREVIOUS_MJS_VERSION" != "$MISSKEY_JS_VERSION" ]; then
+                    MISSKEY_JS_UNCHANGED=false
+                  fi
+                else
+                  MISSKEY_JS_UNCHANGED=false
+                fi
+              fi
+              if [ -n "$VERSION" ] && [ "$PREVIOUS_VERSION" = "$VERSION" ] && [ "$MISSKEY_JS_UNCHANGED" = "true" ]; then
+                echo "::notice::package.json version did not change ($VERSION), skipping release"
+                echo "skip_release=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+          fi
+
+          # 末尾の 'tempura-X.Y.Z' または 'tempura-X.Y.Z-prerelease' を厳密に抽出
+          TEMPURA_REGEX='^[^[:space:]]+-tempura-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$'
+          if [[ "$VERSION" =~ $TEMPURA_REGEX ]]; then
+            TEMPURA_PART="${BASH_REMATCH[1]}"
+          else
+            echo "::notice::No valid tempura version found in '$VERSION', skipping release creation"
             echo "skip_release=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -53,10 +97,9 @@ jobs:
 
           # タグ名を設定
           TAG_NAME="v$TEMPURA_PART"
-          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
 
-          # -dev が含まれているかでstableかbetaかを判断
-          if [[ "$TEMPURA_PART" == *"-dev"* ]]; then
+          # ハイフン付きのプレリリースサフィックス（-dev, -rc.1, -beta.1 等）があれば非stableとする
+          if [[ "$TEMPURA_PART" == *-* ]]; then
             IS_STABLE=false
             RELEASE_NAME="Beta Release: $TEMPURA_PART"
           else
@@ -64,27 +107,51 @@ jobs:
             RELEASE_NAME="Stable Release: $TEMPURA_PART"
           fi
 
-          echo "is_stable=$IS_STABLE" >> "$GITHUB_OUTPUT"
-          echo "release_name=$RELEASE_NAME" >> "$GITHUB_OUTPUT"
-          echo "skip_release=false" >> "$GITHUB_OUTPUT"
-          echo "current_branch=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          # masterブランチからはbeta/プレリリースを公開しない
+          if [ "$GITHUB_REF_NAME" = "master" ] && [ "$IS_STABLE" = "false" ]; then
+            echo "::notice::Non-stable version ($TEMPURA_PART) on master branch cannot be released, skipping"
+            echo "skip_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # misskey-jsのpackage.jsonが存在する場合、ルートpackage.jsonとのバージョン一致を検証する
+          if [ -f "packages/misskey-js/package.json" ]; then
+            if [ "$MISSKEY_JS_VERSION" != "$VERSION" ]; then
+              echo "::error::Version mismatch: package.json has '${VERSION}' but packages/misskey-js/package.json has '${MISSKEY_JS_VERSION}'"
+              exit 1
+            fi
+          fi
+
+          {
+            echo "tempura_part=$TEMPURA_PART"
+            echo "tag_name=$TAG_NAME"
+            echo "is_stable=$IS_STABLE"
+            echo "release_name=$RELEASE_NAME"
+            echo "skip_release=false"
+            echo "current_branch=$GITHUB_REF_NAME"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Check if tag already exists
         if: steps.parse_version.outputs.skip_release != 'true'
         id: check_tag
+        env:
+          TAG_NAME: ${{ steps.parse_version.outputs.tag_name }}
         run: |
-          TAG_NAME="${{ steps.parse_version.outputs.tag_name }}"
+          set -euo pipefail
 
-          # リモートからタグ情報を取得
-          git fetch --tags
+          # git fetch --tags は強制更新されたタグで失敗しうるため、リモートを直接照会する
+          rc=0
+          git ls-remote --exit-code --tags origin "refs/tags/${TAG_NAME}" >/dev/null || rc=$?
 
-          # タグが既に存在するかチェック
-          if git rev-parse "refs/tags/$TAG_NAME" >/dev/null 2>&1; then
+          if [ "$rc" -eq 0 ]; then
             echo "::notice::Tag $TAG_NAME already exists, skipping release creation"
             echo "tag_exists=true" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$rc" -eq 2 ]; then
             echo "::notice::Tag $TAG_NAME does not exist, proceeding with release creation"
             echo "tag_exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Failed to query remote tag '${TAG_NAME}' (git ls-remote exit code: ${rc})"
+            exit "$rc"
           fi
 
       # developブランチからstableリリースの場合、masterへ直接マージせずリリースPRを作る。
@@ -103,12 +170,19 @@ jobs:
           TAG_NAME: ${{ steps.parse_version.outputs.tag_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          set -euo pipefail
+
           PR_TITLE="Release: ${TAG_NAME}"
-          PR_BODY="Release PR for ${TAG_NAME}, created by the Auto Release workflow (${RUN_URL}).
-
-          The workflow waits for CI on the head commit and leaves this PR open. Merge it manually once CI is green; the push to master then publishes the release.
-
-          Note: the workflow waits for every commit status, so Chromatic UI Tests may keep it waiting (pending) until the Chromatic build is reviewed and approved by a human."
+          MARKER_START="<!-- auto-release-pr-info:start -->"
+          MARKER_END="<!-- auto-release-pr-info:end -->"
+          INFO_BLOCK=$(printf '%s\n' \
+            "$MARKER_START" \
+            "Release PR for ${TAG_NAME}, created by the Auto Release workflow (${RUN_URL})." \
+            "" \
+            "The workflow waits for CI on the head commit and leaves this PR open. Merge it manually once CI is green; the push to master then publishes the release." \
+            "" \
+            "Note: the workflow waits for GitHub Actions checks and commit statuses on the head commit, while ignoring Chromatic's manual/plan-limited \`UI Review\` and \`UI Tests\` commit statuses." \
+            "$MARKER_END")
 
           # ブランチ名だけでは同名ブランチを持つforkのPRを拾いうるため、
           # head側のリポジトリ(owner/name)も一致するPRだけを再利用の対象にする
@@ -126,6 +200,29 @@ jobs:
 
           if [ -n "$EXISTING_PR" ]; then
             echo "::notice::Reusing open release PR #$EXISTING_PR"
+            # 既存PRに書かれた手動メモやDevin Review等のセクションを保持し、マーカー間のみ置換する
+            EXISTING_BODY_JSON=$(gh pr view "$EXISTING_PR" --json body)
+            PR_BODY=$(jq -r \
+              --arg start "$MARKER_START" \
+              --arg end "$MARKER_END" \
+              --arg block "$INFO_BLOCK" '
+              (.body // "") as $body
+              | ($body | index($start)) as $s
+              | if $s != null then
+                  ($body[($s + ($start | length)):] | index($end)) as $e_rel
+                  | if $e_rel != null then
+                      $body[:$s] + $block + $body[($s + ($start | length) + $e_rel + ($end | length)):]
+                    elif ($body | gsub("[[:space:]]"; "") | length) == 0 then
+                      $block
+                    else
+                      $block + "\n\n" + $body
+                    end
+                elif ($body | gsub("[[:space:]]"; "") | length) == 0 then
+                  $block
+                else
+                  $block + "\n\n" + $body
+                end
+            ' <<<"$EXISTING_BODY_JSON")
             gh pr edit "$EXISTING_PR" --title "$PR_TITLE" --body "$PR_BODY"
             PR_REF="$EXISTING_PR"
           else
@@ -133,24 +230,34 @@ jobs:
               --base master \
               --head develop \
               --title "$PR_TITLE" \
-              --body "$PR_BODY")
+              --body "$INFO_BLOCK")
             echo "::notice::Created release PR $PR_REF"
           fi
 
           PR_JSON=$(gh pr view "$PR_REF" --json number,url,headRefOid)
+          PR_NUMBER=$(jq -r '.number // ""' <<<"$PR_JSON")
+          PR_URL=$(jq -r '.url // ""' <<<"$PR_JSON")
+          PR_HEAD_SHA=$(jq -r '.headRefOid // ""' <<<"$PR_JSON")
+
+          if [ -z "$PR_HEAD_SHA" ] || [ "$PR_HEAD_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::Release PR #${PR_NUMBER} head (${PR_HEAD_SHA}) does not match workflow commit (${GITHUB_SHA}); develop has already moved ahead. Trigger this workflow via workflow_dispatch on develop to check the latest commit: ${PR_URL}"
+            exit 1
+          fi
+
           {
             echo "created=true"
-            echo "number=$(jq -r .number <<<"$PR_JSON")"
-            echo "url=$(jq -r .url <<<"$PR_JSON")"
-            echo "head_sha=$(jq -r .headRefOid <<<"$PR_JSON")"
+            echo "number=$PR_NUMBER"
+            echo "url=$PR_URL"
+            echo "head_sha=$PR_HEAD_SHA"
           } >> "$GITHUB_OUTPUT"
 
-      # リリースPRのheadコミットに付いた既存のpush CIを待つ。PRは成功・失敗どちらでも開いたままにする。
-      # - このジョブ自身(github.job)のcheck runは、過去の実行分も含めて待機対象から除外する
-      # - 同名のcheck runが複数ある(再実行)場合は、idが最大の最新のrunだけを評価し、古い失敗では落とさない
-      # - 必須チェックは「存在して成功」であること。未登録のうちは待ち続ける
-      # - それ以外の登録済みcheck/statusは完了を待ち、skipped/neutralは許容し、失敗系は即失敗にする
-      # - 完了済みで同一内容のスナップショットが連続して得られたら成功とする
+      # リリースPRのheadコミットに付いた既存のCIを待つ。PRは成功・失敗どちらでも開いたままにする。
+      # - 自身のワークフロー(.github/workflows/release.yml / github.run_id / github.job)およびコミット検証以外のイベント(workflow_run / issue_comment 等)由来のcheckは除外する
+      # - アプリ・ワークフロー・イベント・ジョブ名単位でグルーピングし、同一グループの再実行のみ最新idを採用する
+      # - 必須チェックは「存在してsuccess」であること。未登録のうちは待ち、完了済みでsuccess以外(skipped/neutral等)なら即失敗にする
+      # - その他のチェックはsuccess/skipped/neutralのみ許容し、それ以外(nullや未知値含む)は即失敗にする
+      # - Chromaticの手動/プラン制限対象(UI Review / UI Tests)はcommit statusおよび外部check runから除外してログ出力し、それ以外はsuccessのみ通過させる
+      # - 各反復および成功確定直前にPRがOPENかつheadRefOid不変であることを確認する
       - name: Wait for release PR CI
         if: steps.release_pr.outputs.created == 'true'
         id: wait_release_ci
@@ -159,11 +266,13 @@ jobs:
           HEAD_SHA: ${{ steps.release_pr.outputs.head_sha }}
           PR_NUMBER: ${{ steps.release_pr.outputs.number }}
           PR_URL: ${{ steps.release_pr.outputs.url }}
-          SELF_CHECK_NAME: ${{ github.job }}
+          SELF_RUN_ID: ${{ github.run_id }}
+          SELF_JOB: ${{ github.job }}
         run: |
-          set -uo pipefail
+          set -euo pipefail
 
           REQUIRED_JSON='["Production build","check-spdx-license-id"]'
+          IGNORED_EXTERNAL_JSON='["UI Review","UI Tests"]'
           POLL_INTERVAL=30
           TIMEOUT_SECONDS=3600
           STABLE_REQUIRED=2
@@ -173,33 +282,123 @@ jobs:
           WORK_DIR=$(mktemp -d) || { echo "::error::Failed to create a temporary directory"; exit 1; }
           trap 'rm -rf -- "${WORK_DIR:?}"' EXIT
 
-          # 1回分のスナップショットを評価し、state/failed/pending/missing_required/fingerprintをJSONで返す
+          # PRがOPENかつheadコミットが変わっていないかを確認する
+          # 戻り値: 0=正常, 1=一時的なAPI/読み取り失敗(再試行), 2=クローズ・マージまたはhead変更(即終了)
+          check_pr_open_and_head() {
+            local pr_meta current_state current_head
+            if ! pr_meta=$(gh pr view "$PR_NUMBER" --json state,headRefOid 2> "$WORK_DIR/gh.err"); then
+              { head -c 300 "$WORK_DIR/gh.err"; printf '\n'; } >&2
+              return 1
+            fi
+            if ! current_state=$(jq -r '.state // ""' <<<"$pr_meta" 2> "$WORK_DIR/jq.err") || \
+               ! current_head=$(jq -r '.headRefOid // ""' <<<"$pr_meta" 2> "$WORK_DIR/jq.err") || \
+               [ -z "$current_state" ] || [ -z "$current_head" ]; then
+              { head -c 300 "$WORK_DIR/jq.err"; printf '\n'; } >&2
+              return 1
+            fi
+            if [ "$current_state" != "OPEN" ]; then
+              echo "::error::Release PR #${PR_NUMBER} is no longer open (state=${current_state}); stopping CI wait: ${PR_URL}"
+              return 2
+            fi
+            if [ "$current_head" != "$HEAD_SHA" ]; then
+              echo "::error::Release PR #${PR_NUMBER} head moved from ${HEAD_SHA} to ${current_head} while waiting for CI; not marking it ready. Trigger this workflow via workflow_dispatch on develop to check the new head: ${PR_URL}"
+              return 2
+            fi
+            return 0
+          }
+
+          # 1回分のスナップショットを評価し、state/failed/pending/missing_required/ignored_statuses/fingerprintをJSONで返す
           # 戻り値: 0=成功, 1=API読み取りの失敗(一時的な可能性があるので再試行), 2=ローカルの評価失敗(jq等)
           evaluate() {
             gh api --paginate \
               "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs?per_page=100" \
-              --jq '.check_runs[] | {id, name, status, conclusion}' \
-              > "$WORK_DIR/runs.jsonl" 2> "$WORK_DIR/gh.err" || { head -c 300 "$WORK_DIR/gh.err" >&2; return 1; }
+              --jq '(.check_runs // [])[] | {id, name, status, conclusion, html_url: (.html_url // ""), app_slug: (.app.slug // ""), app_id: (.app.id // 0), suite_id: (.check_suite.id // 0)}' \
+              > "$WORK_DIR/runs.jsonl" 2> "$WORK_DIR/gh.err" || { { head -c 300 "$WORK_DIR/gh.err"; printf '\n'; } >&2; return 1; }
             gh api --paginate \
               "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/statuses?per_page=100" \
               --jq '.[] | {id, context, state, created_at}' \
-              > "$WORK_DIR/statuses.jsonl" 2> "$WORK_DIR/gh.err" || { head -c 300 "$WORK_DIR/gh.err" >&2; return 1; }
+              > "$WORK_DIR/statuses.jsonl" 2> "$WORK_DIR/gh.err" || { { head -c 300 "$WORK_DIR/gh.err"; printf '\n'; } >&2; return 1; }
+            gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&per_page=100" \
+              --jq '(.workflow_runs // [])[] | {id, workflow_id, path, event, check_suite_id}' \
+              > "$WORK_DIR/workflows.jsonl" 2> "$WORK_DIR/gh.err" || { { head -c 300 "$WORK_DIR/gh.err"; printf '\n'; } >&2; return 1; }
 
             jq -n \
               --slurpfile runs "$WORK_DIR/runs.jsonl" \
               --slurpfile statuses "$WORK_DIR/statuses.jsonl" \
+              --slurpfile workflows "$WORK_DIR/workflows.jsonl" \
               --argjson required "$REQUIRED_JSON" \
-              --arg self "$SELF_CHECK_NAME" '
-              ["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"] as $bad
-              | ($runs | map(select(.name != $self))
-                  | group_by(.name) | map(sort_by(.id) | last)) as $r
-              | ($statuses | group_by(.context) | map(sort_by([.created_at, .id]) | last)) as $s
-              | ([$r[] | select(.status == "completed" and (.conclusion as $c | ($bad | index($c)) != null)) | .name]
-                  + [$s[] | select(.state == "error" or .state == "failure") | .context]) as $failed
+              --argjson ignored_external "$IGNORED_EXTERNAL_JSON" \
+              --arg self_run_id "$SELF_RUN_ID" \
+              --arg self_job "$SELF_JOB" '
+              ["success", "skipped", "neutral"] as $ok
+              | ["push", "pull_request", "pull_request_target", "workflow_dispatch"] as $commit_events
+              | ($workflows | sort_by(.id)) as $sorted_wfs
+              | ($sorted_wfs | map({key: (.id | tostring), value: .}) | from_entries) as $wf_by_id
+              | ($sorted_wfs | map(select(.check_suite_id != null) | {key: (.check_suite_id | tostring), value: .}) | from_entries) as $wf_by_suite
+              | ($runs
+                  | map(
+                      ([((.html_url // "") | capture("/actions/runs/(?<id>[0-9]+)(/|$)").id)?] | .[0]) as $run_id_str
+                      | (
+                          (if $run_id_str != null then $wf_by_id[$run_id_str] else null end)
+                          // (if (.suite_id // 0) != 0 then $wf_by_suite[.suite_id | tostring] else null end)
+                        ) as $wf
+                      | select(
+                          (($wf != null and $wf.path == ".github/workflows/release.yml")
+                           or ($run_id_str != null and $run_id_str == $self_run_id)
+                           or ($wf == null and .app_slug == "github-actions" and .name == $self_job))
+                          | not
+                        )
+                      | select($wf == null or (($commit_events | index($wf.event)) != null))
+                      | {
+                          id,
+                          name,
+                          status,
+                          conclusion,
+                          app_slug,
+                          is_gha: ($wf != null or .app_slug == "github-actions"),
+                          group_key: [
+                            (if .app_slug != "" then .app_slug else (.app_id | tostring) end),
+                            (if $wf != null then "wf:\($wf.workflow_id):\($wf.event)" else "ext" end),
+                            .name
+                          ]
+                        }
+                    )
+                  | group_by(.group_key)
+                  | map(sort_by(.id) | last)
+                ) as $all_runs
+              | [$all_runs[] | select((.is_gha | not) and (.name as $n | ($ignored_external | index($n)) != null))] as $ignored_r
+              | [$all_runs[] | select(((.is_gha | not) and (.name as $n | ($ignored_external | index($n)) != null)) | not)] as $r
+              | ($statuses
+                  | group_by(.context)
+                  | map(sort_by([.created_at, .id]) | last)
+                ) as $all_statuses
+              | [$all_statuses[] | select(.context as $ctx | ($ignored_external | index($ctx)) != null)] as $ignored_s
+              | [$all_statuses[] | select(.context as $ctx | ($ignored_external | index($ctx)) == null)] as $s
+              | ([$required[]
+                  | . as $n
+                  | [$r[] | select(.is_gha and .name == $n)] as $m
+                  | select(($m | length) == 0)
+                  | $n
+                ]) as $missing
+              | ([$required[]
+                  | . as $n
+                  | [$r[] | select(.is_gha and .name == $n)] as $m
+                  | select(
+                      ($m | length) > 0
+                      and all($m[]; .status == "completed")
+                      and (any($m[]; .conclusion == "success") | not)
+                      and all($m[]; (.conclusion as $c | ($ok | index($c)) != null))
+                    )
+                  | "\($n) (required: \([$m[] | (.conclusion // "null")] | unique | join(",")))"
+                ]) as $failed_required
+              | ([$r[] | select(.status == "completed" and (.conclusion as $c | ($ok | index($c)) == null)) | "\(.name) (\(.conclusion // "null"))"]
+                  + $failed_required
+                  + [$s[] | select(.state != "success" and .state != "pending") | "\(.context) (\(.state // "null"))"]
+                ) as $failed
               | ([$r[] | select(.status != "completed") | .name]
-                  + [$s[] | select(.state == "pending") | .context]) as $pending
-              | ([$required[] | . as $n
-                  | select(([$r[] | select(.name == $n and .status == "completed" and .conclusion == "success")] | length) == 0)]) as $missing
+                  + [$s[] | select(.state == "pending") | .context]
+                ) as $pending
               | {
                   state: (if ($failed | length) > 0 then "failed"
                           elif ($pending | length) > 0 or ($missing | length) > 0 then "pending"
@@ -207,22 +406,46 @@ jobs:
                   failed: $failed,
                   pending: $pending,
                   missing_required: $missing,
-                  fingerprint: ([$r[] | "check:\(.name):\(.status):\(.conclusion)"]
-                                 + [$s[] | "status:\(.context):\(.state)"] | sort | join("|"))
-                }' 2> "$WORK_DIR/jq.err" || { head -c 300 "$WORK_DIR/jq.err" >&2; return 2; }
+                  ignored: (
+                    [$ignored_s[] | "status:\(.context):\(.state // "null")"]
+                    + [$ignored_r[] | "check:\(.name):\(.status):\(.conclusion // "null")"]
+                  ),
+                  fingerprint: (
+                    [$r[] | "check:\(.group_key | tojson):\(.status):\(.conclusion // "null")"]
+                    + [$s[] | "status:\(.context):\(.state // "null")"]
+                    | sort | join("|")
+                  )
+                }' 2> "$WORK_DIR/jq.err" || { { head -c 300 "$WORK_DIR/jq.err"; printf '\n'; } >&2; return 2; }
           }
 
           stable=0
           last_fingerprint=""
           local_errors=0
           while true; do
+            # 各反復でPRのOPEN状態とheadコミットを監視し、クローズ・マージや更新を早期検出する
+            pr_rc=0
+            check_pr_open_and_head || pr_rc=$?
+            if [ "$pr_rc" -eq 2 ]; then
+              exit 1
+            elif [ "$pr_rc" -ne 0 ]; then
+              echo "::warning::Failed to read state/head of release PR #${PR_NUMBER}; retrying"
+              stable=0
+              last_fingerprint=""
+              if [ "$SECONDS" -ge "$TIMEOUT_SECONDS" ]; then
+                echo "::error::Timed out after ${TIMEOUT_SECONDS}s waiting for CI on release PR head ${HEAD_SHA}. The PR stays open: ${PR_URL}"
+                exit 1
+              fi
+              sleep "$POLL_INTERVAL"
+              continue
+            fi
+
             eval_rc=0
             result=$(evaluate) || eval_rc=$?
             if [ "$eval_rc" -eq 0 ]; then
               local_errors=0
               state=$(jq -r .state <<<"$result")
               fingerprint=$(jq -r .fingerprint <<<"$result")
-              echo "[${SECONDS}s] state=${state} failed=$(jq -c .failed <<<"$result") pending=$(jq -c .pending <<<"$result") missing_required=$(jq -c .missing_required <<<"$result")"
+              echo "[${SECONDS}s] state=${state} failed=$(jq -c .failed <<<"$result") pending=$(jq -c .pending <<<"$result") missing_required=$(jq -c .missing_required <<<"$result") ignored=$(jq -c .ignored <<<"$result")"
 
               case "$state" in
                 failed)
@@ -237,17 +460,18 @@ jobs:
                   fi
                   last_fingerprint="$fingerprint"
                   if [ "$stable" -ge "$STABLE_REQUIRED" ]; then
-                    # 成功を宣言する直前にPRのheadを読み直し、待機中にdevelopが進んでいたら成功扱いにしない
-                    if ! CURRENT_HEAD=$(gh pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid) || [ -z "$CURRENT_HEAD" ]; then
-                      echo "::warning::Failed to re-read the head of release PR #${PR_NUMBER}; retrying"
-                      stable=0
-                      last_fingerprint=""
-                    elif [ "$CURRENT_HEAD" != "$HEAD_SHA" ]; then
-                      echo "::error::Release PR #${PR_NUMBER} head moved from ${HEAD_SHA} to ${CURRENT_HEAD} while waiting for CI; not marking it ready. Re-run the workflow to check the new head: ${PR_URL}"
-                      exit 1
-                    else
+                    # 成功を宣言する直前にPRのstateとheadを読み直し、評価中の状態変化を検出する
+                    final_pr_rc=0
+                    check_pr_open_and_head || final_pr_rc=$?
+                    if [ "$final_pr_rc" -eq 0 ]; then
                       echo "::notice::CI passed on release PR head ${HEAD_SHA}. Merge the PR manually to publish: ${PR_URL}"
                       exit 0
+                    elif [ "$final_pr_rc" -eq 2 ]; then
+                      exit 1
+                    else
+                      echo "::warning::Failed to re-read state/head of release PR #${PR_NUMBER}; retrying"
+                      stable=0
+                      last_fingerprint=""
                     fi
                   fi
                   ;;
@@ -285,17 +509,21 @@ jobs:
           steps.parse_version.outputs.skip_release != 'true' &&
           steps.check_tag.outputs.tag_exists != 'true' &&
           steps.parse_version.outputs.is_stable == 'true' &&
+          steps.parse_version.outputs.current_branch == 'master' &&
           steps.release_pr.outputs.created != 'true'
         id: generate_stable_notes
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NEW_TAG: ${{ steps.parse_version.outputs.tag_name }}
           # タグが指すコミット(マージ済みのmaster)を明示する
           TARGET_COMMITISH: ${{ github.sha }}
         run: |
-          # プレリリースではない、最新のリリースのタグ名を取得
+          set -euo pipefail
+
+          # ドラフト・プレリリースではない、最新のリリースのタグ名を取得
           PREVIOUS_STABLE_TAG=$(gh release list \
-            --repo ${{ github.repository }} \
+            --repo "$GITHUB_REPOSITORY" \
+            --exclude-drafts \
             --exclude-pre-releases \
             --limit 1 \
             --json tagName \
@@ -305,31 +533,34 @@ jobs:
 
           # リリースノートを生成
           if [ -n "$PREVIOUS_STABLE_TAG" ]; then
-            GENERATED_NOTES=$(gh api repos/${{ github.repository }}/releases/generate-notes \
+            GENERATED_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
               -f tag_name="$NEW_TAG" \
               -f target_commitish="$TARGET_COMMITISH" \
               -f previous_tag_name="$PREVIOUS_STABLE_TAG" \
-              --jq '.body')
+              --jq '.body // ""')
           else
             # 初回リリースの場合
-            GENERATED_NOTES=$(gh api repos/${{ github.repository }}/releases/generate-notes \
+            GENERATED_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
               -f tag_name="$NEW_TAG" \
               -f target_commitish="$TARGET_COMMITISH" \
-              --jq '.body')
+              --jq '.body // ""')
           fi
 
-          # マルチライン出力の安全な設定
+          # マルチライン出力の安全な設定（開始・終了で同一のランダム区切りを使用）
+          EOF_DELIMITER="EOF_DELIMITER_$(openssl rand -hex 16)"
           {
-            echo "notes<<EOF_DELIMITER_$(date +%s)"
-            echo "$GENERATED_NOTES"
-            echo "EOF_DELIMITER_$(date +%s)"
+            printf 'notes<<%s\n' "$EOF_DELIMITER"
+            printf '%s\n' "$GENERATED_NOTES"
+            printf '%s\n' "$EOF_DELIMITER"
           } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         if: |
           steps.parse_version.outputs.skip_release != 'true' &&
           steps.check_tag.outputs.tag_exists != 'true' &&
-          steps.release_pr.outputs.created != 'true'
+          steps.release_pr.outputs.created != 'true' &&
+          ((steps.parse_version.outputs.is_stable == 'true' && steps.parse_version.outputs.current_branch == 'master') ||
+           (steps.parse_version.outputs.is_stable == 'false' && steps.parse_version.outputs.current_branch == 'develop'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.parse_version.outputs.tag_name }}
@@ -337,67 +568,118 @@ jobs:
           # 実行中に後続のpushがあるとbetaタグがバージョン更新コミット以外を指してしまう
           target_commitish: ${{ github.sha }}
           name: ${{ steps.parse_version.outputs.release_name }}
-          body: ${{ steps.generate_stable_notes.outputs.notes || 'This is a beta (development) release.' }}
+          body: ${{ steps.parse_version.outputs.is_stable == 'true' && (steps.generate_stable_notes.outputs.notes || format('Stable release {0}.', steps.parse_version.outputs.tag_name)) || 'This is a beta (development) release.' }}
           prerelease: ${{ steps.parse_version.outputs.is_stable == 'false' }}
           make_latest: ${{ steps.parse_version.outputs.is_stable == 'true' }}
 
-      # stableリリース後にdevelopブランチのバージョンを次のバージョンに更新
+      # stableリリース後にdevelopブランチのバージョンを次の開発バージョンに更新する。
+      # タグ作成済みでも冪等に実行し、リリース作成後のpushだけ失敗した場合の再実行復旧を可能にする。
       - name: Update version in develop branch
         if: |
           steps.parse_version.outputs.skip_release != 'true' &&
-          steps.check_tag.outputs.tag_exists != 'true' &&
           steps.parse_version.outputs.is_stable == 'true' &&
+          steps.parse_version.outputs.current_branch == 'master' &&
           steps.release_pr.outputs.created != 'true'
         id: update_version
+        env:
+          RELEASED_TEMPURA_PART: ${{ steps.parse_version.outputs.tempura_part }}
         run: |
+          set -euo pipefail
+
           # Git設定
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # developブランチに切り替え
-          git fetch origin develop
-          git checkout develop
+          TEMPURA_REGEX='^[^[:space:]]+-tempura-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$'
+          SEMVER_REGEX='^([0-9]+)\.([0-9]+)\.([0-9]+)$'
+          MAX_ATTEMPTS=3
 
-          # 現在のバージョンを取得
-          CURRENT_VERSION=$(jq -r .version package.json)
-          echo "Current version: $CURRENT_VERSION"
+          for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
+            # developブランチを最新化して切り替え
+            git fetch origin develop
+            git checkout -B develop origin/develop
 
-          # tempura-部分を抽出
-          TEMPURA_PART=$(echo "$CURRENT_VERSION" | sed -n 's/.*tempura-\([0-9]\+\.[0-9]\+\.[0-9]\+[^[:space:]]*\).*/\1/p')
-          echo "Current tempura part: $TEMPURA_PART"
+            # 現在のバージョンを取得
+            CURRENT_VERSION=$(jq -r '.version // ""' package.json)
+            echo "Current develop version (attempt ${attempt}/${MAX_ATTEMPTS}): $CURRENT_VERSION"
 
-          # バージョン番号を分割（例：1.9.2）
-          IFS='.' read -ra VERSION_PARTS <<< "$TEMPURA_PART"
-          MAJOR="${VERSION_PARTS[0]}"
-          MINOR="${VERSION_PARTS[1]}"
-          PATCH="${VERSION_PARTS[2]}"
+            # tempura-部分を厳密に抽出
+            if [[ ! "$CURRENT_VERSION" =~ $TEMPURA_REGEX ]]; then
+              echo "::notice::No valid tempura version found in develop package.json ('${CURRENT_VERSION}'); skipping version bump"
+              echo "bumped=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            DEV_TEMPURA_PART="${BASH_REMATCH[1]}"
+            echo "Current develop tempura part: $DEV_TEMPURA_PART"
 
-          # パッチバージョンをインクリメント
-          NEW_PATCH=$((PATCH + 1))
-          NEW_TEMPURA_PART="${MAJOR}.${MINOR}.${NEW_PATCH}-dev"
-          echo "New tempura part: $NEW_TEMPURA_PART"
+            # developが既に-devや別バージョンに進んでいる場合は二重更新を防ぐためスキップ
+            if [ "$DEV_TEMPURA_PART" != "$RELEASED_TEMPURA_PART" ]; then
+              if [[ "$DEV_TEMPURA_PART" == *-* ]]; then
+                echo "::notice::develop is already at prerelease version (${CURRENT_VERSION}); skipping version bump"
+              else
+                echo "::warning::develop version (${DEV_TEMPURA_PART}) does not match released version (${RELEASED_TEMPURA_PART}); refusing to overwrite"
+              fi
+              echo "bumped=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
 
-          # 新しいバージョンを構築
-          NEW_VERSION=$(echo "$CURRENT_VERSION" | sed "s/tempura-[0-9]\+\.[0-9]\+\.[0-9]\+[^[:space:]]*/tempura-$NEW_TEMPURA_PART/")
-          echo "New version: $NEW_VERSION"
+            # 数値のX.Y.Zであることを検証し、10進数としてパッチバージョンをインクリメント
+            if [[ ! "$DEV_TEMPURA_PART" =~ $SEMVER_REGEX ]]; then
+              echo "::error::Expected stable X.Y.Z version on develop, got '${DEV_TEMPURA_PART}'"
+              exit 1
+            fi
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[2]}"
+            NEW_PATCH=$((10#${BASH_REMATCH[3]} + 1))
+            NEW_TEMPURA_PART="${MAJOR}.${MINOR}.${NEW_PATCH}-dev"
+            echo "New tempura part: $NEW_TEMPURA_PART"
 
-          # package.jsonを更新
-          jq --arg version "$NEW_VERSION" '.version = $version' package.json > package.json.tmp && mv package.json.tmp package.json
+            # 新しいバージョンを構築
+            OLD_SUFFIX="tempura-${DEV_TEMPURA_PART}"
+            NEW_VERSION="${CURRENT_VERSION%"$OLD_SUFFIX"}tempura-${NEW_TEMPURA_PART}"
+            echo "New version: $NEW_VERSION"
 
-          # misskey-jsのpackage.jsonも更新
-          if [ -f "packages/misskey-js/package.json" ]; then
-            jq --arg version "$NEW_VERSION" '.version = $version' packages/misskey-js/package.json > packages/misskey-js/package.json.tmp && mv packages/misskey-js/package.json.tmp packages/misskey-js/package.json
-          fi
+            # package.jsonを更新
+            jq --arg version "$NEW_VERSION" '.version = $version' package.json > package.json.tmp
+            mv package.json.tmp package.json
 
-          # 変更をコミット
-          git add package.json packages/misskey-js/package.json
-          git commit -m "chore: bump version to $NEW_VERSION [skip ci]"
+            FILES_TO_ADD=(package.json)
 
-          # developブランチにプッシュ
-          git push origin develop
+            # misskey-jsのpackage.jsonも存在すれば更新
+            if [ -f "packages/misskey-js/package.json" ]; then
+              jq --arg version "$NEW_VERSION" '.version = $version' packages/misskey-js/package.json > packages/misskey-js/package.json.tmp
+              mv packages/misskey-js/package.json.tmp packages/misskey-js/package.json
+              FILES_TO_ADD+=(packages/misskey-js/package.json)
+            fi
 
-          echo "::notice::Successfully updated version to $NEW_VERSION in develop branch"
-          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+            # 変更をステージングし、差分がなければスキップ
+            git add "${FILES_TO_ADD[@]}"
+            if git diff --cached --quiet; then
+              echo "::notice::No version changes to commit on develop; skipping version bump"
+              echo "bumped=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            git commit -m "chore: bump version to ${NEW_VERSION} [skip ci]"
+
+            # developブランチにプッシュ（非fast-forward競合時は最新を取り直してリトライ）
+            if git push origin develop; then
+              echo "::notice::Successfully updated version to ${NEW_VERSION} in develop branch"
+              {
+                echo "bumped=true"
+                echo "new_version=$NEW_VERSION"
+              } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+              echo "::warning::git push origin develop failed on attempt ${attempt}/${MAX_ATTEMPTS}; retrying after short delay"
+              sleep 5
+            fi
+          done
+
+          echo "::error::Failed to push version bump to develop branch after ${MAX_ATTEMPTS} attempts"
+          exit 1
 
       # GITHUB_TOKEN起点のpush/releaseイベントでは後続workflowが起動しないため、
       # GHCR公開を明示的にdispatchする（masterへの直接push時はpushトリガーが既に発火するので除く）
@@ -407,28 +689,50 @@ jobs:
           steps.parse_version.outputs.skip_release != 'true' &&
           steps.check_tag.outputs.tag_exists != 'true' &&
           steps.parse_version.outputs.is_stable == 'true' &&
+          steps.parse_version.outputs.current_branch == 'master' &&
           steps.release_pr.outputs.created != 'true' &&
           !(github.event_name == 'push' && github.ref_name == 'master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+
           gh workflow run ghcr.yml --ref master
           echo "::notice::Dispatched GHCR publish workflow for ref master"
 
       - name: Output release result
         if: steps.parse_version.outputs.skip_release != 'true'
+        env:
+          PR_CREATED: ${{ steps.release_pr.outputs.created }}
+          PR_NUMBER: ${{ steps.release_pr.outputs.number }}
+          PR_URL: ${{ steps.release_pr.outputs.url }}
+          TAG_EXISTS: ${{ steps.check_tag.outputs.tag_exists }}
+          TAG_NAME: ${{ steps.parse_version.outputs.tag_name }}
+          RELEASE_NAME: ${{ steps.parse_version.outputs.release_name }}
+          IS_STABLE: ${{ steps.parse_version.outputs.is_stable }}
+          BUMPED: ${{ steps.update_version.outputs.bumped }}
+          NEW_VERSION: ${{ steps.update_version.outputs.new_version }}
         run: |
-          if [ "${{ steps.release_pr.outputs.created }}" == "true" ]; then
-            echo "::notice::Release PR #${{ steps.release_pr.outputs.number }} is ready for manual merge: ${{ steps.release_pr.outputs.url }}"
+          set -euo pipefail
+
+          if [ "$PR_CREATED" = "true" ]; then
+            echo "::notice::Release PR #${PR_NUMBER} is ready for manual merge: ${PR_URL}"
             echo "::notice::The release will be published when the PR is merged to master"
-          elif [ "${{ steps.check_tag.outputs.tag_exists }}" == "true" ]; then
-            echo "::notice::Release was skipped because tag ${{ steps.parse_version.outputs.tag_name }} already exists"
+          elif [ "$TAG_EXISTS" = "true" ]; then
+            echo "::notice::Release was skipped because tag ${TAG_NAME} already exists"
+            if [ "$IS_STABLE" = "true" ] && [ "$BUMPED" = "true" ]; then
+              echo "::notice::Successfully updated version to ${NEW_VERSION} in develop branch"
+            fi
           else
-            echo "::notice::Successfully created release ${{ steps.parse_version.outputs.release_name }}"
-            echo "::notice::Release URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.parse_version.outputs.tag_name }}"
+            echo "::notice::Successfully created release ${RELEASE_NAME}"
+            echo "::notice::Release URL: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
 
             # バージョン更新結果も出力
-            if [ "${{ steps.parse_version.outputs.is_stable }}" == "true" ]; then
-              echo "::notice::Successfully updated version to ${{ steps.update_version.outputs.new_version }} in develop branch"
+            if [ "$IS_STABLE" = "true" ]; then
+              if [ "$BUMPED" = "true" ]; then
+                echo "::notice::Successfully updated version to ${NEW_VERSION} in develop branch"
+              else
+                echo "::notice::Skipped version update in develop branch (already updated or no change needed)"
+              fi
             fi
           fi
