@@ -103,7 +103,7 @@ watch(() => props.editingMessage, (message, previousMessage) => {
 	} else if (previousMessage) {
 		restoreDraft();
 	}
-});
+}, { immediate: true });
 
 async function onPaste(ev: ClipboardEvent) {
 	if (!ev.clipboardData) return;
