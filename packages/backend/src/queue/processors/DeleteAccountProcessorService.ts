@@ -4,20 +4,36 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { MoreThan } from 'typeorm';
+import { In, MoreThan } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import type { DriveFilesRepository, NotesRepository, PagesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { DriveFilesRepository, FollowingsRepository, NotesRepository, PagesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { DriveService } from '@/core/DriveService.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
+import type { MiFollowing } from '@/models/Following.js';
 import type { MiNote } from '@/models/Note.js';
 import { EmailService } from '@/core/EmailService.js';
 import { bindThis } from '@/decorators.js';
 import { SearchService } from '@/core/SearchService.js';
 import { PageService } from '@/core/PageService.js';
+import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 import type { DbUserDeleteJobData } from '../types.js';
+
+const UNFOLLOW_CONCURRENCY = 8;
+
+async function mapWithConcurrency<T>(items: readonly T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+	let cursor = 0;
+	const worker = async (): Promise<void> => {
+		while (true) {
+			const i = cursor++;
+			if (i >= items.length) return;
+			await fn(items[i]);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+}
 
 @Injectable()
 export class DeleteAccountProcessorService {
@@ -39,11 +55,15 @@ export class DeleteAccountProcessorService {
 		@Inject(DI.pagesRepository)
 		private pagesRepository: PagesRepository,
 
+		@Inject(DI.followingsRepository)
+		private followingsRepository: FollowingsRepository,
+
 		private driveService: DriveService,
 		private pageService: PageService,
 		private emailService: EmailService,
 		private queueLoggerService: QueueLoggerService,
 		private searchService: SearchService,
+		private userFollowingService: UserFollowingService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('delete-account');
 	}
@@ -55,6 +75,102 @@ export class DeleteAccountProcessorService {
 		const user = await this.usersRepository.findOneBy({ id: job.data.user.id });
 		if (user == null) {
 			return;
+		}
+
+		{ // Unfollow all
+			let cursor: MiFollowing['id'] | null = null;
+
+			while (true) {
+				const relations = await this.followingsRepository.find({
+					where: {
+						followerId: user.id,
+						...(cursor ? { id: MoreThan(cursor) } : {}),
+					},
+					take: 50,
+					order: {
+						id: 'ASC',
+					},
+				});
+
+				if (relations.length === 0) break;
+				cursor = relations.at(-1)?.id ?? null;
+
+				const followees = await this.usersRepository.find({
+					where: { id: In(relations.map(relation => relation.followeeId)) },
+					select: {
+						id: true,
+						host: true,
+						uri: true,
+						inbox: true,
+						sharedInbox: true,
+					},
+				});
+				const followeesMap = new Map(followees.map(followee => [followee.id, followee]));
+				const errors: unknown[] = [];
+
+				await mapWithConcurrency(relations, UNFOLLOW_CONCURRENCY, async relation => {
+					const followee = followeesMap.get(relation.followeeId);
+					if (followee == null) return;
+					await this.userFollowingService.unfollow(user, followee, true, true).catch(error => {
+						this.logger.warn(`Failed to unfollow ${relation.followeeId}: ${error}`);
+						errors.push(error);
+					});
+				});
+
+				if (errors.length > 0) {
+					throw new Error(`Failed to unfollow ${errors.length} relation(s)`);
+				}
+			}
+
+			this.logger.succ('All of following deleted');
+		}
+
+		{ // Unfollowed by all
+			let cursor: MiFollowing['id'] | null = null;
+
+			while (true) {
+				const relations = await this.followingsRepository.find({
+					where: {
+						followeeId: user.id,
+						...(cursor ? { id: MoreThan(cursor) } : {}),
+					},
+					take: 50,
+					order: {
+						id: 'ASC',
+					},
+				});
+
+				if (relations.length === 0) break;
+				cursor = relations.at(-1)?.id ?? null;
+
+				const followers = await this.usersRepository.find({
+					where: { id: In(relations.map(relation => relation.followerId)) },
+					select: {
+						id: true,
+						host: true,
+						uri: true,
+						inbox: true,
+						sharedInbox: true,
+					},
+				});
+				const followersMap = new Map(followers.map(follower => [follower.id, follower]));
+				const errors: unknown[] = [];
+
+				await mapWithConcurrency(relations, UNFOLLOW_CONCURRENCY, async relation => {
+					const follower = followersMap.get(relation.followerId);
+					if (follower == null) return;
+					await this.userFollowingService.unfollow(follower, user, true, true).catch(error => {
+						this.logger.warn(`Failed to remove follower ${relation.followerId}: ${error}`);
+						errors.push(error);
+					});
+				});
+
+				if (errors.length > 0) {
+					throw new Error(`Failed to remove ${errors.length} follower(s)`);
+				}
+			}
+
+			this.logger.succ('All of followers deleted');
 		}
 
 		{ // Delete notes

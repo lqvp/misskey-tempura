@@ -578,6 +578,38 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(history.addUnfollowHistory).toHaveBeenCalledExactlyOnceWith(localFollower, remoteFollowee);
 	});
 
+	test('forceなしのunfollowは強制フォロー対象を解除できない', async () => {
+		(service as any).meta.forciblyFollowedUsers.push(remoteFollowee.id);
+
+		await expect(service.unfollow(localFollower, remoteFollowee)).rejects.toThrow('server policy');
+
+		expect(followings.findOne).not.toHaveBeenCalled();
+		expect(txFollowings.delete).not.toHaveBeenCalled();
+	});
+
+	test('force指定のunfollowは強制フォロー対象でも解除する', async () => {
+		(service as any).meta.forciblyFollowedUsers.push(remoteFollowee.id);
+		followings.findOne.mockResolvedValue({
+			id: 'following1', follower: localFollower, followee: remoteFollowee, requestId: null,
+		} as MiFollowing);
+
+		await service.unfollow(localFollower, remoteFollowee, true, true);
+
+		expect(txFollowings.delete).toHaveBeenCalledExactlyOnceWith('following1');
+	});
+
+	test('silent指定のunfollowはフォロワー側の通知やstreamを発行しない', async () => {
+		followings.findOne.mockResolvedValue({
+			id: 'following1', follower: localFollower, followee: remoteFollowee, requestId: null,
+		} as MiFollowing);
+
+		await service.unfollow(localFollower, remoteFollowee, true);
+
+		expect(role.getUserPolicies).not.toHaveBeenCalled();
+		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
+		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();
+	});
+
 	test('unfollow は移行済みユーザーを含む場合もカウント再計算を db.transaction の EntityManager 経由で実行する', async () => {
 		const movedRemoteFollowee = {
 			...remoteFollowee,
