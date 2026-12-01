@@ -11,7 +11,6 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { DI } from '@/di-symbols.js';
-import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 
 export const meta = {
 	tags: ['notes'],
@@ -126,35 +125,53 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			const blockedInstances = new Set(userProfile.blockedInstances ?? []);
-			const hydrateRenoteChains = async (notes: MiNote[]): Promise<void> => {
+			const hydrateReferenceChains = async (notes: MiNote[]): Promise<void> => {
 				const notesById = new Map(notes.map(note => [note.id, note]));
-				const processed = new Set<string>();
+				const processedRenoteChains = new Set<string>();
 				let frontier = notes;
 
 				while (frontier.length > 0) {
-					const missingIds = [...new Set(frontier.flatMap(note =>
-						note.renoteId != null && !processed.has(note.id) && !notesById.has(note.renoteId) ? [note.renoteId] : [],
+					const pending = frontier.filter(note => !processedRenoteChains.has(note.id));
+					const missingIds = [...new Set(pending.flatMap(note =>
+						[note.renoteId, note.replyId].filter((id): id is string => id != null && !notesById.has(id)),
 					))];
 					if (missingIds.length > 0) {
-						const renotes = await this.notesRepository.find({
+						const references = await this.notesRepository.find({
 							where: {
 								id: In(missingIds),
 							},
 						});
-						for (const renote of renotes) notesById.set(renote.id, renote);
+						for (const reference of references) notesById.set(reference.id, reference);
 					}
 
 					const next = new Map<string, MiNote>();
-					for (const note of frontier) {
-						if (processed.has(note.id) || note.renoteId == null) continue;
-						processed.add(note.id);
+					for (const note of pending) {
+						processedRenoteChains.add(note.id);
+						if (note.replyId != null) {
+							const reply = notesById.get(note.replyId);
+							if (reply != null) note.reply = reply;
+						}
+						if (note.renoteId == null) continue;
 						const renote = notesById.get(note.renoteId);
 						if (renote == null) continue;
 						note.renote = renote;
-						if (!processed.has(renote.id)) next.set(renote.id, renote);
+						if (!processedRenoteChains.has(renote.id)) next.set(renote.id, renote);
 					}
 					frontier = [...next.values()];
 				}
+			};
+
+			const isExistingReferenceInstanceBlocked = (note: MiNote): boolean => {
+				const seen = new Set<string>();
+				const checkNote = (current: MiNote): boolean => {
+					if (seen.has(current.id)) return false;
+					seen.add(current.id);
+
+					if (blockedInstances.has(current.userHost ?? '')) return true;
+					if (current.reply != null && blockedInstances.has(current.reply.userHost ?? '')) return true;
+					return current.renote != null && checkNote(current.renote);
+				};
+				return checkNote(note);
 			};
 
 			const results: MiNote[] = [];
@@ -174,9 +191,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const notes = await fetchNotes(polls.map(poll => poll.noteId));
 				if (notes.length === 0) continue;
 
-				await hydrateRenoteChains(notes);
+				await hydrateReferenceChains(notes);
 				for (const note of notes) {
-					if (isInstanceBlocked(note, blockedInstances)) continue;
+					if (isExistingReferenceInstanceBlocked(note)) continue;
 					if (visibleSeen < ps.offset) {
 						visibleSeen++;
 						continue;

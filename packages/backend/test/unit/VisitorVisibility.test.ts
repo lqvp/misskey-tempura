@@ -143,6 +143,94 @@ describe('visitor visibility before limits', () => {
 		expect(packedInputs).toEqual([[visibleOlder]]);
 	});
 
+	test('poll recommendations ignore stored hosts when quote and reply targets are deleted', async () => {
+		const poll = {
+			id: 'poll',
+			userHost: null,
+			renoteId: 'deletedQuote',
+			renoteUserHost: 'blocked.example',
+			replyId: 'deletedReply',
+			replyUserHost: 'blocked.example',
+		};
+		const rows = [poll];
+		const makeQuery = (): any => {
+			const query: any = {
+				where: () => query,
+				andWhere: () => query,
+				orderBy: () => query,
+				limit: (value: number) => { query.limitValue = value; return query; },
+				offset: (value: number) => { query.offsetValue = value; return query; },
+				setParameters: () => query,
+				getMany: async () => rows.slice(query.offsetValue ?? 0, (query.offsetValue ?? 0) + query.limitValue).map(note => ({ noteId: note.id })),
+			};
+			return query;
+		};
+		const subQuery = {
+			select: () => subQuery,
+			where: () => subQuery,
+			getQuery: () => 'subquery',
+			getParameters: () => ({}),
+		};
+		const endpoint = new PollRecommendationEndpoint(
+			{
+				find: async (options: any) => {
+					const ids = options.where.id.value as string[];
+					return rows.filter(note => ids.includes(note.id));
+				},
+			} as any,
+			{ createQueryBuilder: () => makeQuery() } as any,
+			{ createQueryBuilder: () => subQuery } as any,
+			{ createQueryBuilder: () => subQuery } as any,
+			{ packMany: async (notes: any[]) => notes } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+		);
+
+		expect(await endpoint.exec({ limit: 1, offset: 0, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([poll]);
+	});
+
+	test('poll recommendations hide notes when existing quote or reply targets are instance-blocked', async () => {
+		const blockedQuoteTarget = { id: 'quoteTarget', userHost: 'blocked.example' };
+		const blockedReplyTarget = { id: 'replyTarget', userHost: 'blocked.example' };
+		const quotePoll = { id: 'quotePoll', userHost: null, renoteId: 'quoteTarget', renoteUserHost: 'blocked.example' };
+		const replyPoll = { id: 'replyPoll', userHost: null, replyId: 'replyTarget', replyUserHost: 'blocked.example' };
+		const visible = { id: 'visible', userHost: null };
+		const rows = [quotePoll, replyPoll, visible];
+		const allNotes = [...rows, blockedQuoteTarget, blockedReplyTarget];
+		const makeQuery = (): any => {
+			const query: any = {
+				where: () => query,
+				andWhere: () => query,
+				orderBy: () => query,
+				limit: (value: number) => { query.limitValue = value; return query; },
+				offset: (value: number) => { query.offsetValue = value; return query; },
+				setParameters: () => query,
+				getMany: async () => rows.slice(query.offsetValue ?? 0, (query.offsetValue ?? 0) + query.limitValue).map(note => ({ noteId: note.id })),
+			};
+			return query;
+		};
+		const subQuery = {
+			select: () => subQuery,
+			where: () => subQuery,
+			getQuery: () => 'subquery',
+			getParameters: () => ({}),
+		};
+		const endpoint = new PollRecommendationEndpoint(
+			{
+				find: async (options: any) => {
+					const ids = options.where.id.value as string[];
+					return allNotes.filter(note => ids.includes(note.id));
+				},
+			} as any,
+			{ createQueryBuilder: () => makeQuery() } as any,
+			{ createQueryBuilder: () => subQuery } as any,
+			{ createQueryBuilder: () => subQuery } as any,
+			{ packMany: async (notes: any[]) => notes } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+		);
+
+		expect(await endpoint.exec({ limit: 2, offset: 0, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([visible]);
+	});
+
 	test.each(['public', 'home'])('feeds hide old %s notes demoted to followers-only', async visibility => {
 		const service = makeService(FeedService, {
 			config: { url: 'https://local.example', host: 'local.example' },

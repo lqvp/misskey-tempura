@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { randomUUID } from 'node:crypto';
 import { describe, expect, test } from 'vitest';
+import * as Redis from 'ioredis';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { IdService } from '@/core/IdService.js';
+import { loadConfig } from '@/config.js';
 
 function compareIdsDesc(a: string, b: string): number {
 	return a === b ? 0 : a > b ? -1 : 1;
@@ -102,5 +105,31 @@ describe('FanoutTimelineService', () => {
 		await expect(service.pushRelayImmediate('relayTimeline:relay', id, 2)).resolves.toBe(true);
 		await expect(service.pushRelayImmediate('relayTimeline:relay', id, 2)).resolves.toBe(false);
 		await expect(service.exists('relayTimeline:relay', id)).resolves.toBe(true);
+	});
+
+	test('pushRelayImmediate trims delayed deliveries in real Redis', async () => {
+		const config = loadConfig();
+		const redis = new Redis.Redis(config.redisForTimelines);
+		const idService = new IdService(config);
+		const service = new FanoutTimelineService(redis, idService);
+		const timeline = `relayTimeline:test-${randomUUID()}` as const;
+		const base = Date.now() - 1000 * 60 * 10;
+		const oldest = idService.gen(base);
+		const middle = idService.gen(base + 1000 * 60);
+		const newest = idService.gen(base + 1000 * 60 * 2);
+
+		try {
+			await expect(service.pushRelayImmediate(timeline, oldest, 2)).resolves.toBe(true);
+			await expect(service.pushRelayImmediate(timeline, middle, 2)).resolves.toBe(true);
+			await expect(service.pushRelayImmediate(timeline, newest, 2)).resolves.toBe(true);
+			await expect(service.pushRelayImmediate(timeline, oldest, 2)).resolves.toBe(false);
+			await expect(service.pushRelayImmediate(timeline, newest, 2)).resolves.toBe(false);
+
+			await expect(service.get(timeline)).resolves.toEqual([newest, middle]);
+			expect(await redis.zcard(`zset:${timeline}`)).toBe(2);
+		} finally {
+			await redis.del(`zset:${timeline}`);
+			redis.disconnect();
+		}
 	});
 });
