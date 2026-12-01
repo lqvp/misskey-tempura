@@ -77,6 +77,7 @@ function createService(options: {
 		}),
 	};
 	const logger = { info: vi.fn(), succ: vi.fn(), warn: vi.fn() };
+	const globalEventService = { publishInternalEvent: vi.fn() };
 	const service = new DeleteAccountProcessorService(
 		usersRepository as any,
 		{ findOneByOrFail: vi.fn(async () => ({ email: null, emailVerified: false })) } as any,
@@ -90,6 +91,7 @@ function createService(options: {
 		{ logger: { createSubLogger: vi.fn(() => logger) } } as any,
 		{ unindexNote: vi.fn() } as any,
 		userFollowingService as any,
+		globalEventService as any,
 	);
 
 	return {
@@ -98,6 +100,7 @@ function createService(options: {
 		usersRepository,
 		notesRepository,
 		userFollowingService,
+		globalEventService,
 	};
 }
 
@@ -134,6 +137,7 @@ describe('DeleteAccountProcessorService', () => {
 			true,
 		);
 		expect(fixture.usersRepository.delete).toHaveBeenCalledExactlyOnceWith(user.id);
+		expect(fixture.globalEventService.publishInternalEvent).toHaveBeenCalledExactlyOnceWith('userChangeDeletedState', { id: user.id, isDeleted: true });
 	});
 
 	test('soft削除ではユーザー行を物理削除しない', async () => {
@@ -145,6 +149,7 @@ describe('DeleteAccountProcessorService', () => {
 		} as any);
 
 		expect(fixture.usersRepository.delete).not.toHaveBeenCalled();
+		expect(fixture.globalEventService.publishInternalEvent).not.toHaveBeenCalled();
 	});
 
 	test('フォロー関係の解除に失敗した場合は後続の削除処理へ進まない', async () => {

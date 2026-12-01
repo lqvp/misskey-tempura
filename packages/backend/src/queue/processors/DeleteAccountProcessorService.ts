@@ -13,6 +13,7 @@ import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiFollowing } from '@/models/Following.js';
 import type { MiNote } from '@/models/Note.js';
 import { EmailService } from '@/core/EmailService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { bindThis } from '@/decorators.js';
 import { SearchService } from '@/core/SearchService.js';
 import { PageService } from '@/core/PageService.js';
@@ -64,6 +65,7 @@ export class DeleteAccountProcessorService {
 		private queueLoggerService: QueueLoggerService,
 		private searchService: SearchService,
 		private userFollowingService: UserFollowingService,
+		private globalEventService: GlobalEventService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('delete-account');
 	}
@@ -269,6 +271,10 @@ export class DeleteAccountProcessorService {
 		// nop
 		} else {
 			await this.usersRepository.delete(job.data.user.id);
+
+			// 物理削除後にキャッシュを無効化し、isDeleted=trueの古いユーザー情報が
+			// uriPersonCache等に残って後続アクティビティの再解決を妨げないようにする
+			this.globalEventService.publishInternalEvent('userChangeDeletedState', { id: user.id, isDeleted: true });
 		}
 
 		return 'Account deleted';
