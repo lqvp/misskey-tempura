@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:customTimeline="currentCustomTimeline"
 			:withRenotes="withRenotes"
 			:withReplies="withReplies"
-			:withSensitive="currentCustomTimeline?.withSensitive ?? withSensitive"
+			:withSensitive="currentWithSensitive"
 			:onlyFiles="onlyFiles"
 			:sound="true"
 		/>
@@ -110,6 +110,17 @@ watch([withReplies, onlyFiles], ([withRepliesTo, onlyFilesTo]) => {
 const withSensitive = computed<boolean>({
 	get: () => store.r.tl.value.filter.withSensitive,
 	set: (x) => saveTlFilter('withSensitive', x),
+});
+
+const currentWithSensitive = computed<boolean>({
+	get: () => currentCustomTimeline.value?.withSensitive ?? withSensitive.value,
+	set: (x) => {
+		if (currentCustomTimeline.value != null) {
+			saveCustomTimeline({ ...currentCustomTimeline.value, withSensitive: x });
+		} else {
+			withSensitive.value = x;
+		}
+	},
 });
 
 const showFixedPostForm = prefer.model('showFixedPostForm');
@@ -274,7 +285,7 @@ const headerActions = computed<PageHeaderItem[]>(() => {
 				type: 'switch',
 				icon: 'ti ti-eye-exclamation',
 				text: i18n.ts.withSensitive,
-				ref: withSensitive,
+				ref: currentWithSensitive,
 			});
 
 			if (currentCustomTimeline.value == null) {
