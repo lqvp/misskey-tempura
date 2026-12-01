@@ -9,7 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import type { MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
-import { MetaService } from '@/core/MetaService.js';
+import { MetaService, MetaUpdateConflictError } from '@/core/MetaService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { UserAuthService } from '@/core/UserAuthService.js';
 
@@ -128,7 +128,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (this.serverSettings.rootUserId !== user.id) {
 				const beforeRootUserId = this.serverSettings.rootUserId;
-				await this.metaService.update({ rootUserId: user.id });
+				try {
+					await this.metaService.update({ rootUserId: user.id }, { rootUserId: me.id });
+				} catch (err) {
+					if (err instanceof MetaUpdateConflictError) {
+						throw new ApiError(meta.errors.accessDenied);
+					}
+					throw err;
+				}
 
 				// metaUpdated の配信を待たずに、このプロセスでは直後の権限判定へ反映する
 				this.serverSettings.rootUserId = user.id;

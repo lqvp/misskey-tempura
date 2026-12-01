@@ -7,9 +7,9 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'node:assert';
 import { beforeAll, describe, test } from 'vitest';
-import type * as misskey from 'misskey-js';
 import { MiUser } from '@/models/_.js';
 import { api, initTestDb, role, signup } from '../utils.js';
+import type * as misskey from 'misskey-js';
 
 describe('admin/transfer-root', () => {
 	let root: misskey.entities.SignupResponse;
@@ -123,6 +123,26 @@ describe('admin/transfer-root', () => {
 
 		const unregister = await api('i/2fa/unregister', { password: 'test', token: '000000' }, root);
 		assert.strictEqual(unregister.status, 204);
+	});
+
+	test('同時に移譲が実行されても一方だけが成功する', async () => {
+		const targetA = await signup({ username: 'tr_race_target_a' });
+		const targetB = await signup({ username: 'tr_race_target_b' });
+
+		const results = await Promise.all([
+			api('admin/transfer-root', { userId: targetA.id, password: 'test' }, root),
+			api('admin/transfer-root', { userId: targetB.id, password: 'test' }, root),
+		]);
+		const succeeded = results.filter(res => res.status === 200);
+		const failed = results.filter(res => res.status !== 200);
+		assert.strictEqual(succeeded.length, 1);
+		assert.strictEqual(failed.length, 1);
+		assert.strictEqual((failed[0].body as any).error.code, 'ACCESS_DENIED');
+
+		const winner = succeeded[0].body.rootUserId === targetA.id ? targetA : targetB;
+		const restored = await api('admin/transfer-root', { userId: root.id, password: 'test' }, winner);
+		assert.strictEqual(restored.status, 200);
+		assert.strictEqual(restored.body.rootUserId, root.id);
 	});
 
 	test('移行済みユーザーへは root 権限を移譲できない', async () => {
