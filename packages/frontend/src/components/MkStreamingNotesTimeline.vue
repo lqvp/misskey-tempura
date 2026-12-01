@@ -131,6 +131,12 @@ if (props.src === 'custom') {
 			renoteFilter: customTimelineRenoteFilter(props.customTimeline),
 			replyFilter: customTimelineReplyFilter(props.customTimeline),
 			fileFilter: customTimelineFileFilter(props.customTimeline),
+			localOnlyFilter: props.customTimeline?.localOnlyFilter ?? 'all',
+			cwFilter: props.customTimeline?.cwFilter ?? 'all',
+			pollFilter: props.customTimeline?.pollFilter ?? 'all',
+			quoteFilter: props.customTimeline?.quoteFilter ?? 'all',
+			channelFilter: props.customTimeline?.channelFilter ?? 'all',
+			visibilityFilter: props.customTimeline?.visibilityFilter ?? 'all',
 		})),
 		useShallowRef: true,
 		useDateCursorWhenEmpty: true,
@@ -325,7 +331,7 @@ function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
 	const userIds = props.customTimeline.userIds ?? [];
 	if (userIds.length > 0 && !userIds.includes(note.userId)) return false;
 	const hasFiles = note.fileIds != null && note.fileIds.length > 0;
-	const isPureRenote = note.renoteId != null && note.text == null && note.cw == null && note.replyId == null && !hasFiles && !note.poll;
+	const isPureRenote = Misskey.note.isPureRenote(note);
 	const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
 	if (renoteFilter === 'exclude' && isPureRenote) return false;
 	if (renoteFilter === 'only' && !isPureRenote) return false;
@@ -336,6 +342,17 @@ function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
 	const fileFilter = customTimelineFileFilter(props.customTimeline);
 	if (fileFilter === 'exclude' && hasFiles) return false;
 	if (fileFilter === 'only' && !hasFiles) return false;
+	const matchTriState = (value: 'all' | 'exclude' | 'only' | undefined, target: boolean) => !(value === 'exclude' && target) && !(value === 'only' && !target);
+	if (!matchTriState(props.customTimeline.localOnlyFilter, note.localOnly === true)) return false;
+	if (!matchTriState(props.customTimeline.cwFilter, note.cw != null)) return false;
+	if (!matchTriState(props.customTimeline.pollFilter, note.poll != null)) return false;
+	if (!matchTriState(props.customTimeline.channelFilter, note.channelId != null)) return false;
+	const isQuote = note.renoteId != null && !isPureRenote;
+	if (!matchTriState(props.customTimeline.quoteFilter, isQuote)) return false;
+	const visibilityFilter = props.customTimeline.visibilityFilter ?? 'all';
+	if (visibilityFilter === 'public_non_ltl' && note.dontShowOnLtl !== true) return false;
+	if (visibilityFilter === 'public' && (note.visibility !== 'public' || note.dontShowOnLtl === true)) return false;
+	if (!['all', 'public', 'public_non_ltl'].includes(visibilityFilter) && note.visibility !== visibilityFilter) return false;
 	return true;
 }
 

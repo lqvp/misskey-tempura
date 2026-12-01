@@ -102,6 +102,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkSelect v-model="fileFilter" :items="fileFilterDef">
 						<template #label>{{ i18n.ts._customTimeline.fileFilter }}</template>
 					</MkSelect>
+					<MkSelect v-for="filter in extraFilters" :key="filter.key" v-model="filter.model.value" :items="filterOptions">
+						<template #label>{{ filter.label }}</template>
+					</MkSelect>
+					<MkSelect v-model="visibilityFilter" :items="visibilityFilterDef">
+						<template #label>{{ i18n.ts._customTimeline.visibilityFilter }}</template>
+					</MkSelect>
 					<MkSwitch v-model="withSensitive">{{ i18n.ts.withSensitive }}</MkSwitch>
 				</div>
 			</MkFolder>
@@ -165,11 +171,11 @@ const excludeKeywordsText = ref((props.timeline?.excludeKeywords ?? []).join('\n
 const selectedUserIds = ref([...(props.timeline?.userIds ?? [])]);
 const selectedUsers = ref<Misskey.entities.UserLite[]>([]);
 const withSensitive = ref(props.timeline?.withSensitive ?? true);
-const filterOptions = [
+const filterOptions: { label: string; value: 'all' | 'exclude' | 'only' }[] = [
 	{ label: i18n.ts._customTimeline.filterAll, value: 'all' },
 	{ label: i18n.ts._customTimeline.filterExclude, value: 'exclude' },
 	{ label: i18n.ts._customTimeline.filterOnly, value: 'only' },
-] as const;
+];
 const {
 	model: renoteFilter,
 	def: renoteFilterDef,
@@ -194,6 +200,25 @@ const {
 } = useMkSelect({
 	items: [...filterOptions],
 	initialValue: customTimelineFileFilter(props.timeline),
+});
+const extraFilterKeys = ['localOnly', 'cw', 'poll', 'quote', 'channel'] as const;
+const extraFilters = extraFilterKeys.map(key => {
+	const { model } = useMkSelect({ items: [...filterOptions], initialValue: props.timeline?.[`${key}Filter` as const] ?? 'all' });
+	return { key, model, label: i18n.ts._customTimeline[`${key}Filter` as const] };
+});
+const {
+	model: visibilityFilter,
+	def: visibilityFilterDef,
+} = useMkSelect({
+	items: [
+		{ label: i18n.ts._customTimeline.filterAll, value: 'all' },
+		{ label: i18n.ts._visibility.public, value: 'public' },
+		{ label: i18n.ts._visibility.public_non_ltl, value: 'public_non_ltl' },
+		{ label: i18n.ts._visibility.home, value: 'home' },
+		{ label: i18n.ts._visibility.followers, value: 'followers' },
+		{ label: i18n.ts._visibility.specified, value: 'specified' },
+	],
+	initialValue: props.timeline?.visibilityFilter ?? 'all',
 });
 const selectedUserEntries = computed(() => selectedUserIds.value.map(id => ({
 	id,
@@ -225,6 +250,12 @@ function draft(): CustomTimeline {
 		renoteFilter: renoteFilter.value ?? 'all',
 		replyFilter: replyFilter.value ?? 'exclude',
 		fileFilter: fileFilter.value ?? 'all',
+		localOnlyFilter: extraFilters.find(x => x.key === 'localOnly')?.model.value ?? 'all',
+		cwFilter: extraFilters.find(x => x.key === 'cw')?.model.value ?? 'all',
+		pollFilter: extraFilters.find(x => x.key === 'poll')?.model.value ?? 'all',
+		quoteFilter: extraFilters.find(x => x.key === 'quote')?.model.value ?? 'all',
+		channelFilter: extraFilters.find(x => x.key === 'channel')?.model.value ?? 'all',
+		visibilityFilter: visibilityFilter.value ?? 'all',
 		withSensitive: withSensitive.value,
 	};
 }

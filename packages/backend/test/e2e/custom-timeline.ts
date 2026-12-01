@@ -121,6 +121,31 @@ describe('CustomTimeline', () => {
 		assert.ok(!fileExcludeRes.body.some((note: misskey.entities.Note) => note.id === aliceFile.id));
 	});
 
+	test('追加の投稿種別と公開範囲で絞り込める', async () => {
+		const normal = await post(alice, { text: 'custom-timeline extra normal' });
+		const localOnly = await post(alice, { text: 'custom-timeline extra local only', localOnly: true });
+		const cw = await post(alice, { text: 'custom-timeline extra cw text', cw: 'custom-timeline extra cw' });
+		const pollNote = await post(alice, { text: 'custom-timeline extra poll', poll: { choices: ['custom-timeline extra poll choice 1', 'custom-timeline extra poll choice 2'] } });
+		const quoteTarget = await post(bob, { text: 'custom-timeline extra quote target' });
+		const quote = await post(alice, { renoteId: quoteTarget.id, text: 'custom-timeline extra quote' });
+		const homeNote = await post(alice, { text: 'custom-timeline extra home visibility', visibility: 'home' });
+		const fetchFiltered = async (params: Record<string, unknown>) => {
+			const res = await api('notes/custom-timeline', { useHome: true, limit: 100, ...params }, alice);
+			assert.strictEqual(res.status, 200);
+			return res.body.map((note: misskey.entities.Note) => note.id);
+		};
+
+		assert.ok((await fetchFiltered({ localOnlyFilter: 'only' })).includes(localOnly.id));
+		assert.ok(!(await fetchFiltered({ localOnlyFilter: 'only' })).includes(normal.id));
+		assert.ok((await fetchFiltered({ cwFilter: 'only' })).includes(cw.id));
+		assert.ok((await fetchFiltered({ pollFilter: 'only' })).includes(pollNote.id));
+		assert.ok((await fetchFiltered({ quoteFilter: 'only' })).includes(quote.id));
+		assert.ok(!(await fetchFiltered({ quoteFilter: 'only' })).includes(normal.id));
+		assert.ok((await fetchFiltered({ visibilityFilter: 'home' })).includes(homeNote.id));
+		assert.ok(!(await fetchFiltered({ visibilityFilter: 'home' })).includes(normal.id));
+		assert.ok((await fetchFiltered({ channelFilter: 'exclude' })).includes(normal.id));
+	});
+
 	test('ホーム受信元は自分のノートを返す', async () => {
 		const own = await post(alice, { text: 'custom-timeline home source' });
 		const res = await api('notes/custom-timeline', {

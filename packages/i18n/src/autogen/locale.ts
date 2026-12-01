@@ -11923,11 +11923,11 @@ export interface Locale extends ILocale {
          */
         "usersToShow": string;
         /**
-         * 最大32人まで指定できます。指定しない場合はすべてのユーザーのノートを表示します
+         * 最大32人まで指定できます。ホストを指定するとリモートユーザーも選択できます。指定しない場合はすべてのユーザーのノートを表示します
          */
         "usersCaption": string;
         /**
-         * リノート
+         * 純リノート
          */
         "renoteFilter": string;
         /**
@@ -11938,6 +11938,30 @@ export interface Locale extends ILocale {
          * ファイル付きノート
          */
         "fileFilter": string;
+        /**
+         * 連合なしノート
+         */
+        "localOnlyFilter": string;
+        /**
+         * CW付きノート
+         */
+        "cwFilter": string;
+        /**
+         * アンケート付きノート
+         */
+        "pollFilter": string;
+        /**
+         * 引用リノート
+         */
+        "quoteFilter": string;
+        /**
+         * チャンネルノート
+         */
+        "channelFilter": string;
+        /**
+         * 公開範囲
+         */
+        "visibilityFilter": string;
         /**
          * すべて表示
          */

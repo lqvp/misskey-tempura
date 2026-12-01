@@ -16,9 +16,10 @@ export const basicTimelineTypes = [
 
 export type BasicTimelineType = typeof basicTimelineTypes[number];
 
-export type CustomTimelineRenoteFilter = 'all' | 'exclude' | 'only';
+export type CustomTimelineTriStateFilter = 'all' | 'exclude' | 'only';
+export type CustomTimelineRenoteFilter = CustomTimelineTriStateFilter;
 export type CustomTimelineReplyFilter = 'include' | 'exclude' | 'only';
-export type CustomTimelineFileFilter = 'all' | 'exclude' | 'only';
+export type CustomTimelineFileFilter = CustomTimelineTriStateFilter;
 
 export type CustomTimeline = {
 	id: string;
@@ -35,6 +36,12 @@ export type CustomTimeline = {
 	renoteFilter?: CustomTimelineRenoteFilter;
 	replyFilter?: CustomTimelineReplyFilter;
 	fileFilter?: CustomTimelineFileFilter;
+	localOnlyFilter?: CustomTimelineTriStateFilter;
+	cwFilter?: CustomTimelineTriStateFilter;
+	pollFilter?: CustomTimelineTriStateFilter;
+	quoteFilter?: CustomTimelineTriStateFilter;
+	channelFilter?: CustomTimelineTriStateFilter;
+	visibilityFilter?: 'all' | 'public' | 'public_non_ltl' | 'home' | 'followers' | 'specified';
 	withSensitive?: boolean;
 	// 初期版のカスタムTLが保存していた項目。閲覧時は新しい三択条件へ読み替える。
 	withRenotes?: boolean;

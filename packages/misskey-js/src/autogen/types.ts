@@ -33863,6 +33863,36 @@ export interface operations {
                      * @enum {string}
                      */
                     fileFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    localOnlyFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    cwFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    pollFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    quoteFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    channelFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    visibilityFilter?: 'all' | 'public' | 'public_non_ltl' | 'home' | 'followers' | 'specified';
                     /** @default 10 */
                     limit?: number;
                     /** @default false */

@@ -68,6 +68,12 @@ export const paramDef = {
 		renoteFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
 		replyFilter: { type: 'string', enum: ['include', 'exclude', 'only'], default: 'exclude' },
 		fileFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
+		localOnlyFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
+		cwFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
+		pollFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
+		quoteFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
+		channelFilter: { type: 'string', enum: ['all', 'exclude', 'only'], default: 'all' },
+		visibilityFilter: { type: 'string', enum: ['all', 'public', 'public_non_ltl', 'home', 'followers', 'specified'], default: 'all' },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		allowPartial: { type: 'boolean', default: false },
 		sinceId: { type: 'string', format: 'misskey:id' },
@@ -195,6 +201,38 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					query.andWhere('note.fileIds != \'{}\'');
 				} else if (ps.fileFilter === 'exclude') {
 					query.andWhere('note.fileIds = \'{}\'');
+				}
+				if (ps.localOnlyFilter === 'only') query.andWhere('note.localOnly = true');
+				else if (ps.localOnlyFilter === 'exclude') query.andWhere('note.localOnly = false');
+				if (ps.cwFilter === 'only') query.andWhere('note.cw IS NOT NULL');
+				else if (ps.cwFilter === 'exclude') query.andWhere('note.cw IS NULL');
+				if (ps.pollFilter === 'only') query.andWhere('note.hasPoll = true');
+				else if (ps.pollFilter === 'exclude') query.andWhere('note.hasPoll = false');
+				if (ps.channelFilter === 'only') query.andWhere('note.channelId IS NOT NULL');
+				else if (ps.channelFilter === 'exclude') query.andWhere('note.channelId IS NULL');
+				if (ps.visibilityFilter !== 'all') query.andWhere('note.visibility = :visibilityFilter', { visibilityFilter: ps.visibilityFilter });
+				const quoteCondition = new Brackets(qb => {
+					qb.where('note.renoteId IS NOT NULL');
+					qb.andWhere(new Brackets(qb2 => {
+						qb2.where('note.text IS NOT NULL');
+						qb2.orWhere('note.cw IS NOT NULL');
+						qb2.orWhere('note.replyId IS NOT NULL');
+						qb2.orWhere('note.fileIds != \'{}\'');
+						qb2.orWhere('note.hasPoll = true');
+					}));
+				});
+				if (ps.quoteFilter === 'only') query.andWhere(quoteCondition);
+				else if (ps.quoteFilter === 'exclude') {
+					query.andWhere(new Brackets(qb => {
+						qb.where('note.renoteId IS NULL');
+						qb.orWhere(new Brackets(qb2 => {
+							qb2.where('note.text IS NULL');
+							qb2.andWhere('note.cw IS NULL');
+							qb2.andWhere('note.replyId IS NULL');
+							qb2.andWhere('note.fileIds = \'{}\'');
+							qb2.andWhere('note.hasPoll = false');
+						}));
+					}));
 				}
 				if (ps.renoteFilter === 'exclude') {
 					query.andWhere(new Brackets(qb => {
