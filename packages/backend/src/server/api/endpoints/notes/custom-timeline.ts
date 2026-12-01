@@ -105,8 +105,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				where: { id: In(relayIds), status: 'accepted' },
 			});
 			const policies = await this.roleService.getUserPolicies(me.id);
-			if ((ps.useLocal || ps.useSocial) && !policies.ltlAvailable) throw new ApiError(meta.errors.ltlDisabled);
-			if (ps.useGlobal && !policies.gtlAvailable) throw new ApiError(meta.errors.gtlDisabled);
+			const localTimelineDenied = (ps.useLocal || ps.useSocial) && !policies.ltlAvailable;
+			const globalTimelineDenied = ps.useGlobal && !policies.gtlAvailable;
 
 			const relayNoteIds = (await Promise.all(acceptedRelays.map(relay => this.fanoutTimelineService.get(`relayTimeline:${relay.id}`)))).flat();
 
@@ -118,11 +118,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				sourceConditions.push(`note."channelId" IN (SELECT "followeeId" FROM "channel_following" WHERE "followerId" = :meId)`);
 			};
 
-			if (ps.useHome || ps.useSocial) addHomeCondition();
-			if (ps.useLocal || ps.useSocial) {
+			if (ps.useHome || (ps.useSocial && policies.ltlAvailable)) addHomeCondition();
+			if ((ps.useLocal || ps.useSocial) && policies.ltlAvailable) {
 				sourceConditions.push('(note.visibility = \'public\' AND note."userHost" IS NULL AND note."channelId" IS NULL)');
 			}
-			if (ps.useGlobal) {
+			if (ps.useGlobal && policies.gtlAvailable) {
 				sourceConditions.push('((note.visibility = \'public\' OR note.visibility = \'public_non_ltl\') AND note."channelId" IS NULL)');
 			}
 			if (ownedLists.length > 0) {
@@ -139,7 +139,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			if (sourceConditions.length === 0) throw new ApiError(meta.errors.noSources);
+			if (sourceConditions.length === 0) {
+				if (localTimelineDenied) throw new ApiError(meta.errors.ltlDisabled);
+				if (globalTimelineDenied) throw new ApiError(meta.errors.gtlDisabled);
+				throw new ApiError(meta.errors.noSources);
+			}
 
 			const includeKeywords = includeKeywordParams.map(x => x.trim()).filter(x => x !== '');
 			const excludeKeywords = excludeKeywordParams.map(x => x.trim()).filter(x => x !== '');

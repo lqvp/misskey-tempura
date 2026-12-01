@@ -179,6 +179,10 @@ describe('CustomTimeline', () => {
 			ltlAvailable: { useDefault: false, priority: 0, value: false },
 		});
 		await api('admin/roles/assign', { userId: restricted.id, roleId: ltlRole.id }, root);
+		const homeNote = await post(restricted, { text: 'custom-timeline allowed home source' });
+		const mixedRes = await api('notes/custom-timeline', { useHome: true, useLocal: true }, restricted);
+		assert.strictEqual(mixedRes.status, 200);
+		assert.ok(mixedRes.body.some((note: misskey.entities.Note) => note.id === homeNote.id));
 		const ltlRes = await api('notes/custom-timeline', { useLocal: true }, restricted);
 		assert.strictEqual(ltlRes.status, 400);
 		assert.strictEqual(castAsError(ltlRes.body as unknown as Record<string, unknown>).error.code, 'LTL_DISABLED');
