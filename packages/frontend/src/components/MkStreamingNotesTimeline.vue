@@ -326,6 +326,7 @@ function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
 }
 
 function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+	if (props.src === 'custom' && paginator.getRetainedIds().has(note.id)) return;
 	if (!matchesCustomTimeline(note)) return;
 	adInsertionCounter++;
 
