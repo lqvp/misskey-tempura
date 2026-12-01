@@ -128,9 +128,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				parameters.listIds = ownedLists.map(list => list.id);
 				sourceConditions.push('(note."channelId" IS NULL AND note."userId" IN (SELECT "userId" FROM "user_list_membership" WHERE "userListId" IN (:...listIds)))');
 			}
-			if (relayNoteIds.length > 0) {
-				parameters.relayNoteIds = relayNoteIds;
-				sourceConditions.push('note.id IN (:...relayNoteIds)');
+			if (acceptedRelays.length > 0) {
+				if (relayNoteIds.length > 0) {
+					parameters.relayNoteIds = relayNoteIds;
+					sourceConditions.push('note.id IN (:...relayNoteIds)');
+				} else {
+					// 配送履歴がまだない受付済みリレーも有効な受信元として扱い、空のTLを返す
+					sourceConditions.push('1 = 0');
+				}
 			}
 
 			if (sourceConditions.length === 0) throw new ApiError(meta.errors.noSources);

@@ -104,6 +104,20 @@ describe('CustomTimeline', () => {
 		}
 	});
 
+	test('受付済みでも配送履歴がないリレーだけなら空のタイムラインを返す', async () => {
+		const relay = await db.getRepository(MiRelay).save({
+			id: genAidx(Date.now()),
+			inbox: 'https://empty-relay.example.com/inbox',
+			status: 'accepted',
+		});
+
+		const res = await api('notes/custom-timeline', {
+			relayIds: [relay.id],
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.deepStrictEqual(res.body, []);
+	});
+
 	test('ローカルとグローバルのロールポリシー制限を適用する', async () => {
 		const restricted = await signup({ username: 'restricted' });
 		const createRole = async (policies: Record<string, unknown>) => (await api('admin/roles/create', {
