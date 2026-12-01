@@ -1,0 +1,78 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+process.env.NODE_ENV = 'test';
+
+import * as assert from 'node:assert';
+import { beforeAll, describe, test } from 'vitest';
+import type * as misskey from 'misskey-js';
+import { api, role, signup } from '../utils.js';
+
+describe('admin/transfer-root', () => {
+	let root: misskey.entities.SignupResponse;
+
+	beforeAll(async () => {
+		// 最初のユーザーは root になる
+		root = await signup({ username: 'root_transfer_root' });
+	}, 1000 * 60 * 2);
+
+	async function waitForAdminAccess(user: misskey.entities.SignupResponse): Promise<void> {
+		for (let i = 0; i < 100; i++) {
+			const res = await api('admin/meta', {}, user);
+			if (res.status === 200) return;
+			await new Promise(x => setTimeout(x, 10));
+		}
+		assert.fail('timed out waiting for admin access');
+	}
+
+	test('root はアクティブなローカルユーザーへ root 権限を移譲できる', async () => {
+		const target = await signup({ username: 'transfer_root_target' });
+
+		const res = await api('admin/transfer-root', { userId: target.id }, root);
+		assert.strictEqual(res.status, 200);
+		assert.strictEqual(res.body.rootUserId, target.id);
+
+		const newRootMeta = await api('admin/meta', {}, target);
+		assert.strictEqual(newRootMeta.status, 200);
+
+		const oldRootMeta = await api('admin/meta', {}, root);
+		assert.strictEqual(oldRootMeta.status, 403);
+
+		const restored = await api('admin/transfer-root', { userId: root.id }, target);
+		assert.strictEqual(restored.status, 200);
+		assert.strictEqual(restored.body.rootUserId, root.id);
+
+		const restoredRootMeta = await api('admin/meta', {}, root);
+		assert.strictEqual(restoredRootMeta.status, 200);
+	});
+
+	test('Admin ロールだけでは root 権限を移譲できない', async () => {
+		const adminUser = await signup({ username: 'transfer_root_admin' });
+		const target = await signup({ username: 'tr_admin_target' });
+		const adminRole = await role(root, { permissionGroup: 'Admin', name: 'Transfer Root Admin' });
+
+		const assign = await api('admin/roles/assign', { userId: adminUser.id, roleId: adminRole.id }, root);
+		assert.strictEqual(assign.status, 204);
+		await waitForAdminAccess(adminUser);
+
+		const res = await api('admin/transfer-root', { userId: target.id }, adminUser);
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual((res.body as any).error.code, 'ACCESS_DENIED');
+
+		await api('admin/roles/unassign', { userId: adminUser.id, roleId: adminRole.id }, root);
+		await api('admin/roles/delete', { roleId: adminRole.id }, root);
+	});
+
+	test('凍結済みユーザーへは root 権限を移譲できない', async () => {
+		const target = await signup({ username: 'tr_suspended' });
+
+		const suspend = await api('admin/suspend-user', { userId: target.id }, root);
+		assert.strictEqual(suspend.status, 204);
+
+		const res = await api('admin/transfer-root', { userId: target.id }, root);
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual((res.body as any).error.code, 'INVALID_TARGET_USER');
+	});
+});
