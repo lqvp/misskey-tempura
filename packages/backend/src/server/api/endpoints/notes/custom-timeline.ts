@@ -12,6 +12,7 @@ import { DI } from '@/di-symbols.js';
 import { QueryService } from '@/core/QueryService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
+import type { Packed } from '@/misc/json-schema.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -140,60 +141,111 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (sourceConditions.length === 0) throw new ApiError(meta.errors.noSources);
 
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.andWhere(new Brackets(qb => {
-					for (const [i, condition] of sourceConditions.entries()) {
-						if (i === 0) qb.where(condition, parameters);
-						else qb.orWhere(condition, parameters);
-					}
-				}))
-				.innerJoinAndSelect('note.user', 'user')
-				.leftJoinAndSelect('note.reply', 'reply')
-				.leftJoinAndSelect('note.renote', 'renote')
-				.leftJoinAndSelect('reply.user', 'replyUser')
-				.leftJoinAndSelect('renote.user', 'renoteUser');
-
-			this.queryService.generateVisibilityQuery(query, me);
-			this.queryService.generateBaseNoteFilteringQuery(query, me);
-			this.queryService.generateMutedUserRenotesQueryForNotes(query, me);
-			this.queryService.generateMutedUserQuoteQueryForNotes(query, me);
-
-			if (!ps.withReplies) {
-				query.andWhere(new Brackets(qb => {
-					qb.where('note.replyId IS NULL')
-						.orWhere('note.replyUserId = note.userId');
-				}));
-			}
-			if (ps.withFiles) query.andWhere('note.fileIds != \'{}\'');
-			if (!ps.withRenotes) {
-				query.andWhere(new Brackets(qb => {
-					qb.where('note.renoteId IS NULL');
-					qb.orWhere(new Brackets(qb2 => {
-						qb2.where('note.text IS NOT NULL');
-						qb2.orWhere('note.fileIds != \'{}\'');
-						qb2.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
-					}));
-				}));
-			}
-
 			const includeKeywords = includeKeywordParams.map(x => x.trim()).filter(x => x !== '');
-			if (includeKeywords.length > 0) {
-				query.andWhere(new Brackets(qb => {
-					for (const [i, keyword] of includeKeywords.entries()) {
-						const key = `includeKeyword${i}`;
-						const condition = `(COALESCE(note.text, '') ILIKE '%' || :${key} || '%' OR COALESCE(note.cw, '') ILIKE '%' || :${key} || '%')`;
-						if (i === 0) qb.where(condition, { [key]: keyword });
-						else qb.orWhere(condition, { [key]: keyword });
-					}
-				}));
+			const excludeKeywords = excludeKeywordParams.map(x => x.trim()).filter(x => x !== '');
+			const keywordFiltering = includeKeywords.length > 0 || excludeKeywords.length > 0;
+
+			const buildQuery = (sinceId: string | undefined, untilId: string | undefined, limit: number) => {
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId, ps.sinceDate, ps.untilDate)
+					.andWhere(new Brackets(qb => {
+						for (const [i, condition] of sourceConditions.entries()) {
+							if (i === 0) qb.where(condition, parameters);
+							else qb.orWhere(condition, parameters);
+						}
+					}))
+					.innerJoinAndSelect('note.user', 'user')
+					.leftJoinAndSelect('note.reply', 'reply')
+					.leftJoinAndSelect('note.renote', 'renote')
+					.leftJoinAndSelect('reply.user', 'replyUser')
+					.leftJoinAndSelect('renote.user', 'renoteUser');
+
+				this.queryService.generateVisibilityQuery(query, me);
+				this.queryService.generateBaseNoteFilteringQuery(query, me);
+				this.queryService.generateMutedUserRenotesQueryForNotes(query, me);
+				this.queryService.generateMutedUserQuoteQueryForNotes(query, me);
+
+				if (!ps.withReplies) {
+					query.andWhere(new Brackets(qb => {
+						qb.where('note.replyId IS NULL')
+							.orWhere('note.replyUserId = note.userId');
+					}));
+				}
+				if (ps.withFiles) query.andWhere('note.fileIds != \'{}\'');
+				if (!ps.withRenotes) {
+					query.andWhere(new Brackets(qb => {
+						qb.where('note.renoteId IS NULL');
+						qb.orWhere(new Brackets(qb2 => {
+							qb2.where('note.text IS NOT NULL');
+							qb2.orWhere('note.fileIds != \'{}\'');
+							qb2.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
+						}));
+					}));
+				}
+
+				// SQL はあくまで候補の事前絞り込みに使い、最終判定は pack 後の本文だけに対して行う。
+				// include は隠れた renote 本文まで候補に含めても false positive にしかならないが、
+				// exclude を renote に掛けると非表示本文の有無を結果から推測できるため掛けない。
+				if (includeKeywords.length > 0) {
+					query.andWhere(new Brackets(qb => {
+						for (const [i, keyword] of includeKeywords.entries()) {
+							const key = `includeKeyword${i}`;
+							const contains = (column: string) => `STRPOS(LOWER(COALESCE(${column}, '')), LOWER(:${key})) > 0`;
+							const condition = `(${['note.text', 'note.cw', 'renote.text', 'renote.cw'].map(contains).join(' OR ')})`;
+							if (i === 0) qb.where(condition, { [key]: keyword });
+							else qb.orWhere(condition, { [key]: keyword });
+						}
+					}));
+				}
+
+				for (const [i, keyword] of excludeKeywords.entries()) {
+					const key = `excludeKeyword${i}`;
+					query.andWhere(`STRPOS(LOWER(COALESCE(note.text, '')), LOWER(:${key})) = 0 AND STRPOS(LOWER(COALESCE(note.cw, '')), LOWER(:${key})) = 0`, { [key]: keyword });
+				}
+
+				return query.limit(limit);
+			};
+
+			if (!keywordFiltering) {
+				return await this.noteEntityService.packMany(await buildQuery(ps.sinceId, ps.untilId, ps.limit).getMany(), me);
 			}
 
-			for (const [i, keyword] of excludeKeywordParams.map(x => x.trim()).filter(x => x !== '').entries()) {
-				const key = `excludeKeyword${i}`;
-				query.andWhere(`COALESCE(note.text, '') NOT ILIKE '%' || :${key} || '%' AND COALESCE(note.cw, '') NOT ILIKE '%' || :${key} || '%'`, { [key]: keyword });
+			const keywordText = (note: Packed<'Note'>): string => {
+				const renote = note.renote != null && typeof note.renote === 'object' ? note.renote : null;
+				return [note.text, note.cw, renote?.text, renote?.cw].filter((x): x is string => typeof x === 'string').join('\n').toLowerCase();
+			};
+			const matchesKeywords = (note: Packed<'Note'>): boolean => {
+				if (note.isHidden) return false;
+				const text = keywordText(note);
+				if (includeKeywords.length > 0 && !includeKeywords.some(x => text.includes(x.toLowerCase()))) return false;
+				if (excludeKeywords.some(x => text.includes(x.toLowerCase()))) return false;
+				return true;
+			};
+
+			const results: Packed<'Note'>[] = [];
+			let sinceId = ps.sinceId;
+			let untilId = ps.untilId;
+			const ascending = (ps.sinceId != null || ps.sinceDate != null) && ps.untilId == null && ps.untilDate == null;
+			const scanLimit = Math.min(100, Math.max(ps.limit * 2, 20));
+
+			for (let iteration = 0; iteration < 10 && results.length < ps.limit; iteration++) {
+				const batch = await buildQuery(sinceId, untilId, scanLimit).getMany();
+				if (batch.length === 0) break;
+
+				const packed = await this.noteEntityService.packMany(batch, me);
+				for (const note of packed) {
+					if (!matchesKeywords(note)) continue;
+					results.push(note);
+					if (results.length >= ps.limit) break;
+				}
+
+				if (batch.length < scanLimit) break;
+				const cursor = batch.at(-1)?.id;
+				if (cursor == null) break;
+				if (ascending) sinceId = cursor;
+				else untilId = cursor;
 			}
 
-			return await this.noteEntityService.packMany(await query.limit(ps.limit).getMany(), me);
+			return results;
 		});
 	}
 }

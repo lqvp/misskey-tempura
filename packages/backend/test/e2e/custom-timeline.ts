@@ -118,6 +118,45 @@ describe('CustomTimeline', () => {
 		assert.deepStrictEqual(res.body, []);
 	});
 
+	test('キーワードの % はワイルドカードではなくリテラルとして扱う', async () => {
+		const literal = await post(alice, { text: 'custom-timeline 100% literal' });
+		const wildcardOnly = await post(alice, { text: 'custom-timeline 1000 literal' });
+
+		const res = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['100%'],
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.ok(res.body.some((note: misskey.entities.Note) => note.id === literal.id));
+		assert.ok(!res.body.some((note: misskey.entities.Note) => note.id === wildcardOnly.id));
+	});
+
+	test('履歴のキーワード条件はリノート先の本文も対象にする', async () => {
+		const target = await post(bob, { text: 'custom-timeline renote-target-key' });
+		const renote = await post(alice, { renoteId: target.id });
+
+		const res = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['renote-target-key'],
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.ok(res.body.some((note: misskey.entities.Note) => note.id === renote.id));
+	});
+
+	test('非表示化されたリノート先の本文でキーワード判定しない', async () => {
+		const hiddenAuthor = await signup({ username: 'hiddenauthor' });
+		const target = await post(hiddenAuthor, { text: 'custom-timeline hidden-renote-target-key' });
+		await api('i/update', { makeNotesHiddenBefore: Math.floor(Date.now() / 1000) + 3600 }, hiddenAuthor);
+		const renote = await post(alice, { renoteId: target.id });
+
+		const res = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['hidden-renote-target-key'],
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.ok(!res.body.some((note: misskey.entities.Note) => note.id === renote.id));
+	});
+
 	test('ローカルとグローバルのロールポリシー制限を適用する', async () => {
 		const restricted = await signup({ username: 'restricted' });
 		const createRole = async (policies: Record<string, unknown>) => (await api('admin/roles/create', {
