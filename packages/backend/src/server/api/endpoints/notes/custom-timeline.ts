@@ -198,11 +198,50 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					query.andWhere('note.replyId IS NOT NULL');
 				}
 				// 内容や引用形式に関わる条件は、pack時の非表示処理や公開範囲降格の影響を受ける。
-				// 非表示ノートの属性をSQL事前絞り込みから推測させないよう、これらはpack後に判定する。
+				// 非表示になり得るノートではSQL事前絞り込みを素通りさせ、pack後の表示状態で最終判定する。
+				const contentStableSql = '(note."userId" = :meId OR ("user"."makeNotesHiddenBefore" IS NULL AND "user"."makeNotesFollowersOnlyBefore" IS NULL AND note.visibility IN (\'public\', \'public_non_ltl\', \'home\')))';
+				const andPackedAwareWhere = (condition: string) => {
+					query.andWhere(`(NOT (${contentStableSql}) OR (${condition}))`);
+				};
+				const visibilityStableSql = '("user"."makeNotesFollowersOnlyBefore" IS NULL OR note.visibility NOT IN (\'public\', \'home\'))';
+				const andVisibilityAwareWhere = (condition: string) => {
+					query.andWhere(`(NOT (${visibilityStableSql}) OR (${condition}))`);
+				};
 				if (ps.localOnlyFilter === 'only') query.andWhere('note.localOnly = true');
 				else if (ps.localOnlyFilter === 'exclude') query.andWhere('note.localOnly = false');
 				if (ps.channelFilter === 'only') query.andWhere('note.channelId IS NOT NULL');
 				else if (ps.channelFilter === 'exclude') query.andWhere('note.channelId IS NULL');
+				if (ps.fileFilter === 'only') andPackedAwareWhere('note."fileIds" != \'{}\'');
+				else if (ps.fileFilter === 'exclude') andPackedAwareWhere('note."fileIds" = \'{}\'');
+				if (ps.cwFilter === 'only') andPackedAwareWhere('note.cw IS NOT NULL');
+				else if (ps.cwFilter === 'exclude') andPackedAwareWhere('note.cw IS NULL');
+				if (ps.pollFilter === 'only') andPackedAwareWhere('note."hasPoll" = true');
+				else if (ps.pollFilter === 'exclude') andPackedAwareWhere('note."hasPoll" = false');
+				if (ps.visibilityFilter !== 'all') andVisibilityAwareWhere('note.visibility = :visibilityFilter');
+				if (ps.visibilityFilter !== 'all') query.setParameter('visibilityFilter', ps.visibilityFilter);
+				const pureRenoteSql = 'note."renoteId" IS NOT NULL AND note.text IS NULL AND note.cw IS NULL AND note."replyId" IS NULL AND note."fileIds" = \'{}\' AND note."hasPoll" = false';
+				const quoteSql = 'note."renoteId" IS NOT NULL AND (note.text IS NOT NULL OR note.cw IS NOT NULL OR note."replyId" IS NOT NULL OR note."fileIds" != \'{}\' OR note."hasPoll" = true)';
+				if (ps.quoteFilter === 'only') andPackedAwareWhere(quoteSql);
+				else if (ps.quoteFilter === 'exclude') andPackedAwareWhere(`NOT (${quoteSql})`);
+				if (ps.renoteFilter === 'only') andPackedAwareWhere(pureRenoteSql);
+				else if (ps.renoteFilter === 'exclude') andPackedAwareWhere(`NOT (${pureRenoteSql})`);
+
+				if (includeKeywords.length > 0) {
+					const conditions: string[] = [];
+					for (const [i, keyword] of includeKeywords.entries()) {
+						const key = `includeKeyword${i}`;
+						const contains = (column: string) => `STRPOS(LOWER(COALESCE(${column}, '')), LOWER(:${key})) > 0`;
+						conditions.push(`(${['note.text', 'note.cw', 'renote.text', 'renote.cw'].map(contains).join(' OR ')})`);
+						query.setParameter(key, keyword);
+					}
+					andPackedAwareWhere(conditions.join(' OR '));
+				}
+
+				for (const [i, keyword] of excludeKeywords.entries()) {
+					const key = `excludeKeyword${i}`;
+					query.setParameter(key, keyword);
+					andPackedAwareWhere(`STRPOS(LOWER(COALESCE(note.text, '')), LOWER(:${key})) = 0 AND STRPOS(LOWER(COALESCE(note.cw, '')), LOWER(:${key})) = 0`);
+				}
 
 				// 新しい側へ進む走査で上限側の日時境界もある場合だけ、
 				// makePaginationQuery の両端指定時の降順を昇順へ戻す。
