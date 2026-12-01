@@ -267,6 +267,11 @@ export const meta = {
 				optional: false, nullable: false,
 				format: 'id',
 			},
+			rootUserId: {
+				type: 'string',
+				optional: false, nullable: true,
+				format: 'id',
+			},
 			email: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -1212,6 +1217,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				enableServerMachineStats: instance.enableServerMachineStats,
 				enableIdenticonGeneration: instance.enableIdenticonGeneration,
 				bannedEmailDomains: instance.bannedEmailDomains,
+				rootUserId: instance.rootUserId,
 				policies: { ...DEFAULT_POLICIES, ...instance.policies },
 				manifestJsonOverride: instance.manifestJsonOverride,
 				enableFanoutTimeline: instance.enableFanoutTimeline,

@@ -535,6 +535,12 @@ type AdminSystemWebhookUpdateRequest = operations['admin___system-webhook___upda
 type AdminSystemWebhookUpdateResponse = operations['admin___system-webhook___update']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminTransferRootRequest = operations['admin___transfer-root']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminTransferRootResponse = operations['admin___transfer-root']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminUnsetMfaRequest = operations['admin___unset-mfa']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1902,6 +1908,8 @@ declare namespace entities {
         AdminSystemWebhookTestRequest,
         AdminSystemWebhookUpdateRequest,
         AdminSystemWebhookUpdateResponse,
+        AdminTransferRootRequest,
+        AdminTransferRootResponse,
         AdminUnsetMfaRequest,
         AdminUnsetUserAvatarRequest,
         AdminUnsetUserBannerRequest,

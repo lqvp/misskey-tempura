@@ -155,6 +155,20 @@ export class MetaService implements OnApplicationShutdown {
 					if (result.affected === 0) {
 						throw new MetaUpdateConflictError();
 					}
+				} else if (expected?.rootUserId !== undefined) {
+					const query = transactionalEntityManager.createQueryBuilder()
+						.update(MiMeta)
+						.set(data)
+						.where('id = :id', { id: before.id });
+					if (expected.rootUserId == null) {
+						query.andWhere('"rootUserId" IS NULL');
+					} else {
+						query.andWhere('"rootUserId" = :expectedRootUserId', { expectedRootUserId: expected.rootUserId });
+					}
+					const result = await query.execute();
+					if (result.affected === 0) {
+						throw new MetaUpdateConflictError();
+					}
 				} else {
 					await transactionalEntityManager.update(MiMeta, before.id, data);
 				}
