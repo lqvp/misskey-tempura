@@ -100,18 +100,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: me.id });
 
-			if (profile.twoFactorEnabled) {
-				if (ps.token == null) {
-					throw new ApiError(meta.errors.authenticationFailed);
-				}
-
-				try {
-					await this.userAuthService.twoFactorAuthenticate(profile, ps.token);
-				} catch (_) {
-					throw new ApiError(meta.errors.authenticationFailed);
-				}
-			}
-
 			const passwordMatched = await bcrypt.compare(ps.password, profile.password!);
 			if (!passwordMatched) {
 				throw new ApiError(meta.errors.incorrectPassword);
@@ -124,6 +112,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (user.host != null || user.isSuspended || user.isDeleted || !user.approved || user.username.includes('.')) {
 				throw new ApiError(meta.errors.invalidTargetUser);
+			}
+
+			if (profile.twoFactorEnabled) {
+				if (ps.token == null) {
+					throw new ApiError(meta.errors.authenticationFailed);
+				}
+
+				try {
+					await this.userAuthService.twoFactorAuthenticate(profile, ps.token);
+				} catch (_) {
+					throw new ApiError(meta.errors.authenticationFailed);
+				}
 			}
 
 			if (this.serverSettings.rootUserId !== user.id) {
