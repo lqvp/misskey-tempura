@@ -4,23 +4,31 @@ on:
   push:
     branches:
       - master
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
+# 同じブランチの公開処理が競合して :latest / :master を上書きし合わないよう直列化する
+concurrency:
+  group: ghcr-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   REGISTRY_IMAGE: ghcr.io/${{ github.repository_owner }}/misskey-tempura
 
 jobs:
+  # see https://docs.docker.com/build/ci/github-actions/multi-platform/#distribute-build-across-multiple-runners
   build:
     name: Build
-    # masterブランチ（またはmaster対象のリリース）以外では公開しない
-    if: github.ref_name == 'master' || (github.event_name == 'release' && github.event.release.target_commitish == 'master')
+    # masterブランチ以外では公開しない（同名タグの誤一致を防ぐため完全なrefで判定）
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    outputs:
+      tempura_version: ${{ steps.parse_version.outputs.tempura_version }}
+      has_version: ${{ steps.parse_version.outputs.has_version }}
+      is_stable: ${{ steps.parse_version.outputs.is_stable }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,49 +37,60 @@ jobs:
           - linux/arm64
     steps:
       - name: Prepare
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          platform=${{ matrix.platform }}
-          echo "PLATFORM_PAIR=${platform//\//-}" >> $GITHUB_ENV
+          set -euo pipefail
+          echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
       - name: Check out the repo
-        uses: actions/checkout@v4.3.0
+        uses: actions/checkout@v7.0.1
       - name: Parse version from package.json
         id: parse_version
         run: |
+          set -euo pipefail
+
           # package.jsonからバージョンを取得
-          VERSION=$(jq -r .version package.json)
+          VERSION=$(jq -r '.version // ""' package.json)
           echo "Full Version: $VERSION"
 
-          # 'tempura-X.X.X' の部分を抽出
-          TEMPURA_PART=$(echo "$VERSION" | sed -n 's/.*tempura-\([0-9]\+\.[0-9]\+\.[0-9]\+[^[:space:]]*\).*/\1/p')
-          if [ -z "$TEMPURA_PART" ]; then
-            echo "::warning::No tempura version found in $VERSION, using fallback tags"
-            echo "tempura_version=" >> "$GITHUB_OUTPUT"
-            echo "has_version=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Tempura Version: $TEMPURA_PART"
-            echo "tempura_version=$TEMPURA_PART" >> "$GITHUB_OUTPUT"
-            echo "has_version=true" >> "$GITHUB_OUTPUT"
+          # 'tempura-X.Y.Z'（任意のプレリリース識別子付き）を厳密に抽出
+          TEMPURA_PART=""
+          if [[ "$VERSION" =~ ^[^[:space:]]+-tempura-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$ ]]; then
+            TEMPURA_PART="${BASH_REMATCH[1]}"
           fi
 
-          # -dev が含まれているかでstableかbetaかを判断
-          if [[ "$TEMPURA_PART" == *"-dev"* ]]; then
-            echo "is_stable=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$TEMPURA_PART" ]; then
+            echo "::warning::No tempura version found in $VERSION, using fallback tags"
+            {
+              echo "tempura_version="
+              echo "has_version=false"
+              echo "is_stable=false"
+            } >> "$GITHUB_OUTPUT"
           else
-            echo "is_stable=true" >> "$GITHUB_OUTPUT"
+            echo "Tempura Version: $TEMPURA_PART"
+            # プレリリース識別子（ハイフン）の有無でstableかを判断
+            if [[ "$TEMPURA_PART" == *-* ]]; then
+              IS_STABLE=false
+            else
+              IS_STABLE=true
+            fi
+            {
+              echo "tempura_version=$TEMPURA_PART"
+              echo "has_version=true"
+              echo "is_stable=$IS_STABLE"
+            } >> "$GITHUB_OUTPUT"
           fi
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY_IMAGE }}
           tags: |
             type=ref,event=branch
-            type=ref,event=pr
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' }}
+            type=raw,value=latest
             type=raw,value=${{ steps.parse_version.outputs.tempura_version }},enable=${{ steps.parse_version.outputs.has_version == 'true' }}
-            type=raw,value=${{ steps.parse_version.outputs.tempura_version }}-${{ github.ref_name }},enable=${{ steps.parse_version.outputs.has_version == 'true' && github.ref != 'refs/heads/master' }}
           labels: |
             org.opencontainers.image.title=Misskey Tempura
             org.opencontainers.image.description=Decentralized microblogging platform
@@ -79,14 +98,14 @@ jobs:
             tempura.version=${{ steps.parse_version.outputs.tempura_version }}
             tempura.stable=${{ steps.parse_version.outputs.is_stable }}
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and Push to GHCR
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
@@ -97,12 +116,18 @@ jobs:
           cache-to: type=gha,mode=max
           outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
       - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
+          set -euo pipefail
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Unexpected image digest format: $DIGEST"
+            exit 1
+          fi
           mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
-          touch "/tmp/digests/${digest#sha256:}"
+          touch "/tmp/digests/${DIGEST#sha256:}"
       - name: Upload digest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: digests-${{ env.PLATFORM_PAIR }}
           path: /tmp/digests/*
@@ -110,75 +135,77 @@ jobs:
           retention-days: 1
 
   merge:
-    # masterブランチ（またはmaster対象のリリース）以外では公開しない
-    if: github.ref_name == 'master' || (github.event_name == 'release' && github.event.release.target_commitish == 'master')
+    # masterブランチ以外では公開しない（同名タグの誤一致を防ぐため完全なrefで判定）
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     needs:
       - build
     steps:
-      - name: Check out the repo
-        uses: actions/checkout@v4.2.2
-      - name: Parse version from package.json
-        id: parse_version
-        run: |
-          # package.jsonからバージョンを取得
-          VERSION=$(jq -r .version package.json)
-          echo "Full Version: $VERSION"
-
-          # 'tempura-X.X.X' の部分を抽出
-          TEMPURA_PART=$(echo "$VERSION" | sed -n 's/.*tempura-\([0-9]\+\.[0-9]\+\.[0-9]\+[^[:space:]]*\).*/\1/p')
-          if [ -z "$TEMPURA_PART" ]; then
-            echo "::warning::No tempura version found in $VERSION, using fallback tags"
-            echo "tempura_version=" >> "$GITHUB_OUTPUT"
-            echo "has_version=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Tempura Version: $TEMPURA_PART"
-            echo "tempura_version=$TEMPURA_PART" >> "$GITHUB_OUTPUT"
-            echo "has_version=true" >> "$GITHUB_OUTPUT"
-          fi
-
-          # -dev が含まれているかでstableかbetaかを判断
-          if [[ "$TEMPURA_PART" == *"-dev"* ]]; then
-            echo "is_stable=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_stable=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Download digests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: /tmp/digests
           pattern: digests-*
           merge-multiple: true
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY_IMAGE }}
           tags: |
             type=ref,event=branch
-            type=ref,event=pr
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' }}
-            type=raw,value=${{ steps.parse_version.outputs.tempura_version }},enable=${{ steps.parse_version.outputs.has_version == 'true' }}
-            type=raw,value=${{ steps.parse_version.outputs.tempura_version }}-${{ github.ref_name }},enable=${{ steps.parse_version.outputs.has_version == 'true' && github.ref != 'refs/heads/master' }}
+            type=raw,value=latest
+            type=raw,value=${{ needs.build.outputs.tempura_version }},enable=${{ needs.build.outputs.has_version == 'true' }}
           labels: |
             org.opencontainers.image.title=Misskey Tempura
             org.opencontainers.image.description=Decentralized microblogging platform
-            org.opencontainers.image.version=${{ steps.parse_version.outputs.tempura_version }}
-            tempura.version=${{ steps.parse_version.outputs.tempura_version }}
-            tempura.stable=${{ steps.parse_version.outputs.is_stable }}
+            org.opencontainers.image.version=${{ needs.build.outputs.tempura_version }}
+            tempura.version=${{ needs.build.outputs.tempura_version }}
+            tempura.stable=${{ needs.build.outputs.is_stable }}
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Create manifest list and push
         working-directory: /tmp/digests
+        env:
+          EXPECTED_DIGESTS: "2"
         run: |
-          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf '${{ env.REGISTRY_IMAGE }}@sha256:%s ' *)
+          set -euo pipefail
+          shopt -s nullglob
+
+          tags_raw=$(jq -r '.tags[]? | ("-t", .)' <<< "${DOCKER_METADATA_OUTPUT_JSON:?DOCKER_METADATA_OUTPUT_JSON is not set}")
+          tag_args=()
+          if [ -n "$tags_raw" ]; then
+            mapfile -t tag_args <<< "$tags_raw"
+          fi
+          if [ "${#tag_args[@]}" -eq 0 ]; then
+            echo "::error::No tags generated by docker/metadata-action"
+            exit 1
+          fi
+
+          digest_refs=()
+          for f in *; do
+            if [ -f "$f" ] && [[ "$f" =~ ^[0-9a-f]{64}$ ]]; then
+              digest_refs+=("${REGISTRY_IMAGE:?REGISTRY_IMAGE is not set}@sha256:${f}")
+            fi
+          done
+          if [ "${#digest_refs[@]}" -ne "$EXPECTED_DIGESTS" ]; then
+            echo "::error::Expected ${EXPECTED_DIGESTS} platform digest files in /tmp/digests, found ${#digest_refs[@]}"
+            exit 1
+          fi
+
+          docker buildx imagetools create "${tag_args[@]}" "${digest_refs[@]}"
       - name: Inspect image
         run: |
-          docker buildx imagetools inspect ${{ env.REGISTRY_IMAGE }}:${{ steps.meta.outputs.version }}
+          set -euo pipefail
+          target_tag=$(jq -r '.tags[0] // ""' <<< "${DOCKER_METADATA_OUTPUT_JSON:?DOCKER_METADATA_OUTPUT_JSON is not set}")
+          if [ -z "$target_tag" ]; then
+            echo "::error::No image tag found in DOCKER_METADATA_OUTPUT_JSON to inspect"
+            exit 1
+          fi
+          docker buildx imagetools inspect "$target_tag"
