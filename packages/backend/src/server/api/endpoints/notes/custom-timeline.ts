@@ -11,6 +11,7 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { QueryService } from '@/core/QueryService.js';
 import { RoleService } from '@/core/RoleService.js';
+import { IdService } from '@/core/IdService.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { ApiError } from '../../error.js';
@@ -91,6 +92,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
 		private roleService: RoleService,
+		private idService: IdService,
 		private fanoutTimelineService: FanoutTimelineService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -149,6 +151,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const excludeKeywords = excludeKeywordParams.map(x => x.trim()).filter(x => x !== '');
 			const keywordFiltering = includeKeywords.length > 0 || excludeKeywords.length > 0;
 
+			const useDateBounds = ps.sinceId == null && ps.untilId == null;
 			const buildQuery = (sinceId: string | undefined, untilId: string | undefined, limit: number) => {
 				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId, ps.sinceDate, ps.untilDate)
 					.andWhere(new Brackets(qb => {
@@ -204,6 +207,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				for (const [i, keyword] of excludeKeywords.entries()) {
 					const key = `excludeKeyword${i}`;
 					query.andWhere(`STRPOS(LOWER(COALESCE(note.text, '')), LOWER(:${key})) = 0 AND STRPOS(LOWER(COALESCE(note.cw, '')), LOWER(:${key})) = 0`, { [key]: keyword });
+				}
+
+				// 走査用のIDカーソルを使うと makePaginationQuery では日時側の境界が無視されるため、
+				// 初回で日時境界が有効だった場合は明示的に保持する。
+				if (useDateBounds && ps.sinceDate != null) {
+					query.andWhere('note.id > :sinceDateBoundary', { sinceDateBoundary: this.idService.gen(ps.sinceDate) });
+				}
+				if (useDateBounds && ps.untilDate != null) {
+					query.andWhere('note.id < :untilDateBoundary', { untilDateBoundary: this.idService.gen(ps.untilDate) });
 				}
 
 				return query.limit(limit);

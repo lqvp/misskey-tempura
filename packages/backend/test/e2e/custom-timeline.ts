@@ -7,6 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { describe, beforeAll, test } from 'vitest';
+import { setTimeout } from 'node:timers/promises';
 import * as Redis from 'ioredis';
 import { api, castAsError, initTestDb, post, signup } from '../utils.js';
 import { loadConfig } from '@/config.js';
@@ -155,6 +156,32 @@ describe('CustomTimeline', () => {
 		}, alice);
 		assert.strictEqual(res.status, 200);
 		assert.ok(!res.body.some((note: misskey.entities.Note) => note.id === renote.id));
+	});
+
+	test('キーワード走査の2バッチ目以降も日時境界を維持する', async () => {
+		const oldVisible = await post(alice, { text: 'scan-window-include old visible' });
+		await setTimeout(5);
+		const sinceDate = Date.now();
+		await setTimeout(5);
+		const inRangeVisible = await post(alice, { text: 'scan-window-include in-range visible' });
+
+		for (let i = 0; i < 20; i++) {
+			const target = await post(bob, { text: `scan-window-include scan-window-exclude ${i}` });
+			await post(alice, { renoteId: target.id });
+		}
+		await setTimeout(5);
+		const untilDate = Date.now();
+
+		const res = await api('notes/custom-timeline', {
+			useLocal: true,
+			includeKeywords: ['scan-window-include'],
+			excludeKeywords: ['scan-window-exclude'],
+			sinceDate,
+			untilDate,
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.ok(res.body.some((note: misskey.entities.Note) => note.id === inRangeVisible.id));
+		assert.ok(!res.body.some((note: misskey.entities.Note) => note.id === oldVisible.id));
 	});
 
 	test('ローカルとグローバルのロールポリシー制限を適用する', async () => {
