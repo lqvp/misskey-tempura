@@ -88,7 +88,8 @@ export const store = markRaw(
 					| 'local'
 					| 'social'
 					| 'global'
-					| `list:${string}`,
+					| `list:${string}`
+					| `custom:${string}`,
 				userList: null as Misskey.entities.UserList | null,
 				filter: {
 					withReplies: true,

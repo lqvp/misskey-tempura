@@ -23,6 +23,7 @@ import { RoleService } from '@/core/RoleService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
 import { HistoryService } from '@/core/HistoryService.js';
+import { NotificationService } from '@/core/NotificationService.js';
 import PerUserFollowingChart from '@/core/chart/charts/per-user-following.js';
 import type { UserBlockingService } from '@/core/UserBlockingService.js';
 import type { DeepMockProxy } from 'vitest-mock-extended';
@@ -462,6 +463,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 	const role = mockDeep<RoleService>();
 	const globalEvent = mockDeep<GlobalEventService>();
 	const webhook = mockDeep<UserWebhookService>();
+	const notification = mockDeep<NotificationService>();
 	const history = mockDeep<HistoryService>();
 	const perUserFollowingChart = mockDeep<PerUserFollowingChart>();
 	const blocking = mockDeep<UserBlockingService>();
@@ -490,6 +492,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		mockReset(role);
 		mockReset(globalEvent);
 		mockReset(webhook);
+		mockReset(notification);
 		mockReset(history);
 		mockReset(perUserFollowingChart);
 		mockReset(blocking);
@@ -514,6 +517,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 				{ provide: RoleService, useValue: role },
 				{ provide: GlobalEventService, useValue: globalEvent },
 				{ provide: UserWebhookService, useValue: webhook },
+				{ provide: NotificationService, useValue: notification },
 				{ provide: HistoryService, useValue: history },
 				{ provide: PerUserFollowingChart, useValue: perUserFollowingChart },
 				{ provide: 'UserBlockingService', useValue: blocking },
@@ -568,7 +572,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(followings.delete).not.toHaveBeenCalled();
 		expect(users.decrement).not.toHaveBeenCalled();
 		// コミット後の副作用は実行されること
-		expect(cache.userFollowingsCache.refresh).toHaveBeenCalledExactlyOnceWith(localFollower.id);
+		expect(cache.userFollowingsCache.delete).toHaveBeenCalledExactlyOnceWith(localFollower.id);
 		expect(globalEvent.publishInternalEvent).toHaveBeenCalledExactlyOnceWith('unfollow', {
 			followerId: localFollower.id,
 			followeeId: remoteFollowee.id,
@@ -576,6 +580,52 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(perUserFollowingChart.update).toHaveBeenCalledExactlyOnceWith(localFollower, remoteFollowee, false);
 		expect(queue.deliver).toHaveBeenCalledTimes(1);
 		expect(history.addUnfollowHistory).toHaveBeenCalledExactlyOnceWith(localFollower, remoteFollowee);
+	});
+
+	test('forceなしのunfollowは強制フォロー対象を解除できない', async () => {
+		(service as any).meta.forciblyFollowedUsers.push(remoteFollowee.id);
+
+		await expect(service.unfollow(localFollower, remoteFollowee)).rejects.toThrow('server policy');
+
+		expect(followings.findOne).not.toHaveBeenCalled();
+		expect(txFollowings.delete).not.toHaveBeenCalled();
+	});
+
+	test('force指定のunfollowは強制フォロー対象でも解除する', async () => {
+		(service as any).meta.forciblyFollowedUsers.push(remoteFollowee.id);
+		followings.findOne.mockResolvedValue({
+			id: 'following1', follower: localFollower, followee: remoteFollowee, requestId: null,
+		} as MiFollowing);
+
+		await service.unfollow(localFollower, remoteFollowee, true, true);
+
+		expect(txFollowings.delete).toHaveBeenCalledExactlyOnceWith('following1');
+	});
+
+	test('silent指定のunfollowはフォロワー側の通知やstreamを発行しない', async () => {
+		followings.findOne.mockResolvedValue({
+			id: 'following1', follower: localFollower, followee: remoteFollowee, requestId: null,
+		} as MiFollowing);
+
+		await service.unfollow(localFollower, remoteFollowee, true);
+
+		expect(role.getUserPolicies).not.toHaveBeenCalled();
+		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
+		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();
+	});
+
+	test('silent指定のunfollowはローカルのフォロー先への通知やstreamを発行しない', async () => {
+		followings.findOne.mockResolvedValue({
+			id: 'following1', follower: localFollower, followee: localFollowee, requestId: null,
+		} as MiFollowing);
+		role.getUserPolicies.mockResolvedValue({ canUseUnFollowNotification: true } as never);
+
+		await service.unfollow(localFollower, localFollowee, true);
+
+		expect(role.getUserPolicies).not.toHaveBeenCalled();
+		expect(notification.createNotification).not.toHaveBeenCalled();
+		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
+		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();
 	});
 
 	test('unfollow は移行済みユーザーを含む場合もカウント再計算を db.transaction の EntityManager 経由で実行する', async () => {
@@ -615,7 +665,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(txCallbackError).toBe(dbError);
 		expect(txFollowings.delete).toHaveBeenCalledExactlyOnceWith('following1');
 		expect(followings.delete).not.toHaveBeenCalled();
-		expect(cache.userFollowingsCache.refresh).not.toHaveBeenCalled();
+		expect(cache.userFollowingsCache.delete).not.toHaveBeenCalled();
 		expect(globalEvent.publishInternalEvent).not.toHaveBeenCalled();
 		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
 		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();
@@ -636,7 +686,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 		expect(txFollowings.delete).toHaveBeenCalledExactlyOnceWith('following1');
 		expect(txUsers.decrement).not.toHaveBeenCalled();
 		expect(txUsers.update).not.toHaveBeenCalled();
-		expect(cache.userFollowingsCache.refresh).not.toHaveBeenCalled();
+		expect(cache.userFollowingsCache.delete).not.toHaveBeenCalled();
 		expect(globalEvent.publishInternalEvent).not.toHaveBeenCalled();
 		expect(globalEvent.publishMainStream).not.toHaveBeenCalled();
 		expect(webhook.enqueueUserWebhook).not.toHaveBeenCalled();

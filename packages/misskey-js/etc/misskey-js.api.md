@@ -834,6 +834,7 @@ export type Channels = {
         params: {
             withRenotes?: boolean;
             withFiles?: boolean;
+            withReplies?: boolean;
         };
         events: {
             note: (payload: Note) => void;
@@ -877,6 +878,7 @@ export type Channels = {
             listId: string;
             withFiles?: boolean;
             withRenotes?: boolean;
+            withReplies?: boolean;
         };
         events: {
             note: (payload: Note) => void;
@@ -895,6 +897,15 @@ export type Channels = {
     roleTimeline: {
         params: {
             roleId: string;
+        };
+        events: {
+            note: (payload: Note) => void;
+        };
+        receives: null;
+    };
+    relayTimeline: {
+        params: {
+            relayId: string;
         };
         events: {
             note: (payload: Note) => void;
@@ -2295,6 +2306,8 @@ declare namespace entities {
         NotesConversationResponse,
         NotesCreateRequest,
         NotesCreateResponse,
+        NotesCustomTimelineRequest,
+        NotesCustomTimelineResponse,
         NotesDeleteRequest,
         NotesDraftsCountResponse,
         NotesDraftsCreateRequest,
@@ -2375,6 +2388,7 @@ declare namespace entities {
         QuoteMuteListResponse,
         ReactionStatsRequest,
         ReactionStatsResponse,
+        RelaysListResponse,
         RenoteMuteCreateRequest,
         RenoteMuteDeleteRequest,
         RenoteMuteListRequest,
@@ -3301,6 +3315,12 @@ type NotesCreateRequest = operations['notes___create']['requestBody']['content']
 type NotesCreateResponse = operations['notes___create']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type NotesCustomTimelineRequest = operations['notes___custom-timeline']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesCustomTimelineResponse = operations['notes___custom-timeline']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type NotesDeleteRequest = operations['notes___delete']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3631,6 +3651,9 @@ type ReactionStatsRequest = operations['reaction-stats']['requestBody']['content
 
 // @public (undocumented)
 type ReactionStatsResponse = operations['reaction-stats']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type RelaysListResponse = operations['relays___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type RenoteMuteCreateRequest = operations['renote-mute___create']['requestBody']['content']['application/json'];
@@ -4179,8 +4202,8 @@ type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:57:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:243:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:258:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:256:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:271:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

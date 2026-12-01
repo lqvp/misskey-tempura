@@ -11937,6 +11937,92 @@ export interface Locale extends ILocale {
          */
         "global": string;
     };
+    "_customTimeline": {
+        /**
+         * カスタムTLを追加
+         */
+        "add": string;
+        /**
+         * カスタムTLを編集
+         */
+        "edit": string;
+        /**
+         * 受信元
+         */
+        "sources": string;
+        /**
+         * 含めるキーワード
+         */
+        "includeKeywords": string;
+        /**
+         * 除外するキーワード
+         */
+        "excludeKeywords": string;
+        /**
+         * 1行につき1キーワード
+         */
+        "keywordsCaption": string;
+        /**
+         * 表示するユーザー
+         */
+        "usersToShow": string;
+        /**
+         * 最大32人まで指定できます。ホストを指定するとリモートユーザーも選択できます。指定しない場合はすべてのユーザーのノートを表示します
+         */
+        "usersCaption": string;
+        /**
+         * 純リノート
+         */
+        "renoteFilter": string;
+        /**
+         * 返信
+         */
+        "replyFilter": string;
+        /**
+         * ファイル付きノート
+         */
+        "fileFilter": string;
+        /**
+         * 連合なしノート
+         */
+        "localOnlyFilter": string;
+        /**
+         * CW付きノート
+         */
+        "cwFilter": string;
+        /**
+         * アンケート付きノート
+         */
+        "pollFilter": string;
+        /**
+         * 引用リノート
+         */
+        "quoteFilter": string;
+        /**
+         * チャンネルノート
+         */
+        "channelFilter": string;
+        /**
+         * 公開範囲
+         */
+        "visibilityFilter": string;
+        /**
+         * すべて表示
+         */
+        "filterAll": string;
+        /**
+         * 含める
+         */
+        "filterInclude": string;
+        /**
+         * 除外する
+         */
+        "filterExclude": string;
+        /**
+         * のみ表示
+         */
+        "filterOnly": string;
+    };
     "_play": {
         /**
          * Playの作成

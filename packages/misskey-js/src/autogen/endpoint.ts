@@ -560,6 +560,8 @@ import type {
 	NotesConversationResponse,
 	NotesCreateRequest,
 	NotesCreateResponse,
+	NotesCustomTimelineRequest,
+	NotesCustomTimelineResponse,
 	NotesDeleteRequest,
 	NotesDraftsCountResponse,
 	NotesDraftsCreateRequest,
@@ -640,6 +642,7 @@ import type {
 	QuoteMuteListResponse,
 	ReactionStatsRequest,
 	ReactionStatsResponse,
+	RelaysListResponse,
 	RenoteMuteCreateRequest,
 	RenoteMuteDeleteRequest,
 	RenoteMuteListRequest,
@@ -1116,6 +1119,7 @@ export type Endpoints = {
 	'notes/clips': { req: NotesClipsRequest; res: NotesClipsResponse };
 	'notes/conversation': { req: NotesConversationRequest; res: NotesConversationResponse };
 	'notes/create': { req: NotesCreateRequest; res: NotesCreateResponse };
+	'notes/custom-timeline': { req: NotesCustomTimelineRequest; res: NotesCustomTimelineResponse };
 	'notes/delete': { req: NotesDeleteRequest; res: EmptyResponse };
 	'notes/drafts/count': { req: EmptyRequest; res: NotesDraftsCountResponse };
 	'notes/drafts/create': { req: NotesDraftsCreateRequest; res: NotesDraftsCreateResponse };
@@ -1172,6 +1176,7 @@ export type Endpoints = {
 	'quote-mute/delete': { req: QuoteMuteDeleteRequest; res: EmptyResponse };
 	'quote-mute/list': { req: QuoteMuteListRequest; res: QuoteMuteListResponse };
 	'reaction-stats': { req: ReactionStatsRequest; res: ReactionStatsResponse };
+	'relays/list': { req: EmptyRequest; res: RelaysListResponse };
 	'renote-mute/create': { req: RenoteMuteCreateRequest; res: EmptyResponse };
 	'renote-mute/delete': { req: RenoteMuteDeleteRequest; res: EmptyResponse };
 	'renote-mute/list': { req: RenoteMuteListRequest; res: RenoteMuteListResponse };

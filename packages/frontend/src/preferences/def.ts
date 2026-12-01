@@ -13,6 +13,7 @@ import type { SoundType } from '@/utility/sound.js';
 import type { Plugin } from '@/plugin.js';
 import type { DeviceKind } from '@/utility/device-kind.js';
 import type { DeckProfile } from '@/deck.js';
+import type { CustomTimeline } from '@/timelines.js';
 import type { WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
 import type { ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
 import { genId } from '@/utility/id.js';
@@ -67,6 +68,10 @@ export const PREF_DEF = definePreferences({
 	pinnedUserLists: {
 		accountDependent: true,
 		default: [] as Misskey.entities.UserList[],
+	},
+	customTimelines: {
+		accountDependent: true,
+		default: [] as CustomTimeline[],
 	},
 	uploadFolder: {
 		accountDependent: true,

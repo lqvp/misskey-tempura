@@ -28,6 +28,7 @@ import { UserListChannel } from '@/server/api/stream/channels/user-list.js';
 import { ClipChannel } from '@/server/api/stream/channels/clip.js';
 import { HashtagChannel } from '@/server/api/stream/channels/hashtag.js';
 import { RoleTimelineChannel } from '@/server/api/stream/channels/role-timeline.js';
+import { RelayTimelineChannel } from '@/server/api/stream/channels/relay-timeline.js';
 import { AntennaChannel } from '@/server/api/stream/channels/antenna.js';
 import { ChannelChannel } from '@/server/api/stream/channels/channel.js';
 import { DriveChannel } from '@/server/api/stream/channels/drive.js';
@@ -399,6 +400,7 @@ export default class Connection {
 			case 'clip': return ClipChannel;
 			case 'hashtag': return HashtagChannel;
 			case 'roleTimeline': return RoleTimelineChannel;
+			case 'relayTimeline': return RelayTimelineChannel;
 			case 'antenna': return AntennaChannel;
 			case 'channel': return ChannelChannel;
 			case 'drive': return DriveChannel;

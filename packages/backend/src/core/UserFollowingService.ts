@@ -430,9 +430,11 @@ export class UserFollowingService implements OnModuleInit {
 			id: MiUser['id']; host: MiUser['host']; uri: MiUser['host']; inbox: MiUser['inbox']; sharedInbox: MiUser['sharedInbox'];
 		},
 		silent = false,
+		force = false,
 	): Promise<void> {
-		// フォロー解除できないユーザーの場合
+		// フォロー解除できないユーザーの場合 (アカウント削除に伴う強制解除時は除く)
 		if (
+			!force &&
 			follower.host == null &&
 			this.meta.forciblyFollowedUsers.includes(followee.id) &&
 			!await this.roleService.isModerator(follower)
@@ -461,11 +463,11 @@ export class UserFollowingService implements OnModuleInit {
 			return;
 		}
 
-		this.cacheService.userFollowingsCache.refresh(follower.id);
+		void Promise.resolve()
+			.then(() => this.cacheService.userFollowingsCache.delete(follower.id))
+			.catch(err => logger.warn(`Failed to invalidate followings cache for ${follower.id}: ${err}`));
 
 		this.publishUnfollowSideEffects(following.follower, following.followee);
-
-		const policies = await this.roleService.getUserPolicies(follower.id);
 
 		if (!silent && this.userEntityService.isLocalUser(follower)) {
 			// Publish unfollow event
@@ -489,23 +491,26 @@ export class UserFollowingService implements OnModuleInit {
 		}
 
 		// UnFollow
-		if (this.userEntityService.isLocalUser(followee) && policies.canUseUnFollowNotification) {
-			this.userEntityService.pack(followee.id, follower, {
-				schema: 'UserDetailedNotMe',
-			}).then(async packed => {
-				this.globalEventService.publishMainStream(followee.id, 'unfollow', packed);
+		if (!silent && this.userEntityService.isLocalUser(followee)) {
+			const policies = await this.roleService.getUserPolicies(follower.id);
+			if (policies.canUseUnFollowNotification) {
+				this.userEntityService.pack(followee.id, follower, {
+					schema: 'UserDetailedNotMe',
+				}).then(async packed => {
+					this.globalEventService.publishMainStream(followee.id, 'unfollow', packed);
 
-				const webhooks = (await this.webhookService.getActiveWebhooks()).filter(x => x.userId === followee.id && x.on.includes('unfollow'));
-				for (const webhook of webhooks) {
-					this.queueService.userWebhookDeliver(webhook, 'unfollow', {
-						user: packed,
-					});
-				}
-			});
+					const webhooks = (await this.webhookService.getActiveWebhooks()).filter(x => x.userId === followee.id && x.on.includes('unfollow'));
+					for (const webhook of webhooks) {
+						this.queueService.userWebhookDeliver(webhook, 'unfollow', {
+							user: packed,
+						});
+					}
+				});
 
-			// 通知を作成
-			this.notificationService.createNotification(followee.id, 'unfollow', {
-			}, follower.id);
+				// 通知を作成
+				this.notificationService.createNotification(followee.id, 'unfollow', {
+				}, follower.id);
+			}
 		}
 
 		await this.historyService.addUnfollowHistory(following.follower, following.followee);
