@@ -10,6 +10,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { QueryService } from '@/core/QueryService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { ApiError } from '../../error.js';
 
@@ -30,6 +31,18 @@ export const meta = {
 	},
 
 	errors: {
+		ltlDisabled: {
+			message: 'Local timeline has been disabled.',
+			code: 'LTL_DISABLED',
+			id: '45a6eb02-7695-4393-b023-dd3be9aaaefd',
+		},
+
+		gtlDisabled: {
+			message: 'Global timeline has been disabled.',
+			code: 'GTL_DISABLED',
+			id: '0332fc13-6ab2-4427-ae80-a9fadffd1a6b',
+		},
+
 		noSources: {
 			message: 'No timeline sources specified.',
 			code: 'NO_SOURCES',
@@ -76,6 +89,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
+		private roleService: RoleService,
 		private fanoutTimelineService: FanoutTimelineService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -89,6 +103,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const acceptedRelays = relayIds.length === 0 ? [] : await this.relaysRepository.find({
 				where: { id: In(relayIds), status: 'accepted' },
 			});
+			const policies = await this.roleService.getUserPolicies(me.id);
+			if ((ps.useLocal || ps.useSocial) && !policies.ltlAvailable) throw new ApiError(meta.errors.ltlDisabled);
+			if (ps.useGlobal && !policies.gtlAvailable) throw new ApiError(meta.errors.gtlDisabled);
+
 			const relayNoteIds = (await Promise.all(acceptedRelays.map(relay => this.fanoutTimelineService.get(`relayTimeline:${relay.id}`)))).flat();
 
 			const sourceConditions: string[] = [];

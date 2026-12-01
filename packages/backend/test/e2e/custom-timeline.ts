@@ -18,9 +18,11 @@ describe('CustomTimeline', () => {
 	let alice: misskey.entities.SignupResponse;
 	let db: Awaited<ReturnType<typeof initTestDb>>;
 	let bob: misskey.entities.SignupResponse;
+	let root: misskey.entities.SignupResponse;
 
 	beforeAll(async () => {
 		db = await initTestDb(true);
+		root = await signup({ username: 'root' });
 		alice = await signup({ username: 'alice' });
 		bob = await signup({ username: 'bob' });
 	}, 1000 * 60 * 2);
@@ -102,4 +104,42 @@ describe('CustomTimeline', () => {
 		}
 	});
 
+	test('ローカルとグローバルのロールポリシー制限を適用する', async () => {
+		const restricted = await signup({ username: 'restricted' });
+		const createRole = async (policies: Record<string, unknown>) => (await api('admin/roles/create', {
+			name: `custom-timeline-${Date.now()}-${Math.random()}`,
+			description: '',
+			color: null,
+			iconUrl: null,
+			displayOrder: 0,
+			target: 'manual',
+			condFormula: {},
+			permissionGroup: 'Normal',
+			isPublic: false,
+			isExplorable: false,
+			asBadge: false,
+			canEditMembersByModerator: false,
+			policies,
+		}, root)).body;
+
+		const ltlRole = await createRole({
+			ltlAvailable: { useDefault: false, priority: 0, value: false },
+		});
+		await api('admin/roles/assign', { userId: restricted.id, roleId: ltlRole.id }, root);
+		const ltlRes = await api('notes/custom-timeline', { useLocal: true }, restricted);
+		assert.strictEqual(ltlRes.status, 400);
+		assert.strictEqual(castAsError(ltlRes.body as unknown as Record<string, unknown>).error.code, 'LTL_DISABLED');
+		await api('admin/roles/unassign', { userId: restricted.id, roleId: ltlRole.id }, root);
+		await api('admin/roles/delete', { roleId: ltlRole.id }, root);
+
+		const gtlRole = await createRole({
+			gtlAvailable: { useDefault: false, priority: 0, value: false },
+		});
+		await api('admin/roles/assign', { userId: restricted.id, roleId: gtlRole.id }, root);
+		const gtlRes = await api('notes/custom-timeline', { useGlobal: true }, restricted);
+		assert.strictEqual(gtlRes.status, 400);
+		assert.strictEqual(castAsError(gtlRes.body as unknown as Record<string, unknown>).error.code, 'GTL_DISABLED');
+		await api('admin/roles/unassign', { userId: restricted.id, roleId: gtlRole.id }, root);
+		await api('admin/roles/delete', { roleId: gtlRole.id }, root);
+	});
 });
