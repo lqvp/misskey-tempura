@@ -166,7 +166,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div>
 		<div style="display: flex; gap: var(--MI-margin); flex-wrap: wrap;">
-			<div style="flex: 1;">{{ i18n.ts.moderator }}: <MkA :to="`/admin/user/${log.userId}`" class="_link">@{{ log.user?.username }}</MkA></div>
+			<div style="flex: 1;">
+				{{ i18n.ts.moderator }}:
+				<template v-if="originalModeratorUsername">@{{ originalModeratorUsername }}{{ originalModeratorHost ? '@' + originalModeratorHost : '' }}</template>
+				<template v-else><MkA :to="`/admin/user/${log.userId}`" class="_link">@{{ log.user?.username }}</MkA></template>
+			</div>
 			<div style="flex: 1;">{{ i18n.ts.dateAndTime }}: <MkTime :time="log.createdAt" mode="detail"/></div>
 		</div>
 
@@ -282,6 +286,13 @@ import MkFolder from '@/components/MkFolder.vue';
 const props = defineProps<{
 	log: Misskey.entities.ModerationLog;
 }>();
+
+const originalModerator = props.log.info as {
+	originalModeratorUsername?: string;
+	originalModeratorHost?: string | null;
+};
+const originalModeratorUsername = originalModerator.originalModeratorUsername;
+const originalModeratorHost = originalModerator.originalModeratorHost;
 </script>
 
 <style lang="scss" module>
