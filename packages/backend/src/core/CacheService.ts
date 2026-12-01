@@ -208,10 +208,12 @@ export class CacheService implements OnApplicationShutdown {
 					break;
 				}
 				case 'unfollow': {
-					this.userByIdCache.delete(body.followerId);
-					this.userByIdCache.delete(body.followeeId);
-					this.localUserByIdCache.delete(body.followerId);
-					this.localUserByIdCache.delete(body.followeeId);
+					if (!body.moved) {
+						const follower = this.userByIdCache.get(body.followerId);
+						if (follower) follower.followingCount--;
+						const followee = this.userByIdCache.get(body.followeeId);
+						if (followee) followee.followersCount--;
+					}
 					this.userFollowingsCache.delete(body.followerId);
 					break;
 				}

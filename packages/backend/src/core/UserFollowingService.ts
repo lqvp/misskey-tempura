@@ -600,7 +600,11 @@ export class UserFollowingService implements OnModuleInit {
 		follower: MiUser,
 		followee: MiUser,
 	): void {
-		this.globalEventService.publishInternalEvent('unfollow', { followerId: follower.id, followeeId: followee.id });
+		this.globalEventService.publishInternalEvent('unfollow', {
+			followerId: follower.id,
+			followeeId: followee.id,
+			moved: follower.movedToUri != null || followee.movedToUri != null,
+		});
 
 		// Neither followee nor follower has moved.
 		if (!follower.movedToUri && !followee.movedToUri) {
