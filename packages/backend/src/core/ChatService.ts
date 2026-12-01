@@ -399,12 +399,16 @@ export class ChatService {
 			throw new Error('content required');
 		}
 
-		message.text = text;
-		message.fileId = params.file?.id ?? null;
-		message.file = params.file;
-		message.updatedAt = new Date();
+		await this.chatMessagesRepository.createQueryBuilder().update()
+			.set({
+				text,
+				fileId: params.file?.id ?? null,
+				updatedAt: new Date(),
+			})
+			.where('id = :id', { id: message.id })
+			.execute();
 
-		const updated = await this.chatMessagesRepository.save(message);
+		const updated = await this.chatMessagesRepository.findOneByOrFail({ id: message.id });
 		const packedMessage = message.toRoomId
 			? await this.chatEntityService.packMessageLiteForRoom(updated)
 			: await this.chatEntityService.packMessageLiteFor1on1(updated);
