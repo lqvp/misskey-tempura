@@ -103,22 +103,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</button>
 						</template>
 						<button
-							v-if="hiddenRefGroupCount(idx) > 0"
+							v-if="hasRefGroupOverflow(idx)"
 							type="button"
 							class="_button"
 							:class="$style.refMore"
-							@click="expandRefs(idx)"
+							@click="toggleRefs(idx)"
 						>
-							{{ i18n.tsx._tlDigest.showMoreRefUsers({ count: hiddenRefGroupCount(idx) }) }}
-						</button>
-						<button
-							v-else-if="canCollapseRefs(idx)"
-							type="button"
-							class="_button"
-							:class="$style.refMore"
-							@click="collapseRefs(idx)"
-						>
-							{{ i18n.ts.showLess }}
+							{{ isRefsExpanded(idx) ? i18n.ts.showLess : i18n.tsx._tlDigest.showMoreRefUsers({ count: hiddenRefGroupCount(idx) }) }}
 						</button>
 					</div>
 				</div>
@@ -452,18 +443,24 @@ function hiddenRefGroupCount(topicIndex: number): number {
 	return Math.max(0, groups.length - REF_GROUPS_COLLAPSED_COUNT);
 }
 
-function canCollapseRefs(topicIndex: number): boolean {
+function isRefsExpanded(topicIndex: number): boolean {
+	return expandedRefTopics.value.has(topicIndex);
+}
+
+function hasRefGroupOverflow(topicIndex: number): boolean {
 	const groups = refGroupsByTopic.value[topicIndex] ?? [];
-	return expandedRefTopics.value.has(topicIndex) && groups.length > REF_GROUPS_COLLAPSED_COUNT;
+	return groups.length > REF_GROUPS_COLLAPSED_COUNT;
 }
 
-function expandRefs(topicIndex: number): void {
-	expandedRefTopics.value = new Set([...expandedRefTopics.value, topicIndex]);
-}
-
-function collapseRefs(topicIndex: number): void {
+// 展開・折りたたみは同じボタン要素のままラベルだけ切り替える。
+// ボタンを差し替えるとフォーカスが失われるため (キーボード操作で操作位置が飛ばないようにする)
+function toggleRefs(topicIndex: number): void {
 	const next = new Set(expandedRefTopics.value);
-	next.delete(topicIndex);
+	if (next.has(topicIndex)) {
+		next.delete(topicIndex);
+	} else {
+		next.add(topicIndex);
+	}
 	expandedRefTopics.value = next;
 }
 
