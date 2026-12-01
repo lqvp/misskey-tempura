@@ -33,7 +33,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div class="_buttons">
 							<MkButton @click="addFooterItem"><i class="ti ti-plus"></i>{{ i18n.ts.addItem }}</MkButton>
 							<MkButton danger @click="resetNoteFooter"><i class="ti ti-reload"></i> {{ i18n.ts.default }}</MkButton>
-							<MkButton primary class="save" @click="saveNoteFooter"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
 						</div>
 						<div :class="$style.footerItemsDescription"><SearchLabel>{{ i18n.ts._tempuraSettings.notesFooterActionsDescription }}</SearchLabel></div>
 
@@ -170,7 +169,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -203,17 +202,31 @@ const enableLikeConfirm = prefer.model('enableLikeConfirm');
 const showInstanceTickerSoftwareName = prefer.model('showInstanceTickerSoftwareName');
 const showInstanceTickerVersion = prefer.model('showInstanceTickerVersion');
 
-function createFooterItems(actions: readonly string[], showClipButtonInNoteFooter: boolean): { id: string; type: NoteFooterActionKey }[] {
-	return getConfigurableNoteFooterActions(actions, showClipButtonInNoteFooter).map(x => ({
-		id: Math.random().toString(),
+type NoteFooterActionItem = { id: string; type: NoteFooterActionKey };
+
+function createFooterItems(actions: readonly NoteFooterActionKey[]): NoteFooterActionItem[] {
+	return actions.map(x => ({
+		id: x,
 		type: x,
 	}));
 }
 
-const footerItems = ref(createFooterItems(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter));
+function commitNoteFooterActions(actions: readonly string[]) {
+	const before = getConfigurableNoteFooterActions(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter);
+	const normalized = normalizeNoteFooterActions(actions);
+	prefer.commit('noteFooterActions', normalized);
+	if (!before.includes('clip') && normalized.includes('clip')) {
+		prefer.commit('showClipButtonInNoteFooter', true);
+	} else if (before.includes('clip') && !normalized.includes('clip')) {
+		prefer.commit('showClipButtonInNoteFooter', false);
+	}
+}
 
-watch([prefer.r.noteFooterActions, prefer.r.showClipButtonInNoteFooter], ([actions, showClipButtonInNoteFooter]) => {
-	footerItems.value = createFooterItems(actions, showClipButtonInNoteFooter);
+const footerItems = computed<NoteFooterActionItem[]>({
+	get: () => createFooterItems(getConfigurableNoteFooterActions(prefer.r.noteFooterActions.value, prefer.r.showClipButtonInNoteFooter.value)),
+	set: (value) => {
+		commitNoteFooterActions(value.map(x => x.type));
+	},
 });
 
 function isHiddenFooterItem(type: NoteFooterActionKey): boolean {
@@ -239,7 +252,7 @@ async function addFooterItem() {
 	});
 	if (canceled || item == null) return;
 	footerItems.value = [...footerItems.value, {
-		id: Math.random().toString(),
+		id: item as string,
 		type: item as NoteFooterActionKey,
 	}];
 }
@@ -264,17 +277,6 @@ function removeFooterItem(type: NoteFooterActionKey, ev: MouseEvent) {
 	}], getHTMLElement(ev));
 }
 
-function saveNoteFooter() {
-	const before = getConfigurableNoteFooterActions(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter);
-	const normalized = normalizeNoteFooterActions(footerItems.value.map(x => x.type));
-	prefer.commit('noteFooterActions', normalized);
-	if (!before.includes('clip') && normalized.includes('clip')) {
-		prefer.commit('showClipButtonInNoteFooter', true);
-	} else if (before.includes('clip') && !normalized.includes('clip')) {
-		prefer.commit('showClipButtonInNoteFooter', false);
-	}
-}
-
 async function resetNoteFooter() {
 	const result = await os.confirm({
 		type: 'warning',
@@ -282,11 +284,7 @@ async function resetNoteFooter() {
 	});
 	if (result.canceled) return;
 
-	footerItems.value = PREF_DEF.noteFooterActions.default.map(x => ({
-		id: Math.random().toString(),
-		type: x as NoteFooterActionKey,
-	}));
-	saveNoteFooter();
+	commitNoteFooterActions(PREF_DEF.noteFooterActions.default);
 }
 
 const hideReactionCountItems = computed(() => [
