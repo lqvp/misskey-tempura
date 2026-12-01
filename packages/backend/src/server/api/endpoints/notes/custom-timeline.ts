@@ -210,7 +210,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const andPackedAwareWhere = (condition: string) => {
 					query.andWhere(`(NOT (${contentStableSql}) OR (${condition}))`);
 				};
-				const visibilityStableSql = '("user"."makeNotesFollowersOnlyBefore" IS NULL OR note.visibility NOT IN (\'public\', \'home\'))';
+				const visibilityStableSql = '("user"."makeNotesFollowersOnlyBefore" IS NULL OR note.visibility NOT IN (\'public\', \'home\', \'public_non_ltl\'))';
 				const andVisibilityAwareWhere = (condition: string) => {
 					query.andWhere(`(NOT (${visibilityStableSql}) OR (${condition}))`);
 				};
@@ -233,7 +233,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (ps.renoteFilter === 'only') andPackedAwareWhere(pureRenoteSql);
 				else if (ps.renoteFilter === 'exclude') andPackedAwareWhere(`NOT (${pureRenoteSql})`);
 
-				if (includeKeywords.length > 0) {
+				if (includeKeywords.length > 0 && !includeKeywords.some(x => x.includes('\n') || x.includes('\r'))) {
 					const conditions: string[] = [];
 					for (const [i, keyword] of includeKeywords.entries()) {
 						const key = `includeKeyword${i}`;
