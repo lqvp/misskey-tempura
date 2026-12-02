@@ -128,8 +128,11 @@ describe('FanoutTimelineService', () => {
 			await expect(service.get(timeline)).resolves.toEqual([newest, middle]);
 			expect(await redis.zcard(`zset:${timeline}`)).toBe(2);
 		} finally {
-			await redis.del(`zset:${timeline}`);
-			redis.disconnect();
+			try {
+				await redis.del(`zset:${timeline}`);
+			} finally {
+				redis.disconnect();
+			}
 		}
 	});
 });
