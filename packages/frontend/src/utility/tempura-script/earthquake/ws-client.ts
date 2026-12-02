@@ -17,22 +17,13 @@ const NON_JMA_FEEDS = ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist', 
 
 export { WolfxManagedSocket } from './wolfx-socket.js';
 
-/** 必要な JMA feed だけを購読する Wolfx aggregate WebSocket URL を組み立てる。 */
-export function buildWolfxAggregateUrl(enabled: {
-	tsunami?: boolean;
-	earthquakeInfo?: boolean;
-	specialEq?: boolean;
-} = {}): string {
-	const tsunami = enabled.tsunami ?? prefer.s.enableTsunamiWarning;
-	const earthquakeInfo = enabled.earthquakeInfo ?? prefer.s.enableEarthquakeInfoNotification;
-	const specialEq = enabled.specialEq ?? prefer.s.enableSpecialEqNotification;
-	const exclude = [...NON_JMA_FEEDS];
-
-	if (!tsunami) exclude.push('jma_tsunami');
-	if (!earthquakeInfo) exclude.push('jma_eqlist');
-	if (!specialEq) exclude.push('jma_special_eq');
-
-	return `wss://ws-api.wolfx.jp/all_eew?exclude=${exclude.join(',')}`;
+/**
+ * Wolfx aggregate WebSocket URL を組み立てる。
+ * JMA feed は常時購読し、通知可否はクライアント側で判定する。
+ * 設定変更のたびに接続を張り直すと EEW 受信に空白ができるため、ここでは海外 feed だけを除外する。
+ */
+export function buildWolfxAggregateUrl(): string {
+	return `wss://ws-api.wolfx.jp/all_eew?exclude=${NON_JMA_FEEDS.join(',')}`;
 }
 
 function handleEewPayload(raw: unknown): void {
@@ -99,6 +90,7 @@ function registerLifecycleListeners(): void {
 export function syncEarthquakeWarningWs(): void {
 	if (prefer.s.enableEarthquakeWarning && socket.isEnabled()) {
 		registerLifecycleListeners();
+		initializeEnabledBaselines();
 		socket.connect();
 	} else {
 		socket.close();

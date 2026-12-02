@@ -82,16 +82,25 @@ describe('earthquake/ws-client', () => {
 		vi.useRealTimers();
 	});
 
-	it('aggregate URL は海外 feed を除外し、無効な JMA feed だけ exclude へ足す', () => {
-		const url = new URL(buildWolfxAggregateUrl({ tsunami: true, earthquakeInfo: false, specialEq: true }));
-		const exclude = url.searchParams.get('exclude')?.split(',') ?? [];
+	it('aggregate URL は海外 feed だけを除外し、optional JMA feed 設定で変わらない', () => {
+		setPref('enableTsunamiWarning', false);
+		setPref('enableEarthquakeInfoNotification', false);
+		setPref('enableSpecialEqNotification', false);
+		const disabledUrl = new URL(buildWolfxAggregateUrl());
+		const exclude = disabledUrl.searchParams.get('exclude')?.split(',') ?? [];
 
-		expect(url.pathname).toBe('/all_eew');
-		for (const feed of ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist', 'cwa_eew', 'jma_eqlist']) {
+		expect(disabledUrl.pathname).toBe('/all_eew');
+		for (const feed of ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist', 'cwa_eew']) {
 			expect(exclude).toContain(feed);
 		}
-		expect(exclude).not.toContain('jma_tsunami');
-		expect(exclude).not.toContain('jma_special_eq');
+		for (const feed of ['jma_eew', 'jma_tsunami', 'jma_eqlist', 'jma_special_eq']) {
+			expect(exclude).not.toContain(feed);
+		}
+
+		setPref('enableTsunamiWarning', true);
+		setPref('enableEarthquakeInfoNotification', true);
+		setPref('enableSpecialEqNotification', true);
+		expect(buildWolfxAggregateUrl()).toBe(disabledUrl.toString());
 	});
 
 	it('heartbeat timeout 後は ping probe へ応答があれば再接続しない', () => {
