@@ -7,7 +7,7 @@ import { prefer } from '@/preferences.js';
 import { BaselineCoordinator } from './baseline.js';
 import { formatJSTDateTimeMinutes } from './datetime.js';
 import { deliverEarthquakeNotification } from './delivery.js';
-import { getSoundTypeForIntensity, formatIntensity, intensityExceedsThreshold } from './intensity.js';
+import { formatIntensity, intensityExceedsThreshold } from './intensity.js';
 import { addToConnectionLog, addToDataLog } from './logs.js';
 import { compactWhitespace, errorMessage, stableJson } from './shared.js';
 import { extractEarthquakeListEntries } from './validation.js';
@@ -101,10 +101,7 @@ class EarthquakeInfoProcessor {
 			this.events.set(entry.EventID, { signature: nextSignature, updatedAt: now });
 			if (!intensityExceedsThreshold(entry.shindo)) continue;
 
-			deliverEarthquakeNotification(
-				formatEarthquakeInfoMessage(entry),
-				getSoundTypeForIntensity(entry.shindo, false, false),
-			);
+			deliverEarthquakeNotification(formatEarthquakeInfoMessage(entry));
 			this.logProcessed({ source: 'jma_eqlist', eventId: entry.EventID, updated: existing != null });
 		}
 	}

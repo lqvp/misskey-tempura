@@ -153,7 +153,6 @@ describe('earthquake/tsunami', () => {
 			areas: [{ name: '北海道太平洋沿岸東部', level: 'cleared' }],
 		}), NOW + 1000);
 		expect(deliverMock).toHaveBeenCalledTimes(2);
-		expect(deliverMock.mock.calls[1][1]).toBe('EEW_CANCELED');
 	});
 
 	it('同一解除の再配信で追加された report id を後続取消の紐付けに使う', () => {

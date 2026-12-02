@@ -120,7 +120,7 @@ class SpecialEqProcessor {
 			this.trackedReports.set(key, nextSignature);
 			if (!IMPORTANT_PRODUCTS.has(String(report.product ?? ''))) continue;
 
-			deliverEarthquakeNotification(formatSpecialEqMessage(report), 'INFO_3');
+			deliverEarthquakeNotification(formatSpecialEqMessage(report));
 			if ((prefer.s.earthquakeWarningLogLevel || 'none') === 'detailed') {
 				addToDataLog('processed', new Date(now), { source: 'jma_special_eq', product: report.product ?? '', id: key });
 			}

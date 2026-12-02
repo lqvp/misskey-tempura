@@ -7,7 +7,7 @@ import { watch } from 'vue';
 import { prefer } from '@/preferences.js';
 import { formatAlertMessage } from './alert-format.js';
 import { deliverEarthquakeNotification } from './delivery.js';
-import { getIntensityThreshold, getSoundTypeForIntensity, intensityOrder } from './intensity.js';
+import { getIntensityThreshold, intensityOrder } from './intensity.js';
 import { addToDataLog, initializeLogs } from './logs.js';
 import { disconnectEarthquakeWarningWs, syncEarthquakeWarningWs } from './ws-client.js';
 import type { EarthquakeAlertData } from './types.js';
@@ -64,7 +64,6 @@ export function testEarthquakeAlert(): void {
 
 		deliverEarthquakeNotification(
 			formatAlertMessage(data),
-			getSoundTypeForIntensity(data.MaxIntensity, data.isWarn, data.isCancel),
 			{ toastPrefix: '[テスト] ', ttsPrefix: 'テスト、' },
 		);
 	}, 500);

@@ -7,7 +7,6 @@ import { prefer } from '@/preferences.js';
 import { formatAlertMessage } from './alert-format.js';
 import { deliverEarthquakeNotification } from './delivery.js';
 import { consumeEarthquakeReport } from './event-state.js';
-import { getSoundTypeForIntensity } from './intensity.js';
 import { addToDataLog } from './logs.js';
 import type { EarthquakeAlertData } from './types.js';
 
@@ -26,10 +25,7 @@ export function showEarthquakeAlert(data: EarthquakeAlertData): void {
 		detailedLog('processed', { decision, data });
 		if (!decision.notify) return;
 
-		deliverEarthquakeNotification(
-			formatAlertMessage(data),
-			getSoundTypeForIntensity(data.MaxIntensity, data.isWarn, data.isCancel),
-		);
+		deliverEarthquakeNotification(formatAlertMessage(data));
 	} catch (error) {
 		console.error('Error processing earthquake alert:', error);
 		detailedLog('error', { error: String(error), data });

@@ -125,12 +125,6 @@ export function formatTsunamiMessage(data: WolfxTsunamiData): string {
 	return lines.join('\n');
 }
 
-function soundTypeFor(data: WolfxTsunamiData): 'EEW_CANCELED' | 'EEW2' | 'EEW1' {
-	if (isCancellation(data) || isCleared(data)) return 'EEW_CANCELED';
-	const level = highestLevel(data.areas);
-	return level === 'major_warning' || level === 'warning' ? 'EEW2' : 'EEW1';
-}
-
 class TsunamiEventTracker {
 	private readonly events = new Map<string, TrackedTsunamiEvent>();
 
@@ -170,7 +164,7 @@ class TsunamiEventTracker {
 
 		if (!this.shouldNotify(input, prior)) return;
 
-		deliverEarthquakeNotification(formatTsunamiMessage(input), soundTypeFor(input));
+		deliverEarthquakeNotification(formatTsunamiMessage(input));
 		tracked.notified = true;
 
 		if ((prefer.s.earthquakeWarningLogLevel || 'none') === 'detailed') {

@@ -4,7 +4,6 @@
  */
 
 import { prefer } from '@/preferences.js';
-import type { earthquakeSoundTypes } from '@/utility/sound.js';
 
 export const shindoMap: Record<string, string> = {
 	'1': '1',
@@ -19,18 +18,6 @@ export const shindoMap: Record<string, string> = {
 };
 
 export const intensityOrder = ['1', '2', '3', '4', '5-', '5+', '6-', '6+', '7'];
-
-const INFO_SOUND_BY_INTENSITY: Record<string, keyof typeof earthquakeSoundTypes> = {
-	'1': 'INFO_1',
-	'2': 'INFO_2',
-	'3': 'INFO_3',
-	'4': 'INFO_4',
-	'5-': 'INFO_5_MINUS',
-	'5+': 'INFO_5_PLUS',
-	'6-': 'INFO_6_MINUS',
-	'6+': 'INFO_6_PLUS',
-	'7': 'INFO_7',
-};
 
 export function normalizeIntensity(intensity: string): string {
 	return intensity
@@ -74,30 +61,4 @@ export function getShindoColor(intensityValue: string | number): { bg: string; f
 		case '7': return { bg: '#5D0090', fg: '#FFFFFF' };
 		default: return { bg: 'var(--MI_THEME-panel)', fg: 'var(--MI_THEME-fg)' };
 	}
-}
-
-function eewSound(intensity: string, isWarning: boolean): keyof typeof earthquakeSoundTypes {
-	return isWarning && getIntensityIndex(intensity) >= getIntensityIndex('5-') ? 'EEW2' : 'EEW1';
-}
-
-export function getSoundTypeForIntensity(
-	intensityValue: string,
-	isWarning: boolean,
-	isCancel: boolean,
-): keyof typeof earthquakeSoundTypes {
-	if (isCancel) return 'EEW_CANCELED';
-
-	const intensity = normalizeIntensity(intensityValue);
-	const soundType = prefer.s.earthquakeWarningSoundType || 'auto';
-	if (soundType === 'eew') return eewSound(intensity, isWarning);
-	if (soundType !== 'info' && isWarning) return eewSound(intensity, true);
-
-	const infoSound = INFO_SOUND_BY_INTENSITY[intensity];
-	if (infoSound != null) return infoSound;
-	if (soundType === 'info') return 'INFO_4';
-
-	const intensityIndex = getIntensityIndex(intensity);
-	if (intensityIndex >= 4) return 'SHINDO2';
-	if (intensityIndex >= 0) return 'SHINDO1';
-	return 'SHINDO0';
 }
