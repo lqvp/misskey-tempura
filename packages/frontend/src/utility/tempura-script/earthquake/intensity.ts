@@ -6,7 +6,6 @@
 import { prefer } from '@/preferences.js';
 import type { earthquakeSoundTypes } from '@/utility/sound.js';
 
-/** 震度の canonical 表記から表示表記への対応。 */
 export const shindoMap: Record<string, string> = {
 	'1': '1',
 	'2': '2',
@@ -19,12 +18,20 @@ export const shindoMap: Record<string, string> = {
 	'7': '7',
 };
 
-/** 震度の大小比較順。 */
 export const intensityOrder = ['1', '2', '3', '4', '5-', '5+', '6-', '6+', '7'];
 
-/**
- * `5弱` / `震度5弱` / `5-` などの表記ゆれを canonical 表記に揃える。
- */
+const INFO_SOUND_BY_INTENSITY: Record<string, keyof typeof earthquakeSoundTypes> = {
+	'1': 'INFO_1',
+	'2': 'INFO_2',
+	'3': 'INFO_3',
+	'4': 'INFO_4',
+	'5-': 'INFO_5_MINUS',
+	'5+': 'INFO_5_PLUS',
+	'6-': 'INFO_6_MINUS',
+	'6+': 'INFO_6_PLUS',
+	'7': 'INFO_7',
+};
+
 export function normalizeIntensity(intensity: string): string {
 	return intensity
 		.trim()
@@ -39,34 +46,23 @@ export function formatIntensity(intensity: string): string {
 	return shindoMap[normalized] || intensity || '不明';
 }
 
-/** 震度を比較可能なインデックスに変換する (未知の震度は -1)。 */
 export function getIntensityIndex(intensity: string): number {
 	return intensityOrder.indexOf(normalizeIntensity(intensity));
 }
 
-/** ユーザー設定の最低通知震度。既定は 3。 */
 export function getIntensityThreshold(): string {
 	return prefer.s.earthquakeWarningIntensity || '3';
 }
 
-/** 震度がユーザー設定のしきい値以上かどうか。 */
 export function intensityExceedsThreshold(intensity: string): boolean {
 	if (!intensity) return false;
-
-	const thresholdIndex = getIntensityIndex(getIntensityThreshold());
-	const actualIndex = getIntensityIndex(intensity);
-	return actualIndex >= thresholdIndex;
+	return getIntensityIndex(intensity) >= getIntensityIndex(getIntensityThreshold());
 }
 
-/** 震度表示に使う色。地震履歴 widget と速報表示で共通化する。 */
 export function getShindoColor(intensityValue: string | number): { bg: string; fg: string } {
-	const shindo = normalizeIntensity(String(intensityValue));
+	if (String(intensityValue).trim() === '不明') return { bg: '#999999', fg: '#FFFFFF' };
 
-	if (String(intensityValue).trim() === '不明') {
-		return { bg: '#999999', fg: '#FFFFFF' };
-	}
-
-	switch (shindo) {
+	switch (normalizeIntensity(String(intensityValue))) {
 		case '1': return { bg: '#6B7878', fg: '#FFFFFF' };
 		case '2': return { bg: '#1E6EE6', fg: '#FFFFFF' };
 		case '3': return { bg: '#32B464', fg: '#FFFFFF' };
@@ -80,47 +76,28 @@ export function getShindoColor(intensityValue: string | number): { bg: string; f
 	}
 }
 
-/** 震度から適切な音声ファイルのタイプを決定する。 */
+function eewSound(intensity: string, isWarning: boolean): keyof typeof earthquakeSoundTypes {
+	return isWarning && getIntensityIndex(intensity) >= getIntensityIndex('5-') ? 'EEW2' : 'EEW1';
+}
+
 export function getSoundTypeForIntensity(
 	intensityValue: string,
 	isWarning: boolean,
 	isCancel: boolean,
 ): keyof typeof earthquakeSoundTypes {
-	if (isCancel) {
-		return 'EEW_CANCELED';
-	}
+	if (isCancel) return 'EEW_CANCELED';
 
 	const intensity = normalizeIntensity(intensityValue);
 	const soundType = prefer.s.earthquakeWarningSoundType || 'auto';
+	if (soundType === 'eew') return eewSound(intensity, isWarning);
+	if (soundType !== 'info' && isWarning) return eewSound(intensity, true);
 
-	if (soundType === 'eew') {
-		return isWarning && getIntensityIndex(intensity) >= getIntensityIndex('5-') ? 'EEW2' : 'EEW1';
-	}
+	const infoSound = INFO_SOUND_BY_INTENSITY[intensity];
+	if (infoSound != null) return infoSound;
+	if (soundType === 'info') return 'INFO_4';
 
-	if (soundType !== 'info' && isWarning) {
-		return getIntensityIndex(intensity) >= getIntensityIndex('5-') ? 'EEW2' : 'EEW1';
-	}
-
-	switch (intensity) {
-		case '1': return 'INFO_1';
-		case '2': return 'INFO_2';
-		case '3': return 'INFO_3';
-		case '4': return 'INFO_4';
-		case '5-': return 'INFO_5_MINUS';
-		case '5+': return 'INFO_5_PLUS';
-		case '6-': return 'INFO_6_MINUS';
-		case '6+': return 'INFO_6_PLUS';
-		case '7': return 'INFO_7';
-		default: {
-			if (soundType === 'info') return 'INFO_4';
-			const intensityIndex = getIntensityIndex(intensity);
-			if (intensityIndex >= 4) {
-				return 'SHINDO2';
-			} else if (intensityIndex >= 0) {
-				return 'SHINDO1';
-			} else {
-				return 'SHINDO0';
-			}
-		}
-	}
+	const intensityIndex = getIntensityIndex(intensity);
+	if (intensityIndex >= 4) return 'SHINDO2';
+	if (intensityIndex >= 0) return 'SHINDO1';
+	return 'SHINDO0';
 }

@@ -115,6 +115,35 @@ describe('earthquake/special-eq', () => {
 		}
 	});
 
+	it('baseline 読み込み中に届いた最新 payload を初期化後へ適用する', async () => {
+		let resolveJson!: (value: unknown) => void;
+		const jsonPromise = new Promise<unknown>(resolve => {
+			resolveJson = resolve;
+		});
+		const originalFetch = window.fetch;
+		window.fetch = vi.fn().mockResolvedValue({
+			ok: true,
+			json: () => jsonPromise,
+		}) as unknown as typeof window.fetch;
+
+		try {
+			initializeSpecialEqBaseline();
+			processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [report()] });
+			expect(deliverMock).not.toHaveBeenCalled();
+
+			await vi.waitFor(() => {
+				expect(resolveJson).toBeDefined();
+			});
+			resolveJson({ reports: [], appendices: [], md5: '' });
+
+			await vi.waitFor(() => {
+				expect(deliverMock).toHaveBeenCalledTimes(1);
+			});
+		} finally {
+			window.fetch = originalFetch;
+		}
+	});
+
 	it('対象外製品は追跡だけして通知しない', () => {
 		processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [] });
 		processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [report({ product: 'VYSE52' })] });

@@ -11,7 +11,7 @@ import { getSoundTypeForIntensity } from './intensity.js';
 import { addToDataLog } from './logs.js';
 import type { EarthquakeAlertData } from './types.js';
 
-function logData(type: 'received' | 'processed' | 'error', data: unknown): void {
+function detailedLog(type: 'received' | 'processed' | 'error', data: unknown): void {
 	if ((prefer.s.earthquakeWarningLogLevel || 'none') === 'detailed') {
 		addToDataLog(type, new Date(), data);
 	}
@@ -23,14 +23,15 @@ export function showEarthquakeAlert(data: EarthquakeAlertData): void {
 		if (!prefer.s.enableEarthquakeWarning) return;
 
 		const decision = consumeEarthquakeReport(data);
-		logData('processed', { decision, data });
+		detailedLog('processed', { decision, data });
 		if (!decision.notify) return;
 
-		const message = formatAlertMessage(data);
-		const soundType = getSoundTypeForIntensity(data.MaxIntensity, data.isWarn, data.isCancel);
-		deliverEarthquakeNotification(message, soundType);
+		deliverEarthquakeNotification(
+			formatAlertMessage(data),
+			getSoundTypeForIntensity(data.MaxIntensity, data.isWarn, data.isCancel),
+		);
 	} catch (error) {
 		console.error('Error processing earthquake alert:', error);
-		logData('error', { error: String(error), data });
+		detailedLog('error', { error: String(error), data });
 	}
 }

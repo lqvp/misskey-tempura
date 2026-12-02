@@ -14,25 +14,25 @@ type DeliveryOptions = {
 	ttsPrefix?: string;
 };
 
+function playSound(soundType: keyof typeof earthquakeSoundTypes): void {
+	if (!prefer.s.earthquakeWarningSound) return;
+	try {
+		playEarthquakeSound(soundType).catch(error => {
+			console.error('Failed to play earthquake sound', error);
+		});
+	} catch (error) {
+		console.error('Error determining sound type:', error);
+	}
+}
+
 /** 地震・津波系通知の sound/toast/TTS 配送を1箇所に揃える。 */
 export function deliverEarthquakeNotification(
 	message: string,
 	soundType: keyof typeof earthquakeSoundTypes,
 	options: DeliveryOptions = {},
 ): void {
-	const duration = prefer.s.earthquakeWarningToastDuration || 10000;
-
-	if (prefer.s.earthquakeWarningSound) {
-		try {
-			playEarthquakeSound(soundType).catch(error => {
-				console.error('Failed to play earthquake sound', error);
-			});
-		} catch (error) {
-			console.error('Error determining sound type:', error);
-		}
-	}
-
-	toast(`${options.toastPrefix ?? ''}${message}`, { duration });
+	playSound(soundType);
+	toast(`${options.toastPrefix ?? ''}${message}`, { duration: prefer.s.earthquakeWarningToastDuration || 10000 });
 
 	if (prefer.s.enableEarthquakeWarningTts) {
 		speakAlert(`${options.ttsPrefix ?? options.toastPrefix ?? ''}${message}`);
