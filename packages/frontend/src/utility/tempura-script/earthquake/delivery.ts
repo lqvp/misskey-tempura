@@ -5,34 +5,19 @@
 
 import { prefer } from '@/preferences.js';
 import { toast } from '@/os.js';
-import { playEarthquakeSound } from '@/utility/sound.js';
 import { speakAlert } from './tts.js';
-import type { earthquakeSoundTypes } from '@/utility/sound.js';
 
 type DeliveryOptions = {
 	toastPrefix?: string;
 	ttsPrefix?: string;
 };
 
-/** 地震・津波系通知の sound/toast/TTS 配送を1箇所に揃える。 */
+/** 地震・津波系通知の toast/TTS 配送を1箇所に揃える。 */
 export function deliverEarthquakeNotification(
 	message: string,
-	soundType: keyof typeof earthquakeSoundTypes,
 	options: DeliveryOptions = {},
 ): void {
-	const duration = prefer.s.earthquakeWarningToastDuration || 10000;
-
-	if (prefer.s.earthquakeWarningSound) {
-		try {
-			playEarthquakeSound(soundType).catch(error => {
-				console.error('Failed to play earthquake sound', error);
-			});
-		} catch (error) {
-			console.error('Error determining sound type:', error);
-		}
-	}
-
-	toast(`${options.toastPrefix ?? ''}${message}`, { duration });
+	toast(`${options.toastPrefix ?? ''}${message}`, { duration: prefer.s.earthquakeWarningToastDuration || 10000 });
 
 	if (prefer.s.enableEarthquakeWarningTts) {
 		speakAlert(`${options.ttsPrefix ?? options.toastPrefix ?? ''}${message}`);

@@ -12,7 +12,8 @@ vi.mock('@/utility/tempura-script/earthquake/delivery.js', () => ({
 }));
 
 import { formatEarthquakeInfoMessage, processWolfxEarthquakeInfoData, resetEarthquakeInfoState } from '@/utility/tempura-script/earthquake/earthquake-info.js';
-import { formatSpecialEqMessage, processWolfxSpecialEqData, resetSpecialEqState } from '@/utility/tempura-script/earthquake/special-eq.js';
+import { formatSpecialEqMessage, initializeSpecialEqBaseline, processWolfxSpecialEqData, resetSpecialEqState } from '@/utility/tempura-script/earthquake/special-eq.js';
+import { getConnectionLogs } from '@/utility/tempura-script/earthquake/logs.js';
 import type { EarthquakeListEntry } from '@/utility/tempura-script/earthquake/types.js';
 
 function setPref(key: string, value: unknown): void {
@@ -94,6 +95,53 @@ describe('earthquake/special-eq', () => {
 		processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [report()] });
 		expect(deliverMock).toHaveBeenCalledTimes(1);
 		expect(deliverMock.mock.calls[0][0]).toContain('南海トラフ地震臨時情報');
+	});
+
+	it('type のない REST snapshot を baseline として受け入れる', async () => {
+		setPref('earthquakeWarningLogLevel', 'detailed');
+		const originalFetch = window.fetch;
+		window.fetch = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({ reports: [report()], appendices: [], md5: '' }),
+		}) as unknown as typeof window.fetch;
+
+		try {
+			initializeSpecialEqBaseline();
+			await vi.waitFor(() => {
+				expect(getConnectionLogs().some(entry => entry.message.includes('[jma_special_eq] Initialized baseline with 1 reports'))).toBe(true);
+			});
+		} finally {
+			window.fetch = originalFetch;
+		}
+	});
+
+	it('baseline 読み込み中に届いた最新 payload を初期化後へ適用する', async () => {
+		let resolveJson!: (value: unknown) => void;
+		const jsonPromise = new Promise<unknown>(resolve => {
+			resolveJson = resolve;
+		});
+		const originalFetch = window.fetch;
+		window.fetch = vi.fn().mockResolvedValue({
+			ok: true,
+			json: () => jsonPromise,
+		}) as unknown as typeof window.fetch;
+
+		try {
+			initializeSpecialEqBaseline();
+			processWolfxSpecialEqData({ type: 'jma_special_eq', reports: [report()] });
+			expect(deliverMock).not.toHaveBeenCalled();
+
+			await vi.waitFor(() => {
+				expect(resolveJson).toBeDefined();
+			});
+			resolveJson({ reports: [], appendices: [], md5: '' });
+
+			await vi.waitFor(() => {
+				expect(deliverMock).toHaveBeenCalledTimes(1);
+			});
+		} finally {
+			window.fetch = originalFetch;
+		}
 	});
 
 	it('対象外製品は追跡だけして通知しない', () => {

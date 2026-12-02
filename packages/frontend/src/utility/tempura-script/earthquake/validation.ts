@@ -3,29 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { asString, isRecord, toFiniteNumber } from './shared.js';
+import type { UnknownRecord } from './shared.js';
 import type { EarthquakeAlertData, EarthquakeListEntry, WolfxHeartbeatData } from './types.js';
-
-type UnknownRecord = Record<string, unknown>;
-
-function isRecord(value: unknown): value is UnknownRecord {
-	return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function asString(value: unknown, fallback = ''): string {
-	return typeof value === 'string' ? value : fallback;
-}
 
 function asBoolean(value: unknown): boolean {
 	return value === true;
-}
-
-function toFiniteNumber(value: unknown): number | null {
-	if (typeof value === 'number' && Number.isFinite(value)) return value;
-	if (typeof value === 'string' && value.trim() !== '') {
-		const parsed = Number(value);
-		if (Number.isFinite(parsed)) return parsed;
-	}
-	return null;
 }
 
 function getMagnitude(record: UnknownRecord): number | undefined {
@@ -37,30 +20,26 @@ function getMagnitude(record: UnknownRecord): number | undefined {
 }
 
 function normalizeAccuracy(value: unknown): EarthquakeAlertData['Accuracy'] {
-	if (!isRecord(value)) {
-		return { Epicenter: '', Depth: '', Magnitude: '' };
-	}
+	const record = isRecord(value) ? value : {};
 	return {
-		Epicenter: asString(value.Epicenter),
-		Depth: asString(value.Depth),
-		Magnitude: asString(value.Magnitude),
+		Epicenter: asString(record.Epicenter),
+		Depth: asString(record.Depth),
+		Magnitude: asString(record.Magnitude),
 	};
 }
 
 function normalizeMaxIntChange(value: unknown): EarthquakeAlertData['MaxIntChange'] {
-	if (!isRecord(value)) {
-		return { String: '', Reason: '' };
-	}
+	const record = isRecord(value) ? value : {};
 	return {
-		String: asString(value.String),
-		Reason: asString(value.Reason),
+		String: asString(record.String),
+		Reason: asString(record.Reason),
 	};
 }
 
 function normalizeWarnArea(value: unknown): EarthquakeAlertData['WarnArea'] {
 	if (!Array.isArray(value)) return [];
 
-	return value.flatMap((entry) => {
+	return value.flatMap(entry => {
 		if (!isRecord(entry) || typeof entry.Chiiki !== 'string') return [];
 		return [{
 			Chiiki: entry.Chiiki,
@@ -73,10 +52,23 @@ function normalizeWarnArea(value: unknown): EarthquakeAlertData['WarnArea'] {
 	});
 }
 
-/**
- * Wolfx の `jma_eew` payload を検証し、後続処理が扱いやすい形へ正規化する。
- * 不正な payload は通知せず、一部の任意フィールドだけが欠けた payload は警告表示を優先する。
- */
+function invalidEew(input: UnknownRecord): string | null {
+	if (typeof input.EventID !== 'string' || input.EventID.length === 0) return '地震データに有効な EventID がありません';
+	if (typeof input.AnnouncedTime !== 'string' || input.AnnouncedTime.length === 0) return '地震データに有効な AnnouncedTime がありません';
+	if (typeof input.Hypocenter !== 'string') return '地震データの Hypocenter が文字列ではありません';
+	if (typeof input.MaxIntensity !== 'string' || input.MaxIntensity.length === 0) return '地震データに有効な MaxIntensity がありません';
+
+	const serial = toFiniteNumber(input.Serial);
+	const latitude = toFiniteNumber(input.Latitude);
+	const longitude = toFiniteNumber(input.Longitude);
+	const depth = toFiniteNumber(input.Depth);
+	if (serial == null || !Number.isInteger(serial) || latitude == null || longitude == null || depth == null) {
+		return '地震データの数値フィールドが無効です';
+	}
+	return null;
+}
+
+/** Wolfx の `jma_eew` payload を検証し、後続処理が扱いやすい形へ正規化する。 */
 export function normalizeWolfxEarthquakeData(
 	input: unknown,
 	log: (message: string) => void = () => {},
@@ -85,39 +77,21 @@ export function normalizeWolfxEarthquakeData(
 		log('地震データがオブジェクトではありません');
 		return null;
 	}
-
 	if (input.type !== 'jma_eew') return null;
+
+	const invalidReason = invalidEew(input);
+	if (invalidReason != null) {
+		log(invalidReason);
+		return null;
+	}
 
 	const serial = toFiniteNumber(input.Serial);
 	const latitude = toFiniteNumber(input.Latitude);
 	const longitude = toFiniteNumber(input.Longitude);
 	const depth = toFiniteNumber(input.Depth);
-
-	if (typeof input.EventID !== 'string' || input.EventID.length === 0) {
-		log('地震データに有効な EventID がありません');
-		return null;
-	}
-	if (typeof input.AnnouncedTime !== 'string' || input.AnnouncedTime.length === 0) {
-		log('地震データに有効な AnnouncedTime がありません');
-		return null;
-	}
-	if (typeof input.Hypocenter !== 'string') {
-		log('地震データの Hypocenter が文字列ではありません');
-		return null;
-	}
-	if (typeof input.MaxIntensity !== 'string' || input.MaxIntensity.length === 0) {
-		log('地震データに有効な MaxIntensity がありません');
-		return null;
-	}
-	if (serial == null || !Number.isInteger(serial) || latitude == null || longitude == null || depth == null) {
-		log('地震データの数値フィールドが無効です');
-		return null;
-	}
+	if (serial == null || latitude == null || longitude == null || depth == null) return null;
 
 	const issue = isRecord(input.Issue) ? input.Issue : {};
-	const originTime = typeof input.OriginTime === 'string' && input.OriginTime.length > 0
-		? input.OriginTime
-		: input.AnnouncedTime;
 	const magnitude = getMagnitude(input);
 
 	return {
@@ -128,16 +102,16 @@ export function normalizeWolfxEarthquakeData(
 			Source: asString(issue.Source),
 			Status: asString(issue.Status),
 		},
-		EventID: input.EventID,
+		EventID: input.EventID as string,
 		Serial: serial,
-		AnnouncedTime: input.AnnouncedTime,
-		OriginTime: originTime,
-		Hypocenter: input.Hypocenter,
+		AnnouncedTime: input.AnnouncedTime as string,
+		OriginTime: typeof input.OriginTime === 'string' && input.OriginTime.length > 0 ? input.OriginTime : input.AnnouncedTime as string,
+		Hypocenter: input.Hypocenter as string,
 		Latitude: latitude,
 		Longitude: longitude,
 		...(magnitude != null ? { Magnitude: magnitude } : {}),
 		Depth: depth,
-		MaxIntensity: input.MaxIntensity,
+		MaxIntensity: input.MaxIntensity as string,
 		Accuracy: normalizeAccuracy(input.Accuracy),
 		MaxIntChange: normalizeMaxIntChange(input.MaxIntChange),
 		WarnArea: normalizeWarnArea(input.WarnArea),
@@ -179,7 +153,6 @@ export function validateEarthquakeListEntry(input: unknown): input is Earthquake
 function normalizeEarthquakeListEntry(input: unknown): EarthquakeListEntry | null {
 	if (!isRecord(input)) return null;
 	if (validateEarthquakeListEntry(input)) return input;
-
 	if (typeof input.location !== 'string' || typeof input.time !== 'string') return null;
 	if ((typeof input.shindo !== 'string' && typeof input.shindo !== 'number') ||
 		(typeof input.magnitude !== 'string' && typeof input.magnitude !== 'number') ||
@@ -202,13 +175,13 @@ function normalizeEarthquakeListEntry(input: unknown): EarthquakeListEntry | nul
 	};
 }
 
-/** `jma_eqlist` の `No1`〜`No50` から有効な地震情報だけを順序付きで取り出す。従来形式の必須項目だけは正規化して受け入れる。 */
+/** `jma_eqlist` の `No1`〜`No50` から有効な地震情報だけを順序付きで取り出す。 */
 export function extractEarthquakeListEntries(input: unknown): EarthquakeListEntry[] {
 	if (!isRecord(input)) return [];
 
 	return Object.keys(input)
-		.filter((key) => /^No\d+$/.test(key))
+		.filter(key => /^No\d+$/.test(key))
 		.sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)))
-		.map((key) => normalizeEarthquakeListEntry(input[key]))
+		.map(key => normalizeEarthquakeListEntry(input[key]))
 		.filter((entry): entry is EarthquakeListEntry => entry != null);
 }

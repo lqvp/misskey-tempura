@@ -5,48 +5,53 @@
 
 import { prefer } from '@/preferences.js';
 
-const recentAlerts = new Map<string, number>();
 const MAX_RECENT_ALERTS = 100;
 
-function throttleTimeMs(): number {
-	const seconds = prefer.s.earthquakeWarningThrottleTime ?? 60;
-	return Math.max(0, Number(seconds) || 0) * 1000;
-}
+class NotificationThrottle {
+	private readonly recentAlerts = new Map<string, number>();
 
-/**
- * 通知抑制: 同じ地震IDの通知を一定時間内にスキップする。
- * 報の重複排除自体は event-state.ts が Serial 単位で行い、ここでは
- * 連続通知の間隔だけを制御する。
- */
-export function isThrottled(eventId: string, now = Date.now()): boolean {
-	if (!eventId) return false;
+	public isThrottled(eventId: string, now = Date.now()): boolean {
+		if (!eventId) return false;
 
-	const throttleMs = throttleTimeMs();
-	if (throttleMs <= 0) return false;
+		const throttleMs = this.windowMs();
+		if (throttleMs <= 0) return false;
 
-	const lastTime = recentAlerts.get(eventId);
-	if (lastTime != null && now - lastTime < throttleMs) {
-		return true;
+		const lastTime = this.recentAlerts.get(eventId);
+		if (lastTime != null && now - lastTime < throttleMs) return true;
+
+		this.recentAlerts.set(eventId, now);
+		this.prune(now, throttleMs);
+		return false;
 	}
 
-	recentAlerts.set(eventId, now);
+	public reset(): void {
+		this.recentAlerts.clear();
+	}
 
-	for (const [key, timestamp] of recentAlerts) {
-		if (now - timestamp >= throttleMs) {
-			recentAlerts.delete(key);
+	private windowMs(): number {
+		const seconds = prefer.s.earthquakeWarningThrottleTime ?? 60;
+		return Math.max(0, Number(seconds) || 0) * 1000;
+	}
+
+	private prune(now: number, throttleMs: number): void {
+		for (const [key, timestamp] of this.recentAlerts) {
+			if (now - timestamp >= throttleMs) this.recentAlerts.delete(key);
+		}
+		while (this.recentAlerts.size > MAX_RECENT_ALERTS) {
+			const oldestKey = this.recentAlerts.keys().next().value;
+			if (oldestKey == null) break;
+			this.recentAlerts.delete(oldestKey);
 		}
 	}
-
-	while (recentAlerts.size > MAX_RECENT_ALERTS) {
-		const oldestKey = recentAlerts.keys().next().value;
-		if (oldestKey == null) break;
-		recentAlerts.delete(oldestKey);
-	}
-
-	return false;
 }
 
-/** テスト用: 抑制状態を初期化する。 */
+const throttle = new NotificationThrottle();
+
+/** 同一地震IDの連続通知だけを抑制する。Serial 重複排除は event-state 側の責務。 */
+export function isThrottled(eventId: string, now = Date.now()): boolean {
+	return throttle.isThrottled(eventId, now);
+}
+
 export function resetThrottleState(): void {
-	recentAlerts.clear();
+	throttle.reset();
 }

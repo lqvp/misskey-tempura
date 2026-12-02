@@ -3,13 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-/**
- * Wolfx `jma_eew` WebSocket API の正規化済みデータ。
- *
- * Wolfx は一部フィールドを省略することがあり、マグニチュードだけ
- * 歴史的な綴り `Magunitude` も併用されている。受信直後に
- * `validation.ts` でこの形へ正規化してから使う。
- */
+/** Wolfx aggregate WebSocket で扱う日本向け feed。 */
+export type WolfxJmaFeedType = 'jma_eew' | 'jma_tsunami' | 'jma_eqlist' | 'jma_special_eq';
+export type WolfxControlType = 'heartbeat' | 'pong';
+export type WolfxPayloadType = WolfxJmaFeedType | WolfxControlType;
+
+/** Wolfx `jma_eew` WebSocket API の正規化済みデータ。 */
 export interface EarthquakeAlertData {
 	type: 'jma_eew';
 	Title: string;
@@ -152,14 +151,12 @@ export interface WolfxSpecialEqData {
 	md5?: string;
 }
 
-/** 接続イベントログのエントリ */
 export interface ConnectionLogEntry {
 	type: 'info' | 'error' | 'warning';
 	timestamp: Date;
 	message: string;
 }
 
-/** 受信データログのエントリ */
 export interface DataLogEntry {
 	type: 'received' | 'processed' | 'error';
 	timestamp: Date;

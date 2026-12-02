@@ -111,24 +111,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeSound }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<SearchMarker :keywords="['earthquake', 'sound', 'enable']">
-							<MkPreferenceContainer k="earthquakeWarningSound">
-								<MkSwitch v-model="earthquakeWarningSound">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.soundEnable }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.soundEnableCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'sound', 'type']">
-							<MkPreferenceContainer k="earthquakeWarningSoundType">
-								<MkSelect v-if="earthquakeWarningSound" v-model="earthquakeWarningSoundType" :items="earthquakeWarningSoundTypeItems">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.soundType }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.soundTypeCaption }}</template>
-								</MkSelect>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
 						<SearchMarker :keywords="['earthquake', 'tts', 'voice', 'speed', 'rate']">
 							<MkPreferenceContainer k="enableEarthquakeWarningTts">
 								<MkSwitch v-model="enableEarthquakeWarningTts">
@@ -395,20 +377,6 @@ const earthquakeWarningNotificationStyle = computed({
 	},
 });
 
-const earthquakeWarningSound = computed({
-	get: () => prefer.r.earthquakeWarningSound.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningSound', value);
-	},
-});
-
-const earthquakeWarningSoundType = computed({
-	get: () => prefer.r.earthquakeWarningSoundType.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningSoundType', value);
-	},
-});
-
 // 地域フィルタリング設定
 const enableEarthquakeWarningRegionFilter = computed({
 	get: () => prefer.r.enableEarthquakeWarningRegionFilter.value,
@@ -532,12 +500,6 @@ const earthquakeWarningNotificationStyleItems = computed(() => [
 	{ value: 'simple', label: i18n.ts._earthquakeWarning.notificationStyleSimple },
 	{ value: 'standard', label: i18n.ts._earthquakeWarning.notificationStyleStandard },
 	{ value: 'detailed', label: i18n.ts._earthquakeWarning.notificationStyleDetailed },
-]);
-
-const earthquakeWarningSoundTypeItems = computed(() => [
-	{ value: 'auto', label: i18n.ts._earthquakeWarning.soundTypeAuto },
-	{ value: 'eew', label: i18n.ts._earthquakeWarning.soundTypeEew },
-	{ value: 'info', label: i18n.ts._earthquakeWarning.soundTypeInfo },
 ]);
 
 const earthquakeWarningTtsVoiceItems = computed(() => [
