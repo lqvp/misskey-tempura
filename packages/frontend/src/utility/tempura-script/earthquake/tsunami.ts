@@ -46,6 +46,13 @@ export function validateWolfxTsunamiData(input: unknown): input is WolfxTsunamiD
 	if (input.areas !== undefined && (!Array.isArray(input.areas) || input.areas.some(area => (
 		!isRecord(area) || typeof area.name !== 'string' || typeof area.level !== 'string'
 	)))) return false;
+	if (input.text !== undefined && typeof input.text !== 'string') return false;
+	if (input.comments !== undefined) {
+		if (!isRecord(input.comments)) return false;
+		for (const key of ['forecast', 'warning', 'note', 'text']) {
+			if (input.comments[key] !== undefined && typeof input.comments[key] !== 'string') return false;
+		}
+	}
 	return true;
 }
 
