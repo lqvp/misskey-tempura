@@ -39,6 +39,7 @@ export class WolfxManagedSocket {
 	private reconnectTimeout: number | null = null;
 	private heartbeatInterval: number | null = null;
 	private heartbeatProbeTimeout: number | null = null;
+	private heartbeatProbeRetried = false;
 	private reconnectAttemptCount = 0;
 	private reconnectCooldownUntil = 0;
 	private lastReconnectNotifyAt = 0;
@@ -238,6 +239,16 @@ export class WolfxManagedSocket {
 			this.heartbeatProbeTimeout = null;
 			if (this.socket?.readyState !== WebSocket.OPEN) return;
 
+			// OS sleep 復帰時は timeout と pong 配送の順序を保証できないため、
+			// 最初の timeout では切断せず probe をもう一度だけ試す。
+			if (!this.heartbeatProbeRetried) {
+				this.heartbeatProbeRetried = true;
+				this.log('info', 'Heartbeat probe unanswered; retrying probe');
+				this.startHeartbeatProbe('unanswered probe');
+				return;
+			}
+
+			this.heartbeatProbeRetried = false;
 			this.log('warning', 'Heartbeat probe timed out; reconnecting');
 			this.reconnectNow();
 		}, HEARTBEAT_PROBE_TIMEOUT_MS);
@@ -248,6 +259,7 @@ export class WolfxManagedSocket {
 			window.clearTimeout(this.heartbeatProbeTimeout);
 			this.heartbeatProbeTimeout = null;
 		}
+		this.heartbeatProbeRetried = false;
 	}
 
 	private clearReconnectTimeout(): void {

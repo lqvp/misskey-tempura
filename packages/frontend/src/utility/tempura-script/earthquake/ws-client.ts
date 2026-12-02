@@ -9,7 +9,7 @@ import { initializeEarthquakeInfoBaseline, processWolfxEarthquakeInfoData } from
 import { addToConnectionLog } from './logs.js';
 import { isRecord } from './shared.js';
 import { initializeSpecialEqBaseline, processWolfxSpecialEqData } from './special-eq.js';
-import { processWolfxTsunamiData } from './tsunami.js';
+import { processWolfxTsunamiData, validateWolfxTsunamiData } from './tsunami.js';
 import { normalizeWolfxEarthquakeData } from './validation.js';
 import { WolfxManagedSocket } from './wolfx-socket.js';
 
@@ -48,6 +48,7 @@ function handleAggregatePayload(raw: unknown): void {
 			handleEewPayload(raw);
 			return;
 		case 'jma_tsunami':
+			if (!validateWolfxTsunamiData(raw)) return;
 			latestTsunamiPayload = raw;
 			if (prefer.s.enableTsunamiWarning) processWolfxTsunamiData(raw);
 			return;
