@@ -78,6 +78,11 @@ function createAggregateSocket(): WolfxManagedSocket {
 const socket = createAggregateSocket();
 let lifecycleListenersRegistered = false;
 
+function closeAggregateSocket(): void {
+	latestTsunamiPayload = null;
+	socket.close();
+}
+
 function registerLifecycleListeners(): void {
 	if (lifecycleListenersRegistered) return;
 	lifecycleListenersRegistered = true;
@@ -99,7 +104,7 @@ export function syncEarthquakeWarningWs(): void {
 		}
 		socket.connect();
 	} else {
-		socket.close();
+		closeAggregateSocket();
 	}
 }
 
@@ -108,5 +113,5 @@ export function connectEarthquakeWarningWs(): void {
 }
 
 export function disconnectEarthquakeWarningWs(): void {
-	socket.close();
+	closeAggregateSocket();
 }
