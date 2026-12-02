@@ -11,8 +11,9 @@ vi.mock('@/os.js', () => ({
 	toast: toastMock,
 }));
 
-import { buildWolfxAggregateUrl, WolfxManagedSocket } from '@/utility/tempura-script/earthquake/ws-client.js';
+import { buildWolfxAggregateUrl, connectEarthquakeWarningWs, disconnectEarthquakeWarningWs, syncEarthquakeWarningWs, WolfxManagedSocket } from '@/utility/tempura-script/earthquake/ws-client.js';
 import { clearAllLogs, getConnectionLogs } from '@/utility/tempura-script/earthquake/logs.js';
+import { resetTsunamiEventState } from '@/utility/tempura-script/earthquake/tsunami.js';
 
 class MockWebSocket {
 	public static readonly CONNECTING = 0;
@@ -74,6 +75,8 @@ describe('earthquake/ws-client', () => {
 		vi.stubGlobal('WebSocket', MockWebSocket);
 		vi.useFakeTimers();
 		setPref('enableEarthquakeWarning', true);
+		setPref('enableEarthquakeInfoNotification', false);
+		setPref('enableSpecialEqNotification', false);
 		setPref('earthquakeWarningLogLevel', 'detailed');
 		clearAllLogs();
 	});
@@ -128,7 +131,9 @@ describe('earthquake/ws-client', () => {
 		ws.receive({ type: 'heartbeat' });
 
 		vi.advanceTimersByTime(191_000);
+		expect(MockWebSocket.instances).toHaveLength(1);
 
+		vi.advanceTimersByTime(10_000);
 		expect(MockWebSocket.instances).toHaveLength(2);
 		managed.close();
 	});
@@ -152,6 +157,39 @@ describe('earthquake/ws-client', () => {
 
 		expect(MockWebSocket.instances).toHaveLength(1);
 		managed.close();
+	});
+
+	it('無効な津波 payload で保留中の有効 payload を上書きしない', () => {
+		setPref('enableTsunamiWarning', false);
+		resetTsunamiEventState();
+		toastMock.mockClear();
+		connectEarthquakeWarningWs();
+		const ws = MockWebSocket.instances[0];
+		ws.open();
+
+		ws.receive({
+			type: 'jma_tsunami',
+			status: 'active',
+			trusted: true,
+			validUntil: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+			report: {
+				id: 'cached-report',
+				product: 'VTSE41',
+				time: new Date().toISOString(),
+				title: '津波警報',
+				status: 'issued',
+				eventIds: ['cached-event'],
+			},
+			areas: [{ name: '北海道太平洋沿岸東部', level: 'warning', maxWave: { height: 3, text: '3m' } }],
+		});
+		ws.receive({ type: 'jma_tsunami', status: 1 });
+
+		setPref('enableTsunamiWarning', true);
+		syncEarthquakeWarningWs();
+
+		expect(toastMock).toHaveBeenCalled();
+		expect(String(toastMock.mock.calls[0][0])).toContain('津波警報');
+		disconnectEarthquakeWarningWs();
 	});
 
 	it('購読 URL が変わったときは既存接続を張り直す', () => {
