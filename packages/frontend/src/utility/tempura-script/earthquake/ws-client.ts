@@ -38,6 +38,8 @@ function handleEewPayload(raw: unknown): void {
 	showEarthquakeAlert(data);
 }
 
+let latestTsunamiPayload: unknown = null;
+
 function handleAggregatePayload(raw: unknown): void {
 	if (!isRecord(raw) || typeof raw.type !== 'string') return;
 
@@ -46,6 +48,7 @@ function handleAggregatePayload(raw: unknown): void {
 			handleEewPayload(raw);
 			return;
 		case 'jma_tsunami':
+			latestTsunamiPayload = raw;
 			if (prefer.s.enableTsunamiWarning) processWolfxTsunamiData(raw);
 			return;
 		case 'jma_eqlist':
@@ -91,6 +94,9 @@ export function syncEarthquakeWarningWs(): void {
 	if (prefer.s.enableEarthquakeWarning && socket.isEnabled()) {
 		registerLifecycleListeners();
 		initializeEnabledBaselines();
+		if (prefer.s.enableTsunamiWarning && latestTsunamiPayload != null) {
+			processWolfxTsunamiData(latestTsunamiPayload);
+		}
 		socket.connect();
 	} else {
 		socket.close();
