@@ -16462,34 +16462,6 @@ export interface Locale extends ILocale {
          */
         "notificationStyleDetailed": string;
         /**
-         * 通知音を有効にする
-         */
-        "soundEnable": string;
-        /**
-         * 地震速報受信時に警告音を鳴らします
-         */
-        "soundEnableCaption": string;
-        /**
-         * 通知音のタイプ
-         */
-        "soundType": string;
-        /**
-         * 地震情報の種類に応じた通知音を選択します
-         */
-        "soundTypeCaption": string;
-        /**
-         * 自動（種類に応じて最適な音声）
-         */
-        "soundTypeAuto": string;
-        /**
-         * 緊急地震速報音
-         */
-        "soundTypeEew": string;
-        /**
-         * 地震情報音声
-         */
-        "soundTypeInfo": string;
-        /**
          * 有効
          */
         "enabled": string;
