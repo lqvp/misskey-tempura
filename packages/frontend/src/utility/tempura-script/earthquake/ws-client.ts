@@ -20,6 +20,9 @@ const RECONNECT_COOLDOWN_MS = 60 * 60 * 1000;
 const RECONNECT_NOTIFY_COOLDOWN_MS = 60_000;
 const HEARTBEAT_INTERVAL_MS = 60_000;
 const HEARTBEAT_TIMEOUT_MS = 120_000;
+const HEARTBEAT_PROBE_TIMEOUT_MS = 10_000;
+
+const NON_JMA_FEEDS = ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist'];
 
 function notify(message: string, duration = 3000): void {
 	if (prefer.s.earthquakeWarningConnectionNotify) {
@@ -27,9 +30,31 @@ function notify(message: string, duration = 3000): void {
 	}
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return value != null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** 必要な JMA feed だけを購読する Wolfx aggregate WebSocket URL を組み立てる。 */
+export function buildWolfxAggregateUrl(enabled: {
+	tsunami?: boolean;
+	earthquakeInfo?: boolean;
+	specialEq?: boolean;
+} = {}): string {
+	const tsunami = enabled.tsunami ?? prefer.s.enableTsunamiWarning;
+	const earthquakeInfo = enabled.earthquakeInfo ?? prefer.s.enableEarthquakeInfoNotification;
+	const specialEq = enabled.specialEq ?? prefer.s.enableSpecialEqNotification;
+	const exclude = [...NON_JMA_FEEDS];
+
+	if (!tsunami) exclude.push('jma_tsunami');
+	if (!earthquakeInfo) exclude.push('jma_eqlist');
+	if (!specialEq) exclude.push('jma_special_eq');
+
+	return `wss://ws-api.wolfx.jp/all_eew?exclude=${exclude.join(',')}`;
+}
+
 type WolfxSocketOptions = {
 	label: string;
-	url: string;
+	url: () => string;
 	isEnabled: () => boolean;
 	handlePayload: (payload: unknown) => void;
 	onOpen?: () => void;
@@ -44,11 +69,13 @@ export class WolfxManagedSocket {
 	private socket: WebSocket | null = null;
 	private reconnectTimeout: number | null = null;
 	private heartbeatInterval: number | null = null;
+	private heartbeatProbeTimeout: number | null = null;
 	private reconnectAttemptCount = 0;
 	private reconnectCooldownUntil = 0;
 	private lastReconnectNotifyAt = 0;
 	private lastMessageAt = 0;
 	private closedIntentionally = false;
+	private activeUrl: string | null = null;
 
 	public constructor(private readonly options: WolfxSocketOptions) {}
 
@@ -60,17 +87,21 @@ export class WolfxManagedSocket {
 		if (!prefer.s.enableEarthquakeWarning || !this.options.isEnabled()) return;
 		this.closedIntentionally = false;
 
+		const nextUrl = this.options.url();
 		if (this.socket != null && (
 			this.socket.readyState === WebSocket.CONNECTING ||
 			this.socket.readyState === WebSocket.OPEN
 		)) {
+			if (this.activeUrl === nextUrl) return;
+			this.reconnectNow();
 			return;
 		}
 
 		try {
 			this.log('info', `Attempting to connect to ${this.options.label}`);
-			const socket = new WebSocket(this.options.url);
+			const socket = new WebSocket(nextUrl);
 			this.socket = socket;
+			this.activeUrl = nextUrl;
 
 			socket.onopen = () => {
 				if (this.socket !== socket) return;
@@ -84,9 +115,9 @@ export class WolfxManagedSocket {
 				if (this.socket !== socket) return;
 				this.handleError(socket);
 			};
-			socket.onclose = () => {
+			socket.onclose = (event) => {
 				if (this.socket !== socket) return;
-				this.handleClose();
+				this.handleClose(event);
 			};
 
 			this.startHeartbeatWatch();
@@ -108,6 +139,16 @@ export class WolfxManagedSocket {
 		this.disposeSocket();
 	}
 
+	/** タブ復帰後は wall clock だけで切断せず、ping/pong で接続確認をやり直す。 */
+	public handlePossibleResume(): void {
+		if (this.socket?.readyState !== WebSocket.OPEN) return;
+		if (Date.now() - this.lastMessageAt <= HEARTBEAT_TIMEOUT_MS) return;
+
+		this.lastMessageAt = Date.now();
+		this.clearHeartbeatProbe();
+		this.startHeartbeatProbe('tab resume');
+	}
+
 	private log(type: 'info' | 'error' | 'warning', message: string): void {
 		addToConnectionLog(type, new Date(), `[${this.options.label}] ${message}`);
 	}
@@ -125,6 +166,7 @@ export class WolfxManagedSocket {
 
 	private handleMessage(event: MessageEvent): void {
 		this.lastMessageAt = Date.now();
+		this.clearHeartbeatProbe();
 
 		if (typeof event.data !== 'string') {
 			this.log('warning', 'Ignoring non-text WebSocket message');
@@ -148,7 +190,8 @@ export class WolfxManagedSocket {
 		if (isWolfxPong(raw)) return;
 
 		if ((prefer.s.earthquakeWarningLogLevel || 'none') === 'detailed') {
-			addToDataLog('received', new Date(), { source: this.options.label, payload: raw });
+			const source = isRecord(raw) && typeof raw.type === 'string' ? raw.type : this.options.label;
+			addToDataLog('received', new Date(), { source, payload: raw });
 		}
 
 		this.options.handlePayload(raw);
@@ -165,25 +208,31 @@ export class WolfxManagedSocket {
 		}
 	}
 
-	private handleClose(): void {
+	private handleClose(event?: CloseEvent): void {
 		this.socket = null;
+		this.activeUrl = null;
+		this.clearHeartbeatProbe();
 
 		if (!this.closedIntentionally) {
-			this.log('warning', 'WebSocket connection closed');
+			const closeDetail = event == null
+				? ''
+				: ` (code: ${event.code}${event.reason ? `, reason: ${event.reason}` : ''}, clean: ${event.wasClean})`;
+			this.log('warning', `WebSocket connection closed${closeDetail}`);
 			notify(`[${this.options.label}] ${i18n.ts._earthquakeWarning.connectionClosed}`);
 			this.scheduleReconnect();
 		}
 	}
 
-	private send(payload: string): void {
-		if (this.socket?.readyState === WebSocket.OPEN) {
-			this.socket.send(payload);
-		}
+	private send(payload: string): boolean {
+		if (this.socket?.readyState !== WebSocket.OPEN) return false;
+		this.socket.send(payload);
+		return true;
 	}
 
 	private disposeSocket(): void {
 		const socket = this.socket;
 		this.socket = null;
+		this.activeUrl = null;
 		if (!socket) return;
 
 		socket.onopen = null;
@@ -209,8 +258,7 @@ export class WolfxManagedSocket {
 			if (this.socket?.readyState !== WebSocket.OPEN) return;
 			if (Date.now() - this.lastMessageAt <= HEARTBEAT_TIMEOUT_MS) return;
 
-			this.log('warning', 'Heartbeat timeout; reconnecting');
-			this.reconnectNow();
+			this.startHeartbeatProbe('heartbeat timeout');
 		}, HEARTBEAT_INTERVAL_MS);
 	}
 
@@ -218,6 +266,28 @@ export class WolfxManagedSocket {
 		if (this.heartbeatInterval != null) {
 			window.clearInterval(this.heartbeatInterval);
 			this.heartbeatInterval = null;
+		}
+		this.clearHeartbeatProbe();
+	}
+
+	private startHeartbeatProbe(reason: string): void {
+		if (this.heartbeatProbeTimeout != null) return;
+		if (!this.send('ping')) return;
+
+		this.log('info', `Probing WebSocket liveness after ${reason}`);
+		this.heartbeatProbeTimeout = window.setTimeout(() => {
+			this.heartbeatProbeTimeout = null;
+			if (this.socket?.readyState !== WebSocket.OPEN) return;
+
+			this.log('warning', 'Heartbeat probe timed out; reconnecting');
+			this.reconnectNow();
+		}, HEARTBEAT_PROBE_TIMEOUT_MS);
+	}
+
+	private clearHeartbeatProbe(): void {
+		if (this.heartbeatProbeTimeout != null) {
+			window.clearTimeout(this.heartbeatProbeTimeout);
+			this.heartbeatProbeTimeout = null;
 		}
 	}
 
@@ -281,43 +351,58 @@ function handleEewPayload(raw: unknown): void {
 	showEarthquakeAlert(data);
 }
 
-const sockets: WolfxManagedSocket[] = [
-	new WolfxManagedSocket({
-		label: 'jma_eew',
-		url: 'wss://ws-api.wolfx.jp/jma_eew',
-		isEnabled: () => true,
-		handlePayload: handleEewPayload,
-	}),
-	new WolfxManagedSocket({
-		label: 'jma_tsunami',
-		url: 'wss://ws-api.wolfx.jp/jma_tsunami',
-		isEnabled: () => prefer.s.enableTsunamiWarning,
-		handlePayload: processWolfxTsunamiData,
-	}),
-	new WolfxManagedSocket({
-		label: 'jma_eqlist',
-		url: 'wss://ws-api.wolfx.jp/jma_eqlist',
-		isEnabled: () => prefer.s.enableEarthquakeInfoNotification,
-		handlePayload: processWolfxEarthquakeInfoData,
-		onOpen: initializeEarthquakeInfoBaseline,
-	}),
-	new WolfxManagedSocket({
-		label: 'jma_special_eq',
-		url: 'wss://ws-api.wolfx.jp/jma_special_eq',
-		isEnabled: () => prefer.s.enableSpecialEqNotification,
-		handlePayload: processWolfxSpecialEqData,
-		onOpen: initializeSpecialEqBaseline,
-	}),
-];
+function handleAggregatePayload(raw: unknown): void {
+	if (!isRecord(raw) || typeof raw.type !== 'string') return;
+
+	switch (raw.type) {
+		case 'jma_eew':
+			handleEewPayload(raw);
+			return;
+		case 'jma_tsunami':
+			if (prefer.s.enableTsunamiWarning) processWolfxTsunamiData(raw);
+			return;
+		case 'jma_eqlist':
+			if (prefer.s.enableEarthquakeInfoNotification) processWolfxEarthquakeInfoData(raw);
+			return;
+		case 'jma_special_eq':
+			if (prefer.s.enableSpecialEqNotification) processWolfxSpecialEqData(raw);
+			return;
+	}
+}
+
+function initializeEnabledBaselines(): void {
+	if (prefer.s.enableEarthquakeInfoNotification) initializeEarthquakeInfoBaseline();
+	if (prefer.s.enableSpecialEqNotification) initializeSpecialEqBaseline();
+}
+
+const socket = new WolfxManagedSocket({
+	label: 'all_eew',
+	url: buildWolfxAggregateUrl,
+	isEnabled: () => true,
+	handlePayload: handleAggregatePayload,
+	onOpen: initializeEnabledBaselines,
+});
+
+let lifecycleListenersRegistered = false;
+
+function registerLifecycleListeners(): void {
+	if (lifecycleListenersRegistered) return;
+	lifecycleListenersRegistered = true;
+
+	window.document.addEventListener('visibilitychange', () => {
+		if (window.document.visibilityState === 'visible') socket.handlePossibleResume();
+	});
+	window.addEventListener('focus', () => socket.handlePossibleResume());
+	window.addEventListener('pageshow', () => socket.handlePossibleResume());
+}
 
 /** 設定に合わせて地震・津波 WebSocket の購読状態を同期する。 */
 export function syncEarthquakeWarningWs(): void {
-	for (const socket of sockets) {
-		if (prefer.s.enableEarthquakeWarning && socket.isEnabled()) {
-			socket.connect();
-		} else {
-			socket.close();
-		}
+	if (prefer.s.enableEarthquakeWarning && socket.isEnabled()) {
+		registerLifecycleListeners();
+		socket.connect();
+	} else {
+		socket.close();
 	}
 }
 
@@ -328,7 +413,5 @@ export function connectEarthquakeWarningWs(): void {
 
 /** 地震速報 WebSocket を切断する。 */
 export function disconnectEarthquakeWarningWs(): void {
-	for (const socket of sockets) {
-		socket.close();
-	}
+	socket.close();
 }

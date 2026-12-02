@@ -1,0 +1,172 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prefer } from '@/preferences.js';
+
+const { toastMock } = vi.hoisted(() => ({ toastMock: vi.fn() }));
+vi.mock('@/os.js', () => ({
+	toast: toastMock,
+}));
+
+import { buildWolfxAggregateUrl, WolfxManagedSocket } from '@/utility/tempura-script/earthquake/ws-client.js';
+import { clearAllLogs, getConnectionLogs } from '@/utility/tempura-script/earthquake/logs.js';
+
+class MockWebSocket {
+	public static readonly CONNECTING = 0;
+	public static readonly OPEN = 1;
+	public static readonly CLOSING = 2;
+	public static readonly CLOSED = 3;
+	public static instances: MockWebSocket[] = [];
+
+	public readyState = MockWebSocket.CONNECTING;
+	public onopen: (() => void) | null = null;
+	public onmessage: ((event: MessageEvent) => void) | null = null;
+	public onerror: (() => void) | null = null;
+	public onclose: ((event: CloseEvent) => void) | null = null;
+	public readonly sent: string[] = [];
+
+	public constructor(public readonly url: string) {
+		MockWebSocket.instances.push(this);
+	}
+
+	public send(payload: string): void {
+		this.sent.push(payload);
+	}
+
+	public close(): void {
+		this.readyState = MockWebSocket.CLOSED;
+	}
+
+	public open(): void {
+		this.readyState = MockWebSocket.OPEN;
+		this.onopen?.();
+	}
+
+	public receive(payload: unknown): void {
+		this.onmessage?.({ data: JSON.stringify(payload) } as MessageEvent);
+	}
+
+	public closeFromServer(code: number, reason = '', wasClean = true): void {
+		this.readyState = MockWebSocket.CLOSED;
+		this.onclose?.({ code, reason, wasClean } as CloseEvent);
+	}
+}
+
+function setPref(key: string, value: unknown): void {
+	(prefer.s as unknown as Record<string, unknown>)[key] = value;
+}
+
+function createSocket(getUrl: () => string = () => 'wss://ws-api.wolfx.jp/all_eew'): WolfxManagedSocket {
+	return new WolfxManagedSocket({
+		label: 'test',
+		url: getUrl,
+		isEnabled: () => true,
+		handlePayload: vi.fn(),
+	});
+}
+
+describe('earthquake/ws-client', () => {
+	beforeEach(() => {
+		MockWebSocket.instances = [];
+		vi.stubGlobal('WebSocket', MockWebSocket);
+		vi.useFakeTimers();
+		setPref('enableEarthquakeWarning', true);
+		setPref('earthquakeWarningLogLevel', 'detailed');
+		clearAllLogs();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('aggregate URL は海外 feed を除外し、無効な JMA feed だけ exclude へ足す', () => {
+		const url = new URL(buildWolfxAggregateUrl({ tsunami: true, earthquakeInfo: false, specialEq: true }));
+		const exclude = url.searchParams.get('exclude')?.split(',') ?? [];
+
+		expect(url.pathname).toBe('/all_eew');
+		for (const feed of ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist', 'jma_eqlist']) {
+			expect(exclude).toContain(feed);
+		}
+		expect(exclude).not.toContain('jma_tsunami');
+		expect(exclude).not.toContain('jma_special_eq');
+	});
+
+	it('heartbeat timeout 後は ping probe へ応答があれば再接続しない', () => {
+		const managed = createSocket();
+		managed.connect();
+		const ws = MockWebSocket.instances[0];
+		ws.open();
+		ws.receive({ type: 'heartbeat' });
+		expect(ws.sent).toEqual(['ping']);
+
+		vi.advanceTimersByTime(181_000);
+		expect(ws.sent).toEqual(['ping', 'ping']);
+		ws.receive({ type: 'pong' });
+		vi.advanceTimersByTime(20_000);
+
+		expect(MockWebSocket.instances).toHaveLength(1);
+		managed.close();
+	});
+
+	it('ping probe に応答がなければ再接続する', () => {
+		const managed = createSocket();
+		managed.connect();
+		const ws = MockWebSocket.instances[0];
+		ws.open();
+		ws.receive({ type: 'heartbeat' });
+
+		vi.advanceTimersByTime(191_000);
+
+		expect(MockWebSocket.instances).toHaveLength(2);
+		managed.close();
+	});
+
+	it('タブ復帰時は古い接続だけ probe し、pong があれば維持する', () => {
+		const managed = createSocket();
+		managed.connect();
+		const ws = MockWebSocket.instances[0];
+		ws.open();
+		ws.receive({ type: 'heartbeat' });
+
+		vi.advanceTimersByTime(60_000);
+		managed.handlePossibleResume();
+		expect(ws.sent).toHaveLength(1);
+
+		vi.advanceTimersByTime(61_000);
+		managed.handlePossibleResume();
+		expect(ws.sent).toHaveLength(2);
+		ws.receive({ type: 'pong' });
+		vi.advanceTimersByTime(20_000);
+
+		expect(MockWebSocket.instances).toHaveLength(1);
+		managed.close();
+	});
+
+	it('購読 URL が変わったときは既存接続を張り直す', () => {
+		let url = 'wss://ws-api.wolfx.jp/all_eew?exclude=jma_tsunami';
+		const managed = createSocket(() => url);
+		managed.connect();
+		MockWebSocket.instances[0].open();
+
+		url = 'wss://ws-api.wolfx.jp/all_eew?exclude=jma_eqlist';
+		managed.connect();
+
+		expect(MockWebSocket.instances).toHaveLength(2);
+		expect(MockWebSocket.instances[1].url).toBe(url);
+		managed.close();
+	});
+
+	it('close code と reason を接続ログへ残す', () => {
+		const managed = createSocket();
+		managed.connect();
+		const ws = MockWebSocket.instances[0];
+		ws.open();
+		ws.closeFromServer(1006, 'abnormal closure', false);
+
+		expect(getConnectionLogs().some(entry => entry.message.includes('code: 1006') && entry.message.includes('abnormal closure'))).toBe(true);
+		managed.close();
+	});
+});
