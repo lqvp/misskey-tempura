@@ -99,10 +99,12 @@ export function initializeSpecialEqBaseline(): void {
 			return response.json() as Promise<unknown>;
 		})
 		.then(payload => {
-			if (!validateWolfxSpecialEqData(payload)) throw new Error('Invalid special earthquake baseline');
-			remember(payload);
+			// REST snapshot には WebSocket payload と違って type が入らない
+			const typedPayload = isRecord(payload) ? { ...payload, type: 'jma_special_eq' } : payload;
+			if (!validateWolfxSpecialEqData(typedPayload)) throw new Error('Invalid special earthquake baseline');
+			remember(typedPayload);
 			hasBaseline = true;
-			addToConnectionLog('info', new Date(), `[jma_special_eq] Initialized baseline with ${payload.reports?.length ?? 0} reports`);
+			addToConnectionLog('info', new Date(), `[jma_special_eq] Initialized baseline with ${typedPayload.reports?.length ?? 0} reports`);
 			return true;
 		})
 		.catch(error => {

@@ -87,7 +87,7 @@ describe('earthquake/ws-client', () => {
 		const exclude = url.searchParams.get('exclude')?.split(',') ?? [];
 
 		expect(url.pathname).toBe('/all_eew');
-		for (const feed of ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist', 'jma_eqlist']) {
+		for (const feed of ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist', 'cwa_eew', 'jma_eqlist']) {
 			expect(exclude).toContain(feed);
 		}
 		expect(exclude).not.toContain('jma_tsunami');

@@ -82,10 +82,10 @@ export function initEarthquakeWarning(): void {
 	}
 
 	watch([
-		() => prefer.s.enableEarthquakeWarning,
-		() => prefer.s.enableTsunamiWarning,
-		() => prefer.s.enableEarthquakeInfoNotification,
-		() => prefer.s.enableSpecialEqNotification,
+		prefer.r.enableEarthquakeWarning,
+		prefer.r.enableTsunamiWarning,
+		prefer.r.enableEarthquakeInfoNotification,
+		prefer.r.enableSpecialEqNotification,
 	], () => {
 		syncEarthquakeWarningWs();
 	});

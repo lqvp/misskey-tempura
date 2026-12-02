@@ -22,7 +22,7 @@ const HEARTBEAT_INTERVAL_MS = 60_000;
 const HEARTBEAT_TIMEOUT_MS = 120_000;
 const HEARTBEAT_PROBE_TIMEOUT_MS = 10_000;
 
-const NON_JMA_FEEDS = ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist'];
+const NON_JMA_FEEDS = ['sc_eew', 'fj_eew', 'cq_eew', 'cenc_eew', 'cenc_eqlist', 'cwa_eew'];
 
 function notify(message: string, duration = 3000): void {
 	if (prefer.s.earthquakeWarningConnectionNotify) {
