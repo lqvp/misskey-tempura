@@ -17,6 +17,7 @@ import { ApNoteService } from '@/core/activitypub/models/ApNoteService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { UtilityService } from '@/core/UtilityService.js';
+import { CacheService } from '@/core/CacheService.js';
 import { bindThis } from '@/decorators.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { FetchAllowSoftFailMask } from '@/core/activitypub/misc/check-against-url.js';
@@ -58,6 +59,12 @@ export const meta = {
 			message: 'No such object.',
 			code: 'NO_SUCH_OBJECT',
 			id: 'dc94d745-1262-4e63-a17d-fecaa57efc82',
+		},
+		instanceBlockedByUser: {
+			message: 'This instance is blocked by you.',
+			code: 'INSTANCE_BLOCKED_BY_USER',
+			id: '081c86ea-1423-49ce-9572-69f6fe7dd08f',
+			httpStatusCode: 403,
 		},
 	},
 
@@ -116,6 +123,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private apDbResolverService: ApDbResolverService,
 		private apPersonService: ApPersonService,
 		private apNoteService: ApNoteService,
+		private cacheService: CacheService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const object = await this.fetchAny(ps.uri, me);
@@ -136,13 +144,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			throw new ApiError(meta.errors.federationNotAllowed);
 		}
 
-		let local = await this.mergePack(me, ...await Promise.all([
+		const host = this.utilityService.extractDbHost(uri);
+		const blockedInstances = me == null
+			? new Set<string>()
+			: new Set((await this.cacheService.userProfileCache.fetch(me.id)).blockedInstances ?? []);
+		if (blockedInstances.has(host)) {
+			throw new ApiError(meta.errors.instanceBlockedByUser);
+		}
+
+		let local = await this.mergePack(me, blockedInstances, ...await Promise.all([
 			this.apDbResolverService.getUserFromApId(uri),
 			this.apDbResolverService.getNoteFromApId(uri),
 		]));
 		if (local != null) return local;
-
-		const host = this.utilityService.extractDbHost(uri);
 
 		// local object, not found in db? fail
 		if (this.utilityService.isSelfHost(host)) return null;
@@ -184,8 +198,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		// /@user のような正規id以外で取得できるURIが指定されていた場合、ここで初めて正規URIが確定する
 		// これはDBに存在する可能性があるため再度DB検索
+		const canonicalHost = this.utilityService.extractDbHost(object.id);
+		if (blockedInstances.has(canonicalHost)) {
+			throw new ApiError(meta.errors.instanceBlockedByUser);
+		}
+
 		if (uri !== object.id) {
-			local = await this.mergePack(me, ...await Promise.all([
+			local = await this.mergePack(me, blockedInstances, ...await Promise.all([
 				this.apDbResolverService.getUserFromApId(object.id),
 				this.apDbResolverService.getNoteFromApId(object.id),
 			]));
@@ -195,19 +214,28 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		// 同一ユーザーの情報を再度処理するので、使用済みのresolverを再利用してはいけない
 		return await this.mergePack(
 			me,
+			blockedInstances,
 			isActor(object) ? await this.apPersonService.createPerson(getApId(object)) : null,
 			isPost(object) ? await this.apNoteService.createNote(getApId(object), undefined, undefined, true) : null,
 		);
 	}
 
 	@bindThis
-	private async mergePack(me: MiLocalUser | null | undefined, user: MiUser | null | undefined, note: MiNote | null | undefined): Promise<SchemaType<typeof meta.res> | null> {
+	private async mergePack(me: MiLocalUser | null | undefined, blockedInstances: Set<string>, user: MiUser | null | undefined, note: MiNote | null | undefined): Promise<SchemaType<typeof meta.res> | null> {
 		if (user != null) {
+			if (user.host != null && blockedInstances.has(user.host)) {
+				throw new ApiError(meta.errors.instanceBlockedByUser);
+			}
+
 			return {
 				type: 'User',
 				object: await this.userEntityService.pack(user, me, { schema: 'UserDetailedNotMe' }),
 			};
 		} else if (note != null) {
+			if ([note.userHost, note.replyUserHost, note.renoteUserHost].some(host => host != null && blockedInstances.has(host))) {
+				throw new ApiError(meta.errors.instanceBlockedByUser);
+			}
+
 			try {
 				const object = await this.noteEntityService.pack(note, me, { detail: true });
 

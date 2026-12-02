@@ -86,6 +86,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (me) this.queryService.generateMutedUserQueryForUsers(query, me);
 			if (me) this.queryService.generateBlockQueryForUsers(query, me);
+			if (me) this.queryService.generateInstanceBlockedUserQueryForUsers(query, me);
 
 			query.limit(ps.limit);
 			query.offset(ps.offset);

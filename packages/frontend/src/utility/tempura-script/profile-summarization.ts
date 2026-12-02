@@ -142,6 +142,7 @@ export async function summarizeUserProfile(userId: string, notesLimit?: number, 
 			'投稿:\n' + notesTexts.join('\n');
 
 		const summaryResult = await generateLLMResponse({
+			usagePurpose: 'profile-summary',
 			userContent,
 			systemInstruction,
 		});

@@ -1246,6 +1246,16 @@ export class MiMeta {
 	})
 	public serverOpenAIBaseURL: string | null;
 
+	@Column('integer', {
+		default: 12,
+	})
+	public llmUsageRetentionMonths: number;
+
+	@Column('timestamp with time zone', {
+		default: () => 'now()',
+	})
+	public llmUsageStartedAt: Date;
+
 	/**
 	 * サーバー提供 LLM の接続先 ID を計算するための非公開の鍵 (API で公開しない)
 	 */

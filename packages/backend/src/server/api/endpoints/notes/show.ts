@@ -7,8 +7,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { GetterService } from '@/server/api/GetterService.js';
+import { CacheService } from '@/core/CacheService.js';
 import { DI } from '@/di-symbols.js';
 import { MiMeta } from '@/models/Meta.js';
+import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -40,6 +42,13 @@ export const meta = {
 			code: 'CONTENT_RESTRICTED_BY_SERVER',
 			id: '145f88d2-b03d-4087-8143-a78928883c4b',
 		},
+
+		instanceBlockedByUser: {
+			message: 'This instance is blocked by you.',
+			code: 'INSTANCE_BLOCKED_BY_USER',
+			id: 'f84c8d70-7ee8-4c33-9664-e959203e49a3',
+			httpStatusCode: 403,
+		},
 	},
 } as const;
 
@@ -59,6 +68,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private noteEntityService: NoteEntityService,
 		private getterService: GetterService,
+		private cacheService: CacheService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const note = await this.getterService.getNoteWithRelations(ps.noteId).catch(err => {
@@ -78,9 +88,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.contentRestrictedByServer);
 			}
 
+			const blockedInstances = new Set<string>();
+			if (me != null) {
+				const profile = await this.cacheService.userProfileCache.fetch(me.id);
+				for (const host of profile.blockedInstances ?? []) blockedInstances.add(host);
+				if (isInstanceBlocked(note, blockedInstances)) {
+					throw new ApiError(meta.errors.instanceBlockedByUser);
+				}
+			}
+
 			const packedNote = await this.noteEntityService.pack(note, me, {
 				detail: true,
 			});
+
+			if (isInstanceBlocked(packedNote, blockedInstances)) {
+				throw new ApiError(meta.errors.instanceBlockedByUser);
+			}
 
 			return packedNote;
 		});

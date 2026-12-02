@@ -9,6 +9,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { MiMeta } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { LlmUsageService, emptyLlmUsageTokens, extractLlmUsageTokens, llmUsagePurposes } from '@/core/LlmUsageService.js';
 import { computeServerOpenAIDestinationId } from '@/core/entities/MetaEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { StatusError } from '@/misc/status-error.js';
@@ -94,7 +95,8 @@ export const paramDef = {
 		prompt: { type: 'string', maxLength: 131072 },
 		baseUrl: { type: 'string', nullable: true },
 		apiKey: { type: 'string', nullable: true },
-		model: { type: 'string', nullable: true },
+		model: { type: 'string', nullable: true, maxLength: 512 },
+		purpose: { type: 'string', enum: llmUsagePurposes, default: 'other' },
 		expectedDestinationId: { type: 'string', nullable: true, maxLength: 64 },
 		fileUris: {
 			type: 'array',
@@ -120,6 +122,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private serverSettings: MiMeta,
 
 		private httpRequestService: HttpRequestService,
+		private llmUsageService: LlmUsageService,
 	) {
 		super(meta, paramDef, async (ps, me, _token, _file, _cleanup, _ip, _headers, signal) => {
 			// 権限チェックは requiredRolePolicy (canUseGeminiLLMAPI) で行われる
@@ -178,6 +181,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			const baseURL = (rawBaseURL || 'https://api.openai.com/v1').replace(/\/+$/, '');
 			const model = ps.model || serverOpenAIModels || 'gpt-4o-mini';
 			const url = `${baseURL}/chat/completions`;
+			const recordsServerUsage = !userSpecified;
+			let upstreamAttempted = false;
+			let succeeded = false;
+			let usage = emptyLlmUsageTokens();
 
 			const textContent = { type: 'text', text: ps.text };
 			// 画像は最大4件まで (API 直叩きに対するサーバー側の上限)
@@ -195,6 +202,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			// タイムアウトは呼び出しごとに独立させる (再送に前回の残り時間を引き継がない)
 			const send = async (content: string | unknown[], timeout: number = LLM_UPSTREAM_TIMEOUT_MS) => {
 				throwIfAborted();
+				upstreamAttempted = true;
 				return await this.httpRequestService.send(url, {
 					method: 'POST',
 					headers: {
@@ -225,7 +233,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			try {
 				throwIfAborted();
 				const response = await send(imageContents.length > 0 ? [textContent, ...imageContents] : ps.text);
-				if (response.ok) return await response.json();
+				if (response.ok) {
+					const responseBody = await response.json();
+					succeeded = true;
+					usage = extractLlmUsageTokens(responseBody);
+					return responseBody;
+				}
 				disposeUnusedBody(response);
 
 				// クライアントは使われるモデルが画像に対応しているか分からずに画像を付けてくる。
@@ -240,7 +253,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				if (imageContents.length > 0 && (response.status === 400 || response.status === 422)) {
 					throwIfAborted();
 					const retried = await send(ps.text, LLM_UPSTREAM_RETRY_TIMEOUT_MS);
-					if (retried.ok) return await retried.json();
+					if (retried.ok) {
+						const responseBody = await retried.json();
+						succeeded = true;
+						usage = extractLlmUsageTokens(responseBody);
+						return responseBody;
+					}
 					disposeUnusedBody(retried);
 					throwIfAborted();
 					throw toStatusError(retried);
@@ -258,6 +276,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 					: rawErrorMessage;
 				console.error('LLM API error:', errorMessage);
 				throw new ApiError(meta.errors.llmApiError, errorMessage);
+			} finally {
+				if (recordsServerUsage && upstreamAttempted) {
+					this.llmUsageService.recordInBackground({
+						userId: me.id,
+						purpose: ps.purpose ?? 'other',
+						model,
+						success: succeeded,
+						usage,
+					});
+				}
 			}
 		});
 	}

@@ -6,6 +6,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Note } from 'misskey-js/entities.js';
 import { Paginator } from '@/utility/paginator.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn() }));
 
@@ -27,4 +28,20 @@ test('retained IDs track queue eviction and release even at a constant queue siz
 	expect(paginator.getRetainedIds().size).toBe(30);
 	expect(paginator.getRetainedIds().has('0000')).toBe(false);
 	expect(paginator.getRetainedIds().has('0101')).toBe(true);
+});
+
+test('empty newer fetches can use a date cursor when enabled', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValue([] as never);
+
+	const paginator = new Paginator('notes/custom-timeline', { useDateCursorWhenEmpty: true });
+	await paginator.init();
+	const initData = api.mock.calls[0][1] as { sinceDate?: number };
+	expect(initData.sinceDate).toBeUndefined();
+
+	await paginator.fetchNewer();
+	const newerData = api.mock.calls[1][1] as { sinceId?: string; sinceDate?: number };
+	expect(newerData.sinceId).toBeUndefined();
+	expect(typeof newerData.sinceDate).toBe('number');
 });

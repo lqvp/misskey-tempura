@@ -267,6 +267,11 @@ export const meta = {
 				optional: false, nullable: false,
 				format: 'id',
 			},
+			rootUserId: {
+				type: 'string',
+				optional: false, nullable: true,
+				format: 'id',
+			},
 			email: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -890,6 +895,15 @@ export const meta = {
 				type: 'number',
 				optional: false, nullable: false,
 			},
+			llmUsageRetentionMonths: {
+				type: 'integer',
+				optional: false, nullable: false,
+			},
+			llmUsageStartedAt: {
+				type: 'string',
+				format: 'date-time',
+				optional: false, nullable: false,
+			},
 			serverOpenAIEnabled: {
 				type: 'boolean',
 				optional: false, nullable: false,
@@ -1203,6 +1217,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				enableServerMachineStats: instance.enableServerMachineStats,
 				enableIdenticonGeneration: instance.enableIdenticonGeneration,
 				bannedEmailDomains: instance.bannedEmailDomains,
+				rootUserId: instance.rootUserId,
 				policies: { ...DEFAULT_POLICIES, ...instance.policies },
 				manifestJsonOverride: instance.manifestJsonOverride,
 				enableFanoutTimeline: instance.enableFanoutTimeline,
@@ -1322,6 +1337,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				entranceMarginRight: instance.entranceMarginRight,
 				entranceMarginTop: instance.entranceMarginTop,
 				entranceMarginBottom: instance.entranceMarginBottom,
+				llmUsageRetentionMonths: instance.llmUsageRetentionMonths,
+				llmUsageStartedAt: instance.llmUsageStartedAt.toISOString(),
 				serverOpenAIEnabled: instance.serverOpenAIEnabled,
 				serverOpenAIApiKey: instance.serverOpenAIApiKey,
 				serverOpenAIBaseURL: instance.serverOpenAIBaseURL,

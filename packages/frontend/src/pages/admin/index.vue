@@ -47,7 +47,7 @@ import { lookupUser, lookupUserByEmail, lookupFile } from '@/utility/admin-looku
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { useRouter } from '@/router.js';
 import { ensureSignin } from '@/i.js';
-import { excludeSearchIndexByPath, genSearchIndexes } from '@/utility/inapp-search.js';
+import { excludeSearchIndexById, excludeSearchIndexByPath, genSearchIndexes } from '@/utility/inapp-search.js';
 
 const rawSearchIndex = await import('search-index:admin').then(({ searchIndexes }) => genSearchIndexes(searchIndexes));
 
@@ -55,7 +55,18 @@ const isEmpty = (x: string | null) => x == null || x === '';
 
 const router = useRouter();
 const $i = ensureSignin();
-const searchIndex = computed(() => $i.isAdmin ? rawSearchIndex : excludeSearchIndexByPath(rawSearchIndex, ['/admin/tempura-admin']));
+const adminMeta = ref<{ rootUserId: string | null } | null>(null);
+if ($i.isAdmin) {
+	misskeyApi('admin/meta').then(meta => {
+		adminMeta.value = meta;
+	}).catch(err => {
+		console.error('Failed to load admin meta for search filtering.', err);
+	});
+}
+const searchIndex = computed(() => {
+	const items = $i.isAdmin ? rawSearchIndex : excludeSearchIndexByPath(rawSearchIndex, ['/admin/tempura-admin']);
+	return adminMeta.value?.rootUserId === $i.id ? items : excludeSearchIndexById(items, ['rootUserTransfer']);
+});
 
 const indexInfo = {
 	title: i18n.ts.controlPanel,
@@ -205,7 +216,12 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.llmModerationQueue,
 		to: '/admin/llm-moderation',
 		active: currentPage.value?.route.name === 'llmModeration',
-	}, {
+	}, ...($i.isAdmin ? [{
+		icon: 'ti ti-chart-histogram',
+		text: i18n.ts._llmUsage.title,
+		to: '/admin/llm-usage',
+		active: currentPage.value?.route.name === 'llmUsage',
+	}] : []), {
 		icon: 'ti ti-mail',
 		text: i18n.ts._contactForm._adminList.list,
 		to: '/admin/tempura-contact',

@@ -412,6 +412,7 @@ function toStories(component: string): Promise<string> {
 		globSync('src/components/MkAvatars.vue'),
 		globSync('src/components/Mk[B-E]*.vue'),
 		globSync('src/components/MkNestedWidgetEditor.vue'),
+		globSync('src/components/MkNoteFooter.vue'),
 		globSync('src/components/MkWidgetSettingsDialog.vue'),
 		globSync('src/components/MkFlashPreview.vue'),
 		globSync('src/components/MkGalleryPostPreview.vue'),

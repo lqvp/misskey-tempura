@@ -12,6 +12,7 @@ describe('username search visibility', () => {
 		const db = new DataSource({ type: 'postgres' });
 		const service: any = Object.assign(Object.create(UserSearchService.prototype), {
 			usersRepository: { createQueryBuilder: () => db.createQueryBuilder().from('user', 'user') },
+			userProfilesRepository: { createQueryBuilder: () => db.createQueryBuilder().from('user_profile', 'user_profile') },
 			followingsRepository: { createQueryBuilder: () => db.createQueryBuilder().from('following', 'following') },
 		});
 		const authenticated = service.buildSearchUserQueries({ id: 'viewer' }, { username: 'alice' });

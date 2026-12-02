@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { Brackets } from 'typeorm';
+import { Brackets, DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -16,7 +16,7 @@ import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { bindThis } from '@/decorators.js';
-import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomInvitationsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatMessage, MiChatRoom, MiChatRoomMembership, MiDriveFile, MiUser, MutingsRepository, UsersRepository } from '@/models/_.js';
+import type { ChatApprovalsRepository, ChatMessagesRepository, ChatRoomInvitationsRepository, ChatRoomMembershipsRepository, ChatRoomsRepository, MiChatRoom, MiChatRoomMembership, MiDriveFile, MiUser, MutingsRepository, UsersRepository } from '@/models/_.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -28,6 +28,7 @@ import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { emojiRegex } from '@/misc/emoji-regex.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { MiChatMessage } from '@/models/ChatMessage.js';
 
 export class ChatMessageAccessError extends Error {}
 
@@ -54,6 +55,9 @@ export class ChatService {
 	constructor(
 		@Inject(DI.config)
 		private config: Config,
+
+		@Inject(DI.db)
+		private db: DataSource,
 
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
@@ -131,15 +135,7 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async createMessageToUser(fromUser: { id: MiUser['id']; host: MiUser['host']; }, toUser: MiUser, params: {
-		text?: string | null;
-		file?: MiDriveFile | null;
-		uri?: string | null;
-	}): Promise<Packed<'ChatMessageLiteFor1on1'>> {
-		if (fromUser.id === toUser.id) {
-			throw new Error('yourself');
-		}
-
+	private async getMessageToUserDenialReason(fromUser: { id: MiUser['id'] }, toUser: MiUser): Promise<'none' | 'followers' | 'following' | 'mutual' | 'policy' | 'blocked' | null> {
 		const approvals = await this.chatApprovalsRepository.createQueryBuilder('approval')
 			.where(new Brackets(qb => { // 自分が相手を許可しているか
 				qb.where('approval.userId = :fromUserId', { fromUserId: fromUser.id })
@@ -153,37 +149,68 @@ export class ChatService {
 			.getMany();
 
 		const otherApprovedMe = approvals.some(approval => approval.userId === toUser.id);
-		const iApprovedOther = approvals.some(approval => approval.userId === fromUser.id);
 
 		if (!otherApprovedMe) {
 			if (toUser.chatScope === 'none') {
-				throw new Error('recipient is cannot chat (none)');
+				return 'none';
 			} else if (toUser.chatScope === 'followers') {
 				const isFollower = await this.userFollowingService.isFollowing(fromUser.id, toUser.id);
 				if (!isFollower) {
-					throw new Error('recipient is cannot chat (followers)');
+					return 'followers';
 				}
 			} else if (toUser.chatScope === 'following') {
 				const isFollowing = await this.userFollowingService.isFollowing(toUser.id, fromUser.id);
 				if (!isFollowing) {
-					throw new Error('recipient is cannot chat (following)');
+					return 'following';
 				}
 			} else if (toUser.chatScope === 'mutual') {
 				const isMutual = await this.userFollowingService.isMutual(fromUser.id, toUser.id);
 				if (!isMutual) {
-					throw new Error('recipient is cannot chat (mutual)');
+					return 'mutual';
 				}
 			}
 		}
 
 		if (!(await this.getChatAvailability(toUser.id)).write) {
-			throw new Error('recipient is cannot chat (policy)');
+			return 'policy';
 		}
 
 		const blocked = await this.userBlockingService.checkBlocked(toUser.id, fromUser.id);
 		if (blocked) {
-			throw new Error('blocked');
+			return 'blocked';
 		}
+
+		return null;
+	}
+
+	@bindThis
+	public async getMessageToUserDenialReasonById(fromUserId: MiUser['id'], toUserId: MiUser['id']): Promise<'none' | 'followers' | 'following' | 'mutual' | 'policy' | 'blocked' | null> {
+		const toUser = await this.usersRepository.findOneByOrFail({ id: toUserId });
+		return await this.getMessageToUserDenialReason({ id: fromUserId }, toUser);
+	}
+
+	@bindThis
+	public async createMessageToUser(fromUser: { id: MiUser['id']; host: MiUser['host']; }, toUser: MiUser, params: {
+		text?: string | null;
+		file?: MiDriveFile | null;
+		uri?: string | null;
+	}): Promise<Packed<'ChatMessageLiteFor1on1'>> {
+		if (fromUser.id === toUser.id) {
+			throw new Error('yourself');
+		}
+
+		const denialReason = await this.getMessageToUserDenialReason(fromUser, toUser);
+		if (denialReason === 'blocked') {
+			throw new Error('blocked');
+		} else if (denialReason != null) {
+			throw new Error(`recipient is cannot chat (${denialReason})`);
+		}
+
+		const approvals = await this.chatApprovalsRepository.createQueryBuilder('approval')
+			.where('approval.userId = :fromUserId', { fromUserId: fromUser.id })
+			.andWhere('approval.otherId = :toUserId', { toUserId: toUser.id })
+			.getMany();
+		const iApprovedOther = approvals.length > 0;
 
 		const message = {
 			id: this.idService.gen(),
@@ -387,6 +414,47 @@ export class ChatService {
 		} else if (message.toRoomId) {
 			this.globalEventService.publishChatRoomStream(message.toRoomId, 'deleted', message.id);
 		}
+	}
+
+	@bindThis
+	public async updateMessage(message: MiChatMessage, params: {
+		text: string | null;
+		file: MiDriveFile | null;
+	}): Promise<Packed<'ChatMessageLite'>> {
+		const text = params.text?.trim() || null;
+		if (text == null && params.file == null) {
+			throw new Error('content required');
+		}
+
+		const updated = await this.db.transaction(async transactionalEntityManager => {
+			await transactionalEntityManager.createQueryBuilder().update(MiChatMessage)
+				.set({
+					text,
+					fileId: params.file?.id ?? null,
+					updatedAt: new Date(),
+				})
+				.where('id = :id', { id: message.id })
+				.execute();
+
+			return await transactionalEntityManager.findOneByOrFail(MiChatMessage, { id: message.id });
+		});
+		const packedMessage = message.toRoomId
+			? await this.chatEntityService.packMessageLiteForRoom(updated)
+			: await this.chatEntityService.packMessageLiteFor1on1(updated);
+
+		if (message.toUserId) {
+			const [fromUser, toUser] = await Promise.all([
+				this.usersRepository.findOneByOrFail({ id: message.fromUserId }),
+				this.usersRepository.findOneByOrFail({ id: message.toUserId }),
+			]);
+
+			if (this.userEntityService.isLocalUser(fromUser)) this.globalEventService.publishChatUserStream(message.fromUserId, message.toUserId, 'updated', packedMessage);
+			if (this.userEntityService.isLocalUser(toUser)) this.globalEventService.publishChatUserStream(message.toUserId, message.fromUserId, 'updated', packedMessage);
+		} else if (message.toRoomId) {
+			this.globalEventService.publishChatRoomStream(message.toRoomId, 'updated', packedMessage);
+		}
+
+		return packedMessage;
 	}
 
 	@bindThis
@@ -657,6 +725,25 @@ export class ChatService {
 		if (room.ownerId === userId) return true;
 		const membership = await this.chatRoomMembershipsRepository.findOneBy({ roomId: room.id, userId });
 		return membership != null;
+	}
+
+	@bindThis
+	public async isRoomMemberFromMaster(roomId: MiChatRoom['id'], userId: MiUser['id']) {
+		const runner = this.db.createQueryRunner('master');
+		try {
+			const room = await this.chatRoomsRepository.createQueryBuilder('room', runner)
+				.where('room.id = :roomId', { roomId })
+				.getOne();
+			if (room == null) return false;
+			if (room.ownerId === userId) return true;
+
+			const membership = await this.chatRoomMembershipsRepository.createQueryBuilder('membership', runner)
+				.where('membership.roomId = :roomId AND membership.userId = :userId', { roomId, userId })
+				.getOne();
+			return membership != null;
+		} finally {
+			await runner.release();
+		}
 	}
 
 	@bindThis

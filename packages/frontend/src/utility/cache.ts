@@ -35,6 +35,10 @@ export class Cache<T> {
 		this.cachedAt = null;
 	}
 
+	public getCached(): T | undefined {
+		return this.get();
+	}
+
 	/**
 	 * キャッシュがあればそれを返し、無ければfetcherを呼び出して結果をキャッシュ&返します
 	 */

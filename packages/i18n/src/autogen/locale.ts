@@ -189,6 +189,10 @@ export interface Locale extends ILocale {
      */
     "favorite": string;
     /**
+     * お気に入りを切り替え
+     */
+    "favoriteToggle": string;
+    /**
      * お気に入り
      */
     "favorites": string;
@@ -3031,6 +3035,10 @@ export interface Locale extends ILocale {
      */
     "instanceMute": string;
     /**
+     * サーバーブロック
+     */
+    "instanceBlock": string;
+    /**
      * {name}が何かを言いました
      */
     "userSaysSomething": ParameterizedString<"name">;
@@ -3983,6 +3991,10 @@ export interface Locale extends ILocale {
      */
     "muteThread": string;
     /**
+     * スレッドミュートを切り替え
+     */
+    "muteThreadToggle": string;
+    /**
      * スレッドのミュートを解除
      */
     "unmuteThread": string;
@@ -4603,7 +4615,7 @@ export interface Locale extends ILocale {
      */
     "directRenote": string;
     /**
-     * メニューを表示せず、そのままリノートすることができます。引用はミートボールメニューに格納されています
+     * 引用ボタンを追加しているとき、リノートボタンのメニューを省略して直接リノートします。引用ボタンがない場合は常にメニューを表示します
      */
     "directRenoteDescription": string;
     /**
@@ -5222,6 +5234,10 @@ export interface Locale extends ILocale {
      * 続けるには認証を行ってください
      */
     "authenticationRequiredToContinue": string;
+    /**
+     * 認証に失敗しました。
+     */
+    "authenticationFailed": string;
     /**
      * 日時
      */
@@ -6896,6 +6912,142 @@ export interface Locale extends ILocale {
          */
         "noteMissing": string;
     };
+    "_llmUsage": {
+        /**
+         * LLM利用統計
+         */
+        "title": string;
+        /**
+         * サーバー提供のOpenAI互換APIを利用した実行だけを日次集計しています。入力本文、生成結果、APIキー、対象ノート、実行時刻は保存されません。
+         */
+        "description": string;
+        /**
+         * 集計月
+         */
+        "month": string;
+        /**
+         * 概要
+         */
+        "overview": string;
+        /**
+         * 日次集計はUTC基準です
+         */
+        "utcNote": string;
+        /**
+         * 利用ユーザー数: {count}
+         */
+        "uniqueUsers": ParameterizedString<"count">;
+        /**
+         * 保存期間: {count}か月 (0は無制限)
+         */
+        "retentionMonths": ParameterizedString<"count">;
+        /**
+         * 日別リクエスト
+         */
+        "dailyChart": string;
+        /**
+         * 用途別
+         */
+        "byPurpose": string;
+        /**
+         * モデル別
+         */
+        "byModel": string;
+        /**
+         * ユーザー別
+         */
+        "byUser": string;
+        /**
+         * この期間の利用統計はありません
+         */
+        "noData": string;
+        /**
+         * リクエスト
+         */
+        "requests": string;
+        /**
+         * 成功
+         */
+        "successes": string;
+        /**
+         * 失敗
+         */
+        "failures": string;
+        /**
+         * 入力トークン
+         */
+        "inputTokens": string;
+        /**
+         * 出力トークン
+         */
+        "outputTokens": string;
+        /**
+         * 思考トークン
+         */
+        "thinkingTokens": string;
+        /**
+         * キャッシュトークン
+         */
+        "cachedTokens": string;
+        /**
+         * 合計トークン
+         */
+        "totalTokens": string;
+        /**
+         * ユーザー表示順
+         */
+        "userSort": string;
+        /**
+         * 合計トークン順
+         */
+        "sortTotalTokens": string;
+        /**
+         * リクエスト数順
+         */
+        "sortRequests": string;
+        /**
+         * 利用統計の保存期間 (か月)
+         */
+        "retentionSetting": string;
+        /**
+         * 当月を含めて保存する月数です。0を指定すると無制限に保存します。
+         */
+        "retentionSettingDescription": string;
+        /**
+         * 保存期間を短縮しますか？
+         */
+        "shortenRetention": string;
+        /**
+         * 短縮すると、期間外の統計は次回の清掃で削除されます。
+         */
+        "shortenRetentionDescription": string;
+        /**
+         * 利用統計を開く
+         */
+        "openUsage": string;
+        "purposes": {
+            /**
+             * ノート要約
+             */
+            "note-summary": string;
+            /**
+             * プロフィール要約
+             */
+            "profile-summary": string;
+            /**
+             * テキスト変換
+             */
+            "text-transform": string;
+            /**
+             * タイムラインダイジェスト
+             */
+            "tl-digest": string;
+            /**
+             * その他
+             */
+            "other": string;
+        };
+    };
     "_delivery": {
         /**
          * 配信状態
@@ -7424,6 +7576,46 @@ export interface Locale extends ILocale {
          */
         "shortNameDescription": string;
         /**
+         * root権限の移譲
+         */
+        "rootUserTransfer": string;
+        /**
+         * 現在のrootユーザーだけが、承認済みで凍結・削除・移行されていないローカルユーザーへroot権限を移譲できます。移譲時にはパスワード認証が必要で、2要素認証を有効にしている場合は認証コードも必要です。
+         */
+        "rootUserTransferDescription": string;
+        /**
+         * 現在のrootユーザー
+         */
+        "currentRootUser": string;
+        /**
+         * root権限を移譲
+         */
+        "transferRootUser": string;
+        /**
+         * 移譲先のローカルユーザー名を入力してください。
+         */
+        "transferRootUserTargetPrompt": string;
+        /**
+         * 自分自身にはroot権限を移譲できません。
+         */
+        "transferRootUserCannotTransferToSelf": string;
+        /**
+         * root権限を移譲しますか？
+         */
+        "transferRootUserConfirmTitle": string;
+        /**
+         * @{username} にroot権限を移譲します。この操作後、あなたは管理者ロールを持っていない限りroot由来の管理操作権限を失います。
+         */
+        "transferRootUserConfirmText": ParameterizedString<"username">;
+        /**
+         * root権限を移譲しました
+         */
+        "transferRootUserCompletedTitle": string;
+        /**
+         * 新しいrootユーザーへ権限が移りました。このアカウントで管理操作を続けるには管理者ロールが必要です。
+         */
+        "transferRootUserCompletedText": string;
+        /**
          * 有効にすると、各種タイムラインを取得する際のパフォーマンスが大幅に向上し、データベースへの負荷を軽減することが可能です。ただし、Redisのメモリ使用量は増加します。サーバーのメモリ容量が少ない場合、または動作が不安定な場合は無効にすることができます。
          */
         "fanoutTimelineDescription": string;
@@ -7652,11 +7844,11 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousFeatured_description": string;
         /**
-         * ローカルタイムラインの匿名公開
+         * ローカル投稿の匿名タイムライン公開
          */
         "allowAnonymousLocalTimeline": string;
         /**
-         * 有効にすると、ログインしていない人もローカルタイムライン(/api/notes/local-timeline)を取得できます。初期値は無効です。リアルタイム購読(stream)は従来どおりロールポリシー ltlAvailable で制御されます。
+         * 有効にすると、ログインしていない人もローカルタイムライン(/api/notes/local-timeline)を取得でき、ストリーミングやグローバルタイムラインにもローカル投稿が含まれます。無効の場合、匿名のタイムライン経路ではローカルユーザーの投稿を除外します。匿名ユーザーがローカルタイムラインを利用するには、ロールポリシーでローカルタイムラインの利用(ltlAvailable)も許可する必要があります。ltlAvailableが無効な場合、この設定にかかわらず匿名のローカルタイムラインとローカルタイムラインチャンネルは利用できません。初期値は無効です。
          */
         "allowAnonymousLocalTimeline_description": string;
         /**
@@ -9809,6 +10001,40 @@ export interface Locale extends ILocale {
          */
         "heading": string;
     };
+    "_instanceBlock": {
+        /**
+         * ブロックしたサーバーのユーザーへの返信やRenoteを含めて、設定したサーバーのノートを表示せず、ユーザーとノートの照会も拒否します。ホスト名は完全一致で判定します。
+         */
+        "instanceBlockDescription": string;
+        /**
+         * 改行で区切って設定します
+         */
+        "instanceBlockDescription2": string;
+        /**
+         * 設定したサーバーのコンテンツを表示せず、照会を拒否します。
+         */
+        "title": string;
+        /**
+         * ブロックするサーバー
+         */
+        "heading": string;
+        /**
+         * このサーバーはブロックしています
+         */
+        "blockedUserTitle": string;
+        /**
+         * このユーザーのサーバーをブロックしているため、プロフィールを表示できません。
+         */
+        "blockedUserDescription": string;
+        /**
+         * サーバー名の形式が正しくありません。ホスト名だけを入力してください。
+         */
+        "invalidInstanceHost": string;
+        /**
+         * このサーバー自身はブロックできません。
+         */
+        "cannotBlockLocalInstance": string;
+    };
     "_theme": {
         /**
          * テーマを探す
@@ -11710,6 +11936,92 @@ export interface Locale extends ILocale {
          * グローバル
          */
         "global": string;
+    };
+    "_customTimeline": {
+        /**
+         * カスタムTLを追加
+         */
+        "add": string;
+        /**
+         * カスタムTLを編集
+         */
+        "edit": string;
+        /**
+         * 受信元
+         */
+        "sources": string;
+        /**
+         * 含めるキーワード
+         */
+        "includeKeywords": string;
+        /**
+         * 除外するキーワード
+         */
+        "excludeKeywords": string;
+        /**
+         * 1行につき1キーワード（最大32件、各128文字）
+         */
+        "keywordsCaption": string;
+        /**
+         * 表示するユーザー
+         */
+        "usersToShow": string;
+        /**
+         * 最大32人まで指定できます。ホストを指定するとリモートユーザーも選択できます。指定しない場合はすべてのユーザーのノートを表示します
+         */
+        "usersCaption": string;
+        /**
+         * 純リノート
+         */
+        "renoteFilter": string;
+        /**
+         * 返信
+         */
+        "replyFilter": string;
+        /**
+         * ファイル付きノート
+         */
+        "fileFilter": string;
+        /**
+         * 連合なしノート
+         */
+        "localOnlyFilter": string;
+        /**
+         * CW付きノート
+         */
+        "cwFilter": string;
+        /**
+         * アンケート付きノート
+         */
+        "pollFilter": string;
+        /**
+         * 引用リノート
+         */
+        "quoteFilter": string;
+        /**
+         * チャンネルノート
+         */
+        "channelFilter": string;
+        /**
+         * 公開範囲
+         */
+        "visibilityFilter": string;
+        /**
+         * すべて表示
+         */
+        "filterAll": string;
+        /**
+         * 含める
+         */
+        "filterInclude": string;
+        /**
+         * 除外する
+         */
+        "filterExclude": string;
+        /**
+         * のみ表示
+         */
+        "filterOnly": string;
     };
     "_play": {
         /**
@@ -15742,6 +16054,22 @@ export interface Locale extends ILocale {
          */
         "notesReaction": string;
         /**
+         * ノート下部のボタン
+         */
+        "notesFooterActions": string;
+        /**
+         * ノート下部に表示するボタンの並び替えができます。項目をクリックすると削除できます。ノートに対して直接実行できる操作のみ追加でき、メニュー自体の表示内容は変わりません。
+         */
+        "notesFooterActionsDescription": string;
+        /**
+         * メニューボタンを非表示にすると、削除や通報など一部の操作へアクセスしにくくなります。削除しますか？
+         */
+        "noteFooterMenuRemoveConfirm": string;
+        /**
+         * 従来のクリップ表示設定で非表示
+         */
+        "noteFooterClipHidden": string;
+        /**
          * タイムラインとタブの非表示
          */
         "timelineHide": string;
@@ -15753,6 +16081,10 @@ export interface Locale extends ILocale {
          * 通知の基本
          */
         "earthquakeNotification": string;
+        /**
+         * 追加の地震・津波情報
+         */
+        "earthquakeAdditionalFeeds": string;
         /**
          * 通知音と読み上げ
          */
@@ -15955,6 +16287,14 @@ export interface Locale extends ILocale {
          * 再生成
          */
         "regenerate": string;
+        /**
+         * 他{count}人
+         */
+        "showMoreRefUsers": ParameterizedString<"count">;
+        /**
+         * {n}番目のノート
+         */
+        "refNoteNth": ParameterizedString<"n">;
         /**
          * LLM設定を開く
          */
@@ -16276,6 +16616,38 @@ export interface Locale extends ILocale {
          */
         "finalOnlyCaption": string;
         /**
+         * 津波警報・注意報を通知
+         */
+        "tsunamiWarning": string;
+        /**
+         * 気象庁の津波警報・注意報を受信したときに通知します
+         */
+        "tsunamiWarningCaption": string;
+        /**
+         * 津波予報も通知
+         */
+        "tsunamiForecastNotification": string;
+        /**
+         * 被害の心配がない若干の海面変動予報まで通知します。通常はオフのままで問題ありません
+         */
+        "tsunamiForecastNotificationCaption": string;
+        /**
+         * 確定した地震情報を通知
+         */
+        "earthquakeInfoNotification": string;
+        /**
+         * 緊急地震速報とは別に、気象庁の確定した震源・震度情報を通知します。震度しきい値の設定を共用します
+         */
+        "earthquakeInfoNotificationCaption": string;
+        /**
+         * 特別地震情報を通知
+         */
+        "specialEqNotification": string;
+        /**
+         * 南海トラフ地震臨時情報や後発地震注意情報など、重要な地震関連情報を通知します
+         */
+        "specialEqNotificationCaption": string;
+        /**
          * 接続
          */
         "connection": string;
@@ -16292,19 +16664,19 @@ export interface Locale extends ILocale {
          */
         "connectionNotifyCaption": string;
         /**
-         * 地震速報APIに接続しました
+         * 地震情報APIに接続しました
          */
         "connectionEstablished": string;
         /**
-         * 地震速報APIから切断されました
+         * 地震情報APIから切断されました
          */
         "connectionClosed": string;
         /**
-         * 地震速報API接続エラー
+         * 地震情報API接続エラー
          */
         "connectionError": string;
         /**
-         * 地震速報APIへの接続に失敗しました
+         * 地震情報APIへの接続に失敗しました
          */
         "connectionFailed": string;
         /**

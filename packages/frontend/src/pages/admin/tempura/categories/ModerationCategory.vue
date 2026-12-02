@@ -22,6 +22,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<SearchMarker :label="i18n.ts._contactForm._settings.title" icon="ti ti-mail" :keywords="['contact', 'form', 'inquiry', 'report']">
 				<ContactFormSettings :meta="meta"/>
 			</SearchMarker>
+			<SearchMarker markerId="rootUserTransfer" :label="i18n.ts._serverSettings.rootUserTransfer" icon="ti ti-crown" :keywords="['root', 'transfer', 'privilege', 'security']">
+				<RootUserTransferSettings :meta="meta"/>
+			</SearchMarker>
 		</div>
 	</CategoryFolder>
 </SearchMarker>
@@ -32,6 +35,7 @@ import BlockMentions from '../sections/BlockMentions.vue';
 import LlmModerationSettings from '../sections/LlmModerationSettings.vue';
 import LoginRiskSettings from '../sections/LoginRiskSettings.vue';
 import ContactFormSettings from '../sections/ContactFormSettings.vue';
+import RootUserTransferSettings from '../sections/RootUserTransferSettings.vue';
 import CategoryFolder from '../CategoryFolder.vue';
 import { useIsCategorySearchTarget } from './use-category-target.js';
 import type * as Misskey from 'misskey-js';

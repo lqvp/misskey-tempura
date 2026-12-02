@@ -104,6 +104,20 @@ export const meta = {
 			id: '010665b1-a211-42d2-bc64-8f6609d79785',
 		},
 
+		invalidInstanceHost: {
+			message: 'Invalid instance host.',
+			code: 'INVALID_INSTANCE_HOST',
+			id: '76f19352-0faa-479b-a112-ef81fcc645b4',
+			httpStatusCode: 422,
+		},
+
+		cannotBlockLocalInstance: {
+			message: 'You cannot block the local instance.',
+			code: 'CANNOT_BLOCK_LOCAL_INSTANCE',
+			id: '78957968-8b0a-42d0-be0a-869b6f52772c',
+			httpStatusCode: 422,
+		},
+
 		noSuchUser: {
 			message: 'No such user.',
 			code: 'NO_SUCH_USER',
@@ -243,6 +257,9 @@ export const paramDef = {
 		mutedInstances: { type: 'array', items: {
 			type: 'string',
 		} },
+		blockedInstances: { type: 'array', maxItems: 1000, items: {
+			type: 'string',
+		} },
 		notificationRecieveConfig: {
 			type: 'object',
 			nullable: false,
@@ -380,6 +397,30 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
+			const normalizeInstanceHosts = (hosts: string[]): string[] => {
+				const normalized = new Set<string>();
+
+				for (const value of hosts) {
+					const input = value.trim().toLowerCase().replace(/\.$/, '');
+					if (input.length === 0) continue;
+					if (/[\\/?#]/.test(input)) {
+						throw new ApiError(meta.errors.invalidInstanceHost);
+					}
+
+					const host = this.utilityService.toPuny(input);
+					if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(host)) {
+						throw new ApiError(meta.errors.invalidInstanceHost);
+					}
+					if (this.utilityService.isSelfHost(host)) {
+						throw new ApiError(meta.errors.cannotBlockLocalInstance);
+					}
+
+					normalized.add(host);
+				}
+
+				return [...normalized];
+			};
+
 			if (ps.mutedWords !== undefined) {
 				policies ??= await this.roleService.getUserPolicies(user.id);
 				checkMuteWordCount(ps.mutedWords, policies.wordMuteLimit);
@@ -395,6 +436,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				profileUpdates.hardMutedWords = ps.hardMutedWords;
 			}
 			if (ps.mutedInstances !== undefined) profileUpdates.mutedInstances = ps.mutedInstances;
+			if (ps.blockedInstances !== undefined) profileUpdates.blockedInstances = normalizeInstanceHosts(ps.blockedInstances);
 			if (ps.notificationRecieveConfig !== undefined) profileUpdates.notificationRecieveConfig = ps.notificationRecieveConfig;
 			if (typeof ps.isLocked === 'boolean') updates.isLocked = ps.isLocked;
 			if (typeof ps.isExplorable === 'boolean') updates.isExplorable = ps.isExplorable;

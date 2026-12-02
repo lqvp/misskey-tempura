@@ -10,6 +10,8 @@ import type { MiUser } from '@/models/User.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
+import { CacheService } from '@/core/CacheService.js';
+import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
 import PerUserPvChart from '@/core/chart/charts/per-user-pv.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -60,6 +62,13 @@ export const meta = {
 			message: 'User is suspended.',
 			code: 'USER_SUSPENDED',
 			id: 'c1e1b0d6-2b7c-4c1d-9f1d-2d3d6e8d7e7f',
+			httpStatusCode: 403,
+		},
+
+		instanceBlockedByUser: {
+			message: 'This instance is blocked by you.',
+			code: 'INSTANCE_BLOCKED_BY_USER',
+			id: '917d8b38-51fa-4f69-ae66-6a74f1eb685e',
 			httpStatusCode: 403,
 		},
 	},
@@ -118,6 +127,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private userEntityService: UserEntityService,
 		private remoteUserResolveService: RemoteUserResolveService,
+		private cacheService: CacheService,
+		private utilityService: UtilityService,
 		private roleService: RoleService,
 		private perUserPvChart: PerUserPvChart,
 		private apiLoggerService: ApiLoggerService,
@@ -129,6 +140,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			let user;
+			const blockedInstances = me == null
+				? new Set<string>()
+				: new Set((await this.cacheService.userProfileCache.fetch(me.id)).blockedInstances ?? []);
 
 			// 通報処理では凍結済みユーザーの確認も要るため、サブモデレーターにも凍結済みユーザーを見せる
 			const canSeeSuspended = await this.roleService.isSubModeratorOrAbove(me);
@@ -158,14 +172,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (user != null) _users.push(user);
 				}
 
-				const _userMap = await this.userEntityService.packMany(_users, me, { schema: 'UserDetailed' })
+				const visibleUsers = _users.filter(u => u.host == null || !blockedInstances.has(u.host));
+				const _userMap = await this.userEntityService.packMany(visibleUsers, me, { schema: 'UserDetailed' })
 					.then(users => new Map(users.map(u => [u.id, u])));
-				return _users.map(u => _userMap.get(u.id)!);
+				return visibleUsers.map(u => _userMap.get(u.id)!);
 			} else {
 				// Lookup user
 				if (typeof ps.host === 'string' && 'username' in ps) {
 					if (this.serverSettings.ugcVisibilityForVisitor === 'local' && me == null) {
 						throw new ApiError(meta.errors.noSuchUser);
+					}
+
+					const normalizedHost = this.utilityService.toPuny(ps.host.trim().toLowerCase().replace(/\.$/, ''));
+					if (blockedInstances.has(normalizedHost)) {
+						throw new ApiError(meta.errors.instanceBlockedByUser);
 					}
 
 					user = await this.remoteUserResolveService.resolveUser(ps.username, ps.host).catch(err => {
@@ -182,6 +202,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				if (user == null) {
 					throw new ApiError(meta.errors.noSuchUser);
+				}
+
+				if (user.host != null && blockedInstances.has(user.host)) {
+					throw new ApiError(meta.errors.instanceBlockedByUser);
 				}
 
 				if (this.serverSettings.ugcVisibilityForVisitor === 'local' && user.host != null && me == null) {

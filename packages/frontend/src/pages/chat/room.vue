@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					tag="div" class="_gaps"
 				>
 					<template v-for="item in timeline.toReversed()" :key="item.id">
-						<XMessage v-if="item.type === 'item'" :message="item.data"/>
+						<XMessage v-if="item.type === 'item'" :message="item.data" editable @edit="startEdit"/>
 						<div v-else-if="item.type === 'date'" :class="$style.dateDivider">
 							<span><i class="ti ti-chevron-up"></i> {{ item.nextText }}</span>
 							<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
@@ -82,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</button>
 					</div>
 				</Transition>
-				<XForm v-if="initialized" :user="user" :room="room" :class="$style.form"/>
+				<XForm v-if="initialized" :user="user" :room="room" :editingMessage="editingMessage" :class="$style.form" @endEdit="editingMessage = null"/>
 			</div>
 		</div>
 	</template>
@@ -139,6 +139,7 @@ const user = ref<Misskey.entities.UserDetailed | null>(null);
 const room = ref<Misskey.entities.ChatRoom | null>(null);
 const connection = ref<Misskey.IChannelConnection<Misskey.Channels['chatUser']> | Misskey.IChannelConnection<Misskey.Channels['chatRoom']> | null>(null);
 const showIndicator = ref(false);
+const editingMessage = ref<NormalizedChatMessage | null>(null);
 const timelineEl = useTemplateRef('timelineEl');
 const timeline = makeDateSeparatedTimelineComputedRef(messages);
 
@@ -213,6 +214,7 @@ async function initialize() {
 			otherId: user.value.id,
 		});
 		connection.value.on('message', onMessage);
+		connection.value.on('updated', onUpdated);
 		connection.value.on('deleted', onDeleted);
 		connection.value.on('react', onReact);
 		connection.value.on('unreact', onUnreact);
@@ -268,6 +270,7 @@ async function initialize() {
 			roomId: room.value.id,
 		});
 		connection.value.on('message', onMessage);
+		connection.value.on('updated', onUpdated);
 		connection.value.on('deleted', onDeleted);
 		connection.value.on('react', onReact);
 		connection.value.on('unreact', onUnreact);
@@ -327,11 +330,25 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 	}
 }
 
+function onUpdated(message: Misskey.entities.ChatMessageLite) {
+	const index = messages.value.findIndex(m => m.id === message.id);
+	if (index !== -1) {
+		messages.value.splice(index, 1, normalizeMessage(message));
+	}
+}
+
 function onDeleted(id: string) {
 	const index = messages.value.findIndex(m => m.id === id);
 	if (index !== -1) {
 		messages.value.splice(index, 1);
 	}
+	if (editingMessage.value?.id === id) {
+		editingMessage.value = null;
+	}
+}
+
+function startEdit(message: NormalizedChatMessage) {
+	editingMessage.value = message;
 }
 
 function onReact(ctx: Parameters<Misskey.Channels['chatUser']['events']['react']>[0] | Parameters<Misskey.Channels['chatRoom']['events']['react']>[0]) {

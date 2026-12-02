@@ -217,7 +217,7 @@ export class QueryService {
 		}
 
 		const mutingInstanceQuery = this.userProfilesRepository.createQueryBuilder('user_profile')
-			.select('user_profile.mutedInstances')
+			.select('user_profile.mutedInstances || user_profile.blockedInstances')
 			.where('user_profile.userId = :muterId', { muterId: me.id });
 
 		// 投稿の作者をミュートしていない かつ
@@ -269,6 +269,21 @@ export class QueryService {
 		q.andWhere(`user.id NOT IN (${ mutingQuery.getQuery() })`);
 
 		q.setParameters(mutingQuery.getParameters());
+	}
+
+	@bindThis
+	public generateInstanceBlockedUserQueryForUsers(q: SelectQueryBuilder<any>, me: { id: MiUser['id'] }): void {
+		const blockedInstanceQuery = this.userProfilesRepository.createQueryBuilder('user_profile')
+			.select('user_profile.blockedInstances')
+			.where('user_profile.userId = :instanceBlockerId', { instanceBlockerId: me.id });
+
+		q.andWhere(new Brackets(qb => {
+			qb
+				.where('user.host IS NULL')
+				.orWhere(`NOT ((${ blockedInstanceQuery.getQuery() })::jsonb ? user.host)`);
+		}));
+
+		q.setParameters(blockedInstanceQuery.getParameters());
 	}
 
 	@bindThis

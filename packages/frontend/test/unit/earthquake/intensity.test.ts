@@ -41,6 +41,11 @@ describe('earthquake/intensity', () => {
 			expect(getIntensityIndex('7')).toBe(8);
 		});
 
+		it('日本語表記と震度 prefix を canonical 表記として比較できる', () => {
+			expect(getIntensityIndex('5弱')).toBe(4);
+			expect(getIntensityIndex('震度6強')).toBe(7);
+		});
+
 		it('未知の震度は -1 を返す', () => {
 			expect(getIntensityIndex('unknown')).toBe(-1);
 			expect(getIntensityIndex('')).toBe(-1);

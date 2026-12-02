@@ -32,6 +32,7 @@ export class UserListChannel extends Channel {
 	private retryTimer: ReturnType<typeof setTimeout> | null = null;
 	private withFiles: boolean;
 	private withRenotes: boolean;
+	private withReplies: boolean;
 
 	constructor(
 		@Inject(DI.userListsRepository)
@@ -57,6 +58,7 @@ export class UserListChannel extends Channel {
 		this.listId = params.listId;
 		this.withFiles = !!(params.withFiles ?? false);
 		this.withRenotes = !!(params.withRenotes ?? true);
+		this.withReplies = !!(params.withReplies ?? false);
 
 		// Check existence and owner
 		const listExist = await this.userListsRepository.exists({
@@ -174,7 +176,7 @@ export class UserListChannel extends Channel {
 			// 「チャンネル接続主への返信」「チャンネル接続主が行った返信」「投稿者の投稿者自身への返信」は、設定にかかわらず対象
 			if (reply.userId !== this.user!.id && !isMe && reply.userId !== note.userId) {
 				// それ以外の返信は「返信を含める」が有効なメンバーのものだけを対象とし、自分が見られない投稿への返信は弾く
-				if (!this.membershipsMap[note.userId]?.withReplies) return;
+				if (!this.withReplies && !this.membershipsMap[note.userId]?.withReplies) return;
 				if (!this.isNoteVisibleForMe(reply)) return;
 			}
 		}

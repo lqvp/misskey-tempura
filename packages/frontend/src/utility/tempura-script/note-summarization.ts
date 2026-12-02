@@ -52,6 +52,7 @@ export async function callLLMSummarize(note: Misskey.entities.Note): Promise<str
 	].filter((x) => x !== '').join('\n\n');
 
 	const data = await generateLLMResponse({
+		usagePurpose: 'note-summary',
 		note: note,
 		userContent,
 		systemInstruction,

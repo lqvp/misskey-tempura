@@ -950,6 +950,37 @@ describe('クリップ', () => {
 
 		test.todo('Remoteのノートもクリップできる。どうテストしよう？');
 
+		test('notes/clips は自分のPrivateなクリップを含め、他人にはPublicなクリップのみ返す。', async () => {
+			const alicePrivateClip = await create({ isPublic: false });
+			await addNote({ clipId: alicePrivateClip.id, noteId: aliceNote.id });
+			const bobPublicClip = await create({ isPublic: true }, { user: bob });
+			await addNote({ clipId: bobPublicClip.id, noteId: aliceNote.id }, { user: bob });
+
+			const own = await successfulApiCall({
+				endpoint: 'notes/clips',
+				parameters: { noteId: aliceNote.id },
+				user: alice,
+			});
+			assert.ok(own.some(clip => clip.id === alicePrivateClip.id));
+			assert.ok(own.some(clip => clip.id === bobPublicClip.id));
+
+			const other = await successfulApiCall({
+				endpoint: 'notes/clips',
+				parameters: { noteId: aliceNote.id },
+				user: bob,
+			});
+			assert.ok(!other.some(clip => clip.id === alicePrivateClip.id));
+			assert.ok(other.some(clip => clip.id === bobPublicClip.id));
+
+			const anonymous = await successfulApiCall({
+				endpoint: 'notes/clips',
+				parameters: { noteId: aliceNote.id },
+				user: undefined,
+			});
+			assert.ok(!anonymous.some(clip => clip.id === alicePrivateClip.id));
+			assert.ok(anonymous.some(clip => clip.id === bobPublicClip.id));
+		});
+
 		test('は他人のPublicなクリップからも取得できる。', async () => {
 			const bobClip = await create({ isPublic: true }, { user: bob } );
 			await addNote({ clipId: bobClip.id, noteId: aliceNote.id }, { user: bob });

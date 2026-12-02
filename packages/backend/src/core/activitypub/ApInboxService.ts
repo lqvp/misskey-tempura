@@ -9,7 +9,7 @@ import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
-import { ReactionService } from '@/core/ReactionService.js';
+import { ReactionService, decodeCustomEmojiRegexp } from '@/core/ReactionService.js';
 import { RelayService } from '@/core/RelayService.js';
 import { NotePiningService } from '@/core/NotePiningService.js';
 import { UserBlockingService } from '@/core/UserBlockingService.js';
@@ -27,8 +27,11 @@ import { QueueService } from '@/core/QueueService.js';
 import type { UsersRepository, NotesRepository, FollowingsRepository, AbuseUserReportsRepository, FollowRequestsRepository, MiMeta } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import type { MiRemoteUser } from '@/models/User.js';
+import type { MiRelay } from '@/models/Relay.js';
+import type { MiNote } from '@/models/Note.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
+import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { getApHrefNullable, getApId, getApIds, getApType, isAccept, isActor, isAdd, isAnnounce, isBlock, isCollection, isCollectionOrOrderedCollection, isCreate, isDelete, isFlag, isFollow, isLike, isMove, isPost, isReject, isRemove, isTombstone, isUndo, isUpdate, validActor, validPost } from './type.js';
 import { ApNoteService } from './models/ApNoteService.js';
@@ -85,6 +88,7 @@ export class ApInboxService {
 		private apQuestionService: ApQuestionService,
 		private queueService: QueueService,
 		private globalEventService: GlobalEventService,
+		private fanoutTimelineService: FanoutTimelineService,
 	) {
 		this.logger = this.apLoggerService.logger;
 	}
@@ -203,7 +207,19 @@ export class ApInboxService {
 		await this.apNoteService.extractEmojis(activity.tag ?? [], actor.host).catch(() => null);
 
 		try {
-			await this.reactionService.create(actor, note, activity._misskey_reaction ?? activity.content ?? activity.name);
+			let reaction = activity._misskey_reaction ?? activity.content ?? activity.name;
+
+			// tempuraはcontentにホスト付き、_misskey_reactionに本家互換のホストなしを入れる。
+			// 同名カスタム絵文字のペアのときだけホスト付きを採用する。
+			if (activity._misskey_reaction != null && activity.content != null) {
+				const misskeyCustom = activity._misskey_reaction.match(decodeCustomEmojiRegexp);
+				const contentCustom = activity.content.match(decodeCustomEmojiRegexp);
+				if (misskeyCustom?.[1] === contentCustom?.[1] && misskeyCustom?.[2] == null && contentCustom?.[2] != null) {
+					reaction = activity.content;
+				}
+			}
+
+			await this.reactionService.create(actor, note, reaction);
 			return 'ok';
 		} catch (err) {
 			if (err instanceof IdentifiableError && err.id === '51c42bb4-931a-456b-bff7-e5a8a70dd298') {
@@ -307,7 +323,8 @@ export class ApInboxService {
 		}
 
 		// リレーからのAnnounceかチェック
-		const fromRelay = await this.relayService.isRelayActor(actor);
+		const relay = await this.relayService.getRelayActor(actor);
+		const fromRelay = relay != null;
 		const uri = getApId(fromRelay ? target : activity);
 
 		// アナウンス先が許可されているかチェック
@@ -320,6 +337,7 @@ export class ApInboxService {
 			// 既に同じURIを持つものが登録されていないかチェック
 			const exist = await this.apNoteService.fetchNote(uri);
 			if (exist) {
+				if (relay != null) await this.processRelayDeliveredNote(relay, exist);
 				return;
 			}
 
@@ -340,10 +358,9 @@ export class ApInboxService {
 			}
 
 			// リレーからのAnnounceはリノートを作成せず、ノートを直接公開する
-			if (fromRelay) {
+			if (relay != null) {
 				this.logger.info(`Publishing relay-delivered note: ${uri}`);
-				const noteObj = await this.noteEntityService.pack(renote, null, { skipHide: true, withReactionAndUserPairCache: true });
-				this.globalEventService.publishNotesStream(noteObj);
+				await this.processRelayDeliveredNote(relay, renote, true);
 				return;
 			}
 
@@ -371,6 +388,29 @@ export class ApInboxService {
 				visibleUsers: activityAudience.visibleUsers,
 				uri,
 			});
+		} finally {
+			unlock();
+		}
+	}
+
+	@bindThis
+	private async processRelayDeliveredNote(relay: MiRelay, note: MiNote, publishToNotesStream = false): Promise<void> {
+		const storedNote = await this.notesRepository.findOne({
+			where: { id: note.id },
+			relations: { user: true, channel: true },
+		}) ?? note;
+
+		const relayTimeline = `relayTimeline:${relay.id}` as const;
+		const unlock = await acquireApObjectLock(this.redisClient, `relay-delivered:${relay.id}:${storedNote.id}`);
+		try {
+			if (await this.fanoutTimelineService.exists(relayTimeline, storedNote.id)) return;
+
+			const noteObj = await this.noteEntityService.pack(storedNote, null, { skipHide: true, withReactionAndUserPairCache: true });
+			const pushed = await this.fanoutTimelineService.pushRelayImmediate(relayTimeline, storedNote.id, 200);
+			if (publishToNotesStream) this.globalEventService.publishNotesStream(noteObj);
+			if (!pushed) return;
+
+			this.globalEventService.publishRelayTimelineStream(relay.id, 'note', noteObj);
 		} finally {
 			unlock();
 		}

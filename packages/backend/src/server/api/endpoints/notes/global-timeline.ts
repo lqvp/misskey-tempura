@@ -5,7 +5,8 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets } from 'typeorm';
-import type { NotesRepository } from '@/models/_.js';
+import type { MiMeta, NotesRepository } from '@/models/_.js';
+import type { Packed } from '@/misc/json-schema.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
@@ -13,6 +14,20 @@ import ActiveUsersChart from '@/core/chart/charts/active-users.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
 import { ApiError } from '../../error.js';
+
+function hideEmbeddedLocalNotes(note: Packed<'Note'>, noteEntityService: NoteEntityService): void {
+	const seen = new Set<Packed<'Note'>>();
+	const visit = (packedNote: Packed<'Note'>) => {
+		if (seen.has(packedNote)) return;
+		seen.add(packedNote);
+		if (packedNote.user.host == null) noteEntityService.hideNote(packedNote);
+		if (packedNote.reply) visit(packedNote.reply);
+		if (packedNote.renote) visit(packedNote.renote);
+	};
+
+	if (note.reply) visit(note.reply);
+	if (note.renote) visit(note.renote);
+}
 
 export const meta = {
 	tags: ['notes'],
@@ -53,6 +68,9 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
@@ -81,8 +99,27 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.leftJoinAndSelect('reply.user', 'replyUser')
 				.leftJoinAndSelect('renote.user', 'renoteUser');
 
+			if (me == null && !this.serverSettings.allowAnonymousLocalTimeline) {
+				query.andWhere('note.userHost IS NOT NULL');
+				query.andWhere(new Brackets(qb => {
+					qb.where('note.renoteId IS NULL');
+					qb.orWhere('renote.userHost IS NOT NULL');
+					qb.orWhere(new Brackets(qb2 => {
+						qb2.where('note.text IS NOT NULL');
+						qb2.orWhere('note.cw IS NOT NULL');
+						qb2.orWhere('note.replyId IS NOT NULL');
+						qb2.orWhere('note.hasPoll = TRUE');
+						qb2.orWhere('note.fileIds != \'{}\'');
+						qb2.orWhere('(note.name != \'\' AND COALESCE(note.url, note.uri) != \'\')');
+					}));
+				}));
+			}
+
 			this.queryService.generateBaseNoteFilteringQuery(query, me);
 			if (me == null) {
+				query.andWhere('user.requireSigninToViewContents = FALSE');
+				query.andWhere('(renoteUser.id IS NULL OR renoteUser.requireSigninToViewContents = FALSE)');
+				query.andWhere('(replyUser.id IS NULL OR replyUser.requireSigninToViewContents = FALSE)');
 				this.queryService.generateUgcVisibilityQueryForVisitor(query);
 			}
 			if (me) this.queryService.generateMutedUserRenotesQueryForNotes(query, me);
@@ -112,7 +149,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			});
 
-			return await this.noteEntityService.packMany(timeline, me);
+			const packedTimeline = await this.noteEntityService.packMany(timeline, me);
+			if (me != null || this.serverSettings.allowAnonymousLocalTimeline) return packedTimeline;
+
+			return packedTimeline.map(note => {
+				hideEmbeddedLocalNotes(note, this.noteEntityService);
+				return note;
+			});
 		});
 	}
 }

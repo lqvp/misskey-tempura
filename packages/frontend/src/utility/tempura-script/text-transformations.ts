@@ -49,6 +49,7 @@ export async function transformTextWithGemini(noteText: string, onApplied: (newT
 		let result: any;
 		try {
 			const data = await generateLLMResponse({
+				usagePurpose: 'text-transform',
 				userContent: noteText,
 				systemInstruction: stylePrompt,
 			});

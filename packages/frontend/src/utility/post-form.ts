@@ -67,7 +67,7 @@ export function isPostFormActionKey(value: string | null | undefined): value is 
 export function normalizePostFormActions(actions: readonly string[]): PostFormActionKey[] {
 	const normalized: PostFormActionKey[] = [];
 	for (const action of actions) {
-		if (isPostFormActionKey(action)) {
+		if (isPostFormActionKey(action) && !normalized.includes(action)) {
 			normalized.push(action);
 		}
 	}

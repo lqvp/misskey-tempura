@@ -17,6 +17,7 @@ import type { MiUserList } from '@/models/UserList.js';
 import type { MiClip } from '@/models/Clip.js';
 import type { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import type { MiLlmModerationQueue } from '@/models/LlmModerationQueue.js';
+import type { MiRelay } from '@/models/Relay.js';
 import type { MiSignin } from '@/models/Signin.js';
 import type { MiPage } from '@/models/Page.js';
 import type { MiWebhook } from '@/models/Webhook.js';
@@ -166,6 +167,10 @@ export interface RoleTimelineEventTypes {
 	note: Packed<'Note'>;
 }
 
+export interface RelayTimelineEventTypes {
+	note: Packed<'Note'>;
+}
+
 export interface AdminEventTypes {
 	newAbuseUserReport: {
 		id: MiAbuseUserReport['id'];
@@ -183,6 +188,7 @@ export interface AdminEventTypes {
 
 export interface ChatEventTypes {
 	message: Packed<'ChatMessageLite'>;
+	updated: Packed<'ChatMessageLite'>;
 	deleted: Packed<'ChatMessageLite'>['id'];
 	react: {
 		reaction: string;
@@ -325,6 +331,10 @@ export type GlobalEvents = {
 		name: `roleTimelineStream:${MiRole['id']}`;
 		payload: EventTypesToEventPayload<RoleTimelineEventTypes>;
 	};
+	relayTimeline: {
+		name: `relayTimelineStream:${MiRelay['id']}`;
+		payload: EventTypesToEventPayload<RelayTimelineEventTypes>;
+	};
 	antenna: {
 		name: `antennaStream:${MiAntenna['id']}`;
 		payload: EventTypesToEventPayload<AntennaEventTypes>;
@@ -439,6 +449,11 @@ export class GlobalEventService {
 	@bindThis
 	public publishRoleTimelineStream<K extends keyof RoleTimelineEventTypes>(roleId: MiRole['id'], type: K, value?: RoleTimelineEventTypes[K]): void {
 		this.publish(`roleTimelineStream:${roleId}`, type, typeof value === 'undefined' ? null : value);
+	}
+
+	@bindThis
+	public publishRelayTimelineStream<K extends keyof RelayTimelineEventTypes>(relayId: MiRelay['id'], type: K, value?: RelayTimelineEventTypes[K]): void {
+		this.publish(`relayTimelineStream:${relayId}`, type, typeof value === 'undefined' ? null : value);
 	}
 
 	@bindThis

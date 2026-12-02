@@ -12,8 +12,23 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { bindThis } from '@/decorators.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
+import { llmUsageRetentionLockKey } from '@/core/LlmUsageService.js';
 import { ensureServerOpenAIDestinationKey } from '@/misc/ensure-server-openai-destination-key.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
+
+export class MetaUpdateConflictError extends Error {
+	constructor() {
+		super('server settings were changed concurrently');
+		this.name = 'MetaUpdateConflictError';
+	}
+}
+
+function sameMetaValue(a: unknown, b: unknown): boolean {
+	if (a instanceof Date || b instanceof Date) {
+		return new Date(a as string | Date).getTime() === new Date(b as string | Date).getTime();
+	}
+	return Object.is(a, b);
+}
 
 @Injectable()
 export class MetaService implements OnApplicationShutdown {
@@ -54,6 +69,7 @@ export class MetaService implements OnApplicationShutdown {
 				case 'metaUpdated': {
 					this.cache = { // TODO: このあたりのデシリアライズ処理は各modelファイル内に関数としてexportしたい
 						...(body.after),
+						llmUsageStartedAt: new Date(body.after.llmUsageStartedAt),
 						rootUser: null, // joinなカラムは通常取ってこないので
 					};
 					break;
@@ -102,10 +118,14 @@ export class MetaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async update(data: Partial<MiMeta>): Promise<MiMeta> {
+	public async update(data: Partial<MiMeta>, expected?: Partial<MiMeta>): Promise<MiMeta> {
 		let before: MiMeta | undefined;
 
 		const updated = await this.db.transaction(async transactionalEntityManager => {
+			if (data.llmUsageRetentionMonths !== undefined || expected?.llmUsageRetentionMonths !== undefined) {
+				await transactionalEntityManager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [llmUsageRetentionLockKey]);
+			}
+
 			const metas = await transactionalEntityManager.find(MiMeta, {
 				order: {
 					id: 'DESC',
@@ -114,8 +134,44 @@ export class MetaService implements OnApplicationShutdown {
 
 			before = metas[0];
 
+			if (before && expected) {
+				for (const [key, value] of Object.entries(expected)) {
+					if (!sameMetaValue(before[key as keyof MiMeta], value)) {
+						throw new MetaUpdateConflictError();
+					}
+				}
+			}
+
 			if (before) {
-				await transactionalEntityManager.update(MiMeta, before.id, data);
+				if (expected?.llmUsageRetentionMonths !== undefined) {
+					// READ COMMITTED でも UPDATE は待機後の最新行へ条件を再評価するため、
+					// この 1 文だけで期待値チェックと更新を atomic にできる。
+					const result = await transactionalEntityManager.createQueryBuilder()
+						.update(MiMeta)
+						.set(data)
+						.where('id = :id', { id: before.id })
+						.andWhere('"llmUsageRetentionMonths" = :expectedRetentionMonths', { expectedRetentionMonths: expected.llmUsageRetentionMonths })
+						.execute();
+					if (result.affected === 0) {
+						throw new MetaUpdateConflictError();
+					}
+				} else if (expected?.rootUserId !== undefined) {
+					const query = transactionalEntityManager.createQueryBuilder()
+						.update(MiMeta)
+						.set(data)
+						.where('id = :id', { id: before.id });
+					if (expected.rootUserId == null) {
+						query.andWhere('"rootUserId" IS NULL');
+					} else {
+						query.andWhere('"rootUserId" = :expectedRootUserId', { expectedRootUserId: expected.rootUserId });
+					}
+					const result = await query.execute();
+					if (result.affected === 0) {
+						throw new MetaUpdateConflictError();
+					}
+				} else {
+					await transactionalEntityManager.update(MiMeta, before.id, data);
+				}
 			} else {
 				await transactionalEntityManager.save(MiMeta, {
 					...data,
