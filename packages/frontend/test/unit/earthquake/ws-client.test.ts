@@ -182,13 +182,28 @@ describe('earthquake/ws-client', () => {
 			},
 			areas: [{ name: '北海道太平洋沿岸東部', level: 'warning', maxWave: { height: 3, text: '3m' } }],
 		});
-		ws.receive({ type: 'jma_tsunami', status: 1 });
+		ws.receive({ type: 'jma_tsunami', status: 'active', comments: { warning: 42 } });
 
 		setPref('enableTsunamiWarning', true);
 		syncEarthquakeWarningWs();
 
 		expect(toastMock).toHaveBeenCalled();
 		expect(String(toastMock.mock.calls[0][0])).toContain('津波警報');
+		disconnectEarthquakeWarningWs();
+	});
+
+	it('津波通知有効時は無効 payload を接続ログに残す', () => {
+		disconnectEarthquakeWarningWs();
+		MockWebSocket.instances = [];
+		clearAllLogs();
+		setPref('enableTsunamiWarning', true);
+		connectEarthquakeWarningWs();
+		const ws = MockWebSocket.instances[0];
+		ws.open();
+
+		ws.receive({ type: 'jma_tsunami', status: 'active', comments: { warning: 42 } });
+
+		expect(getConnectionLogs().some(entry => entry.type === 'error' && entry.message.includes('[jma_tsunami] Invalid tsunami payload'))).toBe(true);
 		disconnectEarthquakeWarningWs();
 	});
 

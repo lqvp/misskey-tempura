@@ -57,6 +57,9 @@ describe('earthquake/tsunami', () => {
 		expect(validateWolfxTsunamiData(makeTsunami())).toBe(true);
 		expect(validateWolfxTsunamiData({ ...makeTsunami(), type: 'other' })).toBe(false);
 		expect(validateWolfxTsunamiData({ ...makeTsunami(), areas: [{ name: '地域' }] })).toBe(false);
+		expect(validateWolfxTsunamiData({ ...makeTsunami(), comments: { warning: 42 } })).toBe(false);
+		expect(validateWolfxTsunamiData({ ...makeTsunami(), comments: { forecast: 42 } })).toBe(false);
+		expect(validateWolfxTsunamiData({ ...makeTsunami(), text: 42 })).toBe(false);
 	});
 
 	it('津波警報を地域と波高付きで整形する', () => {

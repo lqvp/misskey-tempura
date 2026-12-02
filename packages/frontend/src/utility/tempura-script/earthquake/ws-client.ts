@@ -48,7 +48,12 @@ function handleAggregatePayload(raw: unknown): void {
 			handleEewPayload(raw);
 			return;
 		case 'jma_tsunami':
-			if (!validateWolfxTsunamiData(raw)) return;
+			if (!validateWolfxTsunamiData(raw)) {
+				if (prefer.s.enableTsunamiWarning) {
+					addToConnectionLog('error', new Date(), '[jma_tsunami] Invalid tsunami payload');
+				}
+				return;
+			}
 			latestTsunamiPayload = raw;
 			if (prefer.s.enableTsunamiWarning) processWolfxTsunamiData(raw);
 			return;
