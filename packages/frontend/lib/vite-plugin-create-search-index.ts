@@ -44,20 +44,12 @@ export interface SearchIndexItem {
 	inlining?: string[];
 }
 
-export type SchemaSearchIndexItem = {
-	id: string;
-	parentId: string;
-	labelKey: string;
-	keywords: string[];
-};
-
 export type Options = {
 	targetFilePaths: string[],
 	mainVirtualModule: string,
 	modulesToHmrOnUpdate: string[],
 	fileVirtualModulePrefix?: string,
 	fileVirtualModuleSuffix?: string,
-	schemaSearchIndexItems?: Record<string, SchemaSearchIndexItem[]>,
 	verbose?: boolean,
 };
 
@@ -155,61 +147,6 @@ function findEndOfStartTagAttributes(node: ElementNode): number {
 }
 
 //endregion
-
-function i18nKeyToSearchExpression(key: string): string {
-	const expression = key.split('.').reduce((prev, current) => {
-		if (current.match(/^[a-z][0-9a-z]*$/i)) {
-			return `${prev}.${current}`;
-		}
-		return `${prev}['${current}']`;
-	}, 'i18n.ts');
-	return '${' + expression + '}';
-}
-
-function materializeSchemaSearchIndexItem(item: SchemaSearchIndexItem): SearchIndexItem {
-	return {
-		id: item.id,
-		parentId: item.parentId,
-		label: i18nKeyToSearchExpression(item.labelKey),
-		keywords: [...item.keywords],
-		texts: [],
-	};
-}
-
-export function mergeSchemaSearchIndexItems(staticItems: SearchIndexItem[], schemaItems: SchemaSearchIndexItem[]): SearchIndexItem[] {
-	const materialized = schemaItems.map(materializeSchemaSearchIndexItem);
-	const pendingByParentId = new Map<string, SearchIndexItem[]>();
-
-	for (const item of materialized) {
-		const pending = pendingByParentId.get(item.parentId) ?? [];
-		pending.push(item);
-		pendingByParentId.set(item.parentId, pending);
-	}
-
-	const merged: SearchIndexItem[] = [];
-	const inserted = new Set<string>();
-
-	for (const item of staticItems) {
-		merged.push(item);
-		const children = pendingByParentId.get(item.id) ?? [];
-		for (const child of children) {
-			merged.push(child);
-			inserted.add(child.id);
-		}
-	}
-
-	for (const item of materialized) {
-		if (!inserted.has(item.id)) merged.push(item);
-	}
-
-	const ids = new Set<string>();
-	for (const item of merged) {
-		if (ids.has(item.id)) throw new Error(`Duplicate search marker id: ${item.id}`);
-		ids.add(item.id);
-	}
-
-	return merged;
-}
 
 /**
  * TypeScriptコード生成
@@ -811,9 +748,7 @@ export function pluginCreateSearchIndexVirtualModule(options: Options, asigner: 
 				this.addWatchFile(searchIndexFilePath);
 
 				const code = await asigner.getOrLoad(searchIndexFilePath);
-				const relativeFilePath = normalizePath(path.posix.relative(root, searchIndexFilePath));
-				const schemaItems = options.schemaSearchIndexItems?.[relativeFilePath] ?? [];
-				return generateJavaScriptCode(mergeSchemaSearchIndexItems(collectFileMarkers(searchIndexFilePath, code), schemaItems));
+				return generateJavaScriptCode(collectFileMarkers(searchIndexFilePath, code));
 			}
 			return null;
 		},

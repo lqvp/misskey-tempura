@@ -14,10 +14,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkMfm :text="i18n.ts._earthquakeWarning.license"/>
 				</div>
 			</MkInfo>
-			<SearchMarker markerId="tempura-settings-earthquake-notification" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'notification', 'enable', 'intensity', 'style']" :children="earthquakeNotificationChildMarkerIds">
+			<SearchMarker markerId="tempura-settings-earthquake-notification" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'notification', 'enable', 'intensity', 'style']">
 				<FormSection first>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeNotification }}</SearchLabel></template>
-					<TempuraPreferenceField :field="enableEarthquakeWarningPreferenceField"/>
+					<SearchMarker markerId="tempura-preference-enableEarthquakeWarning" data-in-app-search-marker-id="tempura-preference-enableEarthquakeWarning" :label="i18n.ts._earthquakeWarning.enable" :keywords="['earthquake', 'warning', 'enable']">
+						<TempuraPreferenceField :field="enableEarthquakeWarningPreferenceField"/>
+					</SearchMarker>
 
 					<MkInfo v-if="needsReloadForEarthquakeWarning">
 						{{ i18n.ts.reloadRequiredToApplySettings }}
@@ -27,52 +29,63 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkInfo>
 
 					<div class="_gaps_s">
-						<TempuraPreferenceField
-							v-for="field in earthquakeNotificationDetailPreferenceFields"
-							:key="field.key"
-							:field="field"
-						/>
+						<SearchMarker markerId="tempura-preference-earthquakeWarningIntensity" data-in-app-search-marker-id="tempura-preference-earthquakeWarningIntensity" :label="i18n.ts._earthquakeWarning.intensityThreshold" :keywords="['earthquake', 'intensity', 'threshold']">
+							<TempuraPreferenceField :field="earthquakeWarningIntensityPreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-earthquakeWarningNotificationStyle" data-in-app-search-marker-id="tempura-preference-earthquakeWarningNotificationStyle" :label="i18n.ts._earthquakeWarning.notificationStyle" :keywords="['earthquake', 'notification', 'display', 'style']">
+							<TempuraPreferenceField :field="earthquakeWarningNotificationStylePreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-earthquakeWarningToastDuration" data-in-app-search-marker-id="tempura-preference-earthquakeWarningToastDuration" :label="i18n.ts._earthquakeWarning.toastDuration" :keywords="['earthquake', 'notification', 'duration', 'time']">
+							<TempuraPreferenceField :field="earthquakeWarningToastDurationPreferenceField"/>
+						</SearchMarker>
 					</div>
 				</FormSection>
 			</SearchMarker>
 
-			<SearchMarker markerId="tempura-settings-earthquake-additional-feeds" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'tsunami', 'warning', 'forecast']" :children="earthquakeAdditionalFeedsChildMarkerIds">
+			<SearchMarker markerId="tempura-settings-earthquake-additional-feeds" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'tsunami', 'warning', 'forecast']">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeAdditionalFeeds }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<TempuraPreferenceField
-							v-for="field in tempuraEarthquakeAdditionalFeedPreferenceFields"
-							:key="field.key"
-							:field="field"
-						/>
+						<SearchMarker markerId="tempura-preference-enableTsunamiWarning" data-in-app-search-marker-id="tempura-preference-enableTsunamiWarning" :label="i18n.ts._earthquakeWarning.tsunamiWarning" :keywords="['tsunami', 'warning', 'advisory']">
+							<TempuraPreferenceField :field="enableTsunamiWarningPreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-enableTsunamiForecastNotification" data-in-app-search-marker-id="tempura-preference-enableTsunamiForecastNotification" :label="i18n.ts._earthquakeWarning.tsunamiForecastNotification" :keywords="['tsunami', 'forecast', 'wave']">
+							<TempuraPreferenceField :field="enableTsunamiForecastNotificationPreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-enableEarthquakeInfoNotification" data-in-app-search-marker-id="tempura-preference-enableEarthquakeInfoNotification" :label="i18n.ts._earthquakeWarning.earthquakeInfoNotification" :keywords="['earthquake', 'information', 'confirmed']">
+							<TempuraPreferenceField :field="enableEarthquakeInfoNotificationPreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-enableSpecialEqNotification" data-in-app-search-marker-id="tempura-preference-enableSpecialEqNotification" :label="i18n.ts._earthquakeWarning.specialEqNotification" :keywords="['earthquake', 'special', 'nankai', 'hokkaido', 'sanriku']">
+							<TempuraPreferenceField :field="enableSpecialEqNotificationPreferenceField"/>
+						</SearchMarker>
 					</div>
 				</FormSection>
 			</SearchMarker>
 
-			<SearchMarker markerId="tempura-settings-earthquake-sound" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'sound', 'tts', 'voice']" :children="earthquakeSoundChildMarkerIds">
+			<SearchMarker markerId="tempura-settings-earthquake-sound" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'sound', 'tts', 'voice']">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeSound }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<TempuraPreferenceField
-							v-for="field in tempuraEarthquakeSoundPreferenceFields"
-							:key="field.key"
-							:field="field"
-							:selectItemsAppenders="selectItemsAppenders"
-						/>
+						<SearchMarker markerId="tempura-preference-enableEarthquakeWarningTts" data-in-app-search-marker-id="tempura-preference-enableEarthquakeWarningTts" :label="i18n.ts._earthquakeWarning.enableTts" :keywords="['earthquake', 'tts', 'voice', 'speed', 'rate']">
+							<TempuraPreferenceField :field="enableEarthquakeWarningTtsPreferenceField" :selectItemsAppenders="selectItemsAppenders"/>
+						</SearchMarker>
 					</div>
 				</FormSection>
 			</SearchMarker>
 
 			<!-- 地域フィルタリング設定 -->
-			<SearchMarker markerId="tempura-settings-earthquake-region" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'region', 'filter']" :children="earthquakeRegionChildMarkerIds">
+			<SearchMarker markerId="tempura-settings-earthquake-region" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'region', 'filter']">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeRegion }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<TempuraPreferenceField
-							v-for="field in tempuraEarthquakeRegionPreferenceFields"
-							:key="field.key"
-							:field="field"
-						/>
+						<SearchMarker markerId="tempura-preference-enableEarthquakeWarningRegionFilter" data-in-app-search-marker-id="tempura-preference-enableEarthquakeWarningRegionFilter" :label="i18n.ts._earthquakeWarning.regionFilterEnable" :keywords="['earthquake', 'region', 'filter', 'enable']">
+							<TempuraPreferenceField :field="enableEarthquakeWarningRegionFilterPreferenceField"/>
+						</SearchMarker>
 						<div v-if="enableEarthquakeWarningRegionFilter">
 							<!-- TODO: Consider extracting the following region filter switches into a separate, reusable component -->
 							<MkFolder :defaultOpen="false">
@@ -118,15 +131,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<!-- 通知抑制設定 -->
-			<SearchMarker markerId="tempura-settings-earthquake-report" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'report', 'throttle', 'training']" :children="earthquakeReportChildMarkerIds">
+			<SearchMarker markerId="tempura-settings-earthquake-report" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'report', 'throttle', 'training']">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeReport }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<TempuraPreferenceField
-							v-for="field in tempuraEarthquakeReportPreferenceFields"
-							:key="field.key"
-							:field="field"
-						/>
+						<SearchMarker markerId="tempura-preference-earthquakeWarningThrottleTime" data-in-app-search-marker-id="tempura-preference-earthquakeWarningThrottleTime" :label="i18n.ts._earthquakeWarning.throttleTime" :keywords="['earthquake', 'notification', 'throttle', 'time']">
+							<TempuraPreferenceField :field="earthquakeWarningThrottleTimePreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-earthquakeWarningIgnoreTraining" data-in-app-search-marker-id="tempura-preference-earthquakeWarningIgnoreTraining" :label="i18n.ts._earthquakeWarning.ignoreTraining" :keywords="['earthquake', 'ignore', 'training', 'test']">
+							<TempuraPreferenceField :field="earthquakeWarningIgnoreTrainingPreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-earthquakeWarningReportFilterMode" data-in-app-search-marker-id="tempura-preference-earthquakeWarningReportFilterMode" :label="i18n.ts._earthquakeWarning.reportFilterMode" :keywords="['earthquake', 'report', 'filter', 'mode']">
+							<TempuraPreferenceField :field="earthquakeWarningReportFilterModePreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-earthquakeWarningReportNumber" data-in-app-search-marker-id="tempura-preference-earthquakeWarningReportNumber" :label="i18n.ts._earthquakeWarning.reportNumber" :keywords="['earthquake', 'report', 'nth', 'number']">
+							<TempuraPreferenceField :field="earthquakeWarningReportNumberPreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-earthquakeWarningFinalOnly" data-in-app-search-marker-id="tempura-preference-earthquakeWarningFinalOnly" :label="i18n.ts._earthquakeWarning.finalOnly" :keywords="['earthquake', 'report', 'final', 'only']">
+							<TempuraPreferenceField :field="earthquakeWarningFinalOnlyPreferenceField"/>
+						</SearchMarker>
 
 						<MkButton primary @click="testEarthquakeAlert"><i class="ti ti-bell-ringing"></i> {{ i18n.ts._earthquakeWarning.testNotification }}</MkButton>
 						<div class="test-caption">{{ i18n.ts._earthquakeWarning.testNotificationCaption }}</div>
@@ -135,16 +162,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<!-- Connection & Logging Settings -->
-			<SearchMarker markerId="tempura-settings-earthquake-connection" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'connection', 'log']" :children="earthquakeConnectionChildMarkerIds">
+			<SearchMarker markerId="tempura-settings-earthquake-connection" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'connection', 'log']">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeConnection }}</SearchLabel></template>
 
 					<div class="_gaps_s">
-						<TempuraPreferenceField
-							v-for="field in tempuraEarthquakeConnectionPreferenceFields"
-							:key="field.key"
-							:field="field"
-						/>
+						<SearchMarker markerId="tempura-preference-earthquakeWarningConnectionNotify" data-in-app-search-marker-id="tempura-preference-earthquakeWarningConnectionNotify" :label="i18n.ts._earthquakeWarning.connectionNotify" :keywords="['earthquake', 'connection', 'notify']">
+							<TempuraPreferenceField :field="earthquakeWarningConnectionNotifyPreferenceField"/>
+						</SearchMarker>
+
+						<SearchMarker markerId="tempura-preference-earthquakeWarningLogLevel" data-in-app-search-marker-id="tempura-preference-earthquakeWarningLogLevel" :label="i18n.ts._earthquakeWarning.loggingLevel" :keywords="['earthquake', 'log', 'level']">
+							<TempuraPreferenceField :field="earthquakeWarningLogLevelPreferenceField"/>
+						</SearchMarker>
 
 						<div v-if="earthquakeWarningLogLevel !== 'none'" class="log-actions">
 							<MkButton class="log-button" @click="viewLogs('connection')"><i class="ti ti-history"></i> {{ i18n.ts._earthquakeWarning.connectionLogs }}</MkButton>
@@ -177,7 +206,6 @@ import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import TempuraPreferenceField from './components/TempuraPreferenceField.vue';
 import {
-	getTempuraPreferenceChildMarkerIds,
 	tempuraEarthquakeAdditionalFeedPreferenceFields,
 	tempuraEarthquakeConnectionPreferenceFields,
 	tempuraEarthquakeNotificationPreferenceFields,
@@ -190,14 +218,31 @@ import type {
 	TempuraPreferenceSelectItemsAppender,
 } from './preference-registry.js';
 
-const [enableEarthquakeWarningPreferenceField, ...earthquakeNotificationDetailPreferenceFields] = tempuraEarthquakeNotificationPreferenceFields;
-
-const earthquakeNotificationChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-notification', [...tempuraEarthquakeNotificationPreferenceFields]);
-const earthquakeAdditionalFeedsChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-additional-feeds', [...tempuraEarthquakeAdditionalFeedPreferenceFields]);
-const earthquakeSoundChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-sound', [...tempuraEarthquakeSoundPreferenceFields]);
-const earthquakeRegionChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-region', [...tempuraEarthquakeRegionPreferenceFields]);
-const earthquakeReportChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-report', [...tempuraEarthquakeReportPreferenceFields]);
-const earthquakeConnectionChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-connection', [...tempuraEarthquakeConnectionPreferenceFields]);
+const [
+	enableEarthquakeWarningPreferenceField,
+	earthquakeWarningIntensityPreferenceField,
+	earthquakeWarningNotificationStylePreferenceField,
+	earthquakeWarningToastDurationPreferenceField,
+] = tempuraEarthquakeNotificationPreferenceFields;
+const [
+	enableTsunamiWarningPreferenceField,
+	enableTsunamiForecastNotificationPreferenceField,
+	enableEarthquakeInfoNotificationPreferenceField,
+	enableSpecialEqNotificationPreferenceField,
+] = tempuraEarthquakeAdditionalFeedPreferenceFields;
+const [enableEarthquakeWarningTtsPreferenceField] = tempuraEarthquakeSoundPreferenceFields;
+const [enableEarthquakeWarningRegionFilterPreferenceField] = tempuraEarthquakeRegionPreferenceFields;
+const [
+	earthquakeWarningThrottleTimePreferenceField,
+	earthquakeWarningIgnoreTrainingPreferenceField,
+	earthquakeWarningReportFilterModePreferenceField,
+	earthquakeWarningReportNumberPreferenceField,
+	earthquakeWarningFinalOnlyPreferenceField,
+] = tempuraEarthquakeReportPreferenceFields;
+const [
+	earthquakeWarningConnectionNotifyPreferenceField,
+	earthquakeWarningLogLevelPreferenceField,
+] = tempuraEarthquakeConnectionPreferenceFields;
 
 // State
 const regionSwitchesLabelId = useId();

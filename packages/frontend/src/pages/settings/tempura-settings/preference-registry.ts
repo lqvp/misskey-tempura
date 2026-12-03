@@ -3,36 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { ILocale, Locale, ParameterizedString } from 'i18n';
+import { i18n } from '@/i18n.js';
 import type { PREF_DEF } from '@/preferences/def.js';
 
-type FlattenKeys<T extends ILocale, TPrediction> = keyof {
-	[K in keyof T as T[K] extends ILocale
-		? FlattenKeys<T[K], TPrediction> extends infer C extends string
-			? `${K & string}.${C}`
-			: never
-		: T[K] extends TPrediction
-			? K
-			: never]: T[K];
-};
-
-type ParametersOf<T extends ILocale, TKey extends FlattenKeys<T, ParameterizedString>> = TKey extends `${infer K}.${infer C}`
-	// @ts-expect-error -- C は明らかに FlattenKeys<T[K], ParameterizedString> になるが、型システムはここでは TKey がドット区切りであることのコンテキストを持たないので、型システムに合法にて示すことはできない。
-	? ParametersOf<T[K], C>
-	: TKey extends keyof T
-		? T[TKey] extends ParameterizedString<infer P>
-			? P
-			: never
-		: never;
-
-export type TempuraPlainI18nKey = Exclude<FlattenKeys<Locale, string>, FlattenKeys<Locale, ParameterizedString>>;
-export type TempuraParameterizedI18nKey = FlattenKeys<Locale, ParameterizedString>;
-export type TempuraI18nText = TempuraPlainI18nKey | {
-	[K in TempuraParameterizedI18nKey]: {
-		key: K;
-		params: { readonly [_ in ParametersOf<Locale, K>]: string | number };
-	}
-}[TempuraParameterizedI18nKey];
+// locale-inliner が静的な i18n.ts / i18n.tsx アクセスだけを対象にするため、
+// 動的キー解決ではなく翻訳参照を返す関数として保持する。
+export type TempuraI18nText = () => string;
 
 export type TempuraPreferenceKey = keyof typeof PREF_DEF;
 type DefaultValue<T> = T extends (...args: any[]) => infer R ? R : T;
@@ -106,8 +82,8 @@ type TempuraPreferenceControl<K extends TempuraPreferenceKey> =
 
 export type TempuraPreferenceField<K extends TempuraPreferenceKey> = {
 	key: K;
-	label: TempuraPlainI18nKey;
-	caption?: TempuraPlainI18nKey;
+	label: TempuraI18nText;
+	caption?: TempuraI18nText;
 	search: TempuraPreferenceSearch | false;
 	visibleWhen?: TempuraPreferenceConditions;
 	disabledWhen?: TempuraPreferenceConditions;
@@ -127,7 +103,7 @@ export function defineTempuraPreferenceField<K extends TempuraPreferenceKey>(fie
 export type TempuraPreferenceSearchIndexItem = {
 	id: string;
 	parentId: string;
-	labelKey: TempuraPlainI18nKey;
+	label: TempuraI18nText;
 	keywords: string[];
 };
 
@@ -143,20 +119,10 @@ export function getTempuraPreferenceSearchIndexItems(fields: readonly AnyTempura
 		return [{
 			id: getTempuraPreferenceSearchMarkerId(field),
 			parentId: field.search.parentId,
-			labelKey: field.label,
+			label: field.label,
 			keywords: [...field.search.keywords],
 		}, ...children];
 	});
-}
-
-function flattenTempuraPreferenceFields(fields: readonly AnyTempuraPreferenceField[]): AnyTempuraPreferenceField[] {
-	return fields.flatMap((field) => [field, ...flattenTempuraPreferenceFields(field.children ?? [])]);
-}
-
-export function getTempuraPreferenceChildMarkerIds(parentId: string, fields: readonly AnyTempuraPreferenceField[]): string[] {
-	return flattenTempuraPreferenceFields(fields)
-		.filter((field) => field.search !== false && field.search.parentId === parentId)
-		.map((field) => getTempuraPreferenceSearchMarkerId(field));
 }
 
 const timelineSearchParentId = 'tempura-settings-timeline';
@@ -165,8 +131,8 @@ export const tempuraTimelineHidePreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'hideLocalTimeLine',
 		control: 'switch',
-		label: '__TL_conf.hideLocalTimeLine',
-		caption: '__TL_conf.hideLocalTimeLineDescription',
+		label: () => i18n.ts.__TL_conf.hideLocalTimeLine,
+		caption: () => i18n.ts.__TL_conf.hideLocalTimeLineDescription,
 		search: {
 			parentId: timelineSearchParentId,
 			keywords: ['local', 'timeline', 'hide'],
@@ -175,8 +141,8 @@ export const tempuraTimelineHidePreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'hideSocialTimeLine',
 		control: 'switch',
-		label: '__TL_conf.hideSocialTimeLine',
-		caption: '__TL_conf.hideSocialTimeLineDescription',
+		label: () => i18n.ts.__TL_conf.hideSocialTimeLine,
+		caption: () => i18n.ts.__TL_conf.hideSocialTimeLineDescription,
 		search: {
 			parentId: timelineSearchParentId,
 			keywords: ['social', 'timeline', 'hide'],
@@ -185,8 +151,8 @@ export const tempuraTimelineHidePreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'hideGlobalTimeLine',
 		control: 'switch',
-		label: '__TL_conf.hideGlobalTimeLine',
-		caption: '__TL_conf.hideGlobalTimeLineDescription',
+		label: () => i18n.ts.__TL_conf.hideGlobalTimeLine,
+		caption: () => i18n.ts.__TL_conf.hideGlobalTimeLineDescription,
 		search: {
 			parentId: timelineSearchParentId,
 			keywords: ['global', 'timeline', 'hide'],
@@ -195,8 +161,8 @@ export const tempuraTimelineHidePreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'hideLists',
 		control: 'switch',
-		label: '__TL_conf.hideLists',
-		caption: '__TL_conf.hideListsDescription',
+		label: () => i18n.ts.__TL_conf.hideLists,
+		caption: () => i18n.ts.__TL_conf.hideListsDescription,
 		search: {
 			parentId: timelineSearchParentId,
 			keywords: ['lists', 'hide'],
@@ -205,8 +171,8 @@ export const tempuraTimelineHidePreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'hideAntennas',
 		control: 'switch',
-		label: '__TL_conf.hideAntennas',
-		caption: '__TL_conf.hideAntennasDescription',
+		label: () => i18n.ts.__TL_conf.hideAntennas,
+		caption: () => i18n.ts.__TL_conf.hideAntennasDescription,
 		search: {
 			parentId: timelineSearchParentId,
 			keywords: ['antennas', 'hide'],
@@ -215,8 +181,8 @@ export const tempuraTimelineHidePreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'hideChannel',
 		control: 'switch',
-		label: '__TL_conf.hideChannel',
-		caption: '__TL_conf.hideChannelDescription',
+		label: () => i18n.ts.__TL_conf.hideChannel,
+		caption: () => i18n.ts.__TL_conf.hideChannelDescription,
 		search: {
 			parentId: timelineSearchParentId,
 			keywords: ['channel', 'hide'],
@@ -228,8 +194,8 @@ export const tempuraTimelineRecordPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'enableViewedRenotes',
 		control: 'switch',
-		label: '_enableViewedRenotes.title',
-		caption: '_enableViewedRenotes.caption',
+		label: () => i18n.ts._enableViewedRenotes.title,
+		caption: () => i18n.ts._enableViewedRenotes.caption,
 		search: {
 			parentId: timelineSearchParentId,
 			keywords: ['viewed', 'renotes', 'enable'],
@@ -248,8 +214,8 @@ export const tempuraEarthquakeNotificationPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'enableEarthquakeWarning',
 		control: 'switch',
-		label: '_earthquakeWarning.enable',
-		caption: '_earthquakeWarning.enableCaption',
+		label: () => i18n.ts._earthquakeWarning.enable,
+		caption: () => i18n.ts._earthquakeWarning.enableCaption,
 		search: {
 			parentId: 'tempura-settings-earthquake-notification',
 			keywords: ['earthquake', 'warning', 'enable'],
@@ -258,18 +224,18 @@ export const tempuraEarthquakeNotificationPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningIntensity',
 		control: 'select',
-		label: '_earthquakeWarning.intensityThreshold',
-		caption: '_earthquakeWarning.intensityDescription',
+		label: () => i18n.ts._earthquakeWarning.intensityThreshold,
+		caption: () => i18n.ts._earthquakeWarning.intensityDescription,
 		items: [
-			{ value: '1', label: { key: '_earthquakeWarning.shindo', params: { shindo: 1 } } },
-			{ value: '2', label: { key: '_earthquakeWarning.shindo', params: { shindo: 2 } } },
-			{ value: '3', label: { key: '_earthquakeWarning.shindo', params: { shindo: 3 } } },
-			{ value: '4', label: { key: '_earthquakeWarning.shindo', params: { shindo: 4 } } },
-			{ value: '5-', label: { key: '_earthquakeWarning.shindo', params: { shindo: '5-' } } },
-			{ value: '5+', label: { key: '_earthquakeWarning.shindo', params: { shindo: '5+' } } },
-			{ value: '6-', label: { key: '_earthquakeWarning.shindo', params: { shindo: '6-' } } },
-			{ value: '6+', label: { key: '_earthquakeWarning.shindo', params: { shindo: '6+' } } },
-			{ value: '7', label: { key: '_earthquakeWarning.shindo', params: { shindo: 7 } } },
+			{ value: '1', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: 1 }) },
+			{ value: '2', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: 2 }) },
+			{ value: '3', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: 3 }) },
+			{ value: '4', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: 4 }) },
+			{ value: '5-', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: '5-' }) },
+			{ value: '5+', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: '5+' }) },
+			{ value: '6-', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: '6-' }) },
+			{ value: '6+', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: '6+' }) },
+			{ value: '7', label: () => i18n.tsx._earthquakeWarning.shindo({ shindo: 7 }) },
 		],
 		search: {
 			parentId: 'tempura-settings-earthquake-notification',
@@ -279,12 +245,12 @@ export const tempuraEarthquakeNotificationPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningNotificationStyle',
 		control: 'select',
-		label: '_earthquakeWarning.notificationStyle',
-		caption: '_earthquakeWarning.notificationStyleCaption',
+		label: () => i18n.ts._earthquakeWarning.notificationStyle,
+		caption: () => i18n.ts._earthquakeWarning.notificationStyleCaption,
 		items: [
-			{ value: 'simple', label: '_earthquakeWarning.notificationStyleSimple' },
-			{ value: 'standard', label: '_earthquakeWarning.notificationStyleStandard' },
-			{ value: 'detailed', label: '_earthquakeWarning.notificationStyleDetailed' },
+			{ value: 'simple', label: () => i18n.ts._earthquakeWarning.notificationStyleSimple },
+			{ value: 'standard', label: () => i18n.ts._earthquakeWarning.notificationStyleStandard },
+			{ value: 'detailed', label: () => i18n.ts._earthquakeWarning.notificationStyleDetailed },
 		],
 		search: {
 			parentId: 'tempura-settings-earthquake-notification',
@@ -294,8 +260,8 @@ export const tempuraEarthquakeNotificationPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningToastDuration',
 		control: 'number',
-		label: '_earthquakeWarning.toastDuration',
-		caption: '_earthquakeWarning.toastDurationCaption',
+		label: () => i18n.ts._earthquakeWarning.toastDuration,
+		caption: () => i18n.ts._earthquakeWarning.toastDurationCaption,
 		step: 1000,
 		min: 5000,
 		search: {
@@ -309,8 +275,8 @@ export const tempuraEarthquakeAdditionalFeedPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'enableTsunamiWarning',
 		control: 'switch',
-		label: '_earthquakeWarning.tsunamiWarning',
-		caption: '_earthquakeWarning.tsunamiWarningCaption',
+		label: () => i18n.ts._earthquakeWarning.tsunamiWarning,
+		caption: () => i18n.ts._earthquakeWarning.tsunamiWarningCaption,
 		search: {
 			parentId: 'tempura-settings-earthquake-additional-feeds',
 			keywords: ['tsunami', 'warning', 'advisory'],
@@ -319,8 +285,8 @@ export const tempuraEarthquakeAdditionalFeedPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'enableTsunamiForecastNotification',
 		control: 'switch',
-		label: '_earthquakeWarning.tsunamiForecastNotification',
-		caption: '_earthquakeWarning.tsunamiForecastNotificationCaption',
+		label: () => i18n.ts._earthquakeWarning.tsunamiForecastNotification,
+		caption: () => i18n.ts._earthquakeWarning.tsunamiForecastNotificationCaption,
 		disabledWhen: {
 			key: 'enableTsunamiWarning',
 			equals: false,
@@ -333,8 +299,8 @@ export const tempuraEarthquakeAdditionalFeedPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'enableEarthquakeInfoNotification',
 		control: 'switch',
-		label: '_earthquakeWarning.earthquakeInfoNotification',
-		caption: '_earthquakeWarning.earthquakeInfoNotificationCaption',
+		label: () => i18n.ts._earthquakeWarning.earthquakeInfoNotification,
+		caption: () => i18n.ts._earthquakeWarning.earthquakeInfoNotificationCaption,
 		search: {
 			parentId: 'tempura-settings-earthquake-additional-feeds',
 			keywords: ['earthquake', 'information', 'confirmed'],
@@ -343,8 +309,8 @@ export const tempuraEarthquakeAdditionalFeedPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'enableSpecialEqNotification',
 		control: 'switch',
-		label: '_earthquakeWarning.specialEqNotification',
-		caption: '_earthquakeWarning.specialEqNotificationCaption',
+		label: () => i18n.ts._earthquakeWarning.specialEqNotification,
+		caption: () => i18n.ts._earthquakeWarning.specialEqNotificationCaption,
 		search: {
 			parentId: 'tempura-settings-earthquake-additional-feeds',
 			keywords: ['earthquake', 'special', 'nankai', 'hokkaido', 'sanriku'],
@@ -356,8 +322,8 @@ export const tempuraEarthquakeSoundPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'enableEarthquakeWarningTts',
 		control: 'switch',
-		label: '_earthquakeWarning.enableTts',
-		caption: '_earthquakeWarning.enableTtsCaption',
+		label: () => i18n.ts._earthquakeWarning.enableTts,
+		caption: () => i18n.ts._earthquakeWarning.enableTtsCaption,
 		search: {
 			parentId: 'tempura-settings-earthquake-sound',
 			keywords: ['earthquake', 'tts', 'voice', 'speed', 'rate'],
@@ -371,10 +337,10 @@ export const tempuraEarthquakeSoundPreferenceFields = [
 			defineTempuraPreferenceField({
 				key: 'earthquakeWarningTtsVoice',
 				control: 'select',
-				label: '_earthquakeWarning.ttsVoice',
-				caption: '_earthquakeWarning.ttsVoiceCaption',
+				label: () => i18n.ts._earthquakeWarning.ttsVoice,
+				caption: () => i18n.ts._earthquakeWarning.ttsVoiceCaption,
 				items: [
-					{ value: null, label: '_earthquakeWarning.ttsVoiceDefault' },
+					{ value: null, label: () => i18n.ts._earthquakeWarning.ttsVoiceDefault },
 				],
 				appendsSelectItems: true,
 				search: false,
@@ -382,8 +348,8 @@ export const tempuraEarthquakeSoundPreferenceFields = [
 			defineTempuraPreferenceField({
 				key: 'earthquakeWarningTtsRate',
 				control: 'number',
-				label: '_earthquakeWarning.ttsRate',
-				caption: '_earthquakeWarning.ttsRateCaption',
+				label: () => i18n.ts._earthquakeWarning.ttsRate,
+				caption: () => i18n.ts._earthquakeWarning.ttsRateCaption,
 				step: 0.1,
 				min: 0.1,
 				max: 10,
@@ -397,8 +363,8 @@ export const tempuraEarthquakeRegionPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'enableEarthquakeWarningRegionFilter',
 		control: 'switch',
-		label: '_earthquakeWarning.regionFilterEnable',
-		caption: '_earthquakeWarning.regionFilterCaption',
+		label: () => i18n.ts._earthquakeWarning.regionFilterEnable,
+		caption: () => i18n.ts._earthquakeWarning.regionFilterCaption,
 		search: {
 			parentId: 'tempura-settings-earthquake-region',
 			keywords: ['earthquake', 'region', 'filter', 'enable'],
@@ -410,8 +376,8 @@ export const tempuraEarthquakeReportPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningThrottleTime',
 		control: 'number',
-		label: '_earthquakeWarning.throttleTime',
-		caption: '_earthquakeWarning.throttleTimeCaption',
+		label: () => i18n.ts._earthquakeWarning.throttleTime,
+		caption: () => i18n.ts._earthquakeWarning.throttleTimeCaption,
 		step: 10,
 		min: 0,
 		search: {
@@ -422,8 +388,8 @@ export const tempuraEarthquakeReportPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningIgnoreTraining',
 		control: 'switch',
-		label: '_earthquakeWarning.ignoreTraining',
-		caption: '_earthquakeWarning.ignoreTrainingCaption',
+		label: () => i18n.ts._earthquakeWarning.ignoreTraining,
+		caption: () => i18n.ts._earthquakeWarning.ignoreTrainingCaption,
 		search: {
 			parentId: 'tempura-settings-earthquake-report',
 			keywords: ['earthquake', 'ignore', 'training', 'test'],
@@ -432,13 +398,13 @@ export const tempuraEarthquakeReportPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningReportFilterMode',
 		control: 'select',
-		label: '_earthquakeWarning.reportFilterMode',
-		caption: '_earthquakeWarning.reportFilterModeCaption',
+		label: () => i18n.ts._earthquakeWarning.reportFilterMode,
+		caption: () => i18n.ts._earthquakeWarning.reportFilterModeCaption,
 		items: [
-			{ value: 'any', label: '_earthquakeWarning.reportFilterModeAny' },
-			{ value: 'nth', label: '_earthquakeWarning.reportFilterModeNth' },
-			{ value: 'final', label: '_earthquakeWarning.reportFilterModeFinal' },
-			{ value: 'both', label: '_earthquakeWarning.reportFilterModeBoth' },
+			{ value: 'any', label: () => i18n.ts._earthquakeWarning.reportFilterModeAny },
+			{ value: 'nth', label: () => i18n.ts._earthquakeWarning.reportFilterModeNth },
+			{ value: 'final', label: () => i18n.ts._earthquakeWarning.reportFilterModeFinal },
+			{ value: 'both', label: () => i18n.ts._earthquakeWarning.reportFilterModeBoth },
 		],
 		search: {
 			parentId: 'tempura-settings-earthquake-report',
@@ -448,8 +414,8 @@ export const tempuraEarthquakeReportPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningReportNumber',
 		control: 'number',
-		label: '_earthquakeWarning.reportNumber',
-		caption: '_earthquakeWarning.reportNumberCaption',
+		label: () => i18n.ts._earthquakeWarning.reportNumber,
+		caption: () => i18n.ts._earthquakeWarning.reportNumberCaption,
 		min: 1,
 		disabledWhen: {
 			key: 'earthquakeWarningReportFilterMode',
@@ -463,8 +429,8 @@ export const tempuraEarthquakeReportPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningFinalOnly',
 		control: 'switch',
-		label: '_earthquakeWarning.finalOnly',
-		caption: '_earthquakeWarning.finalOnlyCaption',
+		label: () => i18n.ts._earthquakeWarning.finalOnly,
+		caption: () => i18n.ts._earthquakeWarning.finalOnlyCaption,
 		disabledWhen: {
 			key: 'earthquakeWarningReportFilterMode',
 			notOneOf: ['final', 'both'],
@@ -480,8 +446,8 @@ export const tempuraEarthquakeConnectionPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningConnectionNotify',
 		control: 'switch',
-		label: '_earthquakeWarning.connectionNotify',
-		caption: '_earthquakeWarning.connectionNotifyCaption',
+		label: () => i18n.ts._earthquakeWarning.connectionNotify,
+		caption: () => i18n.ts._earthquakeWarning.connectionNotifyCaption,
 		search: {
 			parentId: 'tempura-settings-earthquake-connection',
 			keywords: ['earthquake', 'connection', 'notify'],
@@ -490,12 +456,12 @@ export const tempuraEarthquakeConnectionPreferenceFields = [
 	defineTempuraPreferenceField({
 		key: 'earthquakeWarningLogLevel',
 		control: 'select',
-		label: '_earthquakeWarning.loggingLevel',
-		caption: '_earthquakeWarning.loggingLevelCaption',
+		label: () => i18n.ts._earthquakeWarning.loggingLevel,
+		caption: () => i18n.ts._earthquakeWarning.loggingLevelCaption,
 		items: [
-			{ value: 'none', label: '_earthquakeWarning.loggingLevelNone' },
-			{ value: 'basic', label: '_earthquakeWarning.loggingLevelBasic' },
-			{ value: 'detailed', label: '_earthquakeWarning.loggingLevelDetailed' },
+			{ value: 'none', label: () => i18n.ts._earthquakeWarning.loggingLevelNone },
+			{ value: 'basic', label: () => i18n.ts._earthquakeWarning.loggingLevelBasic },
+			{ value: 'detailed', label: () => i18n.ts._earthquakeWarning.loggingLevelDetailed },
 		],
 		search: {
 			parentId: 'tempura-settings-earthquake-connection',

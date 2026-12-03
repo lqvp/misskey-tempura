@@ -6,17 +6,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <MkPreferenceContainer v-if="visible" :k="field.key">
 	<MkSwitch v-if="field.control === 'switch'" v-model="booleanModel" :disabled="disabled">
-		<template #label><SearchLabel>{{ label }}</SearchLabel></template>
+		<template #label>{{ label }}</template>
 		<template v-if="caption" #caption>{{ caption }}</template>
 	</MkSwitch>
 
 	<MkSelect v-else-if="field.control === 'select'" v-model="selectModel" :items="selectItems" :disabled="disabled">
-		<template #label><SearchLabel>{{ label }}</SearchLabel></template>
+		<template #label>{{ label }}</template>
 		<template v-if="caption" #caption>{{ caption }}</template>
 	</MkSelect>
 
 	<MkInput v-else v-model="numberModel" type="number" v-bind="numberInputProps" :disabled="disabled">
-		<template #label><SearchLabel>{{ label }}</SearchLabel></template>
+		<template #label>{{ label }}</template>
 		<template v-if="caption" #caption>{{ caption }}</template>
 	</MkInput>
 </MkPreferenceContainer>
@@ -38,7 +38,6 @@ import type {
 	TempuraPreferenceSelectItemsAppender,
 	TempuraPreferenceValue,
 } from '../preference-registry.js';
-import { resolveTempuraI18nText } from '../tempura-preference-i18n.js';
 
 const props = defineProps<{
 	field: AnyTempuraPreferenceField;
@@ -54,8 +53,8 @@ const booleanModel = preferenceModel as Ref<boolean>;
 const selectModel = preferenceModel as Ref<OptionValue>;
 const numberModel = preferenceModel as Ref<number | null>;
 
-const label = computed(() => resolveTempuraI18nText(props.field.label));
-const caption = computed(() => props.field.caption == null ? null : resolveTempuraI18nText(props.field.caption));
+const label = computed(() => props.field.label());
+const caption = computed(() => props.field.caption?.() ?? null);
 const visible = computed(() => matchesTempuraPreferenceConditions(props.field.visibleWhen, getPreferenceValue));
 const disabled = computed(() => props.field.disabledWhen != null && matchesTempuraPreferenceConditions(props.field.disabledWhen, getPreferenceValue));
 
@@ -64,7 +63,7 @@ const selectItems = computed(() => {
 
 	const staticItems = props.field.items.map((item) => ({
 		value: item.value as OptionValue,
-		label: resolveTempuraI18nText(item.label),
+		label: item.label(),
 	}));
 	const appendedItems = props.selectItemsAppenders?.[props.field.key]?.() ?? [];
 	return [...staticItems, ...appendedItems];

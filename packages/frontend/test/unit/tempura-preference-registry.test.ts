@@ -4,11 +4,9 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { i18n } from '@/i18n.js';
 import { PREF_DEF } from '@/preferences/def.js';
 import { genSearchIndexes } from '@/utility/inapp-search.js';
 import {
-	getTempuraPreferenceChildMarkerIds,
 	getTempuraPreferenceSearchMarkerId,
 	matchesTempuraPreferenceConditions,
 	tempuraEarthquakePreferenceFields,
@@ -48,18 +46,6 @@ describe('tempura preference registry', () => {
 				expect(field.items.map((item) => item.value)).toContain(PREF_DEF[field.key].default);
 			}
 		}
-	});
-
-	test('親 SearchMarker へ渡す子 marker ID を registry から導出できる', () => {
-		expect(getTempuraPreferenceChildMarkerIds('tempura-settings-timeline', [...tempuraTimelinePreferenceFields])).toEqual(
-			tempuraTimelinePreferenceSearchIndexItems.map((item) => item.id),
-		);
-		expect(getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-notification', [...tempuraEarthquakePreferenceFields])).toEqual(
-			tempuraEarthquakePreferenceSearchIndexItems.filter((item) => item.parentId === 'tempura-settings-earthquake-notification').map((item) => item.id),
-		);
-		expect(getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-sound', [...tempuraEarthquakePreferenceFields])).toEqual([
-			'tempura-preference-enableEarthquakeWarningTts',
-		]);
 	});
 
 	test('検索項目は timeline 7件・earthquake 17件で ID が一意', () => {
@@ -106,7 +92,7 @@ describe('tempura preference registry', () => {
 		], getValue)).toBe(true);
 	});
 
-	test('search-index:settings が registry 由来の項目を解決済みラベル・親・キーワードで含む', async () => {
+	test('search-index:settings の静的 SearchMarker が registry のラベル・親・キーワードと一致する', async () => {
 		const { searchIndexes: rawIndexes } = await import('search-index:settings');
 		const indexed = genSearchIndexes(structuredClone(rawIndexes));
 		const expectedItems = [
@@ -122,12 +108,12 @@ describe('tempura preference registry', () => {
 			const item = indexed.find((candidate) => candidate.id === expected.id);
 			expect(item, expected.id).toBeDefined();
 			expect(item!.parentId).toBe(expected.parentId);
-			expect(item!.label).toBe(i18n.t(expected.labelKey));
+			expect(item!.label).toBe(expected.label());
 			expect(item!.keywords).toEqual(expected.keywords);
 		}
 	});
 
-	test('registry 由来の検索項目は親セクション直後に既存順で挿入される', async () => {
+	test('registry の検索項目は親セクション直後に既存順で並ぶ', async () => {
 		const { searchIndexes: rawIndexes } = await import('search-index:settings');
 		const parents = new Map<string, string[]>();
 
