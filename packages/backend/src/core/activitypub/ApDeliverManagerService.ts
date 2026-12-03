@@ -45,6 +45,17 @@ const isSelectiveFollowers = (recipe: IRecipe): recipe is ISelectiveFollowersRec
 const isDirect = (recipe: IRecipe): recipe is IDirectRecipe =>
 	recipe.type === 'Direct';
 
+/**
+ * inbox URL の重複判定用に、ホスト名の大文字小文字やデフォルトポートの有無を正規化する。
+ */
+function normalizeInboxUrl(url: string): string {
+	try {
+		return new URL(url).href;
+	} catch {
+		return url;
+	}
+}
+
 class DeliverManager {
 	private actor: ThinUser;
 	private activity: IActivity | null;
@@ -136,6 +147,19 @@ class DeliverManager {
 		// The value flags whether it is shared or not.
 		// key: inbox URL, value: whether it is sharedInbox
 		const inboxes = new Map<string, boolean>();
+		const inboxKeys = new Map<string, string>();
+
+		const setInbox = (inbox: string, isSharedInbox: boolean): void => {
+			const key = normalizeInboxUrl(inbox);
+			const previous = inboxKeys.get(key);
+			if (previous != null && previous !== inbox) inboxes.delete(previous);
+			inboxKeys.set(key, inbox);
+			inboxes.set(inbox, isSharedInbox);
+		};
+
+		const hasInbox = (inbox: string): boolean => {
+			return inboxKeys.has(normalizeInboxUrl(inbox));
+		};
 
 		// build inbox list
 		// Process follower recipes first to avoid duplication when processing direct recipes later.
@@ -175,7 +199,7 @@ class DeliverManager {
 					});
 					continue;
 				}
-				inboxes.set(inbox, following.followerSharedInbox != null);
+				setInbox(inbox, following.followerSharedInbox != null);
 			}
 		} else if (this.recipes.some(r => isFollowers(r))) {
 			// followers deliver
@@ -202,18 +226,18 @@ class DeliverManager {
 					});
 					continue;
 				}
-				inboxes.set(inbox, following.followerSharedInbox != null);
+				setInbox(inbox, following.followerSharedInbox != null);
 			}
 		}
 
 		for (const recipe of this.recipes.filter(isDirect)) {
 			// check that shared inbox has not been added yet
-			if (recipe.to.sharedInbox !== null && inboxes.has(recipe.to.sharedInbox)) continue;
+			if (recipe.to.sharedInbox !== null && hasInbox(recipe.to.sharedInbox)) continue;
 
 			// check that they actually have an inbox
 			if (recipe.to.inbox === null) continue;
 
-			inboxes.set(recipe.to.inbox, false);
+			setInbox(recipe.to.inbox, false);
 		}
 
 		// deliver

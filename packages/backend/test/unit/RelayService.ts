@@ -95,4 +95,43 @@ describe('RelayService', () => {
 		await expect(relayService.removeRelay('https://x.example.com'))
 			.rejects.toThrow('relay not found');
 	});
+
+	describe('relayAccepted', () => {
+		test('リレー以外のアクターからの応答は受け付けない', async () => {
+			const relay = await relayService.addRelay('https://relay-a.example.com/inbox');
+
+			const result = await relayService.relayAccepted(relay.id, { inbox: 'https://other.example.com/inbox', sharedInbox: null });
+
+			expect(JSON.parse(result)).toEqual({ affected: 0 });
+			const list = await relayService.listRelay();
+			expect(list.find(r => r.id === relay.id)?.status).toBe('requesting');
+
+			await relayService.removeRelay(relay.inbox);
+		});
+
+		test('登録したURLとホスト名の大文字小文字が異なっていても受け付ける', async () => {
+			const relay = await relayService.addRelay('https://Relay-B.Example.com/inbox');
+
+			const result = await relayService.relayAccepted(relay.id, { inbox: 'https://relay-b.example.com/inbox', sharedInbox: null });
+
+			expect(JSON.parse(result)).toEqual({ affected: 1 });
+			const list = await relayService.listRelay();
+			expect(list.find(r => r.id === relay.id)?.status).toBe('accepted');
+			expect(await relayService.isRelayActor({ inbox: 'https://relay-b.example.com/inbox', sharedInbox: null })).toBe(true);
+
+			await relayService.removeRelay(relay.inbox);
+		});
+
+		test('tempura拡張の getRelayActor でも既定ポートの表記ゆれを吸収する', async () => {
+			const relay = await relayService.addRelay('https://relay-c.example.com:443/inbox');
+
+			const result = await relayService.relayAccepted(relay.id, { inbox: 'https://relay-c.example.com/inbox', sharedInbox: null });
+
+			expect(JSON.parse(result)).toEqual({ affected: 1 });
+			const relayActor = await relayService.getRelayActor({ inbox: 'https://RELAY-C.example.com/inbox', sharedInbox: null });
+			expect(relayActor?.id).toBe(relay.id);
+
+			await relayService.removeRelay(relay.inbox);
+		});
+	});
 });

@@ -10,7 +10,7 @@ import type { IActivity } from '@/core/activitypub/type.js';
 
 function createService() {
 	const followingsRepository = {
-		find: vi.fn(async () => []),
+		find: vi.fn(async (): Promise<Array<{ followerSharedInbox: string | null; followerInbox: string | null }>> => []),
 	};
 	const queueService = {
 		deliverMany: vi.fn(async () => undefined),
@@ -79,5 +79,56 @@ describe('ApDeliverManagerService deliveryTargets', () => {
 
 		expect(followingsRepository.find).not.toHaveBeenCalled();
 		expect(queueService.deliverMany).toHaveBeenCalledWith({ id: 'actor' }, { type: 'Create' }, new Map());
+	});
+
+	test('following cache の sharedInbox と表記ゆれだけ異なる direct 配送を重複させない', async () => {
+		const { service, followingsRepository, queueService } = createService();
+		followingsRepository.find.mockResolvedValueOnce([
+			{
+				followerSharedInbox: 'https://RELAY.Example.com:443/inbox',
+				followerInbox: 'https://relay.example.com/users/alice/inbox',
+			},
+		]);
+		const manager = createManager(service);
+
+		manager.addFollowersRecipe();
+		manager.addDirectRecipe({
+			inbox: 'https://relay.example.com/users/bob/inbox',
+			sharedInbox: 'https://relay.example.com/inbox',
+		} as any);
+		await manager.execute();
+
+		expect(queueService.deliverMany).toHaveBeenCalledWith(
+			{ id: 'actor' },
+			{ type: 'Create' },
+			new Map([['https://RELAY.Example.com:443/inbox', true]]),
+		);
+	});
+
+	test('正規化しても別 URL なら direct 配送を重複扱いしない', async () => {
+		const { service, followingsRepository, queueService } = createService();
+		followingsRepository.find.mockResolvedValueOnce([
+			{
+				followerSharedInbox: 'https://relay.example.com/inbox',
+				followerInbox: 'https://relay.example.com/users/alice/inbox',
+			},
+		]);
+		const manager = createManager(service);
+
+		manager.addFollowersRecipe();
+		manager.addDirectRecipe({
+			inbox: 'https://relay.example.com/users/bob/inbox',
+			sharedInbox: 'https://relay.example.com/federation/inbox',
+		} as any);
+		await manager.execute();
+
+		expect(queueService.deliverMany).toHaveBeenCalledWith(
+			{ id: 'actor' },
+			{ type: 'Create' },
+			new Map([
+				['https://relay.example.com/inbox', true],
+				['https://relay.example.com/users/bob/inbox', false],
+			]),
+		);
 	});
 });
