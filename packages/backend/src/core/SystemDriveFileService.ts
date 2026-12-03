@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import { Brackets, In, IsNull, MoreThan } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type {
 	AdsRepository,
@@ -25,7 +26,7 @@ import type {
 	RolesRepository,
 	UsersRepository,
 } from '@/models/_.js';
-import type { MiDriveFile } from '@/models/DriveFile.js';
+import { MiDriveFile } from '@/models/DriveFile.js';
 import { DriveService } from '@/core/DriveService.js';
 import { InternalStorageService } from '@/core/InternalStorageService.js';
 import { bindThis } from '@/decorators.js';
@@ -43,6 +44,7 @@ export type EnsureSystemDriveFileResult = {
 	file: MiDriveFile;
 	created: boolean;
 	reused: boolean;
+	leaseToken?: string;
 };
 
 const metaImageUrlKeys = [
@@ -102,12 +104,23 @@ export class SystemDriveFileService {
 		private metasRepository: MetasRepository,
 		@Inject(DI.redisForPub)
 		private redisForPub: Redis.Redis,
+		@Inject(DI.db)
+		private db: DataSource,
 
 		private driveService: DriveService,
 		private internalStorageService: InternalStorageService,
 		loggerService: LoggerService,
 	) {
 		this.logger = loggerService.getLogger('systemDriveFileService');
+	}
+
+	private async withMasterManager<T>(callback: (manager: EntityManager) => Promise<T>): Promise<T> {
+		const queryRunner = this.db.createQueryRunner('master');
+		try {
+			return await callback(queryRunner.manager);
+		} finally {
+			await queryRunner.release();
+		}
 	}
 
 	private urlMatchWhere(alias: string, url: string) {
@@ -120,25 +133,29 @@ export class SystemDriveFileService {
 
 	@bindThis
 	private async findReusableSystemFileByUrl(url: string): Promise<MiDriveFile | null> {
-		return await this.driveFilesRepository.createQueryBuilder('file')
+		return await this.withMasterManager(manager => manager.getRepository(MiDriveFile)
+			.createQueryBuilder('file')
 			.where('file.userId IS NULL')
 			.andWhere('file.isLink = FALSE')
 			.andWhere(this.urlMatchWhere('file', url))
 			.orderBy('file.id', 'DESC')
-			.getOne();
+			.getOne());
 	}
 
 	@bindThis
 	private async findSourceFile(args: EnsureSystemDriveFileArgs): Promise<MiDriveFile | null> {
 		if (args.fileId != null) {
-			return await this.driveFilesRepository.findOneBy({ id: args.fileId });
+			return await this.withMasterManager(manager =>
+				manager.getRepository(MiDriveFile).findOneBy({ id: args.fileId! }),
+			);
 		}
 		if (args.url == null) return null;
 
-		return await this.driveFilesRepository.createQueryBuilder('file')
-			.where(this.urlMatchWhere('file', args.url))
+		return await this.withMasterManager(manager => manager.getRepository(MiDriveFile)
+			.createQueryBuilder('file')
+			.where(this.urlMatchWhere('file', args.url!))
 			.orderBy('file.id', 'DESC')
-			.getOne();
+			.getOne());
 	}
 
 	@bindThis
@@ -161,7 +178,19 @@ export class SystemDriveFileService {
 		for (let attempt = 0; attempt < 20; attempt++) {
 			const acquired = await this.redisForPub.set(key, token, 'PX', 30000, 'NX');
 			if (acquired === 'OK') {
+				const renewal = setInterval(() => {
+					this.redisForPub.eval(
+						'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) else return 0 end',
+						1,
+						key,
+						token,
+						30000,
+					).catch(() => {});
+				}, 10000);
+				renewal.unref();
+
 				return async () => {
+					clearInterval(renewal);
 					await this.redisForPub.eval(
 						'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
 						1,
@@ -176,18 +205,30 @@ export class SystemDriveFileService {
 		return null;
 	}
 
-	private async markReusableSystemFile(file: MiDriveFile): Promise<MiDriveFile | null> {
+	private async acquireReuseLease(fileId: MiDriveFile['id']): Promise<string> {
+		const leaseToken = randomUUID();
+		// HSET と期限更新を同じ Lua に入れ、期限切れと再利用の間に保護が抜けないようにする。
+		await this.redisForPub.eval(
+			'redis.call("hset", KEYS[1], ARGV[1], "1"); redis.call("pexpire", KEYS[1], ARGV[2]); return 1',
+			1,
+			this.reuseLeaseKey(fileId),
+			leaseToken,
+			60000,
+		);
+		return leaseToken;
+	}
+
+	private async markReusableSystemFile(file: MiDriveFile): Promise<{ file: MiDriveFile; leaseToken: string } | null> {
 		const unlock = await this.acquireFileLock(file.id);
 		if (unlock == null) return null;
 
 		try {
-			const current = await this.driveFilesRepository.findOneBy({ id: file.id });
+			const current = await this.withMasterManager(manager =>
+				manager.getRepository(MiDriveFile).findOneBy({ id: file.id }),
+			);
 			if (current == null || !this.isReusableSystemFile(current)) return null;
 
-			// DB 登録側が参照行を作り終えるまで、cleanup から見える短い借用期間を確保する。
-			await this.redisForPub.incr(this.reuseLeaseKey(file.id));
-			await this.redisForPub.pexpire(this.reuseLeaseKey(file.id), 60000);
-			return current;
+			return { file: current, leaseToken: await this.acquireReuseLease(file.id) };
 		} finally {
 			await unlock();
 		}
@@ -258,7 +299,7 @@ export class SystemDriveFileService {
 		if (sourceFile != null && this.isReusableSystemFile(sourceFile)) {
 			const reusable = await this.markReusableSystemFile(sourceFile);
 			if (reusable != null) {
-				return { file: reusable, created: false, reused: true };
+				return { file: reusable.file, created: false, reused: true, leaseToken: reusable.leaseToken };
 			}
 		}
 
@@ -267,7 +308,7 @@ export class SystemDriveFileService {
 			if (candidate != null) {
 				const reusable = await this.markReusableSystemFile(candidate);
 				if (reusable != null) {
-					return { file: reusable, created: false, reused: true };
+					return { file: reusable.file, created: false, reused: true, leaseToken: reusable.leaseToken };
 				}
 			}
 		}
@@ -281,19 +322,16 @@ export class SystemDriveFileService {
 		return { file, created: true, reused: false };
 	}
 
-	private async releaseSystemFileReuse(fileId: MiDriveFile['id']): Promise<void> {
-		await this.redisForPub.eval(
-			'local count = redis.call("decr", KEYS[1]); if count <= 0 then redis.call("del", KEYS[1]); end',
-			1,
-			this.reuseLeaseKey(fileId),
-		);
+	private async releaseSystemFileReuse(fileId: MiDriveFile['id'], leaseToken?: string): Promise<void> {
+		if (leaseToken == null) return;
+		await this.redisForPub.hdel(this.reuseLeaseKey(fileId), leaseToken);
 	}
 
 	@bindThis
 	public async commitSystemFileReference(result: EnsureSystemDriveFileResult): Promise<void> {
 		if (!result.reused) return;
 		try {
-			await this.releaseSystemFileReuse(result.file.id);
+			await this.releaseSystemFileReuse(result.file.id, result.leaseToken);
 		} catch (err) {
 			this.logger.warn('Failed to release system drive file reuse lease', {
 				error: err instanceof Error ? err.message : String(err),
@@ -340,49 +378,60 @@ export class SystemDriveFileService {
 		return false;
 	}
 
-	private async hasDirectFileReference(file: MiDriveFile): Promise<boolean> {
-		const [user, page, channel, chatMessage, note, noteDraft, galleryPost] = await Promise.all([
-			this.usersRepository.exists({ where: [{ avatarId: file.id }, { bannerId: file.id }] }),
-			this.pagesRepository.exists({ where: { eyeCatchingImageId: file.id } }),
-			this.channelsRepository.exists({ where: { bannerId: file.id } }),
-			this.chatMessagesRepository.exists({ where: { fileId: file.id } }),
-			this.notesRepository.createQueryBuilder('note')
-				.where(':fileId = ANY(note.fileIds)', { fileId: file.id })
-				.getExists(),
-			this.noteDraftsRepository.createQueryBuilder('draft')
-				.where(':fileId = ANY(draft.fileIds)', { fileId: file.id })
-				.getExists(),
-			this.galleryPostsRepository.createQueryBuilder('galleryPost')
-				.where(':fileId = ANY(galleryPost.fileIds)', { fileId: file.id })
-				.getExists(),
-		]);
+	private async hasDirectFileReference(file: MiDriveFile, manager: EntityManager): Promise<boolean> {
+		const usersRepository = manager.getRepository(this.usersRepository.target);
+		const pagesRepository = manager.getRepository(this.pagesRepository.target);
+		const channelsRepository = manager.getRepository(this.channelsRepository.target);
+		const chatMessagesRepository = manager.getRepository(this.chatMessagesRepository.target);
+		const notesRepository = manager.getRepository(this.notesRepository.target);
+		const noteDraftsRepository = manager.getRepository(this.noteDraftsRepository.target);
+		const galleryPostsRepository = manager.getRepository(this.galleryPostsRepository.target);
 
-		return user || page || channel || chatMessage || note || noteDraft || galleryPost;
+		if (await usersRepository.exists({ where: [{ avatarId: file.id }, { bannerId: file.id }] })) return true;
+		if (await pagesRepository.exists({ where: { eyeCatchingImageId: file.id } })) return true;
+		if (await channelsRepository.exists({ where: { bannerId: file.id } })) return true;
+		if (await chatMessagesRepository.exists({ where: { fileId: file.id } })) return true;
+		if (await notesRepository.createQueryBuilder('note')
+			.where(':fileId = ANY(note.fileIds)', { fileId: file.id })
+			.getExists()) return true;
+		if (await noteDraftsRepository.createQueryBuilder('draft')
+			.where(':fileId = ANY(draft.fileIds)', { fileId: file.id })
+			.getExists()) return true;
+		return await galleryPostsRepository.createQueryBuilder('galleryPost')
+			.where(':fileId = ANY(galleryPost.fileIds)', { fileId: file.id })
+			.getExists();
 	}
 
 	/**
 	 * URL/ID ベースの後方互換参照スキャン。案Cの参照テーブル化までは、
 	 * ownerless file の削除可否をここで判定する。
 	 */
-	@bindThis
-	public async isSystemFileReferenced(file: MiDriveFile): Promise<boolean> {
+	private async isSystemFileReferencedWithManager(file: MiDriveFile, manager: EntityManager): Promise<boolean> {
 		const urls = this.fileUrls(file);
 		if (urls.length === 0) return false;
 
-		const [emoji, decoration, role, ad, announcement, directReference] = await Promise.all([
-			this.emojisRepository.exists({ where: [{ originalUrl: In(urls) }, { publicUrl: In(urls) }] }),
-			this.avatarDecorationsRepository.exists({ where: { url: In(urls) } }),
-			this.rolesRepository.exists({ where: { iconUrl: In(urls) } }),
-			this.adsRepository.exists({ where: { imageUrl: In(urls) } }),
-			this.announcementsRepository.exists({ where: { imageUrl: In(urls) } }),
-			this.hasDirectFileReference(file),
-		]);
+		const emojisRepository = manager.getRepository(this.emojisRepository.target);
+		const avatarDecorationsRepository = manager.getRepository(this.avatarDecorationsRepository.target);
+		const rolesRepository = manager.getRepository(this.rolesRepository.target);
+		const adsRepository = manager.getRepository(this.adsRepository.target);
+		const announcementsRepository = manager.getRepository(this.announcementsRepository.target);
+		const metasRepository = manager.getRepository(this.metasRepository.target);
 
-		if (emoji || decoration || role || ad || announcement || directReference) return true;
+		if (await emojisRepository.exists({ where: [{ originalUrl: In(urls) }, { publicUrl: In(urls) }] })) return true;
+		if (await avatarDecorationsRepository.exists({ where: { url: In(urls) } })) return true;
+		if (await rolesRepository.exists({ where: { iconUrl: In(urls) } })) return true;
+		if (await adsRepository.exists({ where: { imageUrl: In(urls) } })) return true;
+		if (await announcementsRepository.exists({ where: { imageUrl: In(urls) } })) return true;
+		if (await this.hasDirectFileReference(file, manager)) return true;
 
 		const urlSet = new Set(urls);
-		const metas = await this.metasRepository.find();
+		const metas = await metasRepository.find();
 		return metas.some(meta => this.metaReferencesUrl(meta, urlSet));
+	}
+
+	@bindThis
+	public async isSystemFileReferenced(file: MiDriveFile): Promise<boolean> {
+		return await this.withMasterManager(manager => this.isSystemFileReferencedWithManager(file, manager));
 	}
 
 	@bindThis
@@ -393,10 +442,14 @@ export class SystemDriveFileService {
 		if (unlock == null) return false;
 
 		try {
-			const current = await this.driveFilesRepository.findOneBy({ id: file.id });
-			if (current == null || current.userId != null) return false;
-			if (await this.redisForPub.exists(this.reuseLeaseKey(file.id))) return false;
-			if (await this.isSystemFileReferenced(current)) return false;
+			const current = await this.withMasterManager(async manager => {
+				const currentFile = await manager.getRepository(MiDriveFile).findOneBy({ id: file.id });
+				if (currentFile == null || currentFile.userId != null) return null;
+				if (await this.redisForPub.exists(this.reuseLeaseKey(file.id))) return null;
+				if (await this.isSystemFileReferencedWithManager(currentFile, manager)) return null;
+				return currentFile;
+			});
+			if (current == null) return false;
 
 			await this.driveService.deleteFileSync(current);
 			return true;

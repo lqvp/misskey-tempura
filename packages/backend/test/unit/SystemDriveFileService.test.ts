@@ -168,6 +168,46 @@ describe('SystemDriveFileService', () => {
 		expect(await driveFilesRepository.findOneBy({ id: file.id })).toBeNull();
 	});
 
+	test('deleting an emoji that reused a system file removes the file after commit', async () => {
+		const source = await addFile(null);
+		const name = `system_file_reused_emoji_${idService.gen().toLowerCase()}`;
+
+		const emoji = await customEmojiService.add({
+			originalUrl: source.url,
+			fileId: source.id,
+			publicUrl: source.webpublicUrl ?? source.url,
+			fileType: source.webpublicType ?? source.type,
+			name,
+			category: null,
+			aliases: [],
+			host: null,
+			license: null,
+			isSensitive: false,
+			localOnly: false,
+			roleIdsThatCanBeUsedThisEmojiAsReaction: [],
+		});
+		expect(emoji.originalUrl).toBe(source.url);
+
+		await customEmojiService.delete(emoji.id);
+		expect(await driveFilesRepository.findOneBy({ id: source.id })).toBeNull();
+	});
+
+	test('overlapping reuse leases are released independently', async () => {
+		const file = await addFile(null);
+
+		const first = await service.ensureSystemFile({ fileId: file.id, url: file.url });
+		const second = await service.ensureSystemFile({ fileId: file.id, url: file.url });
+		expect(first.file.id).toBe(file.id);
+		expect(second.file.id).toBe(file.id);
+
+		await service.commitSystemFileReference(first);
+		expect(await service.deleteSystemFileIfUnreferenced(file)).toBe(false);
+
+		await service.commitSystemFileReference(second);
+		expect(await service.deleteSystemFileIfUnreferenced(file)).toBe(true);
+		expect(await driveFilesRepository.findOneBy({ id: file.id })).toBeNull();
+	});
+
 	test('compensation deletion keeps files that gained another reference', async () => {
 		const file = await addFile(null);
 		const emojiId = idService.gen();
