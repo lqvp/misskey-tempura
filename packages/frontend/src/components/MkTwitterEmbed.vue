@@ -35,54 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<Mfm v-if="mfmTweetText" :text="mfmTweetText" :class="$style.body"/>
 
-	<div v-if="mediaItems.length > 0" :class="$style.mediaWrapper">
-		<button v-if="shouldHideMedia(tweetData) && !mediaRevealed" type="button" :class="$style.sensitiveCover" @click="mediaRevealed = true">
-			<span>
-				<b><i class="ti ti-eye-exclamation"></i> {{ mediaCoverLabel(tweetData, mediaItems) }}</b>
-				<small>{{ i18n.ts.clickToShow }}</small>
-			</span>
-		</button>
-		<div v-else :class="[$style.mediaGrid, $style[`count${Math.min(mediaItems.length, 4)}`]]">
-			<template v-for="media in mediaItems" :key="media.id ?? media.url">
-				<a
-					v-if="media.type === 'photo'"
-					:href="media.url"
-					target="_blank"
-					rel="noopener noreferrer"
-					:class="$style.mediaItem"
-					:style="mediaItems.length === 1 ? singleMediaStyle(media) : undefined"
-				>
-					<img
-						:src="media.url"
-						referrerpolicy="no-referrer"
-						:alt="media.altText ?? tweetData.text"
-						loading="lazy"
-						:class="$style.mediaContent"
-					/>
-				</a>
-				<div
-					v-else
-					:class="$style.mediaItem"
-					:style="mediaItems.length === 1 ? singleMediaStyle(media) : undefined"
-				>
-					<video
-						:src="videoSource(media)"
-						:poster="media.thumbnail_url"
-						:aria-label="i18n.ts.video"
-						:class="$style.mediaContent"
-						controls
-						playsinline
-						preload="metadata"
-						referrerpolicy="no-referrer"
-						:autoplay="media.type === 'gif'"
-						:muted="media.type === 'gif'"
-						:loop="media.type === 'gif'"
-					></video>
-				</div>
-			</template>
-		</div>
-	</div>
-
+	<MkMediaList v-if="driveFiles.length > 0" :mediaList="driveFiles" referrerpolicy="no-referrer" :class="$style.mediaContainer"/>
 	<div v-if="tweetData.quote" :class="$style.quoteContainer">
 		<header :class="$style.quoteHeader">
 			<a :href="`https://twitter.com/${tweetData.quote.author.screen_name}`" target="_blank" rel="noopener noreferrer" :class="$style.quoteAuthorLink">
@@ -93,53 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</a>
 		</header>
 		<Mfm v-if="mfmQuoteText" :text="mfmQuoteText" :class="$style.quoteBody"/>
-		<div v-if="quoteMediaItems.length > 0" :class="$style.quoteMediaWrapper">
-			<button v-if="shouldHideMedia(tweetData.quote) && !quoteMediaRevealed" type="button" :class="$style.sensitiveCover" @click="quoteMediaRevealed = true">
-				<span>
-					<b><i class="ti ti-eye-exclamation"></i> {{ mediaCoverLabel(tweetData.quote, quoteMediaItems) }}</b>
-					<small>{{ i18n.ts.clickToShow }}</small>
-				</span>
-			</button>
-			<div v-else :class="[$style.mediaGrid, $style[`count${Math.min(quoteMediaItems.length, 4)}`]]">
-				<template v-for="media in quoteMediaItems" :key="media.id ?? media.url">
-					<a
-						v-if="media.type === 'photo'"
-						:href="media.url"
-						target="_blank"
-						rel="noopener noreferrer"
-						:class="$style.mediaItem"
-						:style="quoteMediaItems.length === 1 ? singleMediaStyle(media) : undefined"
-					>
-						<img
-							:src="media.url"
-							referrerpolicy="no-referrer"
-							:alt="media.altText ?? tweetData.quote?.text"
-							loading="lazy"
-							:class="$style.mediaContent"
-						/>
-					</a>
-					<div
-						v-else
-						:class="$style.mediaItem"
-						:style="quoteMediaItems.length === 1 ? singleMediaStyle(media) : undefined"
-					>
-						<video
-							:src="videoSource(media)"
-							:poster="media.thumbnail_url"
-							:aria-label="i18n.ts.video"
-							:class="$style.mediaContent"
-							controls
-							playsinline
-							preload="metadata"
-							referrerpolicy="no-referrer"
-							:autoplay="media.type === 'gif'"
-							:muted="media.type === 'gif'"
-							:loop="media.type === 'gif'"
-						></video>
-					</div>
-				</template>
-			</div>
-		</div>
+		<MkMediaList v-if="quoteDriveFiles.length > 0" :mediaList="quoteDriveFiles" referrerpolicy="no-referrer" :class="$style.mediaContainer"/>
 		<div v-if="tweetData.quote.community_note" :class="$style.communityNote">
 			<div :class="$style.communityNoteHeader">
 				<i class="ti ti-users-group"></i>
@@ -216,8 +123,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, onMounted, computed } from 'vue';
+import * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
+import MkMediaList from '@/components/MkMediaList.vue';
 
 interface FxTweetVerification {
 	verified?: boolean;
@@ -343,8 +252,6 @@ const props = defineProps<{
 const fetching = ref(true);
 const tweetData = ref<FxTweet | null>(null);
 const error = ref<string | null>(null);
-const mediaRevealed = ref(false);
-const quoteMediaRevealed = ref(false);
 
 const fetchTweetData = async () => {
 	fetching.value = true;
@@ -476,15 +383,54 @@ const quoteMediaItems = computed((): FxTweetMedia[] => {
 	return tweetData.value?.quote?.media?.all || tweetData.value?.quote?.media?.photos || tweetData.value?.quote?.media?.videos || [];
 });
 
-const shouldHideMedia = (tweet: FxTweet | null | undefined): boolean => {
-	if (!tweet) return false;
-	return prefer.s.nsfw === 'force' || prefer.s.dataSaver.media || (tweet.possibly_sensitive === true && prefer.s.nsfw !== 'ignore');
-};
+const driveFiles = computed((): Misskey.entities.DriveFile[] => {
+	return mediaItems.value.map((media, index) => mapToDriveFile(media, tweetData.value, index));
+});
 
-const mediaCoverLabel = (tweet: FxTweet | null | undefined, media: FxTweetMedia[]): string => {
-	if (tweet?.possibly_sensitive) return i18n.ts.sensitive;
-	return media[0]?.type === 'photo' ? i18n.ts.image : i18n.ts.video;
-};
+const quoteDriveFiles = computed((): Misskey.entities.DriveFile[] => {
+	return quoteMediaItems.value.map((media, index) => mapToDriveFile(media, tweetData.value?.quote ?? null, index));
+});
+
+function imageMimeType(url: string): string {
+	const pathname = url.split('?')[0].toLowerCase();
+	if (pathname.endsWith('.png')) return 'image/png';
+	if (pathname.endsWith('.webp')) return 'image/webp';
+	if (pathname.endsWith('.gif')) return 'image/gif';
+	return 'image/jpeg';
+}
+
+function videoMimeType(media: FxTweetMediaVideo): string {
+	const format = media.format;
+	if (format?.includes('/')) return format;
+	return `video/${format ?? 'mp4'}`;
+}
+
+function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null, index: number): Misskey.entities.DriveFile {
+	const isVideo = media.type === 'video' || media.type === 'gif';
+	const name = media.url.split('?')[0].split('/').pop() || `media_${index}`;
+	const id = `${tweet?.id_str ?? props.tweetId}:${media.id ?? index}:${name}`;
+
+	return {
+		id,
+		createdAt: tweet?.created_at || new Date((tweet?.created_timestamp || 0) * 1000).toISOString(),
+		name,
+		type: isVideo ? videoMimeType(media as FxTweetMediaVideo) : imageMimeType(media.url),
+		md5: '',
+		size: 0,
+		isSensitive: tweet?.possibly_sensitive || false,
+		blurhash: null,
+		properties: {
+			width: media.width,
+			height: media.height,
+		},
+		url: isVideo ? videoSource(media as FxTweetMediaVideo) : media.url,
+		thumbnailUrl: isVideo ? (media as FxTweetMediaVideo).thumbnail_url : media.url,
+		comment: media.altText ?? null,
+		folderId: null,
+		userId: null,
+		user: null,
+	};
+}
 
 const sourceText = computed(() => {
 	const source = tweetData.value?.source;
@@ -493,13 +439,6 @@ const sourceText = computed(() => {
 	element.innerHTML = source;
 	return element.textContent?.trim() || null;
 });
-
-function singleMediaStyle(media: FxTweetMedia) {
-	if (!media.width || !media.height) return undefined;
-	return {
-		aspectRatio: `${media.width} / ${media.height}`,
-	};
-}
 
 function proxiedTwitterVideoUrl(url: string): string {
 	try {
@@ -666,83 +605,10 @@ function compactNumber(value: number): string {
 	}
 }
 
-.mediaWrapper {
-	position: relative;
+.mediaContainer {
 	margin-bottom: 12px;
-}
-
-.sensitiveCover {
-	width: 100%;
-	min-height: 180px;
-	border: 0;
 	border-radius: calc(var(--MI-radius) - 2px);
-	background: var(--MI_THEME-bg);
-	color: var(--MI_THEME-fg);
-	cursor: pointer;
-
-	> span {
-		display: inline-flex;
-		flex-direction: column;
-		gap: 6px;
-		align-items: center;
-	}
-
-	small {
-		color: var(--MI_THEME-fgTransparent);
-	}
-}
-
-.mediaGrid {
-	display: grid;
-	gap: 4px;
 	overflow: hidden;
-	border-radius: calc(var(--MI-radius) - 2px);
-	background: var(--MI_THEME-bg);
-
-	&.count2,
-	&.count3,
-	&.count4 {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		aspect-ratio: 16 / 9;
-	}
-
-	&.count2 {
-		grid-template-rows: 1fr;
-	}
-
-	&.count3,
-	&.count4 {
-		grid-template-rows: repeat(2, 1fr);
-	}
-
-	&.count3 .mediaItem:first-child {
-		grid-row: span 2;
-	}
-}
-
-.mediaItem {
-	position: relative;
-	display: block;
-	min-width: 0;
-	min-height: 0;
-	height: 100%;
-	overflow: hidden;
-	background: var(--MI_THEME-bg);
-	color: inherit;
-	text-decoration: none;
-	max-height: min(510px, 70vh);
-}
-
-.mediaContent {
-	display: block;
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-}
-
-.count1 .mediaContent {
-	object-fit: contain;
-	background: var(--MI_THEME-bg);
 }
 
 .quoteContainer {
@@ -809,10 +675,6 @@ function compactNumber(value: number): string {
 			text-decoration: underline;
 		}
 	}
-}
-
-.quoteMediaWrapper {
-	margin-bottom: 8px;
 }
 
 .quoteFooter {
