@@ -123,6 +123,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			}
 
+			await this.systemDriveFileService.commitSystemFileReference(uploadResult);
+
 			return {
 				id: created.id,
 				createdAt: this.idService.parse(created.id).date.toISOString(),

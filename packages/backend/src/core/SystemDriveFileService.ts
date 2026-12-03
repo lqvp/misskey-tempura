@@ -185,7 +185,8 @@ export class SystemDriveFileService {
 			if (current == null || !this.isReusableSystemFile(current)) return null;
 
 			// DB 登録側が参照行を作り終えるまで、cleanup から見える短い借用期間を確保する。
-			await this.redisForPub.set(this.reuseLeaseKey(file.id), '1', 'PX', 60000);
+			await this.redisForPub.incr(this.reuseLeaseKey(file.id));
+			await this.redisForPub.pexpire(this.reuseLeaseKey(file.id), 60000);
 			return current;
 		} finally {
 			await unlock();
@@ -280,11 +281,35 @@ export class SystemDriveFileService {
 		return { file, created: true, reused: false };
 	}
 
+	private async releaseSystemFileReuse(fileId: MiDriveFile['id']): Promise<void> {
+		await this.redisForPub.eval(
+			'local count = redis.call("decr", KEYS[1]); if count <= 0 then redis.call("del", KEYS[1]); end',
+			1,
+			this.reuseLeaseKey(fileId),
+		);
+	}
+
+	@bindThis
+	public async commitSystemFileReference(result: EnsureSystemDriveFileResult): Promise<void> {
+		if (!result.reused) return;
+		try {
+			await this.releaseSystemFileReuse(result.file.id);
+		} catch (err) {
+			this.logger.warn('Failed to release system drive file reuse lease', {
+				error: err instanceof Error ? err.message : String(err),
+				fileId: result.file.id,
+			});
+		}
+	}
+
 	/**
 	 * ensureSystemFile で新規作成したファイルに紐付く DB 登録/更新が失敗したときの補償削除。
 	 */
 	@bindThis
 	public async discardCreatedFile(result: EnsureSystemDriveFileResult): Promise<void> {
+		if (result.reused) {
+			await this.commitSystemFileReference(result);
+		}
 		if (!result.created) return;
 		try {
 			await this.deleteSystemFileIfUnreferenced(result.file);

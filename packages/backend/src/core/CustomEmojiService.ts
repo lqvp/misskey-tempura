@@ -178,6 +178,8 @@ export class CustomEmojiService implements OnApplicationShutdown {
 			throw err;
 		}
 
+		await this.systemDriveFileService.commitSystemFileReference(uploadResult);
+
 		if (data.host == null) {
 			this.localEmojisCache.refresh();
 
@@ -279,6 +281,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		}
 
 		if (uploadResult != null) {
+			await this.systemDriveFileService.commitSystemFileReference(uploadResult);
 			await this.systemDriveFileService.deleteUnreferencedSystemFilesByUrls([emoji.originalUrl, emoji.publicUrl]);
 		}
 

@@ -87,6 +87,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			}
 
+			if (uploadResult != null) {
+				await this.systemDriveFileService.commitSystemFileReference(uploadResult);
+			}
+
 			if (uploadResult != null && current != null) {
 				await this.systemDriveFileService.deleteUnreferencedSystemFilesByUrls([current.url]);
 			}
