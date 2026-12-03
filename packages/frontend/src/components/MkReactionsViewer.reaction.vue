@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, inject, onMounted, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { getUnicodeEmojiOrNull } from '@@/js/emojilist.js';
-import { getEmojiNameFromReaction, isLocalCustomEmojiReaction } from '@@/js/emoji-name.js';
+import { getEmojiNameFromReaction, isLocalCustomEmojiReaction, normalizeReactionForCompare } from '@@/js/emoji-name.js';
 import MkCustomEmojiDetailedDialog from './MkCustomEmojiDetailedDialog.vue';
 import type { MenuItem } from '@/types/menu';
 import XDetails from '@/components/MkReactionsViewer.details.vue';
@@ -101,11 +101,6 @@ const hideReactionCount = computed(() => {
 		default: return false;
 	}
 });
-
-// :x: と :x@.: はどちらもローカル絵文字なので揃える。Unicode 絵文字は異体字セレクタの有無を無視する
-function normalizeReactionForCompare(reaction: string): string {
-	return reaction.replace(/^:([^:@]+)@\.:$/, ':$1:').replace(/\ufe0f/g, '');
-}
 
 function emitReacted(userId: Misskey.entities.User['id']) {
 	let emoji: { name: string; url: string } | undefined;

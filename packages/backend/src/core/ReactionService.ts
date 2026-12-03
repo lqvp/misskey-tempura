@@ -32,6 +32,7 @@ import { FeaturedService } from '@/core/FeaturedService.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
+import { createDeliveryTargetPolicy } from '@/misc/delivery-targets.js';
 import { PER_NOTE_REACTION_USER_PAIR_CACHE_MAX } from '@/const.js';
 import type { Config } from '@/config.js';
 import type { MiEmoji } from '@/models/Emoji.js';
@@ -229,8 +230,11 @@ export class ReactionService {
 					followerHost: true,
 				},
 			});
+			const deliveryTargetPolicy = createDeliveryTargetPolicy(note.deliveryTargets);
 			for (const following of followings) {
-				if (following.followerHost != null) hosts.add(following.followerHost);
+				if (following.followerHost != null && (deliveryTargetPolicy == null || deliveryTargetPolicy.allowsHost(following.followerHost))) {
+					hosts.add(following.followerHost);
+				}
 			}
 		} else if (note.visibility === 'specified') {
 			const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
@@ -440,7 +444,11 @@ export class ReactionService {
 			}
 
 			if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
-				dm.addFollowersRecipe();
+				if (note.deliveryTargets) {
+					dm.addSelectiveFollowersRecipe(note.deliveryTargets);
+				} else {
+					dm.addFollowersRecipe();
+				}
 			} else if (note.visibility === 'specified') {
 				const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
 				for (const u of visibleUsers.filter(u => u && this.userEntityService.isRemoteUser(u))) {
@@ -461,11 +469,28 @@ export class ReactionService {
 			throw new IdentifiableError('ea07adfd-4fe2-4075-b8cd-b2403944516e', 'Invalid reaction.');
 		}
 
-		const exist = await this.noteReactionsRepository.findOneBy({
-			noteId: note.id,
-			userId: user.id,
-			reaction,
-		});
+		// create 時に受け入れ設定 (likeOnly 等) や非センシティブ変換で ❤ に置き換えられて保存されている場合がある。
+		// 変換前の絵文字で見つからないときは変換後の絵文字でも探す (連合の Undo Like は変換前の絵文字で届く)。
+		const candidates = [reaction];
+		if (reaction !== FALLBACK && (
+			note.reactionAcceptance === 'likeOnly' ||
+			((note.reactionAcceptance === 'likeOnlyForRemote' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && user.host != null) ||
+			note.reactionAcceptance === 'nonSensitiveOnly' ||
+			note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote' ||
+			(user.host != null && this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, user.host))
+		)) {
+			candidates.push(FALLBACK);
+		}
+
+		let exist: MiNoteReaction | null = null;
+		for (const candidate of candidates) {
+			exist = await this.noteReactionsRepository.findOneBy({
+				noteId: note.id,
+				userId: user.id,
+				reaction: candidate,
+			});
+			if (exist != null) break;
+		}
 
 		if (exist == null) {
 			throw new IdentifiableError('60527ec9-b4cb-4a88-a6bd-32d3ad26817d', 'not reacted');

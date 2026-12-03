@@ -56,3 +56,11 @@ const customEmojiImagePathRegex = /^\/emoji\/[\w+\-.@]+\.webp$/;
 export function isCustomEmojiImagePath(url: string): boolean {
 	return customEmojiImagePathRegex.test(url);
 }
+
+/**
+ * リアクション文字列を比較用に正規化する
+ * `:x:` と `:x@.:` はどちらもローカル絵文字なので揃える。Unicode 絵文字は異体字セレクタの有無を無視する
+ */
+export function normalizeReactionForCompare(reaction: string): string {
+	return reaction.replace(/^:([^:@]+)@\.:$/, ':$1:').replace(/\ufe0f/g, '');
+}

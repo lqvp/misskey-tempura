@@ -224,6 +224,190 @@ describe('ReactionService', () => {
 
 			assert.strictEqual(inserted[0].reaction, '❤');
 		});
+
+		test('配送先制御付きノートへのリアクションは selective followers レシピで配送する', async () => {
+			const recipes: string[] = [];
+			const service = new ReactionService(
+				{
+					transaction: async (callback: (manager: unknown) => Promise<unknown>) => await callback({
+						query: vi.fn().mockResolvedValue(undefined),
+						getRepository: () => ({
+							exists: vi.fn().mockResolvedValue(false),
+							countBy: vi.fn().mockResolvedValue(0),
+							insert: vi.fn().mockResolvedValue(undefined),
+						}),
+					}),
+				} as never,
+				{ enableReactionsBuffering: false, enableChartsForRemoteUser: false, mediaSilencedHosts: [] } as never,
+				{ findOneBy: vi.fn().mockResolvedValue({ id: 'remote-user', host: 'remote.example' }) } as never,
+				{
+					createQueryBuilder: () => ({
+						update: () => ({
+							set: () => ({
+								where: () => ({
+									setParameters: () => ({
+										execute: vi.fn().mockResolvedValue(undefined),
+									}),
+								}),
+							}),
+						}),
+					}),
+				} as never,
+				{} as never,
+				{ findOne: vi.fn() } as never,
+				{ host: 'misskey.local' } as never,
+				{ toPunyNullable: (host: string | null) => host, isMediaSilencedHost: () => false } as never,
+				{
+					localEmojisCache: {
+						fetch: vi.fn().mockResolvedValue(new Map()),
+					},
+				} as never,
+				{ getUserRoles: vi.fn().mockResolvedValue([]), getUserPolicies: vi.fn().mockResolvedValue({ reactionsPerNoteLimit: 5 }) } as never,
+				{ isLocalUser: (user: { host: string | null }) => user.host == null } as never,
+				{ isVisibleForMe: vi.fn().mockResolvedValue(true) } as never,
+				{ checkBlocked: vi.fn().mockResolvedValue(false) } as never,
+				{ create: vi.fn(), delete: vi.fn() } as never,
+				{ gen: vi.fn(() => 'reaction-id'), parse: vi.fn(() => ({ date: new Date() })) } as never,
+				{ updateInChannelNotesRanking: vi.fn(), updateGlobalNotesRanking: vi.fn(), updatePerUserNotesRanking: vi.fn() } as never,
+				{ publishNoteStream: vi.fn() } as never,
+				{
+					addContext: (content: unknown) => content,
+					renderLike: vi.fn().mockResolvedValue({}),
+				} as never,
+				{
+					createDeliverManager: vi.fn(() => ({
+						addDirectRecipe: vi.fn(),
+						addFollowersRecipe: vi.fn(() => { recipes.push('followers'); }),
+						addSelectiveFollowersRecipe: vi.fn(() => { recipes.push('selective'); }),
+						execute: vi.fn().mockResolvedValue(undefined),
+					})),
+				} as never,
+				{ createNotification: vi.fn() } as never,
+				{ update: vi.fn() } as never,
+			);
+
+			const noteBase = {
+				id: 'remote-note',
+				userId: 'remote-user',
+				userHost: 'remote.example',
+				renoteId: null,
+				renote: null,
+				renoteUserHost: null,
+				reactionAcceptance: null,
+				reactionAndUserPairCache: [],
+				localOnly: false,
+				visibility: 'public',
+				replyId: null,
+				channelId: null,
+				visibleUserIds: [],
+			};
+
+			await service.create(
+				{ id: 'local-user', host: null, isBot: false },
+				{ ...noteBase, deliveryTargets: { mode: 'include', hosts: ['remote.example'] } } as never,
+				'🎉',
+			);
+			assert.deepStrictEqual(recipes, ['selective']);
+
+			recipes.length = 0;
+			await service.create(
+				{ id: 'local-user', host: null, isBot: false },
+				{ ...noteBase, deliveryTargets: null } as never,
+				'🎉',
+			);
+			assert.deepStrictEqual(recipes, ['followers']);
+		});
+	});
+
+	describe('delete', () => {
+		function createDeleteHarness(rows: Record<string, { id: string; reaction: string }>) {
+			const deletedIds: string[] = [];
+			const service = new ReactionService(
+				{} as never,
+				{ enableReactionsBuffering: false, mediaSilencedHosts: [] } as never,
+				{} as never,
+				{
+					createQueryBuilder: () => ({
+						update: () => ({
+							set: () => ({
+								where: () => ({
+									setParameters: () => ({
+										execute: vi.fn().mockResolvedValue(undefined),
+									}),
+								}),
+							}),
+						}),
+					}),
+				} as never,
+				{
+					findOneBy: vi.fn(async ({ reaction }: { reaction: string }) => rows[reaction] ?? null),
+					delete: vi.fn(async (id: string) => {
+						deletedIds.push(id);
+						return { affected: 1 };
+					}),
+				} as never,
+				{} as never,
+				{ host: 'misskey.local' } as never,
+				{ toPuny: (host: string) => host, isMediaSilencedHost: () => false } as never,
+				{} as never,
+				{} as never,
+				{ isLocalUser: () => false } as never,
+				{} as never,
+				{} as never,
+				{ delete: vi.fn() } as never,
+				{} as never,
+				{} as never,
+				{ publishNoteStream: vi.fn() } as never,
+				{} as never,
+				{} as never,
+				{} as never,
+				{} as never,
+			);
+
+			return { service, deletedIds };
+		}
+
+		const user = { id: 'remote-user', host: 'remote.example', isBot: false };
+		const baseNote = {
+			id: 'note',
+			userId: 'note-author',
+			reactionAcceptance: null,
+			reactionAndUserPairCache: [],
+			localOnly: false,
+		};
+
+		test('指定したリアクションがそのまま削除できる', async () => {
+			const { service, deletedIds } = createDeleteHarness({ '👍': { id: 'reaction-id', reaction: '👍' } });
+
+			await service.delete(user, baseNote as never, '👍');
+
+			assert.deepStrictEqual(deletedIds, ['reaction-id']);
+		});
+
+		test('likeOnly でハートに変換保存されたリアクションを元の絵文字で取り消せる', async () => {
+			const { service, deletedIds } = createDeleteHarness({ '❤': { id: 'heart-reaction-id', reaction: '❤' } });
+
+			await service.delete(user, { ...baseNote, reactionAcceptance: 'likeOnly' } as never, '👍');
+
+			assert.deepStrictEqual(deletedIds, ['heart-reaction-id']);
+		});
+
+		test('likeOnlyForRemote でもリモートユーザーの取消しはハートにフォールバックする', async () => {
+			const { service, deletedIds } = createDeleteHarness({ '❤': { id: 'heart-reaction-id', reaction: '❤' } });
+
+			await service.delete(user, { ...baseNote, reactionAcceptance: 'likeOnlyForRemote' } as never, '👍');
+
+			assert.deepStrictEqual(deletedIds, ['heart-reaction-id']);
+		});
+
+		test('変換対象外のノートでは元の絵文字だけを探し、見つからなければエラー', async () => {
+			const { service } = createDeleteHarness({ '❤': { id: 'heart-reaction-id', reaction: '❤' } });
+
+			await assert.rejects(
+				service.delete(user, baseNote as never, '👍'),
+				/not reacted/,
+			);
+		});
 	});
 
 	describe('resolveReactionForDeletion', () => {

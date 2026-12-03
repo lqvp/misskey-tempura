@@ -38,6 +38,7 @@ import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { notePage } from '@@/js/note.js';
+import { normalizeReactionForCompare } from '@@/js/emoji-name.js';
 import type { DI as DIType } from '@/di.js';
 import type { ExtractInjectedType } from '@/types/misc.js';
 import type { MenuItem } from '@/types/menu.js';
@@ -406,13 +407,17 @@ export function useNote(
 
 	function toggleHeartReact(customMockCallback?: (reaction: string) => void) {
 		const myReactions = $appearNote.myReactions ?? [];
-		if (myReactions.length === 0) {
-			heartReact(customMockCallback);
-		} else if (myReactions.length === 1) {
+		// 件数ではなくクイックいいねで使う絵文字が既に付いているかで分岐する。
+		// 付いていればそのリアクションだけを取り消し、付いていなければ追加する
+		// likeOnly のノートではどの絵文字も ❤ に変換されて保存されるため、❤ を照合する
+		const selectReaction = appearNote.reactionAcceptance === 'likeOnly' ? '❤' : prefer.s.selectReaction;
+		const target = normalizeReactionForCompare(selectReaction);
+		const matched = myReactions.find(myReaction => normalizeReactionForCompare(myReaction) === target);
+		if (matched != null) {
 			if (props.mock && customMockCallback) {
-				customMockCallback(myReactions[0]);
+				customMockCallback(matched);
 			} else {
-				undoReact(myReactions[0]);
+				undoReact(matched);
 			}
 		} else {
 			heartReact(customMockCallback);
