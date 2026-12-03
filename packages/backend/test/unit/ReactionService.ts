@@ -137,6 +137,18 @@ describe('ReactionService', () => {
 		test('ローカル限定カスタム絵文字はリモートノートへのリアクションではハートにフォールバックする', async () => {
 			const inserted: Array<{ reaction: string }> = [];
 			const service = new ReactionService(
+				{
+					transaction: async (callback: (manager: unknown) => Promise<unknown>) => await callback({
+						query: vi.fn().mockResolvedValue(undefined),
+						getRepository: () => ({
+							exists: vi.fn().mockResolvedValue(false),
+							countBy: vi.fn().mockResolvedValue(0),
+							insert: vi.fn(async (record: { reaction: string }) => {
+								inserted.push(record);
+							}),
+						}),
+					}),
+				} as never,
 				{ enableReactionsBuffering: false, enableChartsForRemoteUser: false, mediaSilencedHosts: [] } as never,
 				{ findOneBy: vi.fn().mockResolvedValue({ id: 'remote-user', host: 'remote.example' }) } as never,
 				{
@@ -152,11 +164,7 @@ describe('ReactionService', () => {
 						}),
 					}),
 				} as never,
-				{
-					insert: vi.fn(async (record: { reaction: string }) => {
-						inserted.push(record);
-					}),
-				} as never,
+				{} as never,
 				{ findOne: vi.fn() } as never,
 				{ host: 'misskey.local' } as never,
 				{ toPunyNullable: (host: string | null) => host, isMediaSilencedHost: () => false } as never,
@@ -171,7 +179,7 @@ describe('ReactionService', () => {
 						}]])),
 					},
 				} as never,
-				{ getUserRoles: vi.fn() } as never,
+				{ getUserRoles: vi.fn().mockResolvedValue([]), getUserPolicies: vi.fn().mockResolvedValue({ reactionsPerNoteLimit: 5 }) } as never,
 				{ isLocalUser: (user: { host: string | null }) => user.host == null } as never,
 				{ isVisibleForMe: vi.fn().mockResolvedValue(true) } as never,
 				{ checkBlocked: vi.fn().mockResolvedValue(false) } as never,
@@ -215,6 +223,105 @@ describe('ReactionService', () => {
 			);
 
 			assert.strictEqual(inserted[0].reaction, '❤');
+		});
+	});
+
+	describe('resolveReactionForDeletion', () => {
+		function resolve(reaction: string, userHost: string | null): string {
+			const service = {
+				utilityService: { toPuny: (host: string) => host },
+				config: { host: 'misskey.local' },
+			};
+			const method = (ReactionService.prototype as unknown as {
+				resolveReactionForDeletion: (reaction: string, userHost: string | null) => string;
+			}).resolveReactionForDeletion;
+			return method.call(service, reaction, userHost);
+		}
+
+		test('リモートユーザーのホストなしカスタム絵文字は送信者ホスト付きで削除する', () => {
+			assert.strictEqual(resolve(':custom:', 'remote.example'), ':custom@remote.example:');
+		});
+
+		test('ローカルユーザーのホストなしカスタム絵文字はローカル形式のまま削除する', () => {
+			assert.strictEqual(resolve(':custom:', null), ':custom:');
+		});
+
+		test('ホスト付きカスタム絵文字はそのホストのまま削除する', () => {
+			assert.strictEqual(resolve(':custom@remote.example:', null), ':custom@remote.example:');
+		});
+
+		test('ポート付きリモートホストは空ホストへ変換しない', () => {
+			assert.strictEqual(resolve(':custom:', 'remote.example:3000'), ':custom@remote.example:3000:');
+		});
+	});
+
+	describe('federateDeletedReactions', () => {
+		function createHarness(remainingReactions: Array<{ id: string; reaction: string }>) {
+			const deliveries: Array<{ content: any; hosts: string[] }> = [];
+			const service = {
+				getReactionRecipientHosts: vi.fn().mockResolvedValue(['capable.example', 'legacy.example']),
+				splitReactionRecipientHostsByCapability: vi.fn().mockResolvedValue({
+					capableHosts: ['capable.example'],
+					legacyHosts: ['legacy.example'],
+				}),
+				deliverReactionActivityToHosts: vi.fn(async (_user: unknown, _note: unknown, content: unknown, hosts: string[]) => {
+					deliveries.push({ content, hosts });
+				}),
+				noteReactionsRepository: {
+					find: vi.fn().mockResolvedValue(remainingReactions),
+				},
+				apRendererService: {
+					addContext: (content: unknown) => content,
+					renderLike: vi.fn(async (reaction: { id: string; reaction: string }) => ({
+						type: 'Like',
+						id: reaction.id,
+						reaction: reaction.reaction,
+					})),
+					renderUndo: vi.fn((object: unknown) => ({
+						type: 'Undo',
+						object,
+					})),
+				},
+			};
+
+			return { deliveries, service };
+		}
+
+		const user = { id: 'local-user', host: null };
+		const note = { id: 'note', userHost: 'remote.example' };
+		const deletedReaction = { id: 'deleted-reaction', reaction: '🩷' };
+
+		async function callFederateDeletedReactions(service: unknown, deletedReactions = [deletedReaction]) {
+			const method = (ReactionService.prototype as unknown as {
+				federateDeletedReactions: (user: unknown, note: unknown, deletedReactions: unknown[]) => Promise<void>;
+			}).federateDeletedReactions;
+			await method.call(service, user, note, deletedReactions);
+		}
+
+		test('残リアクションがあるときcapableにはUndo・legacyにはreplacement Likeを送る', async () => {
+			const { deliveries, service } = createHarness([{ id: 'remaining-reaction', reaction: '🎉' }]);
+
+			await callFederateDeletedReactions(service);
+
+			assert.strictEqual(deliveries.length, 2);
+			assert.deepStrictEqual(deliveries[0].hosts, ['capable.example']);
+			assert.strictEqual(deliveries[0].content.type, 'Undo');
+			assert.strictEqual(deliveries[0].content.object.reaction, '🩷');
+			assert.deepStrictEqual(deliveries[1].hosts, ['legacy.example']);
+			assert.strictEqual(deliveries[1].content.type, 'Like');
+			assert.strictEqual(deliveries[1].content.reaction, '🎉');
+		});
+
+		test('残リアクションがないときlegacyにもUndoを送る', async () => {
+			const { deliveries, service } = createHarness([]);
+
+			await callFederateDeletedReactions(service);
+
+			assert.strictEqual(deliveries.length, 2);
+			assert.deepStrictEqual(deliveries[0].hosts, ['capable.example']);
+			assert.strictEqual(deliveries[0].content.type, 'Undo');
+			assert.deepStrictEqual(deliveries[1].hosts, ['legacy.example']);
+			assert.strictEqual(deliveries[1].content.type, 'Undo');
 		});
 	});
 });

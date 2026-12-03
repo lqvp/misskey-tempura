@@ -197,6 +197,22 @@ export class ApInboxService {
 		return 'ok';
 	}
 
+	private extractReaction(activity: ILike): string | undefined {
+		let reaction = activity._misskey_reaction ?? activity.content ?? activity.name;
+
+		// tempuraはcontentにホスト付き、_misskey_reactionに本家互換のホストなしを入れる。
+		// 同名カスタム絵文字のペアのときだけホスト付きを採用する。
+		if (activity._misskey_reaction != null && activity.content != null) {
+			const misskeyCustom = activity._misskey_reaction.match(decodeCustomEmojiRegexp);
+			const contentCustom = activity.content.match(decodeCustomEmojiRegexp);
+			if (misskeyCustom?.[1] === contentCustom?.[1] && misskeyCustom?.[2] == null && contentCustom?.[2] != null) {
+				reaction = activity.content;
+			}
+		}
+
+		return reaction ?? undefined;
+	}
+
 	@bindThis
 	private async like(actor: MiRemoteUser, activity: ILike): Promise<string> {
 		const targetUri = getApId(activity.object);
@@ -207,23 +223,13 @@ export class ApInboxService {
 		await this.apNoteService.extractEmojis(activity.tag ?? [], actor.host).catch(() => null);
 
 		try {
-			let reaction = activity._misskey_reaction ?? activity.content ?? activity.name;
-
-			// tempuraはcontentにホスト付き、_misskey_reactionに本家互換のホストなしを入れる。
-			// 同名カスタム絵文字のペアのときだけホスト付きを採用する。
-			if (activity._misskey_reaction != null && activity.content != null) {
-				const misskeyCustom = activity._misskey_reaction.match(decodeCustomEmojiRegexp);
-				const contentCustom = activity.content.match(decodeCustomEmojiRegexp);
-				if (misskeyCustom?.[1] === contentCustom?.[1] && misskeyCustom?.[2] == null && contentCustom?.[2] != null) {
-					reaction = activity.content;
-				}
-			}
-
-			await this.reactionService.create(actor, note, reaction);
+			await this.reactionService.create(actor, note, this.extractReaction(activity));
 			return 'ok';
 		} catch (err) {
 			if (err instanceof IdentifiableError && err.id === '51c42bb4-931a-456b-bff7-e5a8a70dd298') {
 				return 'skip: already reacted';
+			} else if (err instanceof IdentifiableError && err.id === '861849e9-da09-4f9c-8d78-1ca4a979fba8') {
+				return 'skip: too many reactions';
 			} else {
 				throw err;
 			}
@@ -812,7 +818,7 @@ export class ApInboxService {
 		const note = await this.apNoteService.fetchNote(targetUri);
 		if (!note) return `skip: target note not found ${targetUri}`;
 
-		await this.reactionService.delete(actor, note).catch(e => {
+		await this.reactionService.delete(actor, note, this.extractReaction(activity)).catch(e => {
 			if (e.id === '60527ec9-b4cb-4a88-a6bd-32d3ad26817d') return;
 			throw e;
 		});
