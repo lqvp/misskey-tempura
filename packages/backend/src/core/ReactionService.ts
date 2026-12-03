@@ -193,6 +193,22 @@ export class ReactionService {
 		return reaction;
 	}
 
+	private resolveReactionForDeletion(_reaction?: string | null): string {
+		const reaction = _reaction ?? FALLBACK;
+		const custom = reaction.match(decodeCustomEmojiRegexp);
+
+		if (custom) {
+			const name = custom[1];
+			const declaredHost = custom[2];
+			if (declaredHost == null || declaredHost === '.' || this.utilityService.toPuny(declaredHost) === this.utilityService.toPuny(this.config.host)) {
+				return `:${name}:`;
+			}
+			return `:${name}@${this.utilityService.toPuny(declaredHost)}:`;
+		}
+
+		return this.normalize(reaction);
+	}
+
 	private async getReactionRecipientHosts(user: { id: MiUser['id'] }, note: MiNote): Promise<string[]> {
 		const hosts = new Set<string>();
 
@@ -436,7 +452,7 @@ export class ReactionService {
 
 	@bindThis
 	public async delete(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, _reaction?: string | null) {
-		const reaction = await this.resolveReaction(user, note, _reaction);
+		const reaction = this.resolveReactionForDeletion(_reaction);
 
 		if (/['\\]/.test(reaction)) {
 			throw new IdentifiableError('ea07adfd-4fe2-4075-b8cd-b2403944516e', 'Invalid reaction.');
