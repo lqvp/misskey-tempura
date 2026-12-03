@@ -81,7 +81,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			// admin/show-user と同じく、管理者の情報は管理者にだけ見せる
-			if (await this.roleService.isAdministrator(user) && !await this.roleService.isAdministrator(me)) {
+			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'inspectUser')) {
 				throw new ApiError(meta.errors.cannotShowAdministrator);
 			}
 

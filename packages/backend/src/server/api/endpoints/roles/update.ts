@@ -10,6 +10,7 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { RoleService } from '@/core/RoleService.js';
+import { getCommunityRoleEditRejection } from '@/core/RoleAuthorizationPolicy.js';
 
 export const meta = {
 	tags: ['role'],
@@ -79,16 +80,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.noSuchRole);
 			}
 
-			if (role.permissionGroup !== 'Community') {
+			const rejection = getCommunityRoleEditRejection(role, me.id, await this.roleService.getModerationTier(me));
+			if (rejection === 'notCommunityRole') {
 				throw new ApiError(meta.errors.accessDenied);
 			}
-
-			if (role.userId == null) {
-				// 管理者が作成した Community ロール（userId = null）は管理者のみ編集できる
-				if (!await this.roleService.isAdministrator(me)) {
-					throw new ApiError(meta.errors.notOwnerOrpermissionDenied);
-				}
-			} else if (role.userId !== me.id) {
+			if (rejection === 'notOwnerOrAdministrator') {
 				throw new ApiError(meta.errors.notOwnerOrpermissionDenied);
 			}
 
