@@ -102,11 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div> -->
 	<footer ref="footerEl" :class="$style.footer">
 		<div :class="$style.footerLeft">
-			<template v-for="item in normalizedPostFormActions">
-				<button v-if="!bottomItemActionDef[item].hide" :key="item" v-tooltip="bottomItemDef[item].title" class="_button" :class="[$style.footerButton, { [$style.footerButtonActive]: bottomItemActionDef[item].active }]" v-on="bottomItemActionDef[item].action ? { click: bottomItemActionDef[item].action } : {}">
-					<i class="ti" :class="bottomItemDef[item].icon"></i>
-				</button>
-			</template>
+			<MkPostFormFooterActions :actions="normalizedPostFormActions" :actionRegistry="footerActionRegistry" :buttonClass="$style.footerButton" :activeButtonClass="$style.footerButtonActive"/>
 		</div>
 		<div :class="$style.footerRight">
 			<button v-tooltip="i18n.ts.emoji" :class="['_button', $style.footerButton]" @click="insertEmoji"><i class="ti ti-mood-happy"></i></button>
@@ -119,7 +115,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, nextTick, onMounted, defineAsyncComponent, provide, shallowRef, ref, computed, reactive, useTemplateRef, onUnmounted, onBeforeUnmount } from 'vue';
+import { watch, nextTick, onMounted, defineAsyncComponent, provide, shallowRef, ref, computed, useTemplateRef, onUnmounted, onBeforeUnmount } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import insertTextAtCursor from 'insert-text-at-cursor';
@@ -132,7 +128,6 @@ import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import type { DeleteScheduleEditorModelValue } from '@/components/MkDeleteScheduleEditor.vue';
-import type { DeliveryTargetEditorModelValue } from '@/components/MkDeliveryTargetEditor.vue';
 import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
@@ -159,7 +154,6 @@ import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
-import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
 import { transformTextWithLLM } from '@/utility/tempura-script/text-transformations.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
@@ -170,6 +164,11 @@ import { useUploader } from '@/composables/use-uploader.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
 import MkVisibilityColoring from '@/components/MkVisibilityColoring.vue';
+import MkPostFormFooterActions from '@/components/MkPostFormFooterActions.vue';
+import { usePostFormDeliveryTargets } from '@/composables/use-post-form-delivery-targets.js';
+import { usePostFormFooterActions } from '@/composables/use-post-form-footer-actions.js';
+import { usePostFormScheduledNoteDelete } from '@/composables/use-post-form-scheduled-note-delete.js';
+import { usePostFormVisibility } from '@/composables/use-post-form-visibility.js';
 
 const $i = ensureSignin();
 
@@ -212,19 +211,13 @@ const posted = ref(false);
 const text = ref(props.initialText ?? '');
 const files = ref(props.initialFiles ?? []);
 const poll = ref<PollEditorModelValue | null>(null);
-const scheduledNoteDelete = ref<DeleteScheduleEditorModelValue | null>(prefer.s.defaultScheduledNoteDelete ? { deleteAt: null, deleteAfter: prefer.s.defaultScheduledNoteDeleteTime, isValid: true, isScheduledForPrivate: false } : null);
+const { scheduledNoteDelete, isScheduledNoteDeleteValid, toggleScheduledNoteDelete } = usePostFormScheduledNoteDelete();
 const useCw = ref<boolean>(!!props.initialCw);
 const showPreview = ref(store.s.showPreview);
 watch(showPreview, () => store.set('showPreview', showPreview.value));
 const showAddMfmFunction = ref(prefer.s.enableQuickAddMfmFunction);
 watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showAddMfmFunction.value));
 const cw = ref<string | null>(props.initialCw ?? null);
-const localOnly = ref(props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly));
-const visibility = ref(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
-const visibleUsers = ref<Misskey.entities.UserLite[]>([]);
-if (props.initialVisibleUsers) {
-	props.initialVisibleUsers.forEach(u => pushVisibleUser(u));
-}
 const reactionAcceptance = ref(store.s.reactionAcceptance);
 const scheduledAt = ref<number | null>(null);
 const draghover = ref(false);
@@ -235,17 +228,45 @@ const imeText = ref('');
 const showingOptions = ref(false);
 const textAreaReadOnly = ref(false);
 const justEndedComposition = ref(false);
-const deliveryTargets = ref<DeliveryTargetEditorModelValue | null>(null);
 
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(props.renote);
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(props.reply);
 const targetChannel = shallowRef(props.channel);
 
+const {
+	visibility,
+	localOnly,
+	visibleUsers,
+	pushVisibleUser,
+	addVisibleUser,
+	removeVisibleUser,
+	applyInitialVisibilityContext,
+	setVisibility,
+	toggleLocalOnly,
+} = usePostFormVisibility({
+	initialVisibility: props.initialVisibility,
+	initialLocalOnly: props.initialLocalOnly,
+	initialVisibleUsers: props.initialVisibleUsers,
+	specified: props.specified,
+	replyTargetNote,
+	targetChannel,
+	visibilityButton,
+	text,
+	mock: props.mock,
+});
+
+const {
+	deliveryTargets,
+	deliverySummary,
+	postableDeliveryTargets,
+	openDeliveryTargetsDialog,
+	disposeDeliveryTargetsDialog,
+} = usePostFormDeliveryTargets();
+
 const serverDraftId = ref<string | null>(null);
 
 const dontShowOnLtl = computed(() => visibility.value === 'public_non_ltl');
 const postFormActions = getPluginHandlers('post_form_action');
-const normalizedPostFormActions = computed(() => normalizePostFormActions(prefer.r.postFormActions.value));
 
 let textAutocomplete: Autocomplete | null = null;
 let cwAutocomplete: Autocomplete | null = null;
@@ -328,7 +349,7 @@ const maxCwTextLength = 100;
 
 const canPost = computed((): boolean => {
 	return !props.mock && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
-		(scheduledNoteDelete.value == null || scheduledNoteDelete.value.isValid) &&
+		isScheduledNoteDeleteValid.value &&
 		(
 			1 <= textLength.value ||
 			1 <= files.value.length ||
@@ -355,58 +376,33 @@ const withHashtags = store.model('postFormWithHashtags');
 const hashtags = store.model('postFormHashtags');
 const openaiToken = prefer.model('openaiToken');
 
-const bottomItemActionDef: Record<keyof typeof bottomItemDef, {
-	hide?: boolean;
-	active?: any;
-	action?: any;
-}> = reactive({
-	attachFileUpload: {
-		action: postFormFileUpload,
-	},
-	attachFileFromDrive: {
-		action: chooseFileFromDrive,
-	},
-	poll: {
-		active: poll,
-		action: togglePoll,
-	},
-	scheduledNoteDelete: {
-		active: scheduledNoteDelete,
-		action: toggleScheduledNoteDelete,
-	},
-	useCw: {
-		active: useCw,
-		action: () => useCw.value = !useCw.value,
-	},
-	mention: {
-		action: insertMention,
-	},
-	hashtags: {
-		active: withHashtags,
-		action: () => withHashtags.value = !withHashtags.value,
-	},
-	plugins: {
-		hide: postFormActions.length === 0,
-		action: showActions,
-	},
-	addMfmFunction: {
-		hide: computed(() => !showAddMfmFunction.value),
-		action: insertMfmFunction,
-	},
-	clearPost: {
-		action: clear,
-	},
-	notesTransformation: {
-		hide: computed(() => !($i.policies.canUseGeminiLLMAPI || openaiToken.value)),
-		action: () => {
+const { actions: normalizedPostFormActions, registry: footerActionRegistry } = usePostFormFooterActions({
+	poll,
+	scheduledNoteDelete,
+	useCw,
+	withHashtags,
+	showAddMfmFunction,
+	deliveryTargets,
+	configuredActions: prefer.r.postFormActions,
+	pluginActions: postFormActions,
+	canUseLlm: computed(() => Boolean($i.policies.canUseGeminiLLMAPI || openaiToken.value)),
+	handlers: {
+		attachFileUpload: postFormFileUpload,
+		attachFileFromDrive: chooseFileFromDrive,
+		togglePoll,
+		toggleScheduledNoteDelete,
+		toggleCw: () => useCw.value = !useCw.value,
+		insertMention,
+		toggleHashtags: () => withHashtags.value = !withHashtags.value,
+		showPluginActions: showActions,
+		insertMfmFunction,
+		clearPost: clear,
+		transformTextWithLlm: () => {
 			transformTextWithLLM(text.value, (newText: string) => {
 				text.value = newText;
 			});
 		},
-	},
-	deliveryTargets: {
-		active: deliveryTargets,
-		action: openDeliveryTargetsDialog,
+		openDeliveryTargetsDialog,
 	},
 });
 
@@ -454,56 +450,7 @@ if (replyTargetNote.value && replyTargetNote.value.text != null) {
 	}
 }
 
-if ($i.isSilenced && visibility.value === 'public') {
-	visibility.value = 'home';
-}
-
-if (targetChannel.value) {
-	visibility.value = 'public';
-	localOnly.value = true; // TODO: チャンネルが連合するようになった折には消す
-}
-
-// 公開以外へのリプライ時は元の公開範囲を引き継ぐ
-if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTargetNote.value.visibility)) {
-	if (replyTargetNote.value.visibility === 'home' && visibility.value === 'followers') {
-		visibility.value = 'followers';
-	} else if (['home', 'followers'].includes(replyTargetNote.value.visibility) && visibility.value === 'specified') {
-		visibility.value = 'specified';
-	} else {
-		visibility.value = replyTargetNote.value.visibility;
-	}
-
-	if (visibility.value === 'specified') {
-		if (replyTargetNote.value.visibleUserIds) {
-			misskeyApi('users/show', {
-				userIds: replyTargetNote.value.visibleUserIds.filter(uid => uid !== $i.id && uid !== replyTargetNote.value?.userId),
-			}).then(users => {
-				users.forEach(u => pushVisibleUser(u));
-			});
-		}
-
-		if (replyTargetNote.value.userId !== $i.id) {
-			pushVisibleUser(replyTargetNote.value.user);
-		}
-	}
-}
-
-// #region semi-public note
-// セミパブリックノートへのリプライは元の公開範囲を引き継ぐ
-if (props.reply && props.reply.dontShowOnLtl === true && $i.policies.canPublicNonLtlNote) {
-	visibility.value = 'public_non_ltl';
-}
-
-// 自身のセミパブリックノートへのリプライである場合かつパブリック投稿へのリプライでセミパブリック投稿にする
-if (props.reply && props.reply.visibility === 'public' && props.reply.reply?.userId === $i.id && props.reply.reply.dontShowOnLtl === true) {
-	visibility.value = 'public_non_ltl';
-}
-// #endregion
-
-if (props.specified) {
-	visibility.value = 'specified';
-	pushVisibleUser(props.specified);
-}
+applyInitialVisibilityContext();
 
 // keep cw when reply
 if (prefer.s.keepCw && replyTargetNote.value && replyTargetNote.value.cw) {
@@ -563,58 +510,6 @@ function togglePoll() {
 		};
 	}
 }
-
-function toggleScheduledNoteDelete() {
-	if (scheduledNoteDelete.value) {
-		scheduledNoteDelete.value = null;
-	} else {
-		scheduledNoteDelete.value = {
-			deleteAt: null,
-			deleteAfter: prefer.s.defaultScheduledNoteDeleteTime,
-			isScheduledForPrivate: false,
-			isValid: true,
-		};
-	}
-}
-
-let disposeDeliveryTargetsDialog: (() => void) | null = null;
-
-function openDeliveryTargetsDialog() {
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkDeliveryTargetEditorDialog.vue')), {
-		modelValue: deliveryTargets.value ?? {
-			mode: 'include',
-			hosts: [],
-		},
-	}, {
-		'update:modelValue': v => {
-			deliveryTargets.value = v;
-		},
-		destroyed: () => {
-			deliveryTargets.value = null;
-		},
-		closed: () => {
-			dispose();
-			if (disposeDeliveryTargetsDialog === dispose) disposeDeliveryTargetsDialog = null;
-		},
-	});
-	disposeDeliveryTargetsDialog = dispose;
-}
-
-const deliverySummary = computed<{ mode: 'include' | 'exclude'; base: string; host: string; suffix: string } | null>(() => {
-	const dt = deliveryTargets.value;
-	if (dt == null) return null;
-	const count = dt.hosts.length;
-	const base = dt.mode === 'include'
-		? i18n.tsx._deliveryTargetControl.deliverySummaryInclude({ count })
-		: i18n.tsx._deliveryTargetControl.deliverySummaryExclude({ count });
-	if (count === 0) return { mode: dt.mode, base, host: '', suffix: '' };
-	return {
-		mode: dt.mode,
-		base: `${base}（`,
-		host: dt.hosts[0],
-		suffix: count === 1 ? '）' : ` ${i18n.tsx._deliveryTargetControl.andMore({ count: count - 1 })}）`,
-	};
-});
 
 function addTag(tag: string) {
 	if (textareaEl.value == null) return;
@@ -679,75 +574,6 @@ function updateFileSensitive(file: Misskey.entities.DriveFile, isSensitive: bool
 
 function updateFileName(file: Misskey.entities.DriveFile, name: Misskey.entities.DriveFile['name']) {
 	files.value[files.value.findIndex(x => x.id === file.id)].name = name;
-}
-
-function setVisibility() {
-	if (targetChannel.value) {
-		visibility.value = 'public';
-		localOnly.value = true; // TODO: チャンネルが連合するようになった折には消す
-		return;
-	}
-
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkVisibilityPicker.vue')), {
-		currentVisibility: visibility.value,
-		isSilenced: $i.isSilenced,
-		anchorElement: visibilityButton.value,
-		isPublicNonLtlRestrected: $i.policies.canPublicNonLtlNote !== true || props.mock,
-		...(replyTargetNote.value ? { isReplyVisibilitySpecified: replyTargetNote.value.visibility === 'specified' } : {}),
-	}, {
-		changeVisibility: v => {
-			visibility.value = v;
-			if (prefer.s.rememberNoteVisibility) {
-				store.set('visibility', visibility.value);
-			}
-		},
-		closed: () => dispose(),
-	});
-}
-
-async function toggleLocalOnly() {
-	if (targetChannel.value) {
-		visibility.value = 'public';
-		localOnly.value = true; // TODO: チャンネルが連合するようになった折には消す
-		return;
-	}
-
-	const neverShowInfo = miLocalStorage.getItem('neverShowLocalOnlyInfo');
-
-	if (!localOnly.value && neverShowInfo !== 'true') {
-		const confirm = await os.actions({
-			type: 'question',
-			title: i18n.ts.disableFederationConfirm,
-			text: i18n.ts.disableFederationConfirmWarn,
-			actions: [
-				{
-					value: 'yes' as const,
-					text: i18n.ts.disableFederationOk,
-					primary: true,
-				},
-				{
-					value: 'neverShow' as const,
-					text: `${i18n.ts.disableFederationOk} (${i18n.ts.neverShow})`,
-					danger: true,
-				},
-				{
-					value: 'no' as const,
-					text: i18n.ts.cancel,
-				},
-			],
-		});
-		if (confirm.canceled) return;
-		if (confirm.result === 'no') return;
-
-		if (confirm.result === 'neverShow') {
-			miLocalStorage.setItem('neverShowLocalOnlyInfo', 'true');
-		}
-	}
-
-	localOnly.value = !localOnly.value;
-	if (prefer.s.rememberNoteVisibility) {
-		store.set('localOnly', localOnly.value);
-	}
 }
 
 async function toggleReactionAcceptance() {
@@ -850,26 +676,6 @@ function showOtherSettings() {
 	os.popupMenu(menuItems, otherSettingsButton.value);
 }
 //#endregion
-
-function pushVisibleUser(user: Misskey.entities.UserLite) {
-	if (!visibleUsers.value.some(u => u.username === user.username && u.host === user.host)) {
-		visibleUsers.value.push(user);
-	}
-}
-
-function addVisibleUser() {
-	os.selectUser().then(user => {
-		pushVisibleUser(user);
-
-		if (!text.value.toLowerCase().includes(`@${user.username.toLowerCase()}`)) {
-			text.value = `@${Misskey.acct.toString(user)} ${text.value}`;
-		}
-	});
-}
-
-function removeVisibleUser(id: string) {
-	visibleUsers.value = visibleUsers.value.filter(u => u.id !== id);
-}
 
 function clear() {
 	text.value = '';
@@ -1193,7 +999,7 @@ async function post(ev?: PointerEvent) {
 		visibility: visibility.value,
 		visibleUserIds: visibility.value === 'specified' ? visibleUsers.value.map(u => u.id) : undefined,
 		reactionAcceptance: reactionAcceptance.value,
-		deliveryTargets: deliveryTargets.value && !(deliveryTargets.value.mode === 'exclude' && deliveryTargets.value.hosts.length === 0) ? deliveryTargets.value : undefined,
+		deliveryTargets: postableDeliveryTargets.value,
 	};
 
 	if (withHashtags.value && hashtags.value && hashtags.value.trim() !== '') {
@@ -1371,7 +1177,7 @@ async function insertEmoji(ev: PointerEvent) {
 	);
 }
 
-async function insertMfmFunction(ev: PointerEvent) {
+async function insertMfmFunction(ev: MouseEvent) {
 	if (textareaEl.value == null) return;
 	let pos = textareaEl.value.selectionStart ?? 0;
 	let posEnd = textareaEl.value.selectionEnd ?? text.value.length;
@@ -1399,7 +1205,7 @@ async function insertMfmFunction(ev: PointerEvent) {
 	);
 }
 
-function showActions(ev: PointerEvent) {
+function showActions(ev: MouseEvent) {
 	os.popupMenu(postFormActions.map(action => ({
 		text: action.title,
 		action: () => {
@@ -1635,7 +1441,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
 	uploader.abortAll();
-	disposeDeliveryTargetsDialog?.();
+	disposeDeliveryTargetsDialog();
 	if (textAutocomplete) {
 		textAutocomplete.detach();
 	}
