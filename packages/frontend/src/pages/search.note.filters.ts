@@ -93,7 +93,8 @@ type NoteSearchFieldSchema<K extends NoteSearchScalarFilterKey, TApi = NoteSearc
 
 function parseTimestamp(value: string | undefined): number | null {
 	if (!value) return null;
-	const parsedTimestamp = parseInt(value, 10);
+	// Keep radix auto-detection for compatibility with existing shared URLs.
+	const parsedTimestamp = parseInt(value);
 	if (Number.isNaN(parsedTimestamp)) return null;
 	const date = new Date(parsedTimestamp);
 	if (Number.isNaN(date.getTime())) return null;

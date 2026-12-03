@@ -119,6 +119,18 @@ describe('parseNoteSearchQuery', () => {
 		expect(parsed.filters.searchOperator).toBe('unexpected-operator');
 	});
 
+	test('keeps legacy hex timestamp parsing compatible', () => {
+		const parsed = parseNoteSearchQuery({
+			rangeStartAt: '0x10',
+			rangeEndAt: '0x20',
+		}, {
+			noteSearchableScope: 'global',
+		});
+
+		expect(parsed.filters.rangeStartAt).toBe(16);
+		expect(parsed.filters.rangeEndAt).toBe(32);
+	});
+
 	test('keeps datetime-local input conversion minute-precision compatible', () => {
 		const input = '2024-01-01T09:00';
 		const timestamp = noteSearchDatetimeLocalToTimestamp(input);
