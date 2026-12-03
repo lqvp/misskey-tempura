@@ -9,6 +9,7 @@ import type { RolesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { RoleService } from '@/core/RoleService.js';
+import { getCommunityRoleJoinRejection } from '@/core/RoleAuthorizationPolicy.js';
 
 export const meta = {
 	tags: ['role'],
@@ -60,16 +61,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.noSuchRole);
 			}
 
-			if (role.permissionGroup !== 'Community') {
-				throw new ApiError(meta.errors.accessDenied);
-			}
-			if (!role.isPublic) {
-				throw new ApiError(meta.errors.isPrivateRole);
-			}
-
 			const policies = await this.roleService.getUserPolicies(me ? me.id : null);
-			if (!policies.canAddRoles) {
+			const rejection = getCommunityRoleJoinRejection(role, policies.canAddRoles);
+			if (rejection === 'notCommunityRole' || rejection === 'rolePolicyDenied') {
 				throw new ApiError(meta.errors.accessDenied);
+			}
+			if (rejection === 'privateCommunityRole') {
+				throw new ApiError(meta.errors.isPrivateRole);
 			}
 
 			await this.roleService.assign(me.id, role.id, null);
