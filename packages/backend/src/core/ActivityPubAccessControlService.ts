@@ -301,8 +301,8 @@ export class ActivityPubAccessControlService {
 		if (signature == null || claimedHost == null) return null;
 
 		// ブロックしているサーバーのアカウントは取りに行かない
-		const federationHost = normalizeDeliveryTargetHostname(claimedHost);
-		if (federationHost == null || !this.utilityService.isFederationAllowedHost(federationHost)) return null;
+		const federationHostCandidates = [normalizeDeliveryTargetHost(claimedHost), normalizeDeliveryTargetHostname(claimedHost)].filter((x, i, xs): x is string => x != null && xs.indexOf(x) === i);
+		if (!federationHostCandidates.some(candidate => this.utilityService.isFederationAllowedHost(candidate))) return null;
 
 		let signer: Signer | null = await this.apDbResolverService.getAuthUserFromKeyId(signature.keyId);
 		if (signer == null) {
@@ -402,7 +402,8 @@ export class ActivityPubAccessControlService {
 		isQuarantined: boolean;
 		reason?: string;
 	}> {
-		const isBlocked = this.utilityService.isBlockedHost(this.meta.blockedHosts, normalizeDeliveryTargetHostname(host) ?? host);
+		const hostCandidates = [normalizeDeliveryTargetHost(host), normalizeDeliveryTargetHostname(host)].filter((x, i, xs): x is string => x != null && xs.indexOf(x) === i);
+		const isBlocked = hostCandidates.some(candidate => this.utilityService.isBlockedHost(this.meta.blockedHosts, candidate));
 		if (isBlocked) {
 			return { isBlocked: true, isSuspended: false, isQuarantined: false, reason: 'blocked' };
 		}
