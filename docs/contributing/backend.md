@@ -203,3 +203,35 @@ pnpm --filter backend exec typeorm migration:generate -d ormconfig.js -o --esm m
 - ワークスペースにインストール済みの TypeORM CLI を使う。設定ファイルと出力先は `packages/backend/` 基準で解決され、生成ファイルは `packages/backend/migration/` に配置される
 - 作成されたスクリプトは不必要な変更を含むため除去してください
 - `-o` (`--outputJs`) で JS 形式、`--esm` で ESM 形式に生成する。Misskey の既存 migration はすべて ESM JS なので両方のオプションが必要
+
+### マージ済 migration の変更検査
+
+CI (`Check migration history`) と `node scripts/check-shipping.mjs` は、merge-base に既に存在する `packages/backend/migration/*.js` の変更・削除を FAIL にする。新規 migration の追加は許可される。`pnpm --filter backend check-migrations` は schema drift を見る検査なので、この履歴保護とは別に扱う。
+
+単体実行はリポジトリルートから:
+
+```sh
+node scripts/check-migration-history.mjs --base origin/develop
+```
+
+upstream sync、rename、repair などで既存 migration を意図的に変える場合だけ、`.github/migration-history-overrides/<purpose>.json` を同じ PR で新規追加し、操作と理由を記録する。
+
+```json
+{
+	"kind": "upstream-sync",
+	"reason": "upstream commit <sha> が既存 migration の DEFAULT 値を意図的に修正したため、その差分を取り込む",
+	"operations": [
+		{ "operation": "modify", "path": "packages/backend/migration/1729333924409-example.js" }
+	]
+}
+```
+
+- `kind`: `upstream-sync` / `rename` / `repair`
+- `reason`: 参照先や判断が分かる 20 字以上の説明
+- `operations`: `modify` または `delete` と対象 path。`rename` では削除元へ `replacement` を指定し、その移動先 migration を同じ差分で追加する
+
+```json
+{ "operation": "delete", "path": "packages/backend/migration/1700000000000-old.js", "replacement": "packages/backend/migration/1700000000001-new.js" }
+```
+
+override は追加された PR にだけ効果を持つ。merge 後に base branch へ残った override は後続 PR を自動では exempt しないため、必要なら改めて理由付きの override を追加する。実際の変更に使われない override は FAIL になる。

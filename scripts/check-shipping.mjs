@@ -7,7 +7,7 @@
 /**
  * Misskey 変更の完了前検査。
  *
- * 変更ファイル lint、SPDX 自動修正と再検査、locale safety を独立して実行し、
+ * 変更ファイル lint、SPDX 自動修正と再検査、locale safety、migration 履歴保護を独立して実行し、
  * 最後に終了コードを集約する。
  *
  * 使い方:
@@ -16,7 +16,7 @@
  *
  * 終了コード:
  *   0 = 全検査に合格 (lint 対象なしの SKIPPED を含む)
- *   1 = lint / SPDX / locale の違反
+ *   1 = lint / SPDX / locale / migration 履歴の違反
  *   2 = 引数、Git ref、コマンド起動などの理由で検査不能
  */
 
@@ -205,6 +205,23 @@ function runLocaleSafety(changedFiles) {
 }
 
 /**
+ * マージ済み migration の変更・削除がないかを検査する。
+ *
+ * @param {string} base
+ * @param {string} repoRoot
+ * @returns {0 | 1 | 2}
+ */
+function runMigrationHistory(base, repoRoot) {
+	try {
+		return normalizeStatus(runCommand(process.execPath, ['scripts/check-migration-history.mjs', '--base', base], repoRoot));
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error(`Migration history: 検査不能 — ${message}`);
+		return 2;
+	}
+}
+
+/**
  * CLI 引数または環境変数から基準 ref を取り出す。
  *
  * @param {string[]} args
@@ -238,15 +255,17 @@ function main() {
 		const lint = runChangedFileLint(changedFiles, repoRoot);
 		const spdxStatus = runSpdx(base, repoRoot);
 		const localeStatus = runLocaleSafety(changedFiles);
+		const migrationHistoryStatus = runMigrationHistory(base, repoRoot);
 
 		console.log('');
 		console.log('Shipping checks:');
-		console.log(`Lint:          ${lint.summary}`);
-		console.log(`SPDX:          ${spdxStatus === 0 ? 'PASS' : spdxStatus === 1 ? 'FAIL' : 'ERROR'}`);
-		console.log(`Locale safety: ${localeStatus === 0 ? 'PASS' : 'FAIL'}`);
+		console.log(`Lint:              ${lint.summary}`);
+		console.log(`SPDX:              ${spdxStatus === 0 ? 'PASS' : spdxStatus === 1 ? 'FAIL' : 'ERROR'}`);
+		console.log(`Locale safety:     ${localeStatus === 0 ? 'PASS' : 'FAIL'}`);
+		console.log(`Migration history: ${migrationHistoryStatus === 0 ? 'PASS' : migrationHistoryStatus === 1 ? 'FAIL' : 'ERROR'}`);
 
-		if (lint.status === 2 || spdxStatus === 2) return 2;
-		if (lint.status === 1 || spdxStatus === 1 || localeStatus === 1) return 1;
+		if (lint.status === 2 || spdxStatus === 2 || migrationHistoryStatus === 2) return 2;
+		if (lint.status === 1 || spdxStatus === 1 || localeStatus === 1 || migrationHistoryStatus === 1) return 1;
 		return 0;
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);

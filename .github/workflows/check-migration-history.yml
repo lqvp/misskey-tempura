@@ -1,0 +1,38 @@
+name: Check migration history
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - packages/backend/migration/**
+      - .github/migration-history-overrides/**
+      - scripts/check-migration-history*.mjs
+      - scripts/check-shipping.mjs
+      - scripts/lib/git.mjs
+      - .github/workflows/check-migration-history.yml
+
+jobs:
+  migration-history:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: '.node-version'
+
+      - name: Test migration history checker
+        run: node --test scripts/check-migration-history.test.mjs
+
+      - name: Check merged migration mutations
+        env:
+          BASE_NAME: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/${BASE_NAME}:refs/remotes/origin/${BASE_NAME}"
+          node scripts/check-migration-history.mjs --base "origin/${BASE_NAME}"

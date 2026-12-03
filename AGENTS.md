@@ -31,6 +31,7 @@
    - 対象: `packages/backend/migration/{unixMs}-{name}.js` のうち、既に `develop` / `master` にマージされたもの
    - 本番環境で履歴改変が起きると深刻なデータ不整合を引き起こす
    - スキーマ変更が必要な場合は **新しいタイムスタンプで新規ファイル** を作成する (`node -e "console.log(Date.now())"` でタイムスタンプ取得)
+   - upstream sync / rename / repair で意図的に変える場合だけ、同じ PR で `.github/migration-history-overrides/*.json` に kind / reason / operations を記録する。CI と shipping check が既存 migration の変更・削除を検査する
    - 新規 migration は `up()` と `down()` の両方を実装し、`pnpm --filter backend check-migrations` を通すこと (TypeORM schema builder で pending DDL を検出)
 
 ### Git / リポジトリ操作
@@ -84,6 +85,7 @@
 | Backend federation test | `pnpm --filter backend test:fed` |
 | Frontend unit test | `pnpm --filter frontend test` |
 | Migration 差分検査 (pending DDL) | `pnpm --filter backend check-migrations` |
+| Migration 履歴保護 | `node scripts/check-migration-history.mjs --base origin/develop` |
 | `misskey-js` 再生成 (API 変更後必須) | `pnpm build-misskey-js-with-types` |
 | 全体ビルド | `pnpm build` |
 | 開発サーバー (backend + frontend watch) | `pnpm dev` |
