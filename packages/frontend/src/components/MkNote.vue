@@ -339,6 +339,9 @@ function handleMockReaction(reaction: string) {
 		emit('removeReaction', reaction);
 		$appearNote.myReactions = $appearNote.myReactions.filter(x => x !== reaction);
 		$appearNote.myReaction = $appearNote.myReactions.at(-1) ?? null;
+		$appearNote.reactions[reaction] = Math.max(0, ($appearNote.reactions[reaction] ?? 0) - 1);
+		if ($appearNote.reactions[reaction] === 0) delete $appearNote.reactions[reaction];
+		$appearNote.reactionCount = Math.max(0, $appearNote.reactionCount - 1);
 	} else {
 		emit('reaction', reaction);
 		$appearNote.reactions[reaction] = ($appearNote.reactions[reaction] ?? 0) + 1;

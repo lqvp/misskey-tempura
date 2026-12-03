@@ -251,7 +251,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #label>{{ i18n.ts._role._options.reactionsPerNoteLimit }}<span class="_beta">{{ i18n.ts.originalFeature }}</span></template>
 			<template #valueText>{{ valuesModel.reactionsPerNoteLimit }}</template>
 			<template #default="{ disabled }">
-				<MkInput v-model="valuesModel.reactionsPerNoteLimit" type="number" :disabled="disabled">
+				<MkInput v-model="valuesModel.reactionsPerNoteLimit" type="number" :min="0" :max="20" :step="1" :disabled="disabled">
 				</MkInput>
 			</template>
 		</XFolder>

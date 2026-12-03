@@ -73,18 +73,19 @@ function getReactionName(reaction: string, formated = false) {
 const isLocal = computed(() => !props.reaction.match(/@\w/));
 const isAvailable = computed(() => isLocal.value ? true : customEmojisMap.has(getReactionName(props.reaction)));
 
+const isReacted = computed(() => {
+	const myReactions = props.myReactions ?? (props.myReaction ? [props.myReaction] : []);
+	return myReactions.some(myReaction => normalizeReactionForCompare(myReaction) === normalizeReactionForCompare(props.reaction));
+});
+
 const canToggle = computed(() => {
 	if ($i == null) return false;
+	if (isReacted.value) return true;
 	const emoji = customEmojisMap.get(emojiName.value) ?? getUnicodeEmojiOrNull(props.reaction);
 	const permissionTarget = emoji ?? props.reaction;
 	if (!checkReactionPermissions($i, props.note, permissionTarget)) return false;
 
 	return emoji != null || !isLocal.value;
-});
-
-const isReacted = computed(() => {
-	const myReactions = props.myReactions ?? (props.myReaction ? [props.myReaction] : []);
-	return myReactions.some(myReaction => normalizeReactionForCompare(myReaction) === normalizeReactionForCompare(props.reaction));
 });
 
 const canGetInfo = computed(() => props.reaction.includes(':'));
