@@ -38,9 +38,22 @@ export interface OpenAiCompatibleLlmModelHints {
 	capabilities?: unknown;
 }
 
-function normalizeOpenAiCompatibleBaseURL(baseUrl: string | null | undefined): string {
-	const rawBaseURL = baseUrl?.trim() || 'https://api.openai.com/v1';
-	return rawBaseURL.replace(/\/+$/, '');
+function resolveOpenAiCompatibleBaseURL(
+	overriddenBaseUrl: string | null | undefined,
+	serverBaseUrl: string | null,
+	compatibility: 'generation' | 'model-list',
+): string {
+	if (compatibility === 'model-list') {
+		// 既存の notes/llm-models 互換: trim はせず、空文字のユーザー指定だけ
+		// サーバー設定へフォールバックする
+		return (overriddenBaseUrl || serverBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+	}
+
+	// 既存の notes/llm-gen 互換: trim し、空文字ならサーバー設定へは戻らず既定URLへ倒す
+	const rawBaseURL = overriddenBaseUrl != null
+		? overriddenBaseUrl.trim()
+		: (serverBaseUrl?.trim() || '');
+	return (rawBaseURL || 'https://api.openai.com/v1').replace(/\/+$/, '');
 }
 
 /**
@@ -78,7 +91,9 @@ export class OpenAiCompatibleLlmService {
 	}, overrides: {
 		baseUrl?: string | null;
 		apiKey?: string | null;
-	}): OpenAiCompatibleLlmConnectionResolution {
+	}, options: {
+		baseUrlCompatibility?: 'generation' | 'model-list';
+	} = {}): OpenAiCompatibleLlmConnectionResolution {
 		const userSpecified = overrides.baseUrl != null || overrides.apiKey != null;
 		const apiKey = overrides.apiKey != null ? overrides.apiKey
 			: overrides.baseUrl != null ? null
@@ -97,7 +112,7 @@ export class OpenAiCompatibleLlmService {
 			connection: {
 				userSpecified,
 				apiKey,
-				baseURL: normalizeOpenAiCompatibleBaseURL(overrides.baseUrl != null ? overrides.baseUrl : serverSettings.serverOpenAIBaseURL),
+				baseURL: resolveOpenAiCompatibleBaseURL(overrides.baseUrl, serverSettings.serverOpenAIBaseURL, options.baseUrlCompatibility ?? 'generation'),
 			},
 		};
 	}

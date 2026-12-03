@@ -71,4 +71,45 @@ describe('OpenAiCompatibleLlmService.resolveConnection', () => {
 			},
 		});
 	});
+	test('model-list compatibility preserves the legacy untrimmed baseUrl behavior', () => {
+		const resolution = makeService().resolveConnection({
+			serverOpenAIBaseURL: 'https://server-llm.example.com/v1',
+			serverOpenAIApiKey: 'server-key',
+		}, {
+			baseUrl: ' https://user-llm.example.com/v1/',
+			apiKey: 'user-key',
+		}, {
+			baseUrlCompatibility: 'model-list',
+		});
+
+		expect(resolution).toEqual({
+			ok: true,
+			connection: {
+				userSpecified: true,
+				apiKey: 'user-key',
+				baseURL: ' https://user-llm.example.com/v1',
+			},
+		});
+	});
+
+	test('model-list compatibility falls back from an empty user baseUrl to the server baseUrl', () => {
+		const resolution = makeService().resolveConnection({
+			serverOpenAIBaseURL: 'https://server-llm.example.com/v1',
+			serverOpenAIApiKey: 'server-key',
+		}, {
+			baseUrl: '',
+			apiKey: 'user-key',
+		}, {
+			baseUrlCompatibility: 'model-list',
+		});
+
+		expect(resolution).toEqual({
+			ok: true,
+			connection: {
+				userSpecified: true,
+				apiKey: 'user-key',
+				baseURL: 'https://server-llm.example.com/v1',
+			},
+		});
+	});
 });
