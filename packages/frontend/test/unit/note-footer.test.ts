@@ -6,6 +6,8 @@
 import { describe, test, assert } from 'vitest';
 import type * as Misskey from 'misskey-js';
 import { getConfigurableNoteFooterActions, getEffectiveNoteFooterActions, isNoteFooterMenuActionAvailable, normalizeNoteFooterActions } from '@/utility/note-footer.js';
+import { getNoteMenuActionPresentation, isNoteMenuActionVisible } from '@/utility/note-menu-action-registry.js';
+import { i18n } from '@/i18n.js';
 
 describe('note-footer', () => {
 	test('normalizes invalid and duplicated actions', () => {
@@ -79,5 +81,57 @@ describe('note-footer', () => {
 
 	test('drops actions that are not valid note footer buttons', () => {
 		assert.deepEqual(normalizeNoteFooterActions(['reply', 'share', 'unclip', 'user', 'channel', 'removeFromAntenna', 'quote']), ['reply', 'quote']);
+	});
+
+	test('keeps surface-specific quote availability in the shared registry', () => {
+		const note = {
+			userId: 'other-user',
+			visibility: 'public',
+			files: [],
+		} as unknown as Misskey.entities.Note;
+		const ctx = {
+			note,
+			signedIn: true,
+			userId: 'me',
+			devMode: false,
+			webTranslatorAvailable: false,
+			canUseTranslator: false,
+			translatorAvailable: false,
+			canUseLlm: false,
+			canUseMakePrivate: false,
+			directRenote: false,
+		};
+
+		assert.isTrue(isNoteMenuActionVisible('quote', ctx, 'footer'));
+		assert.isFalse(isNoteMenuActionVisible('quote', ctx, 'menu'));
+		assert.isTrue(isNoteMenuActionVisible('quote', { ...ctx, directRenote: true }, 'menu'));
+	});
+
+	test('keeps signed-out copyNoteId menu compatibility in the shared registry', () => {
+		const note = {
+			userId: 'other-user',
+			visibility: 'public',
+			files: [],
+		} as unknown as Misskey.entities.Note;
+		const ctx = {
+			note,
+			signedIn: false,
+			devMode: true,
+			webTranslatorAvailable: false,
+			canUseTranslator: false,
+			translatorAvailable: false,
+			canUseLlm: false,
+			canUseMakePrivate: false,
+		};
+
+		assert.isTrue(isNoteMenuActionVisible('copyNoteId', ctx, 'menu'));
+		assert.isFalse(isNoteMenuActionVisible('copyNoteId', ctx, 'footer'));
+	});
+
+	test('uses registry presentations for footer state labels', () => {
+		assert.equal(getNoteMenuActionPresentation('favorite', 'footer', {}).title, i18n.ts.favoriteToggle);
+		assert.equal(getNoteMenuActionPresentation('favorite', 'footer', { isFavorited: true }).title, i18n.ts.unfavorite);
+		assert.equal(getNoteMenuActionPresentation('favorite', 'footer', { isFavorited: false }).title, i18n.ts.favorite);
+		assert.equal(getNoteMenuActionPresentation('pin', 'menu', { isPinned: true }).title, i18n.ts.unpin);
 	});
 });

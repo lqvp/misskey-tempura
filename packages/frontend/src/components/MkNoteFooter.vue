@@ -58,6 +58,7 @@ import number from '@/filters/number.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useGlobalEvent } from '@/events.js';
 import { getEffectiveNoteFooterActions, isNoteFooterMenuActionAvailable, isNoteFooterMenuActionKey, noteFooterItemDef } from '@/utility/note-footer.js';
+import { getNoteMenuActionPresentation } from '@/utility/note-menu-action-registry.js';
 import type { NoteFooterActionKey } from '@/utility/note-footer.js';
 import type { ReactiveNoteData } from '@/composables/use-note-capture.js';
 
@@ -172,21 +173,17 @@ useGlobalEvent('noteThreadMuteChanged', (noteId, muted) => {
 	}
 });
 
+function getMenuActionPresentation(action: NoteFooterActionKey) {
+	if (!isNoteFooterMenuActionKey(action)) return noteFooterItemDef[action];
+	return getNoteMenuActionPresentation(action, 'footer', noteState.value ?? {});
+}
+
 function getMenuActionTitle(action: NoteFooterActionKey): string {
-	if (action === 'favorite') {
-		if (noteState.value?.isFavorited) return i18n.ts.unfavorite;
-		if (noteState.value?.isFavorited == null) return i18n.ts.favoriteToggle;
-	}
-	if (action === 'muteThread') {
-		if (noteState.value?.isMutedThread) return i18n.ts.unmuteThread;
-		if (noteState.value?.isMutedThread == null) return i18n.ts.muteThreadToggle;
-	}
-	return noteFooterItemDef[action].title;
+	return getMenuActionPresentation(action).title;
 }
 
 function getMenuActionIcon(action: NoteFooterActionKey): string {
-	if (action === 'favorite' && noteState.value?.isFavorited) return 'ti-star-off';
-	return noteFooterItemDef[action].icon;
+	return getMenuActionPresentation(action).icon;
 }
 
 function registerButtonRef(action: NoteFooterActionKey, el: unknown) {
