@@ -4,11 +4,15 @@
  */
 
 import { prefer } from '@/preferences.js';
+import { SnapshotDiffTracker } from './snapshot-diff-tracker.js';
 
 const MAX_RECENT_ALERTS = 100;
 
 class NotificationThrottle {
-	private readonly recentAlerts = new Map<string, number>();
+	private readonly recentAlerts = new SnapshotDiffTracker({
+		maxEntries: MAX_RECENT_ALERTS,
+		expireAtTtl: true,
+	});
 
 	public isThrottled(eventId: string, now = Date.now()): boolean {
 		if (!eventId) return false;
@@ -16,32 +20,25 @@ class NotificationThrottle {
 		const throttleMs = this.windowMs();
 		if (throttleMs <= 0) return false;
 
-		const lastTime = this.recentAlerts.get(eventId);
-		if (lastTime != null && now - lastTime < throttleMs) return true;
+		const existing = this.recentAlerts.get(eventId);
+		const lastNotifiedAt = existing?.lastNotifiedAt ?? existing?.updatedAt;
+		if (lastNotifiedAt != null && now - lastNotifiedAt < throttleMs) return true;
 
-		this.recentAlerts.set(eventId, now);
-		this.prune(now, throttleMs);
+		if (existing == null) {
+			this.recentAlerts.record({ key: eventId, signature: 'notified', state: {} }, now);
+		}
+		this.recentAlerts.markNotified(eventId, now, { touchUpdatedAt: true });
+		this.recentAlerts.prune(now, throttleMs);
 		return false;
 	}
 
 	public reset(): void {
-		this.recentAlerts.clear();
+		this.recentAlerts.reset();
 	}
 
 	private windowMs(): number {
 		const seconds = prefer.s.earthquakeWarningThrottleTime ?? 60;
 		return Math.max(0, Number(seconds) || 0) * 1000;
-	}
-
-	private prune(now: number, throttleMs: number): void {
-		for (const [key, timestamp] of this.recentAlerts) {
-			if (now - timestamp >= throttleMs) this.recentAlerts.delete(key);
-		}
-		while (this.recentAlerts.size > MAX_RECENT_ALERTS) {
-			const oldestKey = this.recentAlerts.keys().next().value;
-			if (oldestKey == null) break;
-			this.recentAlerts.delete(oldestKey);
-		}
 	}
 }
 

@@ -18,6 +18,7 @@ import type { MiUserPublickey } from '@/models/UserPublickey.js';
 import { bindThis } from '@/decorators.js';
 import type Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { createDeliveryTargetPolicy, normalizeDeliveryTargetHost, normalizeDeliveryTargetHostname, normalizeDeliveryTargetHostFromUrl } from '@/misc/delivery-targets.js';
 import type { MiNote } from '@/models/Note.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 
@@ -53,7 +54,7 @@ export class ActivityPubAccessControlService {
 		// Friendica
 		/friendica-[\d.]+\s+\(https?:\/\/([^/\)]+)/i,
 		// Generic ActivityPub pattern: contains hostname (厳密化)
-		/https?:\/\/([a-zA-Z0-9.-]+[a-zA-Z0-9])/i,
+		/https?:\/\/([^\/\s\)?#]+)/i,
 	];
 
 	// checkAccess と checkNoteAccess が同じリクエストで呼ばれるので、解析と検証の結果をリクエストごとに使い回す
@@ -94,20 +95,17 @@ export class ActivityPubAccessControlService {
 
 	@bindThis
 	public async checkNoteAccess(note: MiNote, request: FastifyRequest): Promise<boolean> {
-		const deliveryTargets = note.deliveryTargets;
-		const hasDeliveryTargets = deliveryTargets != null && Array.isArray(deliveryTargets.hosts);
-		const targetHosts = hasDeliveryTargets ? deliveryTargets.hosts.map(h => this.normalizeHost(h)) : [];
-
+		const deliveryTargetPolicy = createDeliveryTargetPolicy(note.deliveryTargets);
 		const requester = this.getRequester(request);
 
 		// 配送先制御 (include / exclude) が付いたノートへの署名付きリクエストは、
 		// HTTP Signature を検証できなければ拒否する。
 		// そうしないと、除外対象サーバーが keyId や User-Agent を偽って (あるいは検証不能な署名を添えて)
 		// exclude リストをバイパスできてしまう。
-		if (hasDeliveryTargets && requester.signature != null) {
+		if (deliveryTargetPolicy != null && requester.signature != null) {
 			const canFetchSigner = requester.claimedHost != null && (
 				this.meta.allowUnregisteredApSignerVerification
-				|| (deliveryTargets.mode === 'include' && targetHosts.includes(requester.claimedHost))
+				|| (deliveryTargetPolicy.deliveryTargets.mode === 'include' && deliveryTargetPolicy.hosts.has(requester.claimedHost))
 				|| await this.instancesRepository.existsBy({ host: requester.claimedHost })
 			);
 			const verifiedHost = await this.getVerifiedHost(request, canFetchSigner);
@@ -120,11 +118,11 @@ export class ActivityPubAccessControlService {
 				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost}: ${restrictions.reason}`);
 				return false;
 			}
-			if (deliveryTargets.mode === 'include' && !targetHosts.includes(verifiedHost)) {
+			if (deliveryTargetPolicy.deliveryTargets.mode === 'include' && !deliveryTargetPolicy.allowsHost(verifiedHost)) {
 				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost} (not in include list)`);
 				return false;
 			}
-			if (deliveryTargets.mode === 'exclude' && targetHosts.includes(verifiedHost)) {
+			if (deliveryTargetPolicy.deliveryTargets.mode === 'exclude' && !deliveryTargetPolicy.allowsHost(verifiedHost)) {
 				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost} (in exclude list)`);
 				return false;
 			}
@@ -140,7 +138,7 @@ export class ActivityPubAccessControlService {
 				return false;
 			}
 
-			if (hasDeliveryTargets && deliveryTargets.mode !== 'include' && targetHosts.includes(remoteHost)) {
+			if (deliveryTargetPolicy != null && deliveryTargetPolicy.deliveryTargets.mode !== 'include' && !deliveryTargetPolicy.allowsHost(remoteHost)) {
 				this.logger.info(`Access to note ${note.id} denied for ${remoteHost} (in exclude list)`);
 				return false;
 			}
@@ -148,10 +146,10 @@ export class ActivityPubAccessControlService {
 
 		// include リストは「指定したサーバーにだけ見せる」ので、署名を検証できた相手だけ通す。
 		// 鍵を知らない相手のアカウントを取りに行くのは、名乗ったホストがリストにある場合だけ
-		if (hasDeliveryTargets && deliveryTargets.mode === 'include') {
-			const canFetchSigner = remoteHost != null && targetHosts.includes(remoteHost);
+		if (deliveryTargetPolicy?.deliveryTargets.mode === 'include') {
+			const canFetchSigner = remoteHost != null && deliveryTargetPolicy.hosts.has(remoteHost);
 			const verifiedHost = await this.getVerifiedHost(request, canFetchSigner);
-			if (verifiedHost == null || !targetHosts.includes(verifiedHost)) {
+			if (!deliveryTargetPolicy.allowsHost(verifiedHost)) {
 				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost ?? 'unverified requester'} (not in include list)`);
 				return false;
 			}
@@ -223,22 +221,14 @@ export class ActivityPubAccessControlService {
 	@bindThis
 	private isOwnHostHeader(hostHeader: string | undefined): boolean {
 		if (hostHeader == null) return false;
-		const normalized = hostHeader.trim().toLowerCase().replace(/:443$/, '');
-		return normalized === this.config.host.toLowerCase();
-	}
-
-	@bindThis
-	private normalizeHost(host: string): string {
-		return this.utilityService.toPuny(host.trim().toLowerCase());
+		const normalized = normalizeDeliveryTargetHost(hostHeader);
+		const ownHost = normalizeDeliveryTargetHost(this.config.host);
+		return normalized != null && normalized === ownHost;
 	}
 
 	@bindThis
 	private hostFromKeyId(keyId: string): string | null {
-		try {
-			return this.utilityService.toPuny(new URL(keyId).hostname);
-		} catch {
-			return null;
-		}
+		return normalizeDeliveryTargetHostFromUrl(keyId);
 	}
 
 	/**
@@ -252,8 +242,9 @@ export class ActivityPubAccessControlService {
 		const signature = this.parseSignature(request);
 		let claimedHost = signature ? this.hostFromKeyId(signature.keyId) : this.extractHostFromUserAgent(request);
 
-		// 自分自身からのリクエストは除外 (keyId や UA から読んだホストにはポートが含まれないので hostname と比べる)
-		if (claimedHost != null && claimedHost === this.utilityService.toPuny(this.config.hostname)) {
+		// 自分自身からのリクエストは除外する
+		const ownHost = normalizeDeliveryTargetHost(this.config.host);
+		if (claimedHost != null && ownHost != null && claimedHost === ownHost) {
 			claimedHost = null;
 		}
 
@@ -279,7 +270,7 @@ export class ActivityPubAccessControlService {
 		for (const pattern of ActivityPubAccessControlService.userAgentPatterns) {
 			const match = userAgent.match(pattern);
 			if (match && match[1]) {
-				return this.utilityService.toPuny(match[1].toLowerCase());
+				return normalizeDeliveryTargetHost(match[1]);
 			}
 		}
 
@@ -310,7 +301,8 @@ export class ActivityPubAccessControlService {
 		if (signature == null || claimedHost == null) return null;
 
 		// ブロックしているサーバーのアカウントは取りに行かない
-		if (!this.utilityService.isFederationAllowedHost(claimedHost)) return null;
+		const federationHostCandidates = [normalizeDeliveryTargetHost(claimedHost), normalizeDeliveryTargetHostname(claimedHost)].filter((x, i, xs): x is string => x != null && xs.indexOf(x) === i);
+		if (!federationHostCandidates.some(candidate => this.utilityService.isFederationAllowedHost(candidate))) return null;
 
 		let signer: Signer | null = await this.apDbResolverService.getAuthUserFromKeyId(signature.keyId);
 		if (signer == null) {
@@ -329,7 +321,7 @@ export class ActivityPubAccessControlService {
 			if (!verified) return null;
 		}
 
-		const host = signer.user.host != null ? this.normalizeHost(signer.user.host) : null;
+		const host = signer.user.host != null ? normalizeDeliveryTargetHost(signer.user.host) : null;
 		// 署名者のホストと keyId のホストが食い違う場合は信用しない
 		if (host == null || host !== claimedHost) return null;
 
@@ -410,7 +402,8 @@ export class ActivityPubAccessControlService {
 		isQuarantined: boolean;
 		reason?: string;
 	}> {
-		const isBlocked = this.utilityService.isBlockedHost(this.meta.blockedHosts, host);
+		const hostCandidates = [normalizeDeliveryTargetHost(host), normalizeDeliveryTargetHostname(host)].filter((x, i, xs): x is string => x != null && xs.indexOf(x) === i);
+		const isBlocked = hostCandidates.some(candidate => this.utilityService.isBlockedHost(this.meta.blockedHosts, candidate));
 		if (isBlocked) {
 			return { isBlocked: true, isSuspended: false, isQuarantined: false, reason: 'blocked' };
 		}

@@ -13,14 +13,14 @@ import { displayLlmError } from '@/utils/errorHandler.js';
 import { i18n } from '@/i18n.js';
 
 /**
- * 指定されたテキストに対して、Gemini API による変換を実行します。
+ * 指定されたテキストに対して、LLM API による変換を実行します。
  * ユーザーは変換スタイル（geminiNoteLongText, geminiNoteShortText, etc.）を選択し、
  * 変換結果に対して「決定」「再生成」「キャンセル」を選べ、決定時は onApplied コールバックが呼ばれます。
  *
  * @param noteText 変換対象のテキスト
  * @param onApplied 変換結果を適用する際のコールバック（例：PostFormのテキスト置換）
  */
-export async function transformTextWithGemini(noteText: string, onApplied: (newText: string) => void): Promise<void> {
+export async function transformTextWithLLM(noteText: string, onApplied: (newText: string) => void): Promise<void> {
 	// 利用可能な変換スタイルの一覧
 	const styles = [
 		{ key: 'geminiNoteLongText', label: '長文' },
@@ -95,3 +95,6 @@ export async function transformTextWithGemini(noteText: string, onApplied: (newT
 		// 'regenerate'の場合はループで再生成
 	}
 }
+
+/** Gemini 時代の公開関数名。新規コードでは transformTextWithLLM を使う。 */
+export { transformTextWithLLM as transformTextWithGemini };

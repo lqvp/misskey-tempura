@@ -4,7 +4,7 @@
  */
 
 import { prefer } from '@/preferences.js';
-import { BaselineCoordinator } from './baseline.js';
+import { BaselineCoordinator, SnapshotDiffTracker } from './snapshot-diff-tracker.js';
 import { formatJSTDateTimeMinutes } from './datetime.js';
 import { deliverEarthquakeNotification } from './delivery.js';
 import { formatIntensity, intensityExceedsThreshold } from './intensity.js';
@@ -54,7 +54,7 @@ export function formatEarthquakeInfoMessage(entry: EarthquakeListEntry): string 
 }
 
 class EarthquakeInfoProcessor {
-	private readonly events = new Map<string, { signature: string; updatedAt: number }>();
+	private readonly events = new SnapshotDiffTracker({ maxEntries: MAX_TRACKED_EVENTS });
 	private readonly baseline = new BaselineCoordinator<PendingPayload>(pending => {
 		this.process(pending.payload, pending.now);
 	});
@@ -85,7 +85,7 @@ class EarthquakeInfoProcessor {
 			return;
 		}
 
-		this.prune();
+		this.events.prune(now);
 		if (!this.baseline.isReady()) {
 			this.remember(entries, now);
 			this.baseline.markReady();
@@ -94,35 +94,31 @@ class EarthquakeInfoProcessor {
 		}
 
 		for (const entry of entries) {
-			const nextSignature = signature(entry);
-			const existing = this.events.get(entry.EventID);
-			if (existing?.signature === nextSignature) continue;
-
-			this.events.set(entry.EventID, { signature: nextSignature, updatedAt: now });
+			const transition = this.events.record({
+				key: entry.EventID,
+				signature: signature(entry),
+				state: {},
+			}, now);
+			if (!transition.changed) continue;
 			if (!intensityExceedsThreshold(entry.shindo)) continue;
 
 			deliverEarthquakeNotification(formatEarthquakeInfoMessage(entry));
-			this.logProcessed({ source: 'jma_eqlist', eventId: entry.EventID, updated: existing != null });
+			this.events.markNotified(entry.EventID, now);
+			this.logProcessed({ source: 'jma_eqlist', eventId: entry.EventID, updated: transition.prior != null });
 		}
 	}
 
 	public reset(): void {
-		this.events.clear();
+		this.events.reset();
 		this.baseline.reset();
 	}
 
 	private remember(entries: EarthquakeListEntry[], now: number): void {
-		for (const entry of entries) {
-			this.events.set(entry.EventID, { signature: signature(entry), updatedAt: now });
-		}
-	}
-
-	private prune(): void {
-		while (this.events.size > MAX_TRACKED_EVENTS) {
-			const oldest = this.events.keys().next().value;
-			if (oldest == null) break;
-			this.events.delete(oldest);
-		}
+		this.events.remember(entries.map(entry => ({
+			key: entry.EventID,
+			signature: signature(entry),
+			state: {},
+		})), now);
 	}
 
 	private logProcessed(data: unknown): void {

@@ -34,8 +34,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.headerRightButtonText">{{ targetChannel.name }}</span>
 				</button>
 			</template>
-			<button v-if="visibility === 'specified'" v-click-anime v-tooltip="i18n.ts.save" class="_button" :class="$style.headerRightItem" @click="saveCurrentUsers"><i class="ti ti-device-floppy"></i></button>
-			<button v-if="visibility === 'specified'" v-click-anime v-tooltip="i18n.ts.load" class="_button" :class="$style.headerRightItem" @click="loadSavedUsers"><i class="ti ti-users"></i></button>
 			<button v-if="visibility !== 'specified'" v-tooltip="i18n.ts._visibility.disableFederation" class="_button" :class="[$style.headerRightItem, { [$style.danger]: localOnly }]" :disabled="targetChannel != null" @click="toggleLocalOnly">
 				<span v-if="!localOnly"><i class="ti ti-rocket"></i></span>
 				<span v-else><i class="ti ti-rocket-off"></i></span>
@@ -162,7 +160,7 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
 import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
-import { transformTextWithGemini } from '@/utility/tempura-script/text-transformations.js';
+import { transformTextWithLLM } from '@/utility/tempura-script/text-transformations.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
@@ -401,7 +399,7 @@ const bottomItemActionDef: Record<keyof typeof bottomItemDef, {
 	notesTransformation: {
 		hide: computed(() => !($i.policies.canUseGeminiLLMAPI || openaiToken.value)),
 		action: () => {
-			transformTextWithGemini(text.value, (newText: string) => {
+			transformTextWithLLM(text.value, (newText: string) => {
 				text.value = newText;
 			});
 		},
@@ -1562,26 +1560,6 @@ function showTour() {
 	}]).then(() => {
 		closeTip('postForm');
 	});
-}
-
-function saveCurrentUsers() {
-	store.set('specifiedUsers', visibleUsers.value.map(user => user.id));
-	os.success();
-}
-
-async function loadSavedUsers() {
-	const savedUsers = prefer.s.specifiedUsers;
-	if (savedUsers && savedUsers.length > 0) {
-		visibleUsers.value = [];
-		const users = await misskeyApi('users/show', { userIds: savedUsers });
-		users.forEach(user => pushVisibleUser(user));
-		os.success();
-	} else {
-		os.alert({
-			type: 'info',
-			text: i18n.ts.noSavedUsers.toString(),
-		});
-	}
 }
 
 onMounted(() => {

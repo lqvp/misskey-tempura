@@ -9,7 +9,7 @@ import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { store } from '@/store.js';
-import { prefer } from '@/preferences.js';
+import { getLLMProfilePrompt, getLLMSystemPrompt } from '@/utility/tempura-script/llm/preferences.js';
 import { displayLlmError } from '@/utils/errorHandler.js';
 import { i18n } from '@/i18n.js';
 
@@ -128,10 +128,10 @@ export async function summarizeUserProfile(userId: string, notesLimit?: number, 
 			.map((note: NoteItem) => note.text)
 			.filter((text): text is string => text !== null);
 
-		// Gemini API 呼び出しをシステム命令形式に更新
+		// LLM API 呼び出しをシステム命令形式に更新
 		const systemInstruction = [
-			prefer.s.geminiPromptProfile ?? '',
-			prefer.s.geminiSystemPrompt ?? '',
+			getLLMProfilePrompt() ?? '',
+			getLLMSystemPrompt() ?? '',
 		].join('\n');
 
 		const userContent =

@@ -30,6 +30,17 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';
+import {
+	canManageRoleMembers as canManageRoleMembersByPolicy,
+	canOperateOnModerationTarget as canOperateOnModerationTargetByPolicy,
+	deriveLegacyPermissionFlags,
+	getModerationTierFromRoles,
+	getModeratorListingPermissionGroups,
+	permissionGroupSatisfiesModerationRequirement,
+	satisfiesModerationRequirement,
+	type ModerationTargetAction,
+	type ModerationTier,
+} from '@/core/RoleAuthorizationPolicy.js';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 // misskey-js の rolePolicies と同期すべし
@@ -568,12 +579,41 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
+	public async getModerationTier(user: { id: MiUser['id'] } | null): Promise<ModerationTier> {
+		if (user == null) return 'none';
+		if (this.meta.rootUserId === user.id) return 'administrator';
+		return getModerationTierFromRoles(await this.getUserRoles(user.id));
+	}
+
+	@bindThis
+	public async canManageRoleMembers(user: { id: MiUser['id'] } | null, role: Pick<MiRole, 'canEditMembersByModerator'>): Promise<boolean> {
+		return canManageRoleMembersByPolicy(await this.getModerationTier(user), role);
+	}
+
+	@bindThis
+	public async canOperateOnModerationTarget(
+		actor: { id: MiUser['id'] } | null,
+		target: { id: MiUser['id'] } | null,
+		action: ModerationTargetAction,
+	): Promise<boolean> {
+		const [actorTier, targetTier] = await Promise.all([
+			this.getModerationTier(actor),
+			this.getModerationTier(target),
+		]);
+		return canOperateOnModerationTargetByPolicy({
+			action,
+			actorTier,
+			targetTier,
+			isSelf: actor != null && target != null && actor.id === target.id,
+		});
+	}
+
+	@bindThis
 	public async isModerator(user: { id: MiUser['id'] } | null): Promise<boolean> {
-		if (user == null) return false;
 		// Moderator (サブモデレーター) は含めない。
 		// isModerator は私信の閲覧や他人のノート・ファイル削除などの権限判定に使われるため、
 		// 通報処理だけを委任するサブモデレーターに広げてはいけない
-		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.permissionGroup === 'MainModerator' || r.permissionGroup === 'Admin');
+		return satisfiesModerationRequirement(await this.getModerationTier(user), 'mainModeratorOrAbove');
 	}
 
 	/**
@@ -582,14 +622,12 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	 */
 	@bindThis
 	public async isSubModeratorOrAbove(user: { id: MiUser['id'] } | null): Promise<boolean> {
-		if (user == null) return false;
-		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.permissionGroup === 'Moderator' || r.permissionGroup === 'MainModerator' || r.permissionGroup === 'Admin');
+		return satisfiesModerationRequirement(await this.getModerationTier(user), 'subModeratorOrAbove');
 	}
 
 	@bindThis
 	public async isAdministrator(user: { id: MiUser['id'] } | null): Promise<boolean> {
-		if (user == null) return false;
-		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.permissionGroup === 'Admin');
+		return satisfiesModerationRequirement(await this.getModerationTier(user), 'administrator');
 	}
 
 	@bindThis
@@ -618,9 +656,8 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const excludeExpire = opts?.excludeExpire ?? false;
 
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
-		const moderatorRoles = includeAdmins
-			? roles.filter(r => r.permissionGroup === 'Moderator' || r.permissionGroup === 'MainModerator' || r.permissionGroup === 'Admin')
-			: roles.filter(r => r.permissionGroup === 'Moderator' || r.permissionGroup === 'MainModerator');
+		const moderatorPermissionGroups = getModeratorListingPermissionGroups(includeAdmins);
+		const moderatorRoles = roles.filter(r => moderatorPermissionGroups.includes(r.permissionGroup));
 
 		const assigns = moderatorRoles.length > 0
 			? await this.roleAssignmentsRepository.findBy({ roleId: In(moderatorRoles.map(r => r.id)) })
@@ -662,7 +699,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	@bindThis
 	public async getAdministratorIds(): Promise<MiUser['id'][]> {
 		const roles = await this.rolesCache.fetch(() => this.rolesRepository.findBy({}));
-		const administratorRoles = roles.filter(r => r.permissionGroup === 'Admin');
+		const administratorRoles = roles.filter(r => permissionGroupSatisfiesModerationRequirement(r.permissionGroup, 'administrator'));
 		const assigns = administratorRoles.length > 0
 			? await this.roleAssignmentsRepository.findBy({
 				roleId: In(administratorRoles.map(r => r.id)),
@@ -805,8 +842,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			isPublic: values.isPublic,
 			permissionGroup: values.permissionGroup,
 			// 後方互換フラグは permissionGroup から導出して同期させる
-			isAdministrator: values.permissionGroup === 'Admin',
-			isModerator: values.permissionGroup === 'Admin' || values.permissionGroup === 'MainModerator' || values.permissionGroup === 'Moderator',
+			...deriveLegacyPermissionFlags(values.permissionGroup ?? 'Normal'),
 			isExplorable: values.isExplorable,
 			isRainbow: values.isRainbow,
 			asBadge: values.asBadge,
@@ -835,8 +871,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		if (params.permissionGroup != null) {
 			params = {
 				...params,
-				isAdministrator: params.permissionGroup === 'Admin',
-				isModerator: params.permissionGroup === 'Admin' || params.permissionGroup === 'MainModerator' || params.permissionGroup === 'Moderator',
+				...deriveLegacyPermissionFlags(params.permissionGroup),
 			};
 		}
 		await this.rolesRepository.update(role.id, {

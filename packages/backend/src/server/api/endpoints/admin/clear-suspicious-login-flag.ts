@@ -70,7 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.cannotClearOwnFlag);
 			}
 
-			if (await this.roleService.isAdministrator(user) && !await this.roleService.isAdministrator(me)) {
+			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'clearUserLoginRisk')) {
 				throw new ApiError(meta.errors.cannotClearAdministratorFlag);
 			}
 

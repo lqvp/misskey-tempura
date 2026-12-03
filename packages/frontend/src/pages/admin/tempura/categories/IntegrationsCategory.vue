@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div class="_gaps_m">
 			<SearchMarker :label="i18n.ts._llm.title" icon="ti ti-robot" :keywords="['llm', 'ai', 'gemini', 'openai', 'api', 'model']">
-				<GeminiSettings :meta="meta"/>
+				<LlmServerSettings :meta="meta"/>
 			</SearchMarker>
 			<SearchMarker label="DeepL Free Mode" icon="ti ti-language" :keywords="['deepl', 'translate', 'translation', 'free']">
 				<DeeplFreeModeSettings :meta="meta"/>
@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import GeminiSettings from '../sections/GeminiSettings.vue';
+import LlmServerSettings from '../sections/LlmServerSettings.vue';
 import DeeplFreeModeSettings from '../sections/DeeplFreeModeSettings.vue';
 import ObjectStorageRemoteSettings from '../sections/ObjectStorageRemoteSettings.vue';
 import CategoryFolder from '../CategoryFolder.vue';

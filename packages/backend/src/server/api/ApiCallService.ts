@@ -16,6 +16,7 @@ import type { MiMeta, UserIpsRepository } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
 import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
+import { canUseRolePolicy, satisfiesModerationRequirement } from '@/core/RoleAuthorizationPolicy.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import { MetaService } from '@/core/MetaService.js';
 import type { Config } from '@/config.js';
@@ -544,13 +545,13 @@ export class ApiCallService implements OnApplicationShutdown {
 			});
 		}
 
-		if ((ep.meta.requireModerator || ep.meta.requireAdmin || ep.meta.requireSubModerator) && (this.meta.rootUserId !== user!.id)) {
-			const myRoles = await this.roleService.getUserRoles(user!.id);
+		if (ep.meta.requireModerator || ep.meta.requireAdmin || ep.meta.requireSubModerator) {
+			const moderationTier = await this.roleService.getModerationTier(user ?? null);
 			// 階級: Admin > MainModerator > Moderator
 			// - requireSubModerator: Moderator / MainModerator / Admin ロールいずれかが必要
 			// - requireModerator:    MainModerator / Admin ロールいずれかが必要
 			// - requireAdmin:        Admin ロールが必要
-			if (ep.meta.requireSubModerator && !myRoles.some(r => r.permissionGroup === 'Moderator' || r.permissionGroup === 'MainModerator' || r.permissionGroup === 'Admin')) {
+			if (ep.meta.requireSubModerator && !satisfiesModerationRequirement(moderationTier, 'subModeratorOrAbove')) {
 				throw new ApiError({
 					message: 'You are not assigned to a moderator role.',
 					code: 'ROLE_PERMISSION_DENIED',
@@ -558,7 +559,7 @@ export class ApiCallService implements OnApplicationShutdown {
 					id: 'a1c2f4b8-6e5d-4a3b-9c8d-7e6f5a4b3c2d',
 				});
 			}
-			if (ep.meta.requireModerator && !myRoles.some(r => r.permissionGroup === 'MainModerator' || r.permissionGroup === 'Admin')) {
+			if (ep.meta.requireModerator && !satisfiesModerationRequirement(moderationTier, 'mainModeratorOrAbove')) {
 				throw new ApiError({
 					message: 'You are not assigned to a main moderator role.',
 					code: 'ROLE_PERMISSION_DENIED',
@@ -566,7 +567,7 @@ export class ApiCallService implements OnApplicationShutdown {
 					id: 'd33d5333-db36-423d-a8f9-1a2b9549da41',
 				});
 			}
-			if (ep.meta.requireAdmin && !myRoles.some(r => r.permissionGroup === 'Admin')) {
+			if (ep.meta.requireAdmin && !satisfiesModerationRequirement(moderationTier, 'administrator')) {
 				throw new ApiError({
 					message: 'You are not assigned to an administrator role.',
 					code: 'ROLE_PERMISSION_DENIED',
@@ -578,9 +579,9 @@ export class ApiCallService implements OnApplicationShutdown {
 
 		// 未ログイン時は既定ポリシーで判定 (upstream 2026.10.1 に追従。tempura の匿名ガード ff0e9ca2b は upstream の修正で不要になったため撤廃)
 		if (ep.meta.requiredRolePolicy != null && (user == null || this.meta.rootUserId !== user.id)) {
-			const myRoles = user != null ? await this.roleService.getUserRoles(user.id) : [];
 			const policies = await this.roleService.getUserPolicies(user?.id ?? null);
-			if (!policies[ep.meta.requiredRolePolicy] && !myRoles.some(r => r.permissionGroup === 'Admin')) {
+			const moderationTier = await this.roleService.getModerationTier(user ?? null);
+			if (!canUseRolePolicy(policies[ep.meta.requiredRolePolicy], moderationTier)) {
 				throw new ApiError({
 					message: 'You are not assigned to a required role.',
 					code: 'ROLE_PERMISSION_DENIED',

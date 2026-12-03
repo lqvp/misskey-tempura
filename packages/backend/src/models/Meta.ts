@@ -4,11 +4,16 @@
  */
 
 import { Entity, Column, PrimaryColumn, ManyToOne } from 'typeorm';
+import { anonymousAccessSettingsRegistry, type AnonymousAccessFlagKey } from '@/misc/anonymous-access-settings.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 
+const anonymousAccessFlagColumn = (): PropertyDecorator => Column('boolean', {
+	default: anonymousAccessSettingsRegistry.defaultValue,
+});
+
 @Entity('meta')
-export class MiMeta {
+export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@PrimaryColumn({
 		type: 'varchar',
 		length: 32,
@@ -911,89 +916,51 @@ export class MiMeta {
 	})
 	public proxyAccountFollowMode: 'always' | 'skipIfFollowed' | 'disabled';
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousStats: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousFederationUsers: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousReplies: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousFederationInstances: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousOnlineUsersCount: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousFederationStats: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousRenotes: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartActiveUsers: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartApRequest: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartDrive: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartFederation: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartInstance: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartNotes: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartUsers: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousShowInstance: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousQuotes: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousFeatured: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousLocalTimeline: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousReactions: boolean;
 
 	@Column('varchar', {

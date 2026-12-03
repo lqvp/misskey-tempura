@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { SelectQueryBuilder, Brackets, Repository } from 'typeorm';
 import { MiUser } from '@/models/User.js';
 import { CacheService } from '@/core/CacheService.js';
+import { QueryService } from '@/core/QueryService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { MiFollowHistory } from '@/models/FollowHistory.js';
 import { MiFollowRequestHistory } from '@/models/FollowRequestHistory.js';
@@ -15,10 +16,34 @@ import { IdService } from '@/core/IdService.js';
 import { DI } from '@/di-symbols.js';
 import type { FollowHistoryRepository, FollowRequestHistoryRepository } from '@/models/_.js';
 
+type HistoryTypeSets<TType extends string> = {
+	fromTypes: readonly TType[];
+	toTypes: readonly TType[];
+};
+
+type HistoryQueryParams<TType extends string> = {
+	type?: TType | null;
+	sinceId?: string;
+	untilId?: string;
+	limit: number;
+	delete?: boolean;
+};
+
+const followHistoryTypeSets = {
+	fromTypes: ['follow', 'unFollow', 'blocked', 'unBlocked'],
+	toTypes: ['wasFollow', 'wasUnFollow', 'wasBlocked', 'wasUnBlocked'],
+} as const satisfies HistoryTypeSets<MiFollowHistory['type']>;
+
+const followRequestHistoryTypeSets = {
+	fromTypes: ['sent', 'wasApproved', 'wasRejected', 'wasBlocked', 'wasUnBlocked'],
+	toTypes: ['received', 'approved', 'rejected'],
+} as const satisfies HistoryTypeSets<MiFollowRequestHistory['type']>;
+
 @Injectable()
 export class HistoryService {
 	constructor(
 		private cacheService: CacheService,
+		private queryService: QueryService,
 		private userEntityService: UserEntityService,
 		private roleService: RoleService,
 		private idService: IdService,
@@ -99,11 +124,79 @@ export class HistoryService {
 		await this.createHistory(this.followRequestHistoryRepository, follower, followee, 'wasRejected', 'rejected');
 	}
 
-	createDeleteQuery(
-		repository: Repository<MiFollowHistory | MiFollowRequestHistory>,
+	public async executeFollowHistoryQuery(ps: HistoryQueryParams<MiFollowHistory['type']>, me: MiUser) {
+		return this.executeHistoryQuery(
+			this.followHistoryRepository,
+			ps,
+			me,
+			followHistoryTypeSets,
+			async () => {
+				await this.cacheService.userFollowingsCache.delete(me.id);
+			},
+		);
+	}
+
+	public async executeFollowRequestHistoryQuery(ps: HistoryQueryParams<MiFollowRequestHistory['type']>, me: MiUser) {
+		return this.executeHistoryQuery(
+			this.followRequestHistoryRepository,
+			ps,
+			me,
+			followRequestHistoryTypeSets,
+		);
+	}
+
+	private async executeHistoryQuery<TEntity extends MiFollowHistory | MiFollowRequestHistory>(
+		repository: Repository<TEntity>,
+		ps: HistoryQueryParams<TEntity['type']>,
+		me: MiUser,
+		typeSets: HistoryTypeSets<TEntity['type']>,
+		beforeDelete?: () => Promise<void>,
+	) {
+		if (ps.delete) {
+			await beforeDelete?.();
+			await this.createDeleteQuery(
+				repository,
+				me.id,
+				typeSets.fromTypes,
+				typeSets.toTypes,
+			).execute();
+			return [];
+		}
+
+		const query = this.queryService.makePaginationQuery(
+			repository.createQueryBuilder('history'),
+			ps.sinceId,
+			ps.untilId,
+		)
+			.leftJoinAndSelect('history.fromUser', 'fromUser')
+			.leftJoinAndSelect('history.toUser', 'toUser');
+
+		const type = ps.type;
+		const direction = type == null ? undefined :
+			typeSets.fromTypes.includes(type) ? 'fromUserId' :
+			typeSets.toTypes.includes(type) ? 'toUserId' :
+			undefined;
+		if (type == null || direction == null) {
+			this.applyDefaultTypeCondition(query, me.id, typeSets.fromTypes, typeSets.toTypes);
+		} else {
+			this.applyTypeCondition(query, direction, type, me.id);
+		}
+
+		await this.applyBlockedUsersFilter(query, me);
+
+		const histories = await query
+			.orderBy('history.timestamp', 'DESC')
+			.take(ps.limit)
+			.getMany();
+
+		return this.mapHistories(histories, me);
+	}
+
+	private createDeleteQuery<TEntity extends MiFollowHistory | MiFollowRequestHistory>(
+		repository: Repository<TEntity>,
 		meId: string,
-		fromTypes: string[],
-		toTypes: string[],
+		fromTypes: readonly TEntity['type'][],
+		toTypes: readonly TEntity['type'][],
 	) {
 		return repository.createQueryBuilder()
 			.delete()
@@ -120,7 +213,7 @@ export class HistoryService {
 			}));
 	}
 
-	applyTypeCondition(
+	private applyTypeCondition(
 		query: SelectQueryBuilder<any>,
 		field: 'fromUserId' | 'toUserId',
 		type: string,
@@ -130,11 +223,11 @@ export class HistoryService {
 			.andWhere('history.type = :type', { type });
 	}
 
-	applyDefaultTypeCondition(
+	private applyDefaultTypeCondition(
 		query: SelectQueryBuilder<any>,
 		meId: string,
-		fromTypes: string[],
-		toTypes: string[],
+		fromTypes: readonly string[],
+		toTypes: readonly string[],
 	) {
 		query.andWhere(new Brackets(qb => {
 			qb.where(new Brackets(qb2 => {
@@ -148,7 +241,7 @@ export class HistoryService {
 		}));
 	}
 
-	async applyBlockedUsersFilter(
+	private async applyBlockedUsersFilter(
 		query: SelectQueryBuilder<any>,
 		me: MiUser,
 	) {
@@ -159,7 +252,7 @@ export class HistoryService {
 		}
 	}
 
-	async mapHistories(
+	private async mapHistories(
 		histories: any[],
 		me: MiUser,
 	) {

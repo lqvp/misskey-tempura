@@ -42,7 +42,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new Error('user not found');
 			}
 
-			if (await this.roleService.isModerator(user)) {
+			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'suspendUser')) {
 				throw new Error('cannot suspend moderator account');
 			}
 

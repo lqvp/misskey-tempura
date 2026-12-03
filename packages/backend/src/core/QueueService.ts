@@ -866,17 +866,15 @@ export class QueueService {
 	 * @see ScheduledNoteDeleteProcessorService
 	 */
 	@bindThis
-	public scheduledNoteDelete(noteId: string, fileIds: string[] | undefined, deleteAt: number): Promise<Bull.Job> {
+	public scheduledNoteDelete(noteId: string, fileIds: string[] | undefined, deleteAt: number, isScheduledForPrivate?: boolean): Promise<Bull.Job> {
 		const delay = deleteAt - Date.now();
 		return this.scheduledNoteDeleteQueue.add(noteId, {
 			noteId,
 			fileIds,
+			isScheduledForPrivate,
 		}, {
 			delay,
-			removeOnComplete: {
-				age: 3600 * 24 * 7, // keep up to 7 days
-				count: 30,
-			},
+			removeOnComplete: true,
 			removeOnFail: {
 				age: 3600 * 24 * 7, // keep up to 7 days
 				count: 100,

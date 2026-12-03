@@ -9,13 +9,19 @@
  * store / os / instance といった heavyweight な依存を持たない純粋モジュールとして分離することで、
  * レスポンス解析のユニットテストを単独で実行できるようにしている。
  */
-export type GeminiPart = { text?: string; thought?: boolean; file_data?: { mime_type: string; file_uri: string } };
-export type GeminiContent = { parts?: GeminiPart[] };
-export type GeminiCandidate = { content?: GeminiContent };
-export type GeminiGenerateContentResponse = {
-	candidates?: GeminiCandidate[];
+export type LLMCandidatePart = { text?: string; thought?: boolean; file_data?: { mime_type: string; file_uri: string } };
+export type LLMCandidateContent = { parts?: LLMCandidatePart[] };
+export type LLMCandidate = { content?: LLMCandidateContent };
+export type LLMCandidatesResponse = {
+	candidates?: LLMCandidate[];
 	error?: { message?: string; code?: number };
 };
+
+// Gemini 時代の公開型名。新規コードでは LLM* 名を使う。
+export type GeminiPart = LLMCandidatePart;
+export type GeminiContent = LLMCandidateContent;
+export type GeminiCandidate = LLMCandidate;
+export type GeminiGenerateContentResponse = LLMCandidatesResponse;
 
 export type OpenAIChatChoice = { message?: { role?: string; content?: string | null } };
 export type OpenAIChatCompletionResponse = {
@@ -23,20 +29,20 @@ export type OpenAIChatCompletionResponse = {
 	error?: { message?: string; code?: number };
 };
 
-/** Gemini と OpenAI 互換のレスポンスをまとめた型 */
-export type LLMResponse = GeminiGenerateContentResponse | OpenAIChatCompletionResponse;
+/** candidates 形式と OpenAI 互換形式のレスポンスをまとめた型 */
+export type LLMResponse = LLMCandidatesResponse | OpenAIChatCompletionResponse;
 
 /**
- * Gemini の生成結果から候補テキストを取り出す
+ * 候補形式の生成結果からテキストを取り出す
  *
- * @param result Gemini generateContent API のレスポンス
+ * @param result candidates 形式の LLM API レスポンス
  * 応答本文は複数の part に分割されて返ることがあるため、思考 (thought) 以外の
  * テキスト part を順序どおり連結する。
  *
  * @returns 候補のテキスト (本文が無い場合は空文字)
  * @throws レスポンスの形式が不正な場合は Error
  */
-export function extractCandidateText(result: GeminiGenerateContentResponse): string {
+export function extractCandidateText(result: LLMCandidatesResponse): string {
 	// 共通の候補抽出処理
 	if (
 		!result.candidates ||
@@ -70,7 +76,7 @@ export function extractOpenAIChatText(result: OpenAIChatCompletionResponse): str
 /**
  * プロバイダを問わず LLM の生成結果からテキストを取り出す
  *
- * Gemini 形式 (candidates) と OpenAI 互換形式 (choices) を自動判別する。
+ * candidates 形式と OpenAI 互換形式 (choices) を自動判別する。
  *
  * @param result LLM API のレスポンス
  * @returns 生成されたテキスト
@@ -80,5 +86,5 @@ export function extractLLMText(result: LLMResponse): string {
 	if ('choices' in result && result.choices) {
 		return extractOpenAIChatText(result);
 	}
-	return extractCandidateText(result as GeminiGenerateContentResponse);
+	return extractCandidateText(result as LLMCandidatesResponse);
 }
