@@ -226,6 +226,31 @@ describe('ReactionService', () => {
 		});
 	});
 
+	describe('resolveReactionForDeletion', () => {
+		function resolve(reaction: string, userHost: string | null): string {
+			const service = {
+				utilityService: { toPuny: (host: string) => host },
+				config: { host: 'misskey.local' },
+			};
+			const method = (ReactionService.prototype as unknown as {
+				resolveReactionForDeletion: (reaction: string, userHost: string | null) => string;
+			}).resolveReactionForDeletion;
+			return method.call(service, reaction, userHost);
+		}
+
+		test('リモートユーザーのホストなしカスタム絵文字は送信者ホスト付きで削除する', () => {
+			assert.strictEqual(resolve(':custom:', 'remote.example'), ':custom@remote.example:');
+		});
+
+		test('ローカルユーザーのホストなしカスタム絵文字はローカル形式のまま削除する', () => {
+			assert.strictEqual(resolve(':custom:', null), ':custom:');
+		});
+
+		test('ホスト付きカスタム絵文字はそのホストのまま削除する', () => {
+			assert.strictEqual(resolve(':custom@remote.example:', null), ':custom@remote.example:');
+		});
+	});
+
 	describe('federateDeletedReactions', () => {
 		function createHarness(remainingReactions: Array<{ id: string; reaction: string }>) {
 			const deliveries: Array<{ content: any; hosts: string[] }> = [];
