@@ -3,12 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import * as stream from 'node:stream';
 import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MiMeta } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
 import { LlmUsageService, emptyLlmUsageTokens, extractLlmUsageTokens, llmUsagePurposes } from '@/core/LlmUsageService.js';
 import { computeServerOpenAIDestinationId } from '@/core/entities/MetaEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -121,7 +120,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		@Inject(DI.meta)
 		private serverSettings: MiMeta,
 
-		private httpRequestService: HttpRequestService,
+		private openAiCompatibleLlmService: OpenAiCompatibleLlmService,
 		private llmUsageService: LlmUsageService,
 	) {
 		super(meta, paramDef, async (ps, me, _token, _file, _cleanup, _ip, _headers, signal) => {
@@ -163,25 +162,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				}
 			}
 
-			// ユーザーが baseUrl を指定した場合、サーバーAPIキーを外部ホストへ送出しない
-			const apiKey = ps.apiKey != null ? ps.apiKey
-				: ps.baseUrl != null ? null
-				: serverOpenAIApiKey;
-			if (!apiKey) {
-				// baseUrl 指定時はユーザー指定モード扱いのため apiKey が必須、
-				// それ以外はサーバー設定のキーが必要
-				throw new ApiError(meta.errors.llmApiError, ps.baseUrl != null
-					? 'apiKey is required when baseUrl is specified'
-					: 'OpenAI-compatible API key is not configured on server');
+			const connectionResolution = this.openAiCompatibleLlmService.resolveConnection({
+				serverOpenAIBaseURL,
+				serverOpenAIApiKey,
+			}, {
+				baseUrl: ps.baseUrl,
+				apiKey: ps.apiKey,
+			});
+			if (!connectionResolution.ok) {
+				throw new ApiError(meta.errors.llmApiError, connectionResolution.errorMessage);
 			}
-
-			const rawBaseURL = ps.baseUrl != null
-				? ps.baseUrl.trim()
-				: (serverOpenAIBaseURL?.trim() || '');
-			const baseURL = (rawBaseURL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+			const connection = connectionResolution.connection;
+			const apiKey = connection.apiKey;
 			const model = ps.model || serverOpenAIModels || 'gpt-4o-mini';
-			const url = `${baseURL}/chat/completions`;
-			const recordsServerUsage = !userSpecified;
+			const recordsServerUsage = !connection.userSpecified;
 			let upstreamAttempted = false;
 			let succeeded = false;
 			let usage = emptyLlmUsageTokens();
@@ -203,31 +197,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			const send = async (content: string | unknown[], timeout: number = LLM_UPSTREAM_TIMEOUT_MS) => {
 				throwIfAborted();
 				upstreamAttempted = true;
-				return await this.httpRequestService.send(url, {
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json',
-						Authorization: `Bearer ${apiKey}`,
-					},
-					body: JSON.stringify({
-						model,
-						messages: [
-							{ role: 'system', content: ps.prompt },
-							{ role: 'user', content },
-						],
-					}),
+				return await this.openAiCompatibleLlmService.sendChatCompletion(connection, {
+					model,
+					prompt: ps.prompt,
+					content,
 					timeout,
 					signal,
-					isLocalAddressAllowed: false,
-				}, {
-					throwErrorWhenResponseNotOk: false,
 				});
 			};
 			const toStatusError = (response: Awaited<ReturnType<typeof send>>) => new StatusError(`${response.status} ${response.statusText}`, response.status, response.statusText);
 			const disposeUnusedBody = (response: Awaited<ReturnType<typeof send>>) => {
-				if (response.body instanceof stream.Readable) {
-					response.body.destroy();
-				}
+				this.openAiCompatibleLlmService.disposeUnusedBody(response);
 			};
 
 			try {
@@ -270,10 +250,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 					throw error;
 				}
 				// 念のため、メッセージにキーが含まれていたら隠してから記録・返却する
-				const rawErrorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-				const errorMessage = apiKey
-					? rawErrorMessage.split(apiKey).join('[REDACTED]')
-					: rawErrorMessage;
+				const errorMessage = this.openAiCompatibleLlmService.redactErrorMessage(error, apiKey);
 				console.error('LLM API error:', errorMessage);
 				throw new ApiError(meta.errors.llmApiError, errorMessage);
 			} finally {

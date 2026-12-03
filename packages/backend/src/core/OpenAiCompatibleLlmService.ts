@@ -1,0 +1,173 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import * as stream from 'node:stream';
+import { Injectable } from '@nestjs/common';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
+import type { Response } from 'node-fetch';
+
+/**
+ * OpenAI 互換 API への接続情報
+ *
+ * apiKey は送信ヘッダだけに使い、例外メッセージへ出すときは必ず redactErrorMessage を通す。
+ */
+export type OpenAiCompatibleLlmConnection = {
+	userSpecified: boolean;
+	apiKey: string;
+	baseURL: string;
+};
+
+export type OpenAiCompatibleLlmConnectionResolution =
+	| { ok: true; connection: OpenAiCompatibleLlmConnection }
+	| { ok: false; errorMessage: string };
+
+/**
+ * モデルの画像入力対応判定に使うヒント。
+ * プロバイダごとにモダリティ情報の格納場所が異なるため、
+ * 解釈はフロントエンドに委ねて、サーバーは主要キーをそのまま透過する。
+ */
+export interface OpenAiCompatibleLlmModelHints {
+	id: string;
+	input_modalities?: unknown;
+	inputModalities?: unknown;
+	modality?: unknown;
+	type?: unknown;
+	architecture?: unknown;
+	capabilities?: unknown;
+}
+
+function normalizeOpenAiCompatibleBaseURL(baseUrl: string | null | undefined): string {
+	const rawBaseURL = baseUrl?.trim() || 'https://api.openai.com/v1';
+	return rawBaseURL.replace(/\/+$/, '');
+}
+
+/**
+ * /models の要素からヒント用キーだけを取り出す (id が無ければ null)
+ */
+function pickModelHints(model: unknown): OpenAiCompatibleLlmModelHints | null {
+	if (model == null || typeof model !== 'object') return null;
+	const record = model as Record<string, unknown>;
+	if (typeof record.id !== 'string') return null;
+	const hints: OpenAiCompatibleLlmModelHints = { id: record.id };
+	for (const key of ['input_modalities', 'inputModalities', 'modality', 'type', 'architecture', 'capabilities'] as const) {
+		if (key in record) {
+			(hints as unknown as Record<string, unknown>)[key] = record[key];
+		}
+	}
+	return hints;
+}
+
+@Injectable()
+export class OpenAiCompatibleLlmService {
+	constructor(
+		private httpRequestService: HttpRequestService,
+	) {}
+
+	/**
+	 * ユーザー指定とサーバー設定を既存の公開 API 互換の優先順位で解決する。
+	 *
+	 * ユーザーが baseUrl だけを指定した場合はサーバーの API キーを外部ホストへ送らない
+	 * (apiKey も指定されていなければエラー)。baseUrl / apiKey のどちらかがあれば
+	 * ユーザー直指定として扱い、サーバー提供機能の有効状態は endpoint 側で判断する。
+	 */
+	public resolveConnection(serverSettings: {
+		serverOpenAIBaseURL: string | null;
+		serverOpenAIApiKey: string | null;
+	}, overrides: {
+		baseUrl?: string | null;
+		apiKey?: string | null;
+	}): OpenAiCompatibleLlmConnectionResolution {
+		const userSpecified = overrides.baseUrl != null || overrides.apiKey != null;
+		const apiKey = overrides.apiKey != null ? overrides.apiKey
+			: overrides.baseUrl != null ? null
+			: serverSettings.serverOpenAIApiKey;
+		if (!apiKey) {
+			return {
+				ok: false,
+				errorMessage: overrides.baseUrl != null
+					? 'apiKey is required when baseUrl is specified'
+					: 'OpenAI-compatible API key is not configured on server',
+			};
+		}
+
+		return {
+			ok: true,
+			connection: {
+				userSpecified,
+				apiKey,
+				baseURL: normalizeOpenAiCompatibleBaseURL(overrides.baseUrl != null ? overrides.baseUrl : serverSettings.serverOpenAIBaseURL),
+			},
+		};
+	}
+
+	/**
+	 * Chat Completions へ 1 回 POST する。再送・画像フォールバックの判断は呼び出し側に残す。
+	 */
+	public async sendChatCompletion(connection: OpenAiCompatibleLlmConnection, args: {
+		model: string;
+		prompt: string;
+		content: string | unknown[];
+		timeout: number;
+		signal?: AbortSignal;
+	}): Promise<Response> {
+		return await this.httpRequestService.send(`${connection.baseURL}/chat/completions`, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: `Bearer ${connection.apiKey}`,
+			},
+			body: JSON.stringify({
+				model: args.model,
+				messages: [
+					{ role: 'system', content: args.prompt },
+					{ role: 'user', content: args.content },
+				],
+			}),
+			timeout: args.timeout,
+			signal: args.signal,
+			isLocalAddressAllowed: false,
+		}, {
+			throwErrorWhenResponseNotOk: false,
+		});
+	}
+
+	/**
+	 * OpenAI 互換 API の GET /models から、フロントエンドが判定に使うキーだけを返す。
+	 */
+	public async fetchModelHints(connection: OpenAiCompatibleLlmConnection): Promise<OpenAiCompatibleLlmModelHints[]> {
+		const response = await this.httpRequestService.send(`${connection.baseURL}/models`, {
+			method: 'GET',
+			headers: {
+				Authorization: `Bearer ${connection.apiKey}`,
+			},
+			timeout: 30000,
+			isLocalAddressAllowed: false,
+		}, {
+			throwErrorWhenResponseNotOk: true,
+		});
+
+		const data = await response.json() as { data?: unknown[] };
+		// ヒント用キーのみ返す (OpenRouter は数百件返すため件数上限も設ける)
+		return (data.data ?? [])
+			.map(pickModelHints)
+			.filter((m): m is OpenAiCompatibleLlmModelHints => m != null)
+			.slice(0, 500);
+	}
+
+	/** API キーが例外メッセージへ混入していたら隠す */
+	public redactErrorMessage(error: unknown, apiKey: string | null): string {
+		const rawErrorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+		return apiKey
+			? rawErrorMessage.split(apiKey).join('[REDACTED]')
+			: rawErrorMessage;
+	}
+
+	/** 読まない応答本文を破棄し、接続を滞留させない */
+	public disposeUnusedBody(response: Response): void {
+		if (response.body instanceof stream.Readable) {
+			response.body.destroy();
+		}
+	}
+}

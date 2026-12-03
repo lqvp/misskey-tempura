@@ -8,6 +8,7 @@ import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointServ
 import { AbuseReportService } from '@/core/AbuseReportService.js';
 import { LlmModerationQueueService } from '@/core/LlmModerationQueueService.js';
 import { LlmUsageService } from '@/core/LlmUsageService.js';
+import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
 import { SystemWebhookEntityService } from '@/core/entities/SystemWebhookEntityService.js';
 import {
 	AbuseReportNotificationRecipientEntityService,
@@ -184,6 +185,7 @@ const $AccountUpdateService: Provider = { provide: 'AccountUpdateService', useEx
 const $SensitiveMediaDetectionService: Provider = { provide: 'SensitiveMediaDetectionService', useExisting: SensitiveMediaDetectionService };
 const $LlmModerationQueueService: Provider = { provide: 'LlmModerationQueueService', useExisting: LlmModerationQueueService };
 const $LlmUsageService: Provider = { provide: 'LlmUsageService', useExisting: LlmUsageService };
+const $OpenAiCompatibleLlmService: Provider = { provide: 'OpenAiCompatibleLlmService', useExisting: OpenAiCompatibleLlmService };
 const $AnnouncementService: Provider = { provide: 'AnnouncementService', useExisting: AnnouncementService };
 const $AntennaService: Provider = { provide: 'AntennaService', useExisting: AntennaService };
 const $AchievementService: Provider = { provide: 'AchievementService', useExisting: AchievementService };
@@ -350,6 +352,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AbuseReportService,
 		LlmModerationQueueService,
 		LlmUsageService,
+		OpenAiCompatibleLlmService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -522,6 +525,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$SensitiveMediaDetectionService,
 		$LlmModerationQueueService,
 		$LlmUsageService,
+		$OpenAiCompatibleLlmService,
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,
@@ -686,6 +690,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AbuseReportService,
 		LlmModerationQueueService,
 		LlmUsageService,
+		OpenAiCompatibleLlmService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -857,6 +862,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$SensitiveMediaDetectionService,
 		$LlmModerationQueueService,
 		$LlmUsageService,
+		$OpenAiCompatibleLlmService,
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,

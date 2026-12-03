@@ -162,7 +162,7 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
 import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
-import { transformTextWithGemini } from '@/utility/tempura-script/text-transformations.js';
+import { transformTextWithLLM } from '@/utility/tempura-script/text-transformations.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
@@ -401,7 +401,7 @@ const bottomItemActionDef: Record<keyof typeof bottomItemDef, {
 	notesTransformation: {
 		hide: computed(() => !($i.policies.canUseGeminiLLMAPI || openaiToken.value)),
 		action: () => {
-			transformTextWithGemini(text.value, (newText: string) => {
+			transformTextWithLLM(text.value, (newText: string) => {
 				text.value = newText;
 			});
 		},
