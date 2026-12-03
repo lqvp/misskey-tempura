@@ -12,6 +12,13 @@ import { MiUser } from '@/models/User.js';
 import { MiFollowing } from '@/models/Following.js';
 import type { Config } from '@/config.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
+import { UserFollowApprovalPolicyService } from '@/core/UserFollowApprovalPolicyService.js';
+import { UserFollowCommandService } from '@/core/UserFollowCommandService.js';
+import { UserFollowRequestService } from '@/core/UserFollowRequestService.js';
+import { UserFollowingDeliveryService } from '@/core/UserFollowingDeliveryService.js';
+import { UserFollowingEventService } from '@/core/UserFollowingEventService.js';
+import { UserFollowingStateService } from '@/core/UserFollowingStateService.js';
+import { UserFollowingStatisticsService } from '@/core/UserFollowingStatisticsService.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { IdService } from '@/core/IdService.js';
@@ -28,6 +35,17 @@ import PerUserFollowingChart from '@/core/chart/charts/per-user-following.js';
 import type { UserBlockingService } from '@/core/UserBlockingService.js';
 import type { DeepMockProxy } from 'vitest-mock-extended';
 import type { DataSource, EntityManager } from 'typeorm';
+
+const userFollowingServiceProviders = [
+	UserFollowingService,
+	UserFollowApprovalPolicyService,
+	UserFollowCommandService,
+	UserFollowRequestService,
+	UserFollowingDeliveryService,
+	UserFollowingEventService,
+	UserFollowingStateService,
+	UserFollowingStatisticsService,
+];
 
 function setupTransactionMock(
 	db: DeepMockProxy<DataSource>,
@@ -61,6 +79,7 @@ function setupTransactionMock(
 
 describe('鍵解除時のフォローリクエスト承認', () => {
 	let service: UserFollowingService;
+	let requestService: UserFollowRequestService;
 	const db = mockDeep<DataSource>();
 	const users = mockDeep<UsersRepository>();
 	const profiles = mockDeep<UserProfilesRepository>();
@@ -84,7 +103,7 @@ describe('鍵解除時のフォローリクエスト承認', () => {
 		setupTransactionMock(db, followings, users);
 		const module = await Test.createTestingModule({
 			providers: [
-				UserFollowingService,
+				...userFollowingServiceProviders,
 				{ provide: DI.db, useValue: db },
 				{ provide: DI.usersRepository, useValue: users },
 				{ provide: DI.userProfilesRepository, useValue: profiles },
@@ -95,6 +114,7 @@ describe('鍵解除時のフォローリクエスト承認', () => {
 			],
 		}).useMocker(() => mockDeep()).compile();
 		service = module.get(UserFollowingService);
+		requestService = module.get(UserFollowRequestService);
 		requests.find.mockResolvedValue([
 			{ followerId: 'first', follower }, { followerId: 'second', follower },
 		] as Awaited<ReturnType<FollowRequestsRepository['find']>>);
@@ -130,7 +150,7 @@ describe('鍵解除時のフォローリクエスト承認', () => {
 		} as Awaited<ReturnType<UserProfilesRepository['findOneByOrFail']>>);
 		userEntity.isRemoteUser.mockReturnValue(remote);
 		followings.find.mockResolvedValue([{ followeeId: followed.id }] as Awaited<ReturnType<FollowingsRepository['find']>>);
-		const accept = vi.spyOn(service, 'acceptFollowRequest').mockResolvedValue();
+		const accept = vi.spyOn(requestService, 'acceptFollowRequest').mockResolvedValue();
 
 		await service.acceptAllFollowRequests(receiver);
 
@@ -186,7 +206,7 @@ describe('Undo / Reject が元の Follow アクティビティの ID を参照�
 
 		const module = await Test.createTestingModule({
 			providers: [
-				UserFollowingService,
+				...userFollowingServiceProviders,
 				ApRendererService,
 				{ provide: DI.db, useValue: db },
 				{ provide: DI.config, useValue: { url: LOCAL_URL } as Config },
@@ -338,7 +358,7 @@ describe('フォロー解除時のカウント減算完了を待機する', () =
 
 		const module = await Test.createTestingModule({
 			providers: [
-				UserFollowingService,
+				...userFollowingServiceProviders,
 				{ provide: DI.db, useValue: db },
 				{ provide: DI.meta, useValue: { enableStatsForFederatedInstances: false, forciblyFollowedUsers: [] as string[] } as MiMeta },
 				{ provide: DI.usersRepository, useValue: users },
@@ -450,6 +470,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 	const LOCAL_URL = 'https://local.example';
 
 	let service: UserFollowingService;
+	let commandService: UserFollowCommandService;
 	let txCallbackError: unknown;
 	const db = mockDeep<DataSource>();
 	const users = mockDeep<UsersRepository>();
@@ -503,7 +524,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 
 		const module = await Test.createTestingModule({
 			providers: [
-				UserFollowingService,
+				...userFollowingServiceProviders,
 				ApRendererService,
 				{ provide: DI.db, useValue: db },
 				{ provide: DI.config, useValue: { url: LOCAL_URL } as Config },
@@ -524,6 +545,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 			],
 		}).useMocker(() => mockDeep()).compile();
 		service = module.get(UserFollowingService);
+		commandService = module.get(UserFollowCommandService);
 		service.onModuleInit();
 
 		userEntity.isLocalUser.mockImplementation(((user: { host: string | null }) => user.host == null) as never);
@@ -583,7 +605,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 	});
 
 	test('forceなしのunfollowは強制フォロー対象を解除できない', async () => {
-		(service as any).meta.forciblyFollowedUsers.push(remoteFollowee.id);
+		(commandService as any).meta.forciblyFollowedUsers.push(remoteFollowee.id);
 
 		await expect(service.unfollow(localFollower, remoteFollowee)).rejects.toThrow('server policy');
 
@@ -592,7 +614,7 @@ describe('フォロー解除・フォロワー解除のトランザクション�
 	});
 
 	test('force指定のunfollowは強制フォロー対象でも解除する', async () => {
-		(service as any).meta.forciblyFollowedUsers.push(remoteFollowee.id);
+		(commandService as any).meta.forciblyFollowedUsers.push(remoteFollowee.id);
 		followings.findOne.mockResolvedValue({
 			id: 'following1', follower: localFollower, followee: remoteFollowee, requestId: null,
 		} as MiFollowing);

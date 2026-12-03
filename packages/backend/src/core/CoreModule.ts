@@ -70,6 +70,13 @@ import { UserBlockingService } from './UserBlockingService.js';
 import { CacheService } from './CacheService.js';
 import { UserService } from './UserService.js';
 import { UserFollowingService } from './UserFollowingService.js';
+import { UserFollowApprovalPolicyService } from './UserFollowApprovalPolicyService.js';
+import { UserFollowCommandService } from './UserFollowCommandService.js';
+import { UserFollowRequestService } from './UserFollowRequestService.js';
+import { UserFollowingDeliveryService } from './UserFollowingDeliveryService.js';
+import { UserFollowingEventService } from './UserFollowingEventService.js';
+import { UserFollowingStateService } from './UserFollowingStateService.js';
+import { UserFollowingStatisticsService } from './UserFollowingStatisticsService.js';
 import { UserKeypairService } from './UserKeypairService.js';
 import { UserListService } from './UserListService.js';
 import { UserMutingService } from './UserMutingService.js';
@@ -235,6 +242,13 @@ const $UserBlockingService: Provider = { provide: 'UserBlockingService', useExis
 const $CacheService: Provider = { provide: 'CacheService', useExisting: CacheService };
 const $UserService: Provider = { provide: 'UserService', useExisting: UserService };
 const $UserFollowingService: Provider = { provide: 'UserFollowingService', useExisting: UserFollowingService };
+const $UserFollowApprovalPolicyService: Provider = { provide: 'UserFollowApprovalPolicyService', useExisting: UserFollowApprovalPolicyService };
+const $UserFollowCommandService: Provider = { provide: 'UserFollowCommandService', useExisting: UserFollowCommandService };
+const $UserFollowRequestService: Provider = { provide: 'UserFollowRequestService', useExisting: UserFollowRequestService };
+const $UserFollowingDeliveryService: Provider = { provide: 'UserFollowingDeliveryService', useExisting: UserFollowingDeliveryService };
+const $UserFollowingEventService: Provider = { provide: 'UserFollowingEventService', useExisting: UserFollowingEventService };
+const $UserFollowingStateService: Provider = { provide: 'UserFollowingStateService', useExisting: UserFollowingStateService };
+const $UserFollowingStatisticsService: Provider = { provide: 'UserFollowingStatisticsService', useExisting: UserFollowingStatisticsService };
 const $UserKeypairService: Provider = { provide: 'UserKeypairService', useExisting: UserKeypairService };
 const $UserListService: Provider = { provide: 'UserListService', useExisting: UserListService };
 const $UserMutingService: Provider = { provide: 'UserMutingService', useExisting: UserMutingService };
@@ -407,6 +421,13 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		CacheService,
 		UserService,
 		UserFollowingService,
+		UserFollowApprovalPolicyService,
+		UserFollowCommandService,
+		UserFollowRequestService,
+		UserFollowingDeliveryService,
+		UserFollowingEventService,
+		UserFollowingStateService,
+		UserFollowingStatisticsService,
 		UserKeypairService,
 		UserListService,
 		UserMutingService,
@@ -577,6 +598,13 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$CacheService,
 		$UserService,
 		$UserFollowingService,
+		$UserFollowApprovalPolicyService,
+		$UserFollowCommandService,
+		$UserFollowRequestService,
+		$UserFollowingDeliveryService,
+		$UserFollowingEventService,
+		$UserFollowingStateService,
+		$UserFollowingStatisticsService,
 		$UserKeypairService,
 		$UserListService,
 		$UserMutingService,
@@ -747,6 +775,13 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		CacheService,
 		UserService,
 		UserFollowingService,
+		UserFollowApprovalPolicyService,
+		UserFollowCommandService,
+		UserFollowRequestService,
+		UserFollowingDeliveryService,
+		UserFollowingEventService,
+		UserFollowingStateService,
+		UserFollowingStatisticsService,
 		UserKeypairService,
 		UserListService,
 		UserMutingService,
@@ -916,6 +951,13 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$CacheService,
 		$UserService,
 		$UserFollowingService,
+		$UserFollowApprovalPolicyService,
+		$UserFollowCommandService,
+		$UserFollowRequestService,
+		$UserFollowingDeliveryService,
+		$UserFollowingEventService,
+		$UserFollowingStateService,
+		$UserFollowingStatisticsService,
 		$UserKeypairService,
 		$UserListService,
 		$UserMutingService,
