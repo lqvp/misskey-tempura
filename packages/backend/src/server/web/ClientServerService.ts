@@ -239,7 +239,14 @@ export class ClientServerService {
 					immutable: true,
 					decorateReply: false,
 				});
-				fastify.addHook('onRequest', handleRequestRedirectToOmitSearch);
+				fastify.addHook('onRequest', (request, reply, done) => {
+					// boot.js は内容ハッシュをクエリに載せてキャッシュを更新するため、クエリ除去対象から外す
+					if (request.url.startsWith('/vite/loader/boot.js?') || request.url.startsWith('/embed_vite/loader/boot.js?')) {
+						done();
+						return;
+					}
+					handleRequestRedirectToOmitSearch.call(fastify, request, reply, done);
+				});
 				done();
 			});
 		} else {

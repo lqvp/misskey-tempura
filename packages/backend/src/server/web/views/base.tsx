@@ -90,7 +90,7 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}
 					{safeClientCtxJson != null ? <script type="application/json" id="misskey_clientCtx" data-generated-at={now}>{safeClientCtxJson}</script> : null}
 
-					<script src={`/vite/loader/boot.js?v=${props.version}`}></script>
+					<script src={`/vite/loader/boot.js?v=${props.frontendBootloaderHash ?? props.version}`}></script>
 				</head>
 				<body>
 					<noscript>

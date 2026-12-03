@@ -73,7 +73,7 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}
 					{safeEmbedCtxJson != null ? <script type="application/json" id="misskey_embedCtx" data-generated-at={now}>{safeEmbedCtxJson}</script> : null}
 
-					<script src={`/embed_vite/loader/boot.js?v=${props.version}`}></script>
+					<script src={`/embed_vite/loader/boot.js?v=${props.frontendEmbedBootloaderHash ?? props.version}`}></script>
 				</head>
 				<body>
 					<noscript>

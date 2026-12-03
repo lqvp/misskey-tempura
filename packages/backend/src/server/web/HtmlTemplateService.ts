@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { promises as fsp } from 'node:fs';
 import { languages } from 'i18n/const';
@@ -24,8 +25,10 @@ export class HtmlTemplateService {
 	private readonly frontendEmbedViteBuilt: string;
 	public frontendViteFiles: ViteFiles | null = null;
 	public frontendBootloaderCss: string | null = null;
+	public frontendBootloaderHash: string | null = null;
 	public frontendEmbedViteFiles: ViteFiles | null = null;
 	public frontendEmbedBootloaderCss: string | null = null;
+	public frontendEmbedBootloaderHash: string | null = null;
 
 	constructor(
 		@Inject(DI.config)
@@ -100,9 +103,13 @@ export class HtmlTemplateService {
 		const [
 			bootCss,
 			embedBootCss,
+			bootJs,
+			embedBootJs,
 		] = await Promise.all([
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
+			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
+			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
 		]);
 
 		let feViteManifest: Manifest | null = null;
@@ -126,12 +133,20 @@ export class HtmlTemplateService {
 			this.frontendBootloaderCss = bootCss;
 		}
 
+		if (bootJs != null) {
+			this.frontendBootloaderHash = createHash('sha256').update(bootJs).digest('hex').slice(0, 16);
+		}
+
 		if (embedFeViteManifest != null) {
 			this.frontendEmbedViteFiles = this.collectViteAssetFiles(embedFeViteManifest);
 		}
 
 		if (embedBootCss != null) {
 			this.frontendEmbedBootloaderCss = embedBootCss;
+		}
+
+		if (embedBootJs != null) {
+			this.frontendEmbedBootloaderHash = createHash('sha256').update(embedBootJs).digest('hex').slice(0, 16);
 		}
 	}
 
@@ -158,8 +173,10 @@ export class HtmlTemplateService {
 			federationEnabled: this.meta.federation !== 'none',
 			frontendViteFiles: this.frontendViteFiles,
 			frontendBootloaderCss: this.frontendBootloaderCss,
+			frontendBootloaderHash: this.frontendBootloaderHash,
 			frontendEmbedViteFiles: this.frontendEmbedViteFiles,
 			frontendEmbedBootloaderCss: this.frontendEmbedBootloaderCss,
+			frontendEmbedBootloaderHash: this.frontendEmbedBootloaderHash,
 		};
 	}
 

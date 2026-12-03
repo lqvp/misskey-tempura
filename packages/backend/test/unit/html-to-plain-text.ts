@@ -62,7 +62,9 @@ describe('HTML descriptions as plain text', () => {
 			youBlockedImageUrl: '', customSplashText: null,
 			now: 0, federationEnabled: true, frontendViteFiles: null,
 			frontendBootloaderCss: null,
+			frontendBootloaderHash: null,
 			frontendEmbedViteFiles: null, frontendEmbedBootloaderCss: null,
+			frontendEmbedBootloaderHash: null,
 		});
 		const service = new ClientServerService(
 			{ url: 'https://example.test', rootDir: process.cwd() } as Config,

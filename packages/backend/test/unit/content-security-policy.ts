@@ -51,12 +51,14 @@ describe('content-security-policy', () => {
 			federationEnabled: true,
 			frontendViteFiles: { entryJs: 'scripts/ja-JP.js', css: [], modulePreloads: [] },
 			frontendBootloaderCss: null,
+			frontendBootloaderHash: 'test-boot-hash',
 			frontendEmbedViteFiles: null,
 			frontendEmbedBootloaderCss: null,
+			frontendEmbedBootloaderHash: null,
 		});
 
 		expect(html).toContain('<script type="application/json" id="misskey_boot_config">');
-		expect(html).toContain('<script src="/vite/loader/boot.js?v=test-version"></script>');
+		expect(html).toContain('<script src="/vite/loader/boot.js?v=test-boot-hash"></script>');
 		expect(html).not.toContain('const VERSION');
 		expect(html).not.toContain('const CLIENT_ENTRY');
 		expect(html).not.toMatch(/<script(?![^>]*(?:type="application\/json"|src=))[^>]*>/);
