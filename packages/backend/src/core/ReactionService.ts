@@ -201,7 +201,7 @@ export class ReactionService {
 			const name = custom[1];
 			const declaredHost = custom[2];
 			if (declaredHost == null) {
-				return userHost == null ? `:${name}:` : `:${name}@${this.utilityService.toPuny(userHost)}:`;
+				return userHost == null ? `:${name}:` : `:${name}@${userHost}:`;
 			}
 			if (declaredHost === '.' || this.utilityService.toPuny(declaredHost) === this.utilityService.toPuny(this.config.host)) {
 				return `:${name}:`;

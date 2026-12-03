@@ -249,6 +249,10 @@ describe('ReactionService', () => {
 		test('ホスト付きカスタム絵文字はそのホストのまま削除する', () => {
 			assert.strictEqual(resolve(':custom@remote.example:', null), ':custom@remote.example:');
 		});
+
+		test('ポート付きリモートホストは空ホストへ変換しない', () => {
+			assert.strictEqual(resolve(':custom:', 'remote.example:3000'), ':custom@remote.example:3000:');
+		});
 	});
 
 	describe('federateDeletedReactions', () => {
