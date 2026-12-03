@@ -54,7 +54,7 @@ export class ActivityPubAccessControlService {
 		// Friendica
 		/friendica-[\d.]+\s+\(https?:\/\/([^/\)]+)/i,
 		// Generic ActivityPub pattern: contains hostname (厳密化)
-		/https?:\/\/([a-zA-Z0-9.-]+[a-zA-Z0-9])/i,
+		/https?:\/\/([^\/\s\)]+)/i,
 	];
 
 	// checkAccess と checkNoteAccess が同じリクエストで呼ばれるので、解析と検証の結果をリクエストごとに使い回す

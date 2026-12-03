@@ -347,6 +347,11 @@ describe('ActivityPubAccessControlService', () => {
 			expect(await service.checkNoteAccess(excludeNote, uaRequest('Misskey/13.0.0 (https://excluded.example.com/)'))).toBe(false);
 		});
 
+		test('汎用 UA からも既定以外のポート付きホストを除外判定できる', async () => {
+			const excludeNote = note({ mode: 'exclude', hosts: ['excluded.example.com:8443'] });
+			expect(await service.checkNoteAccess(excludeNote, uaRequest('CustomActivityPub/1.0 https://excluded.example.com:8443/'))).toBe(false);
+		});
+
 		test('署名が無くて拒否するときは WWW-Authenticate を付けて 401 を返す', async () => {
 			mockMeta.requireSignedApFetch = true;
 			const reply = { code: vi.fn(), header: vi.fn(), send: vi.fn() };
