@@ -137,6 +137,18 @@ describe('ReactionService', () => {
 		test('ローカル限定カスタム絵文字はリモートノートへのリアクションではハートにフォールバックする', async () => {
 			const inserted: Array<{ reaction: string }> = [];
 			const service = new ReactionService(
+				{
+					transaction: async (callback: (manager: unknown) => Promise<unknown>) => await callback({
+						query: vi.fn().mockResolvedValue(undefined),
+						getRepository: () => ({
+							exists: vi.fn().mockResolvedValue(false),
+							countBy: vi.fn().mockResolvedValue(0),
+							insert: vi.fn(async (record: { reaction: string }) => {
+								inserted.push(record);
+							}),
+						}),
+					}),
+				} as never,
 				{ enableReactionsBuffering: false, enableChartsForRemoteUser: false, mediaSilencedHosts: [] } as never,
 				{ findOneBy: vi.fn().mockResolvedValue({ id: 'remote-user', host: 'remote.example' }) } as never,
 				{
@@ -152,11 +164,7 @@ describe('ReactionService', () => {
 						}),
 					}),
 				} as never,
-				{
-					insert: vi.fn(async (record: { reaction: string }) => {
-						inserted.push(record);
-					}),
-				} as never,
+				{} as never,
 				{ findOne: vi.fn() } as never,
 				{ host: 'misskey.local' } as never,
 				{ toPunyNullable: (host: string | null) => host, isMediaSilencedHost: () => false } as never,
@@ -171,7 +179,7 @@ describe('ReactionService', () => {
 						}]])),
 					},
 				} as never,
-				{ getUserRoles: vi.fn() } as never,
+				{ getUserRoles: vi.fn().mockResolvedValue([]), getUserPolicies: vi.fn().mockResolvedValue({ reactionsPerNoteLimit: 5 }) } as never,
 				{ isLocalUser: (user: { host: string | null }) => user.host == null } as never,
 				{ isVisibleForMe: vi.fn().mockResolvedValue(true) } as never,
 				{ checkBlocked: vi.fn().mockResolvedValue(false) } as never,

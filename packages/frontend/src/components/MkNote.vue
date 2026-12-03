@@ -124,6 +124,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:reactions="$appearNote.reactions"
 				:reactionEmojis="$appearNote.reactionEmojis"
 				:myReaction="$appearNote.myReaction"
+				:myReactions="$appearNote.myReactions"
 				:noteId="appearNote.id"
 				:maxNumber="16"
 				@mockUpdateMyReaction="emitUpdReaction"
@@ -333,30 +334,26 @@ onMounted(() => {
 	}
 });
 
+function handleMockReaction(reaction: string) {
+	if (($appearNote.myReactions ?? []).includes(reaction)) {
+		emit('removeReaction', reaction);
+		$appearNote.myReactions = $appearNote.myReactions.filter(x => x !== reaction);
+		$appearNote.myReaction = $appearNote.myReactions.at(-1) ?? null;
+	} else {
+		emit('reaction', reaction);
+		$appearNote.reactions[reaction] = ($appearNote.reactions[reaction] ?? 0) + 1;
+		$appearNote.reactionCount++;
+		$appearNote.myReactions.push(reaction);
+		$appearNote.myReaction = reaction;
+	}
+}
+
 function handleToggleReact() {
-	toggleReact((reaction) => {
-		if ($appearNote.myReaction === reaction) {
-			emit('removeReaction', reaction);
-		} else {
-			emit('reaction', reaction);
-			$appearNote.reactions[reaction] = 1;
-			$appearNote.reactionCount++;
-			$appearNote.myReaction = reaction;
-		}
-	});
+	toggleReact(handleMockReaction);
 }
 
 function handleToggleHeartReact() {
-	toggleHeartReact((reaction) => {
-		if ($appearNote.myReaction === reaction) {
-			emit('removeReaction', reaction);
-		} else {
-			emit('reaction', reaction);
-			$appearNote.reactions[reaction] = 1;
-			$appearNote.reactionCount++;
-			$appearNote.myReaction = reaction;
-		}
-	});
+	toggleHeartReact(handleMockReaction);
 }
 
 function emitUpdReaction(emoji: string, delta: number) {

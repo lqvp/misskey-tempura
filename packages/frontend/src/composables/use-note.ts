@@ -344,7 +344,6 @@ export function useNote(
 			noteId: appearNote.id,
 			reaction: prefer.s.selectReaction,
 		}).then(() => {
-			$appearNote.myReaction = prefer.s.selectReaction;
 			noteEvents.emit(`reacted:${appearNote.id}`, {
 				userId: $i!.id,
 				reaction: prefer.s.selectReaction,
@@ -383,36 +382,42 @@ export function useNote(
 		});
 	}
 
-	function undoReact(): void {
-		const oldReaction = $appearNote.myReaction;
+	function undoReact(reaction?: string): void {
+		const oldReaction = reaction ?? $appearNote.myReaction;
 		if (!oldReaction) return;
 		if (props.mock) return;
-		misskeyApi('notes/reactions/delete', { noteId: appearNote.id }).then(() => {
+		misskeyApi('notes/reactions/delete', { noteId: appearNote.id, reaction: oldReaction }).then(() => {
 			noteEvents.emit(`unreacted:${appearNote.id}`, { userId: $i!.id, reaction: oldReaction });
 		});
 	}
 
 	function toggleReact(customMockCallback?: (reaction: string) => void) {
-		if ($appearNote.myReaction == null) {
+		const myReactions = $appearNote.myReactions ?? [];
+		if (myReactions.length === 0) {
 			react(customMockCallback);
-		} else {
+		} else if (myReactions.length === 1) {
 			if (props.mock && customMockCallback) {
-				customMockCallback($appearNote.myReaction);
+				customMockCallback(myReactions[0]);
 			} else {
-				undoReact();
+				undoReact(myReactions[0]);
 			}
+		} else {
+			react(customMockCallback);
 		}
 	}
 
 	function toggleHeartReact(customMockCallback?: (reaction: string) => void) {
-		if ($appearNote.myReaction == null) {
+		const myReactions = $appearNote.myReactions ?? [];
+		if (myReactions.length === 0) {
 			heartReact(customMockCallback);
-		} else {
+		} else if (myReactions.length === 1) {
 			if (props.mock && customMockCallback) {
-				customMockCallback($appearNote.myReaction);
+				customMockCallback(myReactions[0]);
 			} else {
-				undoReact();
+				undoReact(myReactions[0]);
 			}
+		} else {
+			heartReact(customMockCallback);
 		}
 	}
 

@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:note="props.note"
 		:noteId="props.noteId"
 		:myReaction="props.myReaction"
+		:myReactions="props.myReactions"
 		@reactionToggled="onMockToggleReaction"
 	/>
 	<slot v-if="hasMoreReactions" name="more"></slot>
@@ -50,6 +51,7 @@ const props = withDefaults(defineProps<{
 	reactions: Misskey.entities.Note['reactions'];
 	reactionEmojis: Misskey.entities.Note['reactionEmojis'];
 	myReaction: Misskey.entities.Note['myReaction'];
+	myReactions?: Misskey.entities.Note['myReactions'];
 	maxNumber?: number;
 }>(), {
 	maxNumber: Infinity,
@@ -156,8 +158,11 @@ watch(() => props.reactions, (newSource) => {
 
 	newReactions = [...existingReactions, ...sortedNew].slice(0, props.maxNumber);
 
-	if (props.myReaction && !newReactions.some(([x]) => x === props.myReaction)) {
-		newReactions.push([props.myReaction, newSource[props.myReaction]]);
+	const myReactions = props.myReactions ?? (props.myReaction ? [props.myReaction] : []);
+	for (const myReaction of myReactions) {
+		if (!newReactions.some(([x]) => x === myReaction)) {
+			newReactions.push([myReaction, newSource[myReaction]]);
+		}
 	}
 
 	_reactions.value = newReactions;

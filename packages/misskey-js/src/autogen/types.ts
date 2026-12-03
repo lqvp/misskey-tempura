@@ -5118,6 +5118,7 @@ export type components = {
             clippedCount?: number;
             hasPoll?: boolean;
             myReaction?: string | null;
+            myReactions?: string[];
             dontShowOnLtl: boolean;
             deliveryTargets?: {
                 /** @enum {string} */
@@ -6121,6 +6122,7 @@ export type components = {
             alwaysMarkNsfw: boolean;
             canUpdateBioMedia: boolean;
             pinLimit: number;
+            reactionsPerNoteLimit: number;
             antennaLimit: number;
             wordMuteLimit: number;
             webhookLimit: number;
@@ -35883,6 +35885,7 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     noteId: string;
+                    reaction?: string;
                 };
             };
         };

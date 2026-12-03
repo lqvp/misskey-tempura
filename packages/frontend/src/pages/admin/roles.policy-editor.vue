@@ -247,6 +247,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</XFolder>
 
+		<XFolder v-if="matchQuery([i18n.ts._role._options.reactionsPerNoteLimit, 'reactionsPerNoteLimit'])" v-model:policyMeta="policyMetaModel.reactionsPerNoteLimit" :isBaseRole="isBaseRole" :readonly="readonly">
+			<template #label>{{ i18n.ts._role._options.reactionsPerNoteLimit }}<span class="_beta">{{ i18n.ts.originalFeature }}</span></template>
+			<template #valueText>{{ valuesModel.reactionsPerNoteLimit }}</template>
+			<template #default="{ disabled }">
+				<MkInput v-model="valuesModel.reactionsPerNoteLimit" type="number" :disabled="disabled">
+				</MkInput>
+			</template>
+		</XFolder>
+
 		<XFolder v-if="matchQuery([i18n.ts._role._options.antennaMax, 'antennaLimit'])" v-model:policyMeta="policyMetaModel.antennaLimit" :isBaseRole="isBaseRole" :readonly="readonly">
 			<template #label>{{ i18n.ts._role._options.antennaMax }}</template>
 			<template #valueText>{{ valuesModel.antennaLimit }}</template>

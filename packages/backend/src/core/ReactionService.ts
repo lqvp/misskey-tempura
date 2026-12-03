@@ -4,13 +4,14 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { EmojisRepository, NoteReactionsRepository, UsersRepository, NotesRepository, MiMeta } from '@/models/_.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import type { MiRemoteUser, MiUser } from '@/models/User.js';
 import type { MiNote } from '@/models/Note.js';
 import { IdService } from '@/core/IdService.js';
-import type { MiNoteReaction } from '@/models/NoteReaction.js';
+import { MiNoteReaction } from '@/models/NoteReaction.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -72,6 +73,9 @@ export const decodeCustomEmojiRegexp = /^:([\w+-]+)(?:@([\w.-]+))?:$/;
 @Injectable()
 export class ReactionService {
 	constructor(
+		@Inject(DI.db)
+		private db: DataSource,
+
 		@Inject(DI.meta)
 		private meta: MiMeta,
 
@@ -107,6 +111,85 @@ export class ReactionService {
 	) {
 	}
 
+	private async resolveReaction(user: { id: MiUser['id']; host: MiUser['host'] }, note: MiNote, _reaction?: string | null): Promise<string> {
+		let reaction = _reaction ?? FALLBACK;
+
+		if (note.reactionAcceptance === 'likeOnly' || ((note.reactionAcceptance === 'likeOnlyForRemote' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && (user.host != null))) {
+			reaction = '\u2764';
+		} else if (_reaction != null) {
+			const custom = reaction.match(decodeCustomEmojiRegexp);
+			if (custom) {
+				const reacterHost = this.utilityService.toPunyNullable(user.host);
+				const localHost = this.utilityService.toPunyNullable(this.config.host);
+
+				let emoji: MiEmoji | null = null;
+
+				const name = custom[1];
+				const noteHost = note.userHost;
+				const emojiDeclaratedHostRaw = custom.at(2);
+				const emojiDeclaratedHost = emojiDeclaratedHostRaw == null
+					? undefined
+					: emojiDeclaratedHostRaw === '.'
+						? null
+						: this.utilityService.toPunyNullable(emojiDeclaratedHostRaw);
+				const resolvedDeclaratedHost = emojiDeclaratedHost === localHost ? null : emojiDeclaratedHost;
+
+				let hostsToSearch: (string | null | undefined)[] = [];
+
+				if (!reacterHost) {
+					if (resolvedDeclaratedHost !== undefined) {
+						hostsToSearch = [resolvedDeclaratedHost, null, noteHost];
+					} else {
+						hostsToSearch = [null, noteHost];
+					}
+				} else {
+					if (resolvedDeclaratedHost !== undefined) {
+						hostsToSearch = [resolvedDeclaratedHost];
+					} else {
+						hostsToSearch = [reacterHost];
+					}
+				}
+
+				const hosts = [...new Set(hostsToSearch.filter((x): x is string | null => x !== undefined))];
+
+				for (const host of hosts) {
+					emoji = host == null
+						? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
+						: await this.emojisRepository.findOneBy({
+							host: host,
+							name,
+						});
+
+					if (emoji) break;
+				}
+
+				if (emoji) {
+					const canUseLocalOnlyEmoji = note.userHost === reacterHost && (note.renoteUserHost == null || note.renoteUserHost === reacterHost);
+
+					if ((!emoji.localOnly || canUseLocalOnlyEmoji) && (emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
+						reaction = emoji.host ? `:${name}@${emoji.host}:` : `:${name}:`;
+
+						if ((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && emoji.isSensitive) {
+							reaction = FALLBACK;
+						}
+
+						if (reacterHost != null && this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, reacterHost)) {
+							reaction = FALLBACK;
+						}
+					} else {
+						reaction = FALLBACK;
+					}
+				} else {
+					reaction = FALLBACK;
+				}
+			} else {
+				reaction = this.normalize(reaction);
+			}
+		}
+
+		return reaction;
+	}
+
 	@bindThis
 	public async create(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot'] }, note: MiNote, _reaction?: string | null) {
 		// Check blocking
@@ -127,84 +210,7 @@ export class ReactionService {
 			throw new IdentifiableError('12c35529-3c79-4327-b1cc-e2cf63a71925', 'You cannot react to Renote.');
 		}
 
-		let reaction = _reaction ?? FALLBACK;
-
-		if (note.reactionAcceptance === 'likeOnly' || ((note.reactionAcceptance === 'likeOnlyForRemote' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && (user.host != null))) {
-			reaction = '\u2764';
-		} else if (_reaction != null) {
-			const custom = reaction.match(decodeCustomEmojiRegexp);
-			if (custom) {
-				const reacterHost = this.utilityService.toPunyNullable(user.host);
-				const localHost = this.utilityService.toPunyNullable(this.config.host);
-
-				let emoji: MiEmoji | null = null;
-
-				const name = custom[1];
-				const noteHost = note.userHost;
-				const emojiDeclaratedHostRaw = custom.at(2); // リアクションで指定された絵文字のホスト
-				const emojiDeclaratedHost = emojiDeclaratedHostRaw == null
-					? undefined
-					: emojiDeclaratedHostRaw === '.'
-						? null
-						: this.utilityService.toPunyNullable(emojiDeclaratedHostRaw);
-				const resolvedDeclaratedHost = emojiDeclaratedHost === localHost ? null : emojiDeclaratedHost;
-
-				let hostsToSearch: (string | null | undefined)[] = [];
-
-				if (!reacterHost) { // ローカルユーザーからのリアクション
-					if (resolvedDeclaratedHost !== undefined) { // :emoji@host: / :emoji@.:
-						hostsToSearch = [resolvedDeclaratedHost, null, noteHost];
-					} else { // :emoji:
-						hostsToSearch = [null, noteHost];
-					}
-				} else { // リモートユーザーからのリアクション
-					if (resolvedDeclaratedHost !== undefined) { // :emoji@host: / :emoji@.:
-						hostsToSearch = [resolvedDeclaratedHost];
-					} else { // :emoji: (host 指定なし)
-						hostsToSearch = [reacterHost];
-					}
-				}
-
-				const hosts = [...new Set(hostsToSearch.filter((x): x is string | null => x !== undefined))];
-
-				for (const host of hosts) {
-					emoji = host == null
-						// localEmojisCache はプロセス間で無効化されず、追加直後の絵文字を古いまま返すことがある
-						? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
-						: await this.emojisRepository.findOneBy({
-							host: host,
-							name,
-						});
-
-					if (emoji) break;
-				}
-
-				if (emoji) {
-					const canUseLocalOnlyEmoji = note.userHost === reacterHost && (note.renoteUserHost == null || note.renoteUserHost === reacterHost);
-
-					if ((!emoji.localOnly || canUseLocalOnlyEmoji) && (emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
-						reaction = emoji.host ? `:${name}@${emoji.host}:` : `:${name}:`;
-
-						// センシティブ
-						if ((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && emoji.isSensitive) {
-							reaction = FALLBACK;
-						}
-
-						// for media silenced host, custom emoji reactions are not allowed
-						if (reacterHost != null && this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, reacterHost)) {
-							reaction = FALLBACK;
-						}
-					} else {
-						// リアクションとして使う権限がない
-						reaction = FALLBACK;
-					}
-				} else {
-					reaction = FALLBACK;
-				}
-			} else {
-				reaction = this.normalize(reaction);
-			}
-		}
+		const reaction = await this.resolveReaction(user, note, _reaction);
 
 		if (/['\\]/.test(reaction)) {
 			throw new IdentifiableError('ea07adfd-4fe2-4075-b8cd-b2403944516e', 'Invalid reaction.');
@@ -217,27 +223,41 @@ export class ReactionService {
 			reaction,
 		};
 
-		try {
-			await this.noteReactionsRepository.insert(record);
-		} catch (e) {
-			if (isDuplicateKeyValueError(e)) {
-				const exists = await this.noteReactionsRepository.findOneByOrFail({
+		const policies = await this.roleService.getUserPolicies(user.id);
+		const reactionLimit = Math.min(20, Math.max(0, policies.reactionsPerNoteLimit));
+
+		await this.db.transaction(async transactionalEntityManager => {
+			await transactionalEntityManager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`note-reaction:${note.id}:${user.id}`]);
+
+			const reactionRepository = transactionalEntityManager.getRepository(MiNoteReaction);
+			const alreadyExists = await reactionRepository.exists({
+				where: {
 					noteId: note.id,
 					userId: user.id,
-				});
+					reaction,
+				},
+			});
+			if (alreadyExists) {
+				throw new IdentifiableError('51c42bb4-931a-456b-bff7-e5a8a70dd298');
+			}
 
-				if (exists.reaction !== reaction) {
-					// 別のリアクションがすでにされていたら置き換える
-					await this.delete(user, note);
-					await this.noteReactionsRepository.insert(record);
-				} else {
-					// 同じリアクションがすでにされていたらエラー
+			const reactionCount = await reactionRepository.countBy({
+				noteId: note.id,
+				userId: user.id,
+			});
+			if (reactionCount >= reactionLimit) {
+				throw new IdentifiableError('861849e9-da09-4f9c-8d78-1ca4a979fba8', 'Too many reactions.');
+			}
+
+			try {
+				await reactionRepository.insert(record);
+			} catch (e) {
+				if (isDuplicateKeyValueError(e)) {
 					throw new IdentifiableError('51c42bb4-931a-456b-bff7-e5a8a70dd298');
 				}
-			} else {
 				throw e;
 			}
-		}
+		});
 
 		// Increment reactions count
 		if (this.meta.enableReactionsBuffering) {
@@ -332,18 +352,48 @@ export class ReactionService {
 	}
 
 	@bindThis
-	public async delete(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote) {
-		// if already unreacted
+	public async delete(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, _reaction?: string | null) {
+		const reaction = await this.resolveReaction(user, note, _reaction);
+
+		if (/['\\]/.test(reaction)) {
+			throw new IdentifiableError('ea07adfd-4fe2-4075-b8cd-b2403944516e', 'Invalid reaction.');
+		}
+
 		const exist = await this.noteReactionsRepository.findOneBy({
 			noteId: note.id,
 			userId: user.id,
+			reaction,
 		});
 
 		if (exist == null) {
 			throw new IdentifiableError('60527ec9-b4cb-4a88-a6bd-32d3ad26817d', 'not reacted');
 		}
 
-		// Delete reaction
+		await this.deleteReaction(user, note, exist);
+	}
+
+	@bindThis
+	public async deleteAll(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote) {
+		const exists = await this.noteReactionsRepository.find({
+			where: {
+				noteId: note.id,
+				userId: user.id,
+			},
+			order: {
+				id: 'ASC',
+			},
+		});
+
+		if (exists.length === 0) {
+			throw new IdentifiableError('60527ec9-b4cb-4a88-a6bd-32d3ad26817d', 'not reacted');
+		}
+
+		for (const exist of exists) {
+			await this.deleteReaction(user, note, exist);
+		}
+	}
+
+	private async deleteReaction(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, exist: MiNoteReaction) {
 		const result = await this.noteReactionsRepository.delete(exist.id);
 
 		if (result.affected !== 1) {

@@ -9109,6 +9109,10 @@ export interface Locale extends ILocale {
              */
             "pinMax": string;
             /**
+             * 1つのノートに付けられるリアクションの最大数
+             */
+            "reactionsPerNoteLimit": string;
+            /**
              * アンテナの作成可能数
              */
             "antennaMax": string;
