@@ -127,12 +127,11 @@ import { toASCII } from 'punycode.js';
 import { host, url } from '@@/js/config.js';
 import MkUploaderItems from './MkUploaderItems.vue';
 import type { ShallowRef } from 'vue';
-import type { PostFormProps } from '@/types/post-form.js';
+import type { PostFormFooterActionRegistry, PostFormProps } from '@/types/post-form.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import type { DeleteScheduleEditorModelValue } from '@/components/MkDeleteScheduleEditor.vue';
-import type { DeliveryTargetEditorModelValue } from '@/components/MkDeliveryTargetEditor.vue';
 import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
@@ -170,6 +169,8 @@ import { useUploader } from '@/composables/use-uploader.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
 import MkVisibilityColoring from '@/components/MkVisibilityColoring.vue';
+import { usePostFormDeliveryTargets } from '@/composables/use-post-form-delivery-targets.js';
+import { usePostFormScheduledNoteDelete } from '@/composables/use-post-form-scheduled-note-delete.js';
 
 const $i = ensureSignin();
 
@@ -212,7 +213,7 @@ const posted = ref(false);
 const text = ref(props.initialText ?? '');
 const files = ref(props.initialFiles ?? []);
 const poll = ref<PollEditorModelValue | null>(null);
-const scheduledNoteDelete = ref<DeleteScheduleEditorModelValue | null>(prefer.s.defaultScheduledNoteDelete ? { deleteAt: null, deleteAfter: prefer.s.defaultScheduledNoteDeleteTime, isValid: true, isScheduledForPrivate: false } : null);
+const { scheduledNoteDelete, isScheduledNoteDeleteValid, toggleScheduledNoteDelete } = usePostFormScheduledNoteDelete();
 const useCw = ref<boolean>(!!props.initialCw);
 const showPreview = ref(store.s.showPreview);
 watch(showPreview, () => store.set('showPreview', showPreview.value));
@@ -235,7 +236,13 @@ const imeText = ref('');
 const showingOptions = ref(false);
 const textAreaReadOnly = ref(false);
 const justEndedComposition = ref(false);
-const deliveryTargets = ref<DeliveryTargetEditorModelValue | null>(null);
+const {
+	deliveryTargets,
+	deliverySummary,
+	postableDeliveryTargets,
+	openDeliveryTargetsDialog,
+	disposeDeliveryTargetsDialog,
+} = usePostFormDeliveryTargets();
 
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(props.renote);
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(props.reply);
@@ -328,7 +335,7 @@ const maxCwTextLength = 100;
 
 const canPost = computed((): boolean => {
 	return !props.mock && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
-		(scheduledNoteDelete.value == null || scheduledNoteDelete.value.isValid) &&
+		isScheduledNoteDeleteValid.value &&
 		(
 			1 <= textLength.value ||
 			1 <= files.value.length ||
@@ -355,11 +362,7 @@ const withHashtags = store.model('postFormWithHashtags');
 const hashtags = store.model('postFormHashtags');
 const openaiToken = prefer.model('openaiToken');
 
-const bottomItemActionDef: Record<keyof typeof bottomItemDef, {
-	hide?: boolean;
-	active?: any;
-	action?: any;
-}> = reactive({
+const bottomItemActionDef: PostFormFooterActionRegistry = reactive({
 	attachFileUpload: {
 		action: postFormFileUpload,
 	},
@@ -563,58 +566,6 @@ function togglePoll() {
 		};
 	}
 }
-
-function toggleScheduledNoteDelete() {
-	if (scheduledNoteDelete.value) {
-		scheduledNoteDelete.value = null;
-	} else {
-		scheduledNoteDelete.value = {
-			deleteAt: null,
-			deleteAfter: prefer.s.defaultScheduledNoteDeleteTime,
-			isScheduledForPrivate: false,
-			isValid: true,
-		};
-	}
-}
-
-let disposeDeliveryTargetsDialog: (() => void) | null = null;
-
-function openDeliveryTargetsDialog() {
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkDeliveryTargetEditorDialog.vue')), {
-		modelValue: deliveryTargets.value ?? {
-			mode: 'include',
-			hosts: [],
-		},
-	}, {
-		'update:modelValue': v => {
-			deliveryTargets.value = v;
-		},
-		destroyed: () => {
-			deliveryTargets.value = null;
-		},
-		closed: () => {
-			dispose();
-			if (disposeDeliveryTargetsDialog === dispose) disposeDeliveryTargetsDialog = null;
-		},
-	});
-	disposeDeliveryTargetsDialog = dispose;
-}
-
-const deliverySummary = computed<{ mode: 'include' | 'exclude'; base: string; host: string; suffix: string } | null>(() => {
-	const dt = deliveryTargets.value;
-	if (dt == null) return null;
-	const count = dt.hosts.length;
-	const base = dt.mode === 'include'
-		? i18n.tsx._deliveryTargetControl.deliverySummaryInclude({ count })
-		: i18n.tsx._deliveryTargetControl.deliverySummaryExclude({ count });
-	if (count === 0) return { mode: dt.mode, base, host: '', suffix: '' };
-	return {
-		mode: dt.mode,
-		base: `${base}（`,
-		host: dt.hosts[0],
-		suffix: count === 1 ? '）' : ` ${i18n.tsx._deliveryTargetControl.andMore({ count: count - 1 })}）`,
-	};
-});
 
 function addTag(tag: string) {
 	if (textareaEl.value == null) return;
@@ -1193,7 +1144,7 @@ async function post(ev?: PointerEvent) {
 		visibility: visibility.value,
 		visibleUserIds: visibility.value === 'specified' ? visibleUsers.value.map(u => u.id) : undefined,
 		reactionAcceptance: reactionAcceptance.value,
-		deliveryTargets: deliveryTargets.value && !(deliveryTargets.value.mode === 'exclude' && deliveryTargets.value.hosts.length === 0) ? deliveryTargets.value : undefined,
+		deliveryTargets: postableDeliveryTargets.value,
 	};
 
 	if (withHashtags.value && hashtags.value && hashtags.value.trim() !== '') {
@@ -1371,7 +1322,7 @@ async function insertEmoji(ev: PointerEvent) {
 	);
 }
 
-async function insertMfmFunction(ev: PointerEvent) {
+async function insertMfmFunction(ev: MouseEvent) {
 	if (textareaEl.value == null) return;
 	let pos = textareaEl.value.selectionStart ?? 0;
 	let posEnd = textareaEl.value.selectionEnd ?? text.value.length;
@@ -1399,7 +1350,7 @@ async function insertMfmFunction(ev: PointerEvent) {
 	);
 }
 
-function showActions(ev: PointerEvent) {
+function showActions(ev: MouseEvent) {
 	os.popupMenu(postFormActions.map(action => ({
 		text: action.title,
 		action: () => {
@@ -1635,7 +1586,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
 	uploader.abortAll();
-	disposeDeliveryTargetsDialog?.();
+	disposeDeliveryTargetsDialog();
 	if (textAutocomplete) {
 		textAutocomplete.detach();
 	}
