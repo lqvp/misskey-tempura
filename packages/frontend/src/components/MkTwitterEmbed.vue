@@ -8,44 +8,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkEllipsis/>
 </div>
 <div v-else-if="error" :class="$style.error">
+	<i class="ti ti-alert-triangle" :class="$style.errorIcon"></i>
 	<p>{{ i18n.ts.failedToLoadTweet }}</p>
 	<p :class="$style.errorMessage">{{ String(error) }}</p>
 </div>
-<div v-else-if="tweetData" :class="$style.tweetContainer">
-	<a :href="`https://twitter.com/${tweetData.author.screen_name}`" target="_blank" rel="noopener noreferrer" :class="$style.headerLink">
-		<header :class="$style.header">
+<article v-else-if="tweetData" :class="$style.tweetContainer">
+	<header :class="$style.header">
+		<a :href="`https://twitter.com/${tweetData.author.screen_name}`" target="_blank" rel="noopener noreferrer" :class="$style.avatarLink">
 			<img :src="tweetData.author.avatar_url" referrerpolicy="no-referrer" :alt="`${tweetData.author.name}'s avatar`" :class="$style.avatar"/>
-			<div :class="$style.authorInfo">
+		</a>
+		<div :class="$style.authorInfo">
+			<a :href="`https://twitter.com/${tweetData.author.screen_name}`" target="_blank" rel="noopener noreferrer" :class="$style.authorNameLink">
 				<span :class="$style.authorName">{{ tweetData.author.name }}</span>
-				<span :class="$style.authorScreenName">@{{ tweetData.author.screen_name }}</span>
-			</div>
-			<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.headerTimestampLink">
-				<MkTime v-if="tweetData.created_timestamp" :time="new Date(tweetData.created_timestamp * 1000)" mode="detail" :class="$style.headerTimestamp"/>
+				<i v-if="tweetData.author.verification?.verified" class="ti ti-rosette-discount-check-filled" :class="$style.verifiedIcon"></i>
 			</a>
-		</header>
-	</a>
+			<span :class="$style.authorScreenName">@{{ tweetData.author.screen_name }}</span>
+		</div>
+		<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.openLink" :title="i18n.ts.openInNewTab">
+			<i class="ti ti-brand-x"></i>
+		</a>
+	</header>
+
 	<a v-if="tweetData.replying_to" :href="tweetData.replying_to_status ? `https://twitter.com/${tweetData.replying_to}/status/${tweetData.replying_to_status}` : `https://twitter.com/${tweetData.replying_to}`" target="_blank" rel="noopener noreferrer" :class="$style.replyingTo">
 		<i class="ti ti-arrow-back-up"></i> @{{ tweetData.replying_to }}
 	</a>
-	<Mfm v-if="tweetData.text && mfmTweetText" :text="mfmTweetText" :class="$style.body"/>
+
+	<Mfm v-if="mfmTweetText" :text="mfmTweetText" :class="$style.body"/>
 
 	<MkMediaList v-if="driveFiles.length > 0" :mediaList="driveFiles" referrerpolicy="no-referrer" :class="$style.mediaContainer"/>
-
-	<!-- Quoted Tweet Section -->
 	<div v-if="tweetData.quote" :class="$style.quoteContainer">
-		<a :href="`https://twitter.com/${tweetData.quote.author.screen_name}`" target="_blank" rel="noopener noreferrer" :class="$style.headerLink">
-			<header :class="$style.quoteHeader">
+		<header :class="$style.quoteHeader">
+			<a :href="`https://twitter.com/${tweetData.quote.author.screen_name}`" target="_blank" rel="noopener noreferrer" :class="$style.quoteAuthorLink">
 				<img :src="tweetData.quote.author.avatar_url" referrerpolicy="no-referrer" :alt="`${tweetData.quote.author.name}'s avatar`" :class="$style.quoteAvatar"/>
-				<div :class="$style.quoteAuthorInfo">
-					<span :class="$style.quoteAuthorName">{{ tweetData.quote.author.name }}</span>
-					<span :class="$style.quoteAuthorScreenName">@{{ tweetData.quote.author.screen_name }}</span>
-				</div>
-				<a :href="tweetData.quote.url" target="_blank" rel="noopener noreferrer" :class="$style.headerTimestampLink">
-					<MkTime v-if="tweetData.quote?.created_timestamp" :time="new Date(tweetData.quote.created_timestamp * 1000)" mode="detail" :class="$style.headerTimestamp"/>
-				</a>
-			</header>
-		</a>
-		<Mfm v-if="tweetData.quote?.text && mfmQuoteText" :text="mfmQuoteText" :class="$style.quoteBody"/>
+				<span :class="$style.quoteAuthorName">{{ tweetData.quote.author.name }}</span>
+				<i v-if="tweetData.quote.author.verification?.verified" class="ti ti-rosette-discount-check-filled" :class="$style.verifiedIcon"></i>
+				<span :class="$style.quoteAuthorScreenName">@{{ tweetData.quote.author.screen_name }}</span>
+			</a>
+		</header>
+		<Mfm v-if="mfmQuoteText" :text="mfmQuoteText" :class="$style.quoteBody"/>
 		<MkMediaList v-if="quoteDriveFiles.length > 0" :mediaList="quoteDriveFiles" referrerpolicy="no-referrer" :class="$style.mediaContainer"/>
 		<div v-if="tweetData.quote.community_note" :class="$style.communityNote">
 			<div :class="$style.communityNoteHeader">
@@ -56,27 +56,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<footer :class="$style.quoteFooter">
 			<a :href="tweetData.quote.url" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
-				<div :class="[$style.stats]">
+				<div :class="$style.stats">
 					<span v-if="tweetData.quote.replies != null" :class="$style.statItem">
-						<i class="ti ti-message-circle" :class="$style.iconReply"></i> {{ tweetData.quote.replies.toLocaleString() }}
+						<i class="ti ti-message-circle" :class="$style.iconReply"></i> {{ compactNumber(tweetData.quote.replies) }}
 					</span>
 					<span v-if="tweetData.quote.retweets != null" :class="$style.statItem">
-						<i class="ti ti-repeat" :class="$style.iconRetweet"></i> {{ tweetData.quote.retweets.toLocaleString() }}
+						<i class="ti ti-repeat" :class="$style.iconRetweet"></i> {{ compactNumber(tweetData.quote.retweets) }}
+					</span>
+					<span v-if="tweetData.quote.quotes != null" :class="$style.statItem">
+						<i class="ti ti-quote" :class="$style.iconQuote"></i> {{ compactNumber(tweetData.quote.quotes) }}
 					</span>
 					<span v-if="tweetData.quote.likes != null" :class="$style.statItem">
-						<i class="ti ti-heart" :class="$style.iconLike"></i> {{ tweetData.quote.likes.toLocaleString() }}
+						<i class="ti ti-heart" :class="$style.iconLike"></i> {{ compactNumber(tweetData.quote.likes) }}
 					</span>
 					<span v-if="tweetData.quote.views != null" :class="$style.statItem">
-						<i class="ti ti-eye" :class="$style.iconView"></i> {{ tweetData.quote.views.toLocaleString() }}
-					</span>
-					<span v-if="tweetData.quote.bookmarks != null" :class="$style.statItem">
-						<i class="ti ti-bookmark" :class="$style.iconBookmark"></i> {{ tweetData.quote.bookmarks.toLocaleString() }}
+						<i class="ti ti-eye" :class="$style.iconView"></i> {{ compactNumber(tweetData.quote.views) }}
 					</span>
 				</div>
 			</a>
-			<Mfm v-if="tweetData.quote.source" :text="tweetData.quote.source" :class="$style.source"/>
+			<a :href="tweetData.quote.url" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
+				<MkTime v-if="tweetData.quote.created_timestamp" :time="new Date(tweetData.quote.created_timestamp * 1000)" mode="detail"/>
+			</a>
 		</footer>
 	</div>
+
 	<div v-if="tweetData.community_note" :class="$style.communityNote">
 		<div :class="$style.communityNoteHeader">
 			<i class="ti ti-users-group"></i>
@@ -84,29 +87,38 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<Mfm v-if="mfmCommunityNoteText" :text="mfmCommunityNoteText" :class="$style.communityNoteText"/>
 	</div>
+
 	<footer :class="$style.footer">
 		<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
 			<div :class="$style.stats">
 				<span v-if="tweetData.replies != null" :class="$style.statItem">
-					<i class="ti ti-message-circle" :class="$style.iconReply"></i> {{ tweetData.replies.toLocaleString() }}
+					<i class="ti ti-message-circle" :class="$style.iconReply"></i> {{ compactNumber(tweetData.replies) }}
 				</span>
 				<span v-if="tweetData.retweets != null" :class="$style.statItem">
-					<i class="ti ti-repeat" :class="$style.iconRetweet"></i> {{ tweetData.retweets.toLocaleString() }}
+					<i class="ti ti-repeat" :class="$style.iconRetweet"></i> {{ compactNumber(tweetData.retweets) }}
+				</span>
+				<span v-if="tweetData.quotes != null" :class="$style.statItem">
+					<i class="ti ti-quote" :class="$style.iconQuote"></i> {{ compactNumber(tweetData.quotes) }}
 				</span>
 				<span v-if="tweetData.likes != null" :class="$style.statItem">
-					<i class="ti ti-heart" :class="$style.iconLike"></i> {{ tweetData.likes.toLocaleString() }}
+					<i class="ti ti-heart" :class="$style.iconLike"></i> {{ compactNumber(tweetData.likes) }}
 				</span>
 				<span v-if="tweetData.views != null" :class="$style.statItem">
-					<i class="ti ti-eye" :class="$style.iconView"></i> {{ tweetData.views.toLocaleString() }}
+					<i class="ti ti-eye" :class="$style.iconView"></i> {{ compactNumber(tweetData.views) }}
 				</span>
 				<span v-if="tweetData.bookmarks != null" :class="$style.statItem">
-					<i class="ti ti-bookmark" :class="$style.iconBookmark"></i> {{ tweetData.bookmarks.toLocaleString() }}
+					<i class="ti ti-bookmark" :class="$style.iconBookmark"></i> {{ compactNumber(tweetData.bookmarks) }}
 				</span>
 			</div>
 		</a>
-		<Mfm v-if="tweetData.source" :text="tweetData.source" :class="$style.source"/>
+		<div :class="$style.metaLine">
+			<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
+				<MkTime v-if="tweetData.created_timestamp" :time="new Date(tweetData.created_timestamp * 1000)" mode="detail"/>
+			</a>
+			<span v-if="sourceText" :class="$style.source">{{ sourceText }}</span>
+		</div>
 	</footer>
-</div>
+</article>
 </template>
 
 <script lang="ts" setup>
@@ -116,14 +128,22 @@ import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import MkMediaList from '@/components/MkMediaList.vue';
 
+interface FxTweetVerification {
+	verified?: boolean;
+	verified_at?: string | null;
+	type?: string | null;
+}
+
 interface FxTweetAuthor {
 	name: string;
 	screen_name: string;
 	avatar_url: string;
 	banner_url?: string;
+	verification?: FxTweetVerification;
 }
 
 interface FxTweetMediaPhoto {
+	id?: string;
 	type: 'photo';
 	url: string;
 	width: number;
@@ -131,15 +151,27 @@ interface FxTweetMediaPhoto {
 	altText?: string;
 }
 
+interface FxTweetMediaFormat {
+	url: string;
+	bitrate?: number;
+	container?: string;
+	codec?: string;
+	content_type?: string;
+}
+
 interface FxTweetMediaVideo {
+	id?: string;
 	type: 'video' | 'gif';
 	url: string;
 	thumbnail_url: string;
 	width: number;
 	height: number;
 	format?: string;
+	duration?: number;
 	duration_millis?: number;
 	altText?: string;
+	formats?: FxTweetMediaFormat[];
+	variants?: FxTweetMediaFormat[];
 }
 
 interface FxCommunityNoteEntityRef {
@@ -159,10 +191,27 @@ interface FxCommunityNote {
 	entities?: FxCommunityNoteEntity[];
 }
 
+interface FxTweetTextFacet {
+	type: string;
+	indices: [number, number];
+	display?: string;
+	original?: string;
+	replacement?: string;
+	screen_name?: string;
+	text?: string;
+}
+
+interface FxTweetRawText {
+	text: string;
+	display_text_range?: [number, number];
+	facets?: FxTweetTextFacet[];
+}
+
 type FxTweetMedia = FxTweetMediaPhoto | FxTweetMediaVideo;
 
 interface FxTweet {
 	text: string;
+	raw_text?: FxTweetRawText;
 	author: FxTweetAuthor;
 	created_timestamp: number;
 	created_at: string;
@@ -173,7 +222,7 @@ interface FxTweet {
 	};
 	lang: string;
 	url: string;
-	source: string;
+	source?: string | null;
 	possibly_sensitive?: boolean;
 	is_note_tweet: boolean;
 	community_note: FxCommunityNote | null;
@@ -185,6 +234,7 @@ interface FxTweet {
 	likes?: number;
 	bookmarks?: number;
 	views?: number;
+	quotes?: number;
 	quote?: FxTweet;
 }
 
@@ -232,7 +282,30 @@ onMounted(() => {
 	fetchTweetData();
 });
 
-const processTweetTextForTwitterContext = (text: string | undefined): string | undefined => {
+const escapeMfmLinkText = (text: string): string => text.replace(/[\[\]]/g, '');
+
+const facetLink = (facet: FxTweetTextFacet, originalText: string): { label: string; url: string } | null => {
+	const label = escapeMfmLinkText(facet.display ?? facet.text ?? originalText);
+
+	if (facet.type === 'mention') {
+		const screenName = facet.screen_name ?? originalText.replace(/^@/, '');
+		return { label, url: `https://twitter.com/${screenName}` };
+	}
+
+	if (facet.type === 'hashtag') {
+		const hashtag = (facet.text ?? originalText).replace(/^#/, '');
+		return { label, url: `https://twitter.com/hashtag/${encodeURIComponent(hashtag)}` };
+	}
+
+	const url = facet.replacement ?? facet.original;
+	if (url && /^https?:\/\//.test(url)) {
+		return { label, url };
+	}
+
+	return null;
+};
+
+const processPlainTweetText = (text: string | undefined): string | undefined => {
 	if (!text) return undefined;
 	let processedText = text;
 
@@ -247,8 +320,35 @@ const processTweetTextForTwitterContext = (text: string | undefined): string | u
 	return processedText;
 };
 
-const mfmTweetText = computed(() => processTweetTextForTwitterContext(tweetData.value?.text));
-const mfmQuoteText = computed(() => processTweetTextForTwitterContext(tweetData.value?.quote?.text));
+const processTweetTextForTwitterContext = (tweet: FxTweet | null | undefined): string | undefined => {
+	if (!tweet) return undefined;
+
+	const rawText = tweet.raw_text;
+	if (!rawText?.text) return processPlainTweetText(tweet.text);
+
+	const displayStart = rawText.display_text_range?.[0] ?? 0;
+	const displayEnd = rawText.display_text_range?.[1] ?? rawText.text.length;
+	let processedText = rawText.text.slice(displayStart, displayEnd);
+	const facets = rawText.facets?.filter(facet => facet.indices[0] >= displayStart && facet.indices[0] < displayEnd) ?? [];
+
+	for (const facet of [...facets].sort((a, b) => b.indices[0] - a.indices[0])) {
+		const [from, to] = [facet.indices[0] - displayStart, facet.indices[1] - displayStart];
+		if (facet.type === 'media') {
+			processedText = processedText.slice(0, from) + processedText.slice(Math.min(to, displayEnd));
+			continue;
+		}
+
+		const originalText = processedText.slice(from, Math.min(to, displayEnd));
+		const link = facetLink(facet, originalText);
+		if (link == null) continue;
+		processedText = processedText.slice(0, from) + `[${link.label}](${link.url})` + processedText.slice(Math.min(to, displayEnd));
+	}
+
+	return processedText.trim() || tweet.text;
+};
+
+const mfmTweetText = computed(() => processTweetTextForTwitterContext(tweetData.value));
+const mfmQuoteText = computed(() => processTweetTextForTwitterContext(tweetData.value?.quote));
 
 const processCommunityNoteText = (note: FxCommunityNote | null | undefined): string | undefined => {
 	if (!note?.text) return undefined;
@@ -262,7 +362,7 @@ const processCommunityNoteText = (note: FxCommunityNote | null | undefined): str
 		for (const entity of sortedEntities) {
 			const originalUrlText = processedText.substring(entity.fromIndex, entity.toIndex);
 			const targetUrl = entity.ref.url;
-			const markdownLink = `[${originalUrlText}](${targetUrl})`;
+			const markdownLink = `[${escapeMfmLinkText(originalUrlText)}](${targetUrl})`;
 			processedText =
 				processedText.substring(0, entity.fromIndex) +
 				markdownLink +
@@ -280,27 +380,41 @@ const mediaItems = computed((): FxTweetMedia[] => {
 	return tweetData.value?.media?.all || tweetData.value?.media?.photos || tweetData.value?.media?.videos || [];
 });
 
-const driveFiles = computed((): Misskey.entities.DriveFile[] => {
-	return mediaItems.value.map(media => mapToDriveFile(media, tweetData.value));
-});
-
 const quoteMediaItems = computed((): FxTweetMedia[] => {
 	return tweetData.value?.quote?.media?.all || tweetData.value?.quote?.media?.photos || tweetData.value?.quote?.media?.videos || [];
 });
 
-const quoteDriveFiles = computed((): Misskey.entities.DriveFile[] => {
-	return quoteMediaItems.value.map(media => mapToDriveFile(media, tweetData.value?.quote || null));
+const driveFiles = computed((): Misskey.entities.DriveFile[] => {
+	return mediaItems.value.map((media, index) => mapToDriveFile(media, tweetData.value, index));
 });
 
-function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.entities.DriveFile {
+const quoteDriveFiles = computed((): Misskey.entities.DriveFile[] => {
+	return quoteMediaItems.value.map((media, index) => mapToDriveFile(media, tweetData.value?.quote ?? null, index));
+});
+
+function imageMimeType(url: string): string {
+	const pathname = url.split('?')[0].toLowerCase();
+	if (pathname.endsWith('.png')) return 'image/png';
+	if (pathname.endsWith('.webp')) return 'image/webp';
+	if (pathname.endsWith('.gif')) return 'image/gif';
+	return 'image/jpeg';
+}
+
+function videoMimeType(_media: FxTweetMediaVideo): string {
+	// videoSource が HLS ではなく MP4 variant を優先するため、ギャラリー判定も実際の再生形式に合わせる
+	return 'video/mp4';
+}
+
+function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null, index: number): Misskey.entities.DriveFile {
 	const isVideo = media.type === 'video' || media.type === 'gif';
-	const name = media.url.substring(media.url.lastIndexOf('/') + 1) || `media_${media.type}`;
+	const name = media.url.split('?')[0].split('/').pop() || `media_${index}`;
+	const id = `${tweet?.id_str ?? props.tweetId}:${media.id ?? index}:${name}`;
 
 	return {
-		id: tweet?.id_str || props.tweetId + '_' + name,
-		createdAt: tweet?.created_at || new Date( (tweet?.created_timestamp || 0) * 1000).toISOString(),
-		name: name,
-		type: isVideo ? ( (media as FxTweetMediaVideo).format || 'video/mp4') : 'image/jpeg',
+		id,
+		createdAt: tweet?.created_at || new Date((tweet?.created_timestamp || 0) * 1000).toISOString(),
+		name,
+		type: isVideo ? videoMimeType(media as FxTweetMediaVideo) : imageMimeType(media.url),
 		md5: '',
 		size: 0,
 		isSensitive: tweet?.possibly_sensitive || false,
@@ -309,7 +423,7 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.ent
 			width: media.width,
 			height: media.height,
 		},
-		url: media.url,
+		url: isVideo ? videoSource(media as FxTweetMediaVideo) : media.url,
 		thumbnailUrl: isVideo ? (media as FxTweetMediaVideo).thumbnail_url : media.url,
 		comment: media.altText ?? null,
 		folderId: null,
@@ -317,18 +431,57 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.ent
 		user: null,
 	};
 }
+
+const sourceText = computed(() => {
+	const source = tweetData.value?.source;
+	if (!source) return null;
+	const document = new DOMParser().parseFromString(source, 'text/html');
+	return document.body.textContent?.trim() || null;
+});
+
+function proxiedTwitterVideoUrl(url: string): string {
+	try {
+		const parsed = new URL(url);
+		if (parsed.protocol === 'https:' && parsed.hostname === 'video.twimg.com') {
+			return `/twitter-media?url=${encodeURIComponent(url)}`;
+		}
+	} catch {
+		// 不正なURLはそのまま video 要素に渡さない
+	}
+	return url;
+}
+
+function videoSource(media: FxTweetMediaVideo): string {
+	const variants = [
+		...(media.variants ?? []),
+		...(media.formats ?? []),
+	].filter(variant => {
+		const mime = variant.content_type ?? (variant.container === 'mp4' ? 'video/mp4' : undefined);
+		return mime === 'video/mp4' && variant.url && (variant.codec == null || variant.codec === 'h264' || variant.codec === 'avc1');
+	});
+
+	const bestVariant = variants.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
+	return proxiedTwitterVideoUrl(bestVariant?.url ?? media.url);
+}
+
+function compactNumber(value: number): string {
+	return Intl.NumberFormat(undefined, {
+		notation: value >= 10000 ? 'compact' : 'standard',
+		maximumFractionDigits: 1,
+	}).format(value);
+}
 </script>
 
 <style lang="scss" module>
 .tweetContainer {
 	border: 1px solid var(--MI_THEME-divider);
-	border-radius: 8px;
-	padding: 16px;
-	font-family: sans-serif;
-	background-color: var(--MI_THEME-bg);
+	border-radius: var(--MI-radius);
+	padding: 14px 16px 12px;
+	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	max-width: 550px;
 	margin: 0 auto;
+	container-type: inline-size;
 }
 
 .error, .loading {
@@ -337,16 +490,96 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.ent
 	color: var(--MI_THEME-fg);
 }
 
-.headerLink {
-	text-decoration: none;
-	color: inherit;
+.errorIcon {
+	font-size: 1.5em;
+	color: var(--MI_THEME-warn);
+}
+
+.errorMessage {
+	font-size: 0.85em;
+	color: var(--MI_THEME-fgTransparent);
+	overflow-wrap: anywhere;
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.avatarLink {
+	flex-shrink: 0;
+}
+
+.avatar {
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
 	display: block;
 }
 
+.authorInfo {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.authorNameLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	color: inherit;
+	text-decoration: none;
+
+	&:hover .authorName {
+		text-decoration: underline;
+	}
+}
+
+.authorName {
+	font-weight: bold;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.verifiedIcon {
+	color: var(--MI_THEME-accent);
+	flex-shrink: 0;
+}
+
+.authorScreenName {
+	color: var(--MI_THEME-fgTransparent);
+	font-size: 0.88em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.openLink {
+	margin-left: auto;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	color: var(--MI_THEME-fgTransparent);
+	text-decoration: none;
+
+	&:hover {
+		background: var(--MI_THEME-buttonHoverBg);
+		color: var(--MI_THEME-fg);
+	}
+}
+
 .replyingTo {
-	display: inline-block;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	font-size: 0.85em;
-	color: var(--MI_THEME-fgSub);
+	color: var(--MI_THEME-fgTransparent);
 	text-decoration: none;
 	margin-bottom: 4px;
 
@@ -355,58 +588,16 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.ent
 	}
 }
 
-.header {
-	display: flex;
-	align-items: center;
-	margin-bottom: 12px;
-}
-
-.avatar {
-	width: 48px;
-	height: 48px;
-	border-radius: 50%;
-	margin-right: 12px;
-}
-
-.authorInfo {
-	display: flex;
-	flex-direction: column;
-}
-
-.authorName {
-	font-weight: bold;
-	color: var(--MI_THEME-fg);
-}
-
-.authorScreenName {
-	color: var(--MI_THEME-fgTransparent);
-	font-size: 0.9em;
-}
-
-.headerTimestampLink {
-	margin-left: auto;
-	color: var(--MI_THEME-fgTransparent);
-	text-decoration: none;
-	display: flex;
-	align-items: center;
-	&:hover {
-		text-decoration: underline;
-	}
-}
-
-.headerTimestamp {
-	font-size: 0.9em;
-	white-space: nowrap; // 時刻が折り返さないようにする
-}
-
 .body {
 	margin-bottom: 12px;
 	white-space: pre-wrap;
-	word-wrap: break-word;
+	overflow-wrap: anywhere;
+	line-height: 1.45;
 
 	a {
 		color: var(--MI_THEME-accent);
 		text-decoration: none;
+
 		&:hover {
 			text-decoration: underline;
 		}
@@ -414,134 +605,19 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.ent
 }
 
 .mediaContainer {
-	display: grid;
-	gap: 8px;
 	margin-bottom: 12px;
-	border-radius: 8px;
+	border-radius: calc(var(--MI-radius) - 2px);
 	overflow: hidden;
-
-	&.grid1 {
-	}
-	&.grid2 {
-		grid-template-columns: repeat(2, 1fr);
-	}
-	&.grid3 {
-		grid-template-columns: repeat(2, 1fr);
-		& > :first-child {
-			grid-column: span 2;
-		}
-	}
-	&.grid4 {
-		grid-template-columns: repeat(2, 1fr);
-		grid-template-rows: repeat(2, 1fr);
-	}
-}
-
-.mediaItem {
-	width: 100%;
-	height: auto;
-	object-fit: contain;
-	border-radius: 8px;
-	max-height: 100%;
-	display: block;
-}
-
-.videoPlayer {
-	width: 100%;
-	border-radius: 8px;
-	max-height: 100%;
-	display: block;
-	object-fit: contain;
-}
-
-.mediaItemWrapper {
-	overflow: hidden;
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	height: 100%;
-	min-height: 0;
-}
-
-.footer {
-	font-size: 0.85em;
-	color: var(--MI_THEME-fgTransparent);
-	margin-top: 12px;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px;
-	align-items: center;
-}
-
-.stats {
-	display: flex;
-	gap: 12px;
-	align-items: center;
-
-	.statItem {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		cursor: default;
-	}
-
-	i {
-		font-size: 1.1em;
-	}
-
-	.iconReply {
-		color: var(--MI_THEME-link);
-	}
-	.iconRetweet {
-		color: var(--MI_THEME-renote);
-	}
-	.iconLike {
-		color: var(--MI_THEME-love);
-	}
-	.iconView {
-		color: var(--MI_THEME-notif);
-	}
-	.iconBookmark {
-		color: var(--MI_THEME-info);
-	}
-}
-
-.statsLink {
-	text-decoration: none;
-	color: inherit;
-	&:hover {
-		.statItem {
-			text-decoration: underline;
-		}
-	}
-}
-
-.timestampLink {
-	color: var(--MI_THEME-fgTransparent);
-	text-decoration: none;
-	font-size: 0.9em;
-	display: flex;
-	justify-content: flex-end;
-	align-items: center;
-	&:hover {
-		text-decoration: underline;
-	}
-}
-
-.source {
-	margin-left: auto;
-	font-size: 1dem;
-	text-align: right;
 }
 
 .quoteContainer {
 	border: 1px solid var(--MI_THEME-divider);
-	border-radius: 6px;
-	padding: 10px;
+	border-radius: calc(var(--MI-radius) - 2px);
+	padding: 10px 12px;
 	margin-top: 12px;
 	margin-bottom: 12px;
-	font-size: 0.9em;
-	background-color: var(--MI_THEME-panel);
+	font-size: 0.92em;
+	background: var(--MI_THEME-bg);
 }
 
 .quoteHeader {
@@ -550,37 +626,50 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.ent
 	margin-bottom: 8px;
 }
 
-.quoteAvatar {
-	width: 24px;
-	height: 24px;
-	border-radius: 50%;
-	margin-right: 8px;
+.quoteAuthorLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	color: inherit;
+	text-decoration: none;
+
+	&:hover .quoteAuthorName {
+		text-decoration: underline;
+	}
 }
 
-.quoteAuthorInfo {
-	display: flex;
-	align-items: baseline;
-	gap: 4px;
+.quoteAvatar {
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
 }
 
 .quoteAuthorName {
 	font-weight: bold;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .quoteAuthorScreenName {
 	color: var(--MI_THEME-fgTransparent);
 	font-size: 0.9em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .quoteBody {
 	margin-bottom: 8px;
 	white-space: pre-wrap;
-	word-wrap: break-word;
-	font-size: 0.95em;
+	overflow-wrap: anywhere;
+	font-size: 0.96em;
 
 	a {
 		color: var(--MI_THEME-accent);
 		text-decoration: none;
+
 		&:hover {
 			text-decoration: underline;
 		}
@@ -588,30 +677,23 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.ent
 }
 
 .quoteFooter {
-	font-size: 0.9em;
-	color: var(--MI_THEME-fgTransparent);
-	margin-top: 8px;
 	display: flex;
-	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
 	gap: 10px;
-	align-items: center;
-}
-
-.quoteTimestampLink {
+	margin-top: 8px;
 	color: var(--MI_THEME-fgTransparent);
-	text-decoration: none;
-	display: flex;
-	justify-content: flex-end;
-	align-items: center;
-	&:hover {
-		text-decoration: underline;
+	font-size: 0.9em;
+
+	.stats {
+		gap: 10px;
 	}
 }
 
 .communityNote {
 	border: 1px solid var(--MI_THEME-warn);
-	background-color: rgba(var(--MI_THEME-warn-rgb), 0.1);
-	border-radius: 6px;
+	background: rgba(var(--MI_THEME-warn-rgb), 0.1);
+	border-radius: calc(var(--MI-radius) - 2px);
 	padding: 10px;
 	margin-top: 12px;
 	font-size: 0.9em;
@@ -628,15 +710,123 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null): Misskey.ent
 
 .communityNoteText {
 	white-space: pre-wrap;
-	word-wrap: break-word;
+	overflow-wrap: anywhere;
 
 	a {
 		color: var(--MI_THEME-accent);
 		text-decoration: none;
+
 		&:hover {
 			text-decoration: underline;
 		}
 	}
 }
 
+.footer {
+	font-size: 0.85em;
+	color: var(--MI_THEME-fgTransparent);
+	margin-top: 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.stats {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.statItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	cursor: default;
+	font-variant-numeric: tabular-nums;
+
+	i {
+		font-size: 1.1em;
+	}
+}
+
+.iconReply {
+	color: var(--MI_THEME-link);
+}
+
+.iconRetweet {
+	color: var(--MI_THEME-renote);
+}
+
+.iconQuote {
+	color: var(--MI_THEME-accent);
+}
+
+.iconLike {
+	color: var(--MI_THEME-love);
+}
+
+.iconView {
+	color: var(--MI_THEME-notif);
+}
+
+.iconBookmark {
+	color: var(--MI_THEME-info);
+}
+
+.statsLink {
+	text-decoration: none;
+	color: inherit;
+
+	&:hover .statItem {
+		text-decoration: underline;
+	}
+}
+
+.metaLine {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	min-width: 0;
+}
+
+.timestampLink {
+	color: var(--MI_THEME-fgTransparent);
+	text-decoration: none;
+	white-space: nowrap;
+
+	&:hover {
+		text-decoration: underline;
+	}
+}
+
+.source {
+	color: var(--MI_THEME-fgTransparent);
+	font-size: 0.9em;
+	text-align: right;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@container (max-width: 420px) {
+	.tweetContainer {
+		padding: 12px;
+	}
+
+	.stats {
+		gap: 10px;
+	}
+
+	.metaLine {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.source {
+		text-align: left;
+	}
+}
 </style>
