@@ -45,30 +45,31 @@ const fixture = {
 					thumbnail_url: 'https://pbs.twimg.com/amplify_video_thumb/1/img/CCCC.jpg',
 					width: 640,
 					height: 360,
+					formats: [
+						{
+							url: 'https://video.twimg.com/amplify_video/1/pl/AAAA.m3u8?tag=1',
+							container: 'm3u8',
+						},
+						{
+							url: 'https://video.twimg.com/amplify_video/1/vid/320x180/BBBB-low.mp4?tag=1',
+							bitrate: 256000,
+							container: 'mp4',
+						},
+						{
+							url: 'https://video.twimg.com/amplify_video/1/vid/640x360/BBBB-high.mp4?tag=1',
+							bitrate: 832000,
+							container: 'mp4',
+						},
+					],
 				},
 			],
 		},
 	},
 };
 
-// MkMediaList への引き渡し内容を検証するためスタブ化
-const mediaListPropsList: { mediaList?: unknown[]; referrerpolicy?: string }[] = [];
-
-vi.mock('@/components/MkMediaList.vue', () => ({
-	default: {
-		name: 'MkMediaList',
-		props: ['mediaList', 'referrerpolicy'],
-		setup(props: { mediaList: unknown[]; referrerpolicy?: string }) {
-			mediaListPropsList.push({ mediaList: props.mediaList, referrerpolicy: props.referrerpolicy });
-			return () => null;
-		},
-	},
-}));
-
 describe('MkTwitterEmbed', () => {
 	afterEach(() => {
 		cleanup();
-		mediaListPropsList.length = 0;
 	});
 
 	const renderEmbed = async (): Promise<RenderResult> => {
@@ -99,23 +100,24 @@ describe('MkTwitterEmbed', () => {
 		expect(avatar!.getAttribute('referrerpolicy')).toBe('no-referrer');
 	});
 
-	test('添付メディアはプロキシを介さないURLのまま no-referrer 指定で MkMediaList に渡す', async () => {
-		await renderEmbed();
-		expect(mediaListPropsList.length).toBe(1);
-		const passed = mediaListPropsList[0];
-		expect(passed.referrerpolicy).toBe('no-referrer');
-		const mediaList = passed.mediaList as Misskey.entities.DriveFile[];
-		expect(mediaList).toHaveLength(2);
-		expect(mediaList[0].url).toBe('https://pbs.twimg.com/media/AAAA.jpg');
-		expect(mediaList[0].thumbnailUrl).toBe('https://pbs.twimg.com/media/AAAA.jpg');
-		expect(mediaList[1].url).toBe('https://video.twimg.com/amplify_video/1/vid/640x360/BBBB.mp4?tag=1');
-		expect(mediaList[1].thumbnailUrl).toBe('https://pbs.twimg.com/amplify_video_thumb/1/img/CCCC.jpg');
+	test('写真は no-referrer で直接表示し、動画は同一オリジンのTwitterメディアプロキシ経由にする', async () => {
+		const result = await renderEmbed();
+		const image = result.container.querySelector<HTMLImageElement>('img[src="https://pbs.twimg.com/media/AAAA.jpg"]');
+		expect(image).not.toBeNull();
+		expect(image!.getAttribute('referrerpolicy')).toBe('no-referrer');
+
+		const video = result.container.querySelector<HTMLVideoElement>('video');
+		expect(video).not.toBeNull();
+		expect(video!.getAttribute('src')).toBe(`/twitter-media?url=${encodeURIComponent('https://video.twimg.com/amplify_video/1/vid/640x360/BBBB-high.mp4?tag=1')}`);
+		expect(video!.getAttribute('poster')).toBe('https://pbs.twimg.com/amplify_video_thumb/1/img/CCCC.jpg');
+		expect(video!.getAttribute('referrerpolicy')).toBe('no-referrer');
+		expect(video!.hasAttribute('controls')).toBe(true);
 	});
 
-	test('メディアのaltTextはDriveFileのcommentとして渡る (ALT表示に使われる)', async () => {
-		await renderEmbed();
-		const mediaList = mediaListPropsList[0].mediaList as Misskey.entities.DriveFile[];
-		expect(mediaList[0].comment).toBe('sample alt text');
+	test('メディアのaltTextはimg要素のaltとして使われる', async () => {
+		const result = await renderEmbed();
+		const image = result.container.querySelector<HTMLImageElement>('img[src="https://pbs.twimg.com/media/AAAA.jpg"]');
+		expect(image?.getAttribute('alt')).toBe('sample alt text');
 	});
 
 	test('返信ツイートでは返信先へのリンクが表示される', async () => {

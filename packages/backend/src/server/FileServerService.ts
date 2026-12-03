@@ -17,11 +17,13 @@ import { FileInfoService } from '@/core/FileInfoService.js';
 import { ImageProcessingService } from '@/core/ImageProcessingService.js';
 import { VideoProcessingService } from '@/core/VideoProcessingService.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { bindThis } from '@/decorators.js';
 import { handleRequestRedirectToOmitSearch } from '@/misc/fastify-hook-handlers.js';
 import { FileServerDriveHandler } from './file/FileServerDriveHandler.js';
 import { FileServerFileResolver } from './file/FileServerFileResolver.js';
 import { FileServerProxyHandler } from './file/FileServerProxyHandler.js';
+import { FileServerTwitterMediaHandler } from './file/FileServerTwitterMediaHandler.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply, FastifyPluginOptions } from 'fastify';
 
 @Injectable()
@@ -29,6 +31,7 @@ export class FileServerService {
 	private logger: Logger;
 	private driveHandler: FileServerDriveHandler;
 	private proxyHandler: FileServerProxyHandler;
+	private twitterMediaHandler: FileServerTwitterMediaHandler;
 	private fileResolver: FileServerFileResolver;
 
 	private readonly assets: string;
@@ -46,6 +49,7 @@ export class FileServerService {
 		private videoProcessingService: VideoProcessingService,
 		private internalStorageService: InternalStorageService,
 		private loggerService: LoggerService,
+		private httpRequestService: HttpRequestService,
 	) {
 		this.logger = this.loggerService.getLogger('server', 'gray');
 		this.assets = resolve(this.config.rootDir, 'packages/backend/src/server/file/assets');
@@ -66,6 +70,9 @@ export class FileServerService {
 			this.fileResolver,
 			this.assets,
 			this.imageProcessingService,
+		);
+		this.twitterMediaHandler = new FileServerTwitterMediaHandler(
+			this.httpRequestService,
 		);
 
 		//this.createServer = this.createServer.bind(this);
@@ -98,6 +105,13 @@ export class FileServerService {
 				return await reply.redirect(`${this.config.url}/files/${request.params.key}`, 301);
 			});
 			done();
+		});
+
+		fastify.get<{
+			Querystring: { url?: string; };
+		}>('/twitter-media', async (request, reply) => {
+			return await this.twitterMediaHandler.handle(request, reply)
+				.catch(err => this.errorHandler(request, reply, err));
 		});
 
 		fastify.get<{

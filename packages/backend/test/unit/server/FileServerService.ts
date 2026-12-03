@@ -170,6 +170,7 @@ describe('FileServerService', () => {
 			videoProcessingService,
 			internalStorageService,
 			loggerService,
+			httpRequestService,
 		);
 
 		fastify = Fastify();
@@ -194,6 +195,7 @@ describe('FileServerService', () => {
 			videoProcessingService,
 			internalStorageService,
 			loggerService,
+			httpRequestService,
 		);
 		externalFastify = Fastify();
 		await externalFastify.register(fastifyStatic, {
@@ -616,6 +618,32 @@ describe('FileServerService', () => {
 			expect(res.statusCode).toBe(301);
 			expect(res.headers.location).toBe(`${config.url}/files/testkey`);
 			expect(res.headers['content-security-policy']).toBe('default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
+		});
+	});
+
+	describe('GET /twitter-media', () => {
+		test('User-Agent が無いリクエストは 400 を返す', async () => {
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/twitter-media?url=${encodeURIComponent('https://video.twimg.com/ext_tw_video/1/pu/vid/video.mp4')}`,
+				headers: {
+					'user-agent': '',
+				},
+			});
+
+			expect(res.statusCode).toBe(400);
+		});
+
+		test('video.twimg.com 以外のURLは 403 を返す', async () => {
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/twitter-media?url=${encodeURIComponent('https://example.com/video.mp4')}`,
+				headers: {
+					'user-agent': 'Mozilla/5.0',
+				},
+			});
+
+			expect(res.statusCode).toBe(403);
 		});
 	});
 
