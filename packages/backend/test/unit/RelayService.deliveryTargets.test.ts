@@ -7,9 +7,9 @@ import { describe, expect, test, vi } from 'vitest';
 import { RelayService } from '@/core/RelayService.js';
 import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 
-async function deliveredRelayInboxes(relayInboxes: string[], deliveryTargets: DeliveryTargets): Promise<string[]> {
+function createRelayService(relays: Array<{ id?: string; inbox: string; status: 'accepted' }>) {
 	const relaysRepository = {
-		findBy: vi.fn(async () => relayInboxes.map(inbox => ({ inbox, status: 'accepted' }))),
+		findBy: vi.fn(async () => relays),
 	};
 	const queueService = {
 		deliver: vi.fn(),
@@ -24,6 +24,12 @@ async function deliveredRelayInboxes(relayInboxes: string[], deliveryTargets: De
 		{} as any,
 		apRendererService as any,
 	);
+
+	return { service, queueService };
+}
+
+async function deliveredRelayInboxes(relayInboxes: string[], deliveryTargets: DeliveryTargets): Promise<string[]> {
+	const { service, queueService } = createRelayService(relayInboxes.map(inbox => ({ inbox, status: 'accepted' })));
 
 	await service.deliverToRelays({ id: 'actor', host: null }, { type: 'Create' }, deliveryTargets);
 	return queueService.deliver.mock.calls.map(call => call[2]);
@@ -87,5 +93,15 @@ describe('RelayService deliveryTargets', () => {
 		});
 
 		expect(delivered).toEqual(['https://other.example.com/inbox']);
+	});
+
+	test('getRelayActor は既定ポートと大文字小文字の表記ゆれを吸収する', async () => {
+		const { service } = createRelayService([
+			{ id: 'relay-c', inbox: 'https://relay-c.example.com:443/inbox', status: 'accepted' },
+		]);
+
+		const relayActor = await service.getRelayActor({ inbox: 'https://RELAY-C.example.com/inbox', sharedInbox: null });
+
+		expect(relayActor?.id).toBe('relay-c');
 	});
 });

@@ -122,18 +122,4 @@ describe('RelayService', () => {
 			await relayService.removeRelay(relay.inbox);
 		});
 	});
-
-	describe('getRelayActor (tempura拡張)', () => {
-		test('既定ポートの表記ゆれを吸収する', async () => {
-			const relay = await relayService.addRelay('https://relay-c.example.com:443/inbox');
-
-			const result = await relayService.relayAccepted(relay.id, { inbox: 'https://relay-c.example.com/inbox', sharedInbox: null });
-
-			expect(JSON.parse(result)).toEqual({ affected: 1 });
-			const relayActor = await relayService.getRelayActor({ inbox: 'https://RELAY-C.example.com/inbox', sharedInbox: null });
-			expect(relayActor?.id).toBe(relay.id);
-
-			await relayService.removeRelay(relay.inbox);
-		});
-	});
 });
