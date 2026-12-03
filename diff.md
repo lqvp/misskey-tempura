@@ -346,7 +346,7 @@ Misskey-Tempura はユーザー保護や細かな制御を重視した Misskey �
 * **カスタムロールの拡張**: コントロールパネル → ロール（`/admin/roles`）で、コミュニティロール区分・レインボーカラー表示・追加の割り当て条件・Tempura 独自のロール権限を設定できます。
   * コミュニティロールは一般ユーザーが自分で作成・付与できるロール区分で、作成と追加の可否をコミュニティーロールの作成（`canCreateRole`）とコミュニティーロールの追加（`canAddRoles`）で制御します。レインボーカラーを有効にするとロールバッジや装飾を虹色で表示できます。
   * 条件付きロールの割り当て条件に「不審なログインが検知されたユーザー」と「最終アクティブ日時が指定秒数以上／未満」を追加し、リスク検知や休眠状態に応じた自動付与・制限を行えます。
-  * ロール権限でホーム投稿の許可（`canHomeNote`）、パブリック投稿（非LTL）の許可（`canPublicNonLtlNote`）、1 ノートあたりのリアクション数上限（`reactionsPerNoteLimit`）、カスタム絵文字の削除（`canEmojiDeletion`）、フォロー/フォロリク履歴の閲覧（`canReadFollowHistory`）、「自動フォローバックを許可」（`canAutoFollowBack`）、フォロー解除・ブロック関連通知、アカウント整理機能の許可（`canUseTruncate`）、非公開化機能の許可（`canUseMakePrivate`）、サーバーLLM APIの利用（`canUseGeminiLLMAPI`）、招待時のメール認証・承認スキップ、リモートアイコンデコレーションの利用（`canUseRemoteIconDecorations`）、「カウンターの更新を許可」（`canUpdateCounters`）などを制御できます。
+  * ロール権限でホーム投稿の許可（`canHomeNote`。無効な場合はホーム投稿がフォロワー限定へ降格）、パブリック投稿（非LTL）の許可（`canPublicNonLtlNote`）、1 ノートあたりのリアクション数上限（`reactionsPerNoteLimit`）、カスタム絵文字の削除（`canEmojiDeletion`）、フォロー/フォロリク履歴の閲覧（`canReadFollowHistory`）、「自動フォローバックを許可」（`canAutoFollowBack`）、フォロー解除・ブロック関連通知、アカウント整理機能の許可（`canUseTruncate`）、非公開化機能の許可（`canUseMakePrivate`）、サーバーLLM APIの利用（`canUseGeminiLLMAPI`）、招待時のメール認証・承認スキップ、リモートアイコンデコレーションの利用（`canUseRemoteIconDecorations`）、「カウンターの更新を許可」（`canUpdateCounters`）などを制御できます。
   * コントロールパネル → お知らせ（`/admin/announcements`）では、指定したロールを持つユーザーだけを対象にお知らせを配信できます。
 * **root 権限の移譲**: 現在の root ユーザーは、コントロールパネルの独自機能設定から承認済みで凍結・削除・移行されていないローカルユーザーへ root 権限を移譲できます。
   * リモートユーザー・システムアカウント・凍結済み・削除済み・移行済み・未承認のユーザーは対象にできません。移譲はモデレーションログに記録されます。
