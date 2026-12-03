@@ -13,6 +13,7 @@ import { QueueService } from '@/core/QueueService.js';
 import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
 import { normalizeSignupPassphrase } from '@/misc/normalize-signup-passphrase.js';
+import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from '@/misc/anonymous-access-settings.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -290,25 +291,7 @@ export const paramDef = {
 		requireSignedApFetch: { type: 'boolean' },
 		allowUnregisteredApSignerVerification: { type: 'boolean' },
 		proxyAccountFollowMode: { type: 'string', enum: ['always', 'skipIfFollowed', 'disabled'] },
-		allowAnonymousStats: { type: 'boolean' },
-		allowAnonymousOnlineUsersCount: { type: 'boolean' },
-		allowAnonymousChartActiveUsers: { type: 'boolean' },
-		allowAnonymousChartApRequest: { type: 'boolean' },
-		allowAnonymousChartDrive: { type: 'boolean' },
-		allowAnonymousChartFederation: { type: 'boolean' },
-		allowAnonymousChartInstance: { type: 'boolean' },
-		allowAnonymousChartNotes: { type: 'boolean' },
-		allowAnonymousChartUsers: { type: 'boolean' },
-		allowAnonymousFederationUsers: { type: 'boolean' },
-		allowAnonymousFederationStats: { type: 'boolean' },
-		allowAnonymousShowInstance: { type: 'boolean' },
-		allowAnonymousReplies: { type: 'boolean' },
-		allowAnonymousRenotes: { type: 'boolean' },
-		allowAnonymousQuotes: { type: 'boolean' },
-		allowAnonymousFederationInstances: { type: 'boolean' },
-		allowAnonymousFeatured: { type: 'boolean' },
-		allowAnonymousLocalTimeline: { type: 'boolean' },
-		allowAnonymousReactions: { type: 'boolean' },
+		...anonymousAccessFlagParamSchemas,
 		customSplashText: { type: 'array', nullable: true, items: {
 			type: 'string',
 		} },
@@ -1056,81 +1039,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.proxyAccountFollowMode = ps.proxyAccountFollowMode;
 			}
 
-			if (ps.allowAnonymousStats !== undefined) {
-				set.allowAnonymousStats = ps.allowAnonymousStats;
-			}
-
-			if (ps.allowAnonymousOnlineUsersCount !== undefined) {
-				set.allowAnonymousOnlineUsersCount = ps.allowAnonymousOnlineUsersCount;
-			}
-
-			if (ps.allowAnonymousChartActiveUsers !== undefined) {
-				set.allowAnonymousChartActiveUsers = ps.allowAnonymousChartActiveUsers;
-			}
-
-			if (ps.allowAnonymousChartApRequest !== undefined) {
-				set.allowAnonymousChartApRequest = ps.allowAnonymousChartApRequest;
-			}
-
-			if (ps.allowAnonymousChartDrive !== undefined) {
-				set.allowAnonymousChartDrive = ps.allowAnonymousChartDrive;
-			}
-
-			if (ps.allowAnonymousChartFederation !== undefined) {
-				set.allowAnonymousChartFederation = ps.allowAnonymousChartFederation;
-			}
-
-			if (ps.allowAnonymousChartInstance !== undefined) {
-				set.allowAnonymousChartInstance = ps.allowAnonymousChartInstance;
-			}
-
-			if (ps.allowAnonymousChartNotes !== undefined) {
-				set.allowAnonymousChartNotes = ps.allowAnonymousChartNotes;
-			}
-
-			if (ps.allowAnonymousChartUsers !== undefined) {
-				set.allowAnonymousChartUsers = ps.allowAnonymousChartUsers;
-			}
-
-			if (ps.allowAnonymousFederationUsers !== undefined) {
-				set.allowAnonymousFederationUsers = ps.allowAnonymousFederationUsers;
-			}
-
-			if (ps.allowAnonymousFederationStats !== undefined) {
-				set.allowAnonymousFederationStats = ps.allowAnonymousFederationStats;
-			}
-
-			if (ps.allowAnonymousShowInstance !== undefined) {
-				set.allowAnonymousShowInstance = ps.allowAnonymousShowInstance;
-			}
-
-			if (ps.allowAnonymousReplies !== undefined) {
-				set.allowAnonymousReplies = ps.allowAnonymousReplies;
-			}
-
-			if (ps.allowAnonymousRenotes !== undefined) {
-				set.allowAnonymousRenotes = ps.allowAnonymousRenotes;
-			}
-
-			if (ps.allowAnonymousQuotes !== undefined) {
-				set.allowAnonymousQuotes = ps.allowAnonymousQuotes;
-			}
-
-			if (ps.allowAnonymousFederationInstances !== undefined) {
-				set.allowAnonymousFederationInstances = ps.allowAnonymousFederationInstances;
-			}
-
-			if (ps.allowAnonymousFeatured !== undefined) {
-				set.allowAnonymousFeatured = ps.allowAnonymousFeatured;
-			}
-
-			if (ps.allowAnonymousLocalTimeline !== undefined) {
-				set.allowAnonymousLocalTimeline = ps.allowAnonymousLocalTimeline;
-			}
-
-			if (ps.allowAnonymousReactions !== undefined) {
-				set.allowAnonymousReactions = ps.allowAnonymousReactions;
-			}
+			applyAnonymousAccessFlagUpdates(set, ps);
 
 			if (Array.isArray(ps.customSplashText)) {
 				set.customSplashText = ps.customSplashText.filter(Boolean);

@@ -8,33 +8,15 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import { api, signup } from '../utils.js';
+import { anonymousAccessSettingsRegistry } from '@/misc/anonymous-access-settings.js';
 import type * as misskey from 'misskey-js';
 
-// #630 の設定 UI が前提とする18フラグについて、実サーバーで
+// 設定 UI が前提とする匿名公開フラグについて、実サーバーで
 // admin/meta への公開と admin/update-meta の往復(永続化)を確認する。
 // allowAnonymousFederationInstances / allowAnonymousFeatured は migration が
 // entrance 系設定の現行値を引き継ぐ設計のため、スキーマ初期値の assert は行わず
 // 「公開されていること」と「往復できること」のみを検証する。
-const FLAGS = [
-	'allowAnonymousStats',
-	'allowAnonymousOnlineUsersCount',
-	'allowAnonymousChartActiveUsers',
-	'allowAnonymousChartApRequest',
-	'allowAnonymousChartDrive',
-	'allowAnonymousChartFederation',
-	'allowAnonymousChartInstance',
-	'allowAnonymousChartNotes',
-	'allowAnonymousChartUsers',
-	'allowAnonymousFederationUsers',
-	'allowAnonymousFederationInstances',
-	'allowAnonymousFederationStats',
-	'allowAnonymousShowInstance',
-	'allowAnonymousReplies',
-	'allowAnonymousRenotes',
-	'allowAnonymousQuotes',
-	'allowAnonymousFeatured',
-	'allowAnonymousLocalTimeline',
-] as const;
+const FLAGS = anonymousAccessSettingsRegistry.keys;
 
 describe('admin/meta の匿名アクセスフラグ公開と update-meta 往復', () => {
 	let admin: misskey.entities.SignupResponse;
@@ -60,7 +42,7 @@ describe('admin/meta の匿名アクセスフラグ公開と update-meta 往復'
 		await api('admin/update-meta', original, admin);
 	});
 
-	test('初期化後に18フラグが false として読める', async () => {
+	test('初期化後に全フラグが false として読める', async () => {
 		const meta = await api('admin/meta', {}, admin);
 		const body = meta.body as Record<string, unknown>;
 		for (const f of FLAGS) {
