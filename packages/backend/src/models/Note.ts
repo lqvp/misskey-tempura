@@ -5,6 +5,7 @@
 
 import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
 import { noteVisibilities, noteReactionAcceptances } from '@/types.js';
+import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiChannel } from './Channel.js';
@@ -215,10 +216,7 @@ export class MiNote {
 		nullable: true,
 		default: {},
 	})
-	public deliveryTargets: {
-		mode: 'include' | 'exclude';
-		hosts: string[];
-	} | null;
+	public deliveryTargets: DeliveryTargets | null;
 
 	@Index()
 	@Column({

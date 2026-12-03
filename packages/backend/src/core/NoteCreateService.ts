@@ -24,6 +24,8 @@ import { MiPoll } from '@/models/Poll.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import type { MiChannel } from '@/models/Channel.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
+import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
+import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { RelayService } from '@/core/RelayService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { DI } from '@/di-symbols.js';
@@ -227,7 +229,7 @@ type Option = {
 	app?: MiApp | null;
 	deleteAt?: Date | null;
 	isScheduledForPrivate?: boolean;
-	deliveryTargets?: { mode: 'include' | 'exclude'; hosts: string[] } | null;
+	deliveryTargets?: DeliveryTargets | null;
 };
 
 @Injectable()
@@ -343,7 +345,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		apEmojis?: string[] | null;
 		deleteAt?: Date | null;
 		isScheduledForPrivate?: boolean;
-		deliveryTargets?: { mode: 'include' | 'exclude'; hosts: string[] } | null;
+		deliveryTargets?: DeliveryTargets | null;
 	}): Promise<MiNote> {
 		const visibleUsers = data.visibleUserIds.length > 0 ? await this.usersRepository.findBy({
 			id: In(data.visibleUserIds),
@@ -525,6 +527,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		if (data.createdAt == null) data.createdAt = new Date();
 		if (data.visibility == null) data.visibility = 'public';
 		if (data.localOnly == null) data.localOnly = false;
+		if (data.deliveryTargets != null) data.deliveryTargets = normalizeDeliveryTargets(data.deliveryTargets);
 		if (data.channel != null) data.visibility = 'public';
 		if (data.channel != null) data.visibleUsers = [];
 		if (data.channel != null) data.localOnly = true;
