@@ -138,6 +138,10 @@ function canEmbedNote(note: Misskey.entities.Note): boolean {
 	return getRemoteLink(note) == null && !['specified', 'followers'].includes(note.visibility);
 }
 
+function hasRemoteLink(note: Misskey.entities.Note): boolean {
+	return Boolean(getRemoteLink(note));
+}
+
 function isOwnNote(ctx: NoteMenuActionVisibilityContext): boolean {
 	return ctx.note.userId === ctx.userId;
 }
@@ -428,22 +432,22 @@ export const noteMenuActionRegistry: Record<NoteFooterMenuActionKey, NoteMenuAct
 		id: 'copyRemoteLink',
 		title: () => i18n.ts.copyRemoteLink,
 		icon: 'ti-link',
-		isVisible: (ctx) => getRemoteLink(ctx.note) != null,
+		isVisible: (ctx) => hasRemoteLink(ctx.note),
 		createMenuItem: (ctx) => createRegisteredMenuItem(noteMenuActionRegistry.copyRemoteLink, ctx),
 		run: (ctx) => {
 			const link = getRemoteLink(ctx.note);
-			if (link != null) ctx.deps.copyToClipboard(link);
+			if (link) ctx.deps.copyToClipboard(link);
 		},
 	},
 	showOnRemote: {
 		id: 'showOnRemote',
 		title: () => i18n.ts.showOnRemote,
 		icon: 'ti-external-link',
-		isVisible: (ctx) => getRemoteLink(ctx.note) != null,
+		isVisible: (ctx) => hasRemoteLink(ctx.note),
 		createMenuItem: (ctx) => createRegisteredMenuItem(noteMenuActionRegistry.showOnRemote, ctx),
 		run: (ctx) => {
 			const link = getRemoteLink(ctx.note);
-			if (link != null) window.open(link, '_blank', 'noopener');
+			if (link) window.open(link, '_blank', 'noopener');
 		},
 	},
 	embed: {

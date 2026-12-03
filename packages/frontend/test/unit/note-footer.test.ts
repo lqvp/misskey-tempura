@@ -134,4 +134,29 @@ describe('note-footer', () => {
 		assert.equal(getNoteMenuActionPresentation('favorite', 'footer', { isFavorited: false }).title, i18n.ts.favorite);
 		assert.equal(getNoteMenuActionPresentation('pin', 'menu', { isPinned: true }).title, i18n.ts.unpin);
 	});
+
+	test('hides remote link actions for empty remote URLs', () => {
+		const note = {
+			userId: 'other-user',
+			visibility: 'public',
+			files: [],
+			url: '',
+			uri: null,
+		} as unknown as Misskey.entities.Note;
+		const ctx = {
+			note,
+			signedIn: true,
+			userId: 'me',
+			devMode: false,
+			webTranslatorAvailable: false,
+			canUseTranslator: false,
+			translatorAvailable: false,
+			canUseLlm: false,
+			canUseMakePrivate: false,
+		};
+
+		assert.isFalse(isNoteMenuActionVisible('copyRemoteLink', ctx, 'menu'));
+		assert.isFalse(isNoteMenuActionVisible('showOnRemote', ctx, 'menu'));
+		assert.isFalse(isNoteMenuActionVisible('embed', ctx, 'menu'));
+	});
 });
