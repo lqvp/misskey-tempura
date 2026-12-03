@@ -647,9 +647,6 @@ export const PREF_DEF = definePreferences({
 	useTextAreaAutoSize: {
 		default: false,
 	},
-	specifiedUsers: {
-		default: [] as string[],
-	},
 	useGeminiLLMAPI: {
 		default: false,
 	},
