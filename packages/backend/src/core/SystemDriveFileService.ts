@@ -15,7 +15,9 @@ import type {
 	ChatMessagesRepository,
 	DriveFilesRepository,
 	EmojisRepository,
+	GalleryPostsRepository,
 	MetasRepository,
+	NoteDraftsRepository,
 	NotesRepository,
 	PagesRepository,
 	RolesRepository,
@@ -68,6 +70,10 @@ export class SystemDriveFileService {
 		private usersRepository: UsersRepository,
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
+		@Inject(DI.noteDraftsRepository)
+		private noteDraftsRepository: NoteDraftsRepository,
+		@Inject(DI.galleryPostsRepository)
+		private galleryPostsRepository: GalleryPostsRepository,
 		@Inject(DI.pagesRepository)
 		private pagesRepository: PagesRepository,
 		@Inject(DI.channelsRepository)
@@ -221,7 +227,7 @@ export class SystemDriveFileService {
 	public async discardCreatedFile(result: EnsureSystemDriveFileResult): Promise<void> {
 		if (!result.created) return;
 		try {
-			await this.driveService.deleteFileSync(result.file);
+			await this.deleteSystemFileIfUnreferenced(result.file);
 		} catch (err) {
 			this.logger.warn('Failed to discard unused system drive file', {
 				error: err instanceof Error ? err.message : String(err),
@@ -250,7 +256,7 @@ export class SystemDriveFileService {
 	}
 
 	private async hasDirectFileReference(file: MiDriveFile): Promise<boolean> {
-		const [user, page, channel, chatMessage, note] = await Promise.all([
+		const [user, page, channel, chatMessage, note, noteDraft, galleryPost] = await Promise.all([
 			this.usersRepository.exists({ where: [{ avatarId: file.id }, { bannerId: file.id }] }),
 			this.pagesRepository.exists({ where: { eyeCatchingImageId: file.id } }),
 			this.channelsRepository.exists({ where: { bannerId: file.id } }),
@@ -258,9 +264,15 @@ export class SystemDriveFileService {
 			this.notesRepository.createQueryBuilder('note')
 				.where(':fileId = ANY(note.fileIds)', { fileId: file.id })
 				.getExists(),
+			this.noteDraftsRepository.createQueryBuilder('draft')
+				.where(':fileId = ANY(draft.fileIds)', { fileId: file.id })
+				.getExists(),
+			this.galleryPostsRepository.createQueryBuilder('galleryPost')
+				.where(':fileId = ANY(galleryPost.fileIds)', { fileId: file.id })
+				.getExists(),
 		]);
 
-		return user || page || channel || chatMessage || note;
+		return user || page || channel || chatMessage || note || noteDraft || galleryPost;
 	}
 
 	/**
@@ -302,14 +314,23 @@ export class SystemDriveFileService {
 		const targets = [...new Set(urls.filter((url): url is string => typeof url === 'string' && url.length > 0))];
 		if (targets.length === 0) return;
 
-		const files = await this.driveFilesRepository.createQueryBuilder('file')
-			.where('file.userId IS NULL')
-			.andWhere(new Brackets(qb => {
-				qb.where('file.url IN (:...urls)', { urls: targets })
-					.orWhere('file.webpublicUrl IN (:...urls)', { urls: targets })
-					.orWhere('file.thumbnailUrl IN (:...urls)', { urls: targets });
-			}))
-			.getMany();
+		let files: MiDriveFile[];
+		try {
+			files = await this.driveFilesRepository.createQueryBuilder('file')
+				.where('file.userId IS NULL')
+				.andWhere(new Brackets(qb => {
+					qb.where('file.url IN (:...urls)', { urls: targets })
+						.orWhere('file.webpublicUrl IN (:...urls)', { urls: targets })
+						.orWhere('file.thumbnailUrl IN (:...urls)', { urls: targets });
+				}))
+				.getMany();
+		} catch (err) {
+			this.logger.warn('Failed to find unreferenced system drive files', {
+				error: err instanceof Error ? err.message : String(err),
+				urls: targets,
+			});
+			return;
+		}
 
 		for (const file of files) {
 			try {

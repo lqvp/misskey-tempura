@@ -167,4 +167,28 @@ describe('SystemDriveFileService', () => {
 		expect(await service.deleteSystemFileIfUnreferenced(file)).toBe(true);
 		expect(await driveFilesRepository.findOneBy({ id: file.id })).toBeNull();
 	});
+
+	test('compensation deletion keeps files that gained another reference', async () => {
+		const file = await addFile(null);
+		const emojiId = idService.gen();
+		await emojisRepository.insert({
+			id: emojiId,
+			updatedAt: new Date(),
+			name: `system_file_compensation_${emojiId.toLowerCase()}`,
+			host: null,
+			originalUrl: file.url,
+			publicUrl: file.url,
+			type: file.type,
+			aliases: [],
+			isSensitive: false,
+			localOnly: false,
+			roleIdsThatCanBeUsedThisEmojiAsReaction: [],
+		});
+
+		await service.discardCreatedFile({ file, created: true, reused: false });
+		expect(await driveFilesRepository.findOneBy({ id: file.id })).not.toBeNull();
+
+		await emojisRepository.delete({ id: emojiId });
+		expect(await service.deleteSystemFileIfUnreferenced(file)).toBe(true);
+	});
 });
