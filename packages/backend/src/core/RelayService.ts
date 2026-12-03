@@ -128,7 +128,11 @@ export class RelayService {
 
 	@bindThis
 	public async isRelayActor(actor: { inbox: string | null; sharedInbox: string | null }): Promise<boolean> {
-		return await this.getRelayActor(actor) != null;
+		const relays = await this.getAcceptedRelays();
+		return relays.some(relay =>
+			isSameInboxUrl(actor.inbox, relay.inbox)
+			|| isSameInboxUrl(actor.sharedInbox, relay.inbox),
+		);
 	}
 
 	@bindThis

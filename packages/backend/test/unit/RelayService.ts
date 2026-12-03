@@ -121,8 +121,10 @@ describe('RelayService', () => {
 
 			await relayService.removeRelay(relay.inbox);
 		});
+	});
 
-		test('tempura拡張の getRelayActor でも既定ポートの表記ゆれを吸収する', async () => {
+	describe('getRelayActor (tempura拡張)', () => {
+		test('既定ポートの表記ゆれを吸収する', async () => {
 			const relay = await relayService.addRelay('https://relay-c.example.com:443/inbox');
 
 			const result = await relayService.relayAccepted(relay.id, { inbox: 'https://relay-c.example.com/inbox', sharedInbox: null });
