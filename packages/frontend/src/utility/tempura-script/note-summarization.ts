@@ -9,7 +9,7 @@ import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { store } from '@/store.js';
-import { prefer } from '@/preferences.js';
+import { getLLMNotePrompt, getLLMSystemPrompt } from '@/utility/tempura-script/llm/preferences.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { displayLlmError } from '@/utils/errorHandler.js';
@@ -40,8 +40,8 @@ async function fetchAncestorContext(note: Misskey.entities.Note): Promise<string
  */
 export async function callLLMSummarize(note: Misskey.entities.Note): Promise<string> {
 	const systemInstruction = [
-		prefer.s.geminiPromptNote ?? '',
-		prefer.s.geminiSystemPrompt ?? '',
+		getLLMNotePrompt() ?? '',
+		getLLMSystemPrompt() ?? '',
 	].join('\n');
 
 	// 返信文脈があれば参考データとして先頭に付与する (要約対象は最後の投稿)

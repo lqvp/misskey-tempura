@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div class="_gaps_m">
 						<SearchMarker :keywords="['llm', 'openai', 'api', 'server']">
 							<MkPreferenceContainer v-if="instance?.serverOpenAIEnabled && $i?.policies.canUseGeminiLLMAPI" k="useGeminiLLMAPI">
-								<MkSwitch v-model="useGeminiLLMAPI">
+								<MkSwitch v-model="useServerLLMAPI">
 									<SearchLabel>{{ i18n.ts._llm.useGeminiLLMAPI }}</SearchLabel>
 									<template #caption>{{ i18n.ts._llm.useGeminiLLMAPIDescription }}</template>
 								</MkSwitch>
@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'openai', 'token', 'api key']">
 							<MkPreferenceContainer k="openaiToken">
-								<MkInput v-model="openaiToken" type="text" :disabled="useGeminiLLMAPI">
+								<MkInput v-model="openaiToken" type="text" :disabled="useServerLLMAPI">
 									<template #label><SearchLabel>{{ i18n.ts._llm.openaiTokenLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.openaiTokenCaption }}</template>
 								</MkInput>
@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'openai', 'base', 'url', 'endpoint']">
 							<MkPreferenceContainer k="openaiBaseUrl">
-								<MkInput v-model="openaiBaseUrl" type="text" :disabled="useGeminiLLMAPI">
+								<MkInput v-model="openaiBaseUrl" type="text" :disabled="useServerLLMAPI">
 									<template #label><SearchLabel>{{ i18n.ts._llm.openaiBaseUrlLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.openaiBaseUrlCaption }}</template>
 								</MkInput>
@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<SearchMarker :keywords="['llm', 'openai', 'model', 'version', 'fetch', 'list']">
 							<MkPreferenceContainer k="openaiModel">
 								<div class="_gaps_s">
-									<MkSelect v-if="modelItems.length > 0" v-model="openaiModel" :items="modelItems" :disabled="useGeminiLLMAPI">
+									<MkSelect v-if="modelItems.length > 0" v-model="openaiModel" :items="modelItems" :disabled="useServerLLMAPI">
 										<template #label><SearchLabel>{{ i18n.ts._llm.openaiModelLabel }}</SearchLabel></template>
 										<template #caption>
 											<span v-if="selectedModelInfo?.imageInput === 'supported'">{{ i18n.ts._llm.modelImageSupported }}</span>
@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 											<span v-else>{{ i18n.ts._llm.modelImageUnknown }}</span>
 										</template>
 									</MkSelect>
-									<MkInput v-else v-model="openaiModel" type="text" :disabled="useGeminiLLMAPI">
+									<MkInput v-else v-model="openaiModel" type="text" :disabled="useServerLLMAPI">
 										<template #label><SearchLabel>{{ i18n.ts._llm.openaiModelLabel }}</SearchLabel></template>
 										<template #caption>{{ i18n.ts._llm.openaiModelCaption }}</template>
 									</MkInput>
@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'openai', 'temperature', 'sampling']">
 							<MkPreferenceContainer k="openaiTemperature">
-								<MkInput v-model="openaiTemperature" type="number" style="margin: 0;" :disabled="useGeminiLLMAPI">
+								<MkInput v-model="openaiTemperature" type="number" style="margin: 0;" :disabled="useServerLLMAPI">
 									<template #label><SearchLabel>{{ i18n.ts._llm.openaiTemperatureLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.openaiTemperatureCaption }}</template>
 								</MkInput>
@@ -75,7 +75,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'openai', 'media', 'images', 'photos']">
 							<MkPreferenceContainer k="useGeminiWithMedia">
-								<MkSwitch v-model="useGeminiWithMedia">
+								<MkSwitch v-model="useLLMWithMedia">
 									<SearchLabel>{{ i18n.ts._llm.useGeminiWithMedia }}</SearchLabel>
 									<template #caption>{{ i18n.ts._llm.useGeminiWithMediaDescription }}</template>
 								</MkSwitch>
@@ -84,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'openai', 'image', 'vision', 'force']">
 							<MkPreferenceContainer k="openaiForceImageInput">
-								<MkSwitch v-model="openaiForceImageInput" :disabled="useGeminiLLMAPI">
+								<MkSwitch v-model="openaiForceImageInput" :disabled="useServerLLMAPI">
 									<SearchLabel>{{ i18n.ts._llm.openaiForceImageInputLabel }}</SearchLabel>
 									<template #caption>{{ i18n.ts._llm.openaiForceImageInputCaption }}</template>
 								</MkSwitch>
@@ -100,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div class="_gaps_m">
 						<SearchMarker :keywords="['llm', 'system', 'prompt', 'instruction']">
 							<MkPreferenceContainer k="geminiSystemPrompt">
-								<MkInput v-model="geminiSystemPrompt" type="text">
+								<MkInput v-model="llmSystemPrompt" type="text">
 									<template #label><SearchLabel>{{ i18n.ts._llm.geminiSystemPromptLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.geminiSystemPromptCaption }}</template>
 								</MkInput>
@@ -109,7 +109,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'note', 'summarize', 'prompt']">
 							<MkPreferenceContainer k="geminiPromptNote">
-								<MkInput v-model="geminiPromptNote" type="text">
+								<MkInput v-model="llmNotePrompt" type="text">
 									<template #label><SearchLabel>{{ i18n.ts._llm.geminiSummarizePromptLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.geminiSummarizePromptCaption }}</template>
 								</MkInput>
@@ -118,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'profile', 'summarize', 'prompt']">
 							<MkPreferenceContainer k="geminiPromptProfile">
-								<MkInput v-model="geminiPromptProfile" type="text">
+								<MkInput v-model="llmProfilePrompt" type="text">
 									<template #label><SearchLabel>{{ i18n.ts._llm.geminiProfileSummarizePromptLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.geminiProfileSummarizePromptCaption }}</template>
 								</MkInput>
@@ -327,16 +327,16 @@ fetchInstance(true).then((res) => {
 	instance.value = res;
 });
 
-const useGeminiLLMAPI = prefer.model('useGeminiLLMAPI');
-const useGeminiWithMedia = prefer.model('useGeminiWithMedia');
+const useServerLLMAPI = prefer.model('useGeminiLLMAPI');
+const useLLMWithMedia = prefer.model('useGeminiWithMedia');
 const openaiForceImageInput = prefer.model('openaiForceImageInput');
 const openaiTemperature = prefer.model('openaiTemperature');
 const openaiToken = prefer.model('openaiToken');
 const openaiBaseUrl = prefer.model('openaiBaseUrl');
 const openaiModel = prefer.model('openaiModel');
-const geminiSystemPrompt = prefer.model('geminiSystemPrompt');
-const geminiPromptNote = prefer.model('geminiPromptNote');
-const geminiPromptProfile = prefer.model('geminiPromptProfile');
+const llmSystemPrompt = prefer.model('geminiSystemPrompt');
+const llmNotePrompt = prefer.model('geminiPromptNote');
+const llmProfilePrompt = prefer.model('geminiPromptProfile');
 const geminiNoteLongText = prefer.model('geminiNoteLongText');
 const geminiNoteShortText = prefer.model('geminiNoteShortText');
 const geminiNoteSimpleText = prefer.model('geminiNoteSimpleText');
@@ -443,7 +443,7 @@ const tlDigestCwModeItems = computed(() => [
 ]);
 
 const currentLlmDestination = computed<LLMDestination | null>(() => computeLLMDestination({
-	useServerApi: useGeminiLLMAPI.value,
+	useServerApi: useServerLLMAPI.value,
 	serverEnabled: instance.value?.serverOpenAIEnabled === true,
 	serverDestinationId: instance.value?.serverOpenAIDestinationId,
 	token: openaiToken.value,
@@ -452,7 +452,7 @@ const currentLlmDestination = computed<LLMDestination | null>(() => computeLLMDe
 
 const isFollowersConsentStale = computed(() => {
 	if (!tlDigestVisibilities.value.includes('followers')) return false;
-	if (useGeminiLLMAPI.value && instance.value == null) return false;
+	if (useServerLLMAPI.value && instance.value == null) return false;
 	if (currentLlmDestination.value == null) return false;
 	return tlDigestFollowersConsent.value !== currentLlmDestination.value;
 });
@@ -469,7 +469,7 @@ function formatLlmDestinationText(destination: LLMDestination | null): string {
 			return i18n.tsx._tlDigest.destinationDirect({ host: rawOrigin });
 		}
 	}
-	if (useGeminiLLMAPI.value) {
+	if (useServerLLMAPI.value) {
 		return i18n.ts._tlDigest.destinationServer;
 	}
 	const rawUrl = (openaiBaseUrl.value || 'https://api.openai.com/v1').trim();
@@ -502,7 +502,7 @@ async function onUpdateTlDigestVisibilities(next: TlDigestVisibility[]): Promise
 		if (destination == null) {
 			await os.alert({
 				type: 'warning',
-				text: useGeminiLLMAPI.value ? i18n.ts._llm._error.serverDisabled : i18n.ts._llm._error.tokenMissing,
+				text: useServerLLMAPI.value ? i18n.ts._llm._error.serverDisabled : i18n.ts._llm._error.tokenMissing,
 			});
 			return;
 		}
@@ -541,7 +541,7 @@ let refreshGeneration = 0;
 
 async function refreshModels(): Promise<void> {
 	// 未設定なら取得しない (初期状態でエラーを表示しない)
-	if (!useGeminiLLMAPI.value && !openaiToken.value) {
+	if (!useServerLLMAPI.value && !openaiToken.value) {
 		models.value = fallbackModels();
 		return;
 	}
@@ -580,7 +580,7 @@ onMounted(() => {
 
 // 設定変更時にモデル一覧を再取得する
 let refreshModelsTimer: number | null = null;
-watch([useGeminiLLMAPI, openaiToken, openaiBaseUrl], () => {
+watch([useServerLLMAPI, openaiToken, openaiBaseUrl], () => {
 	// 連続入力で毎回APIを叩かないようデバウンスする
 	if (refreshModelsTimer != null) window.clearTimeout(refreshModelsTimer);
 	refreshModelsTimer = window.setTimeout(() => {

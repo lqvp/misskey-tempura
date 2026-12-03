@@ -7,24 +7,9 @@ import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MiMeta } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
-
-/**
- * モデルの画像入力対応判定に使うヒント。
- * プロバイダごとにモダリティ情報の格納場所が異なるため、
- * 解釈はフロントエンドに委ねて、サーバーは主要キーをそのまま透過する。
- */
-export interface ModelHints {
-	id: string;
-	input_modalities?: unknown;
-	inputModalities?: unknown;
-	modality?: unknown;
-	type?: unknown;
-	architecture?: unknown;
-	capabilities?: unknown;
-}
 
 export const meta = {
 	tags: ['notes'],
@@ -103,32 +88,13 @@ export const paramDef = {
 	required: [],
 } as const;
 
-/**
- * /models の要素からヒント用キーだけを取り出す (id が無ければ null)
- *
- * @param {unknown} model /models の data[] の要素
- * @returns {ModelHints | null} ヒント (id が文字列でない場合は null)
- */
-function pickModelHints(model: unknown): ModelHints | null {
-	if (model == null || typeof model !== 'object') return null;
-	const record = model as Record<string, unknown>;
-	if (typeof record.id !== 'string') return null;
-	const hints: ModelHints = { id: record.id };
-	for (const key of ['input_modalities', 'inputModalities', 'modality', 'type', 'architecture', 'capabilities'] as const) {
-		if (key in record) {
-			(hints as unknown as Record<string, unknown>)[key] = record[key];
-		}
-	}
-	return hints;
-}
-
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
 		@Inject(DI.meta)
 		private serverSettings: MiMeta,
 
-		private httpRequestService: HttpRequestService,
+		private openAiCompatibleLlmService: OpenAiCompatibleLlmService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// 権限チェックは requiredRolePolicy (canUseGeminiLLMAPI) で行われる
@@ -139,44 +105,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.llmNotEnabled);
 			}
 
-			// ユーザーが baseUrl を指定した場合、サーバーAPIキーを外部ホストへ送出しない
-			const apiKey = ps.apiKey != null ? ps.apiKey
-				: ps.baseUrl != null ? null
-				: this.serverSettings.serverOpenAIApiKey;
-			if (!apiKey) {
-				// baseUrl 指定時はユーザー指定モード扱いのため apiKey が必須、
-				// それ以外はサーバー設定のキーが必要
-				throw new ApiError(meta.errors.llmApiError, ps.baseUrl != null
-					? 'apiKey is required when baseUrl is specified'
-					: 'OpenAI-compatible API key is not configured on server');
+			const connectionResolution = this.openAiCompatibleLlmService.resolveConnection({
+				serverOpenAIBaseURL: this.serverSettings.serverOpenAIBaseURL,
+				serverOpenAIApiKey: this.serverSettings.serverOpenAIApiKey,
+			}, {
+				baseUrl: ps.baseUrl,
+				apiKey: ps.apiKey,
+			}, {
+				baseUrlCompatibility: 'model-list',
+			});
+			if (!connectionResolution.ok) {
+				throw new ApiError(meta.errors.llmApiError, connectionResolution.errorMessage);
 			}
+			const connection = connectionResolution.connection;
 
 			try {
-				// OpenAI 互換 API: GET {baseURL}/models
-				const baseURL = (ps.baseUrl || this.serverSettings.serverOpenAIBaseURL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-				const response = await this.httpRequestService.send(`${baseURL}/models`, {
-					method: 'GET',
-					headers: {
-						Authorization: `Bearer ${apiKey}`,
-					},
-					timeout: 30000,
-					isLocalAddressAllowed: false,
-				}, {
-					throwErrorWhenResponseNotOk: true,
-				});
-
-				const data = await response.json() as { data?: unknown[] };
-				// ヒント用キーのみ返す (OpenRouter は数百件返すため件数上限も設ける)
-				const models = (data.data ?? [])
-					.map(pickModelHints)
-					.filter((m): m is ModelHints => m != null)
-					.slice(0, 500);
+				const models = await this.openAiCompatibleLlmService.fetchModelHints(connection);
 				return { models };
 			} catch (error) {
-				const rawErrorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-				const errorMessage = apiKey
-					? rawErrorMessage.split(apiKey).join('[REDACTED]')
-					: rawErrorMessage;
+				const errorMessage = this.openAiCompatibleLlmService.redactErrorMessage(error, connection.apiKey);
 				console.error('LLM models API error:', errorMessage);
 				throw new ApiError(meta.errors.llmApiError, errorMessage);
 			}
