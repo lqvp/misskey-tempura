@@ -86,12 +86,13 @@ export class FileServerTwitterMediaHandler {
 						if (typeof value === 'string') reply.header(name, value);
 					}
 
+					const status = res.statusCode ?? 502;
 					if (!reply.hasHeader('cache-control')) {
-						reply.header('Cache-Control', 'public, max-age=86400');
+						reply.header('Cache-Control', status === 200 || status === 206 ? 'public, max-age=86400' : 'no-store');
 					}
 					reply.header('Content-Security-Policy', 'default-src \'none\'; media-src \'self\'');
 					reply.header('X-Content-Type-Options', 'nosniff');
-					reply.code(res.statusCode ?? 502);
+					reply.code(status);
 					resolve(reply.send(upstream));
 				});
 

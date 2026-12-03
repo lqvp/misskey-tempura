@@ -67,6 +67,12 @@ const fixture = {
 							bitrate: 832000,
 							container: 'mp4',
 						},
+						{
+							url: 'https://video.twimg.com/amplify_video/1/vid/1280x720/BBBB-hevc.mp4?tag=1',
+							bitrate: 2176000,
+							container: 'mp4',
+							codec: 'hevc',
+						},
 					],
 				},
 			],

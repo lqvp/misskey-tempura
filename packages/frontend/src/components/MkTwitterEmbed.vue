@@ -457,7 +457,7 @@ function videoSource(media: FxTweetMediaVideo): string {
 		...(media.formats ?? []),
 	].filter(variant => {
 		const mime = variant.content_type ?? (variant.container === 'mp4' ? 'video/mp4' : undefined);
-		return mime === 'video/mp4' && variant.url;
+		return mime === 'video/mp4' && variant.url && (variant.codec == null || variant.codec === 'h264' || variant.codec === 'avc1');
 	});
 
 	const bestVariant = variants.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
