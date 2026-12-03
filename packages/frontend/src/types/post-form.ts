@@ -7,11 +7,9 @@ import * as Misskey from 'misskey-js';
 import type { MaybeRef } from 'vue';
 import type { PostFormActionKey } from '@/utility/post-form.js';
 
-export type PostFormVisibility = (typeof Misskey.noteVisibilities)[number];
-
 export type PostFormFooterActionDefinition = {
 	hide?: MaybeRef<boolean>;
-	active?: MaybeRef<boolean>;
+	active?: MaybeRef<unknown>;
 	action?: (ev: MouseEvent) => void;
 };
 
