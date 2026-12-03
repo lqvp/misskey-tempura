@@ -326,12 +326,13 @@ const processTweetTextForTwitterContext = (tweet: FxTweet | null | undefined): s
 	const rawText = tweet.raw_text;
 	if (!rawText?.text) return processPlainTweetText(tweet.text);
 
+	const displayStart = rawText.display_text_range?.[0] ?? 0;
 	const displayEnd = rawText.display_text_range?.[1] ?? rawText.text.length;
-	let processedText = rawText.text.slice(0, displayEnd);
-	const facets = rawText.facets?.filter(facet => facet.indices[0] < displayEnd) ?? [];
+	let processedText = rawText.text.slice(displayStart, displayEnd);
+	const facets = rawText.facets?.filter(facet => facet.indices[0] >= displayStart && facet.indices[0] < displayEnd) ?? [];
 
 	for (const facet of [...facets].sort((a, b) => b.indices[0] - a.indices[0])) {
-		const [from, to] = facet.indices;
+		const [from, to] = [facet.indices[0] - displayStart, facet.indices[1] - displayStart];
 		if (facet.type === 'media') {
 			processedText = processedText.slice(0, from) + processedText.slice(Math.min(to, displayEnd));
 			continue;
@@ -399,10 +400,9 @@ function imageMimeType(url: string): string {
 	return 'image/jpeg';
 }
 
-function videoMimeType(media: FxTweetMediaVideo): string {
-	const format = media.format;
-	if (format?.includes('/')) return format;
-	return `video/${format ?? 'mp4'}`;
+function videoMimeType(_media: FxTweetMediaVideo): string {
+	// videoSource が HLS ではなく MP4 variant を優先するため、ギャラリー判定も実際の再生形式に合わせる
+	return 'video/mp4';
 }
 
 function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null, index: number): Misskey.entities.DriveFile {
@@ -435,9 +435,8 @@ function mapToDriveFile(media: FxTweetMedia, tweet: FxTweet | null, index: numbe
 const sourceText = computed(() => {
 	const source = tweetData.value?.source;
 	if (!source) return null;
-	const element = window.document.createElement('div');
-	element.innerHTML = source;
-	return element.textContent?.trim() || null;
+	const document = new DOMParser().parseFromString(source, 'text/html');
+	return document.body.textContent?.trim() || null;
 });
 
 function proxiedTwitterVideoUrl(url: string): string {
