@@ -3,14 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { In, Not } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Config } from '@/config.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
-import type { DriveFilesRepository } from '@/models/_.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
-import { DriveService } from '@/core/DriveService.js';
+import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
 import { IdService } from '@/core/IdService.js';
 import { validateRemoteUrl } from '@/misc/validate-remote-url.js';
 import { ApiError } from '../../../error.js';
@@ -95,12 +93,10 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.driveFilesRepository)
-		private driveFilesRepository: DriveFilesRepository,
 		@Inject(DI.config)
 		private config: Config,
 		private avatarDecorationService: AvatarDecorationService,
-		private driveService: DriveService,
+		private systemDriveFileService: SystemDriveFileService,
 		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -110,31 +106,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.invalidRemoteUrl);
 			}
 
-			// システムユーザーとして再アップロード
-			const sysFileData = await this.driveService.uploadFromUrl({
+			const uploadResult = await this.systemDriveFileService.ensureSystemFile({
 				url: ps.url,
-				user: null,
-				force: true,
 			});
-
-			// 元ファイルの削除（実ファイルで、他所で参照されていなければ削除する）
-			const originalDriveFile = await this.driveFilesRepository.findOneBy({ url: ps.url, id: Not(sysFileData.id) });
-			if (originalDriveFile != null) {
-				const referenceCount = await this.driveFilesRepository.count({
-					where: { url: ps.url, id: Not(In([originalDriveFile.id, sysFileData.id])) },
-				});
-				if (referenceCount === 0) {
-					await this.driveService.deleteFile(originalDriveFile);
-				}
+			let created: Awaited<ReturnType<AvatarDecorationService['create']>>;
+			try {
+				created = await this.avatarDecorationService.create({
+					name: ps.name,
+					description: ps.description,
+					url: uploadResult.file.url,
+					roleIdsThatCanBeUsedThisDecoration: ps.roleIdsThatCanBeUsedThisDecoration,
+					category: ps.category,
+				}, me);
+			} catch (err) {
+				await this.systemDriveFileService.discardCreatedFile(uploadResult);
+				throw err;
 			}
-
-			const created = await this.avatarDecorationService.create({
-				name: ps.name,
-				description: ps.description,
-				url: sysFileData.url,
-				roleIdsThatCanBeUsedThisDecoration: ps.roleIdsThatCanBeUsedThisDecoration,
-				category: ps.category,
-			}, me);
 
 			return {
 				id: created.id,

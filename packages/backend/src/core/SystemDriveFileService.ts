@@ -1,0 +1,366 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import * as fs from 'node:fs';
+import { Inject, Injectable } from '@nestjs/common';
+import { Brackets, In, IsNull, MoreThan } from 'typeorm';
+import { DI } from '@/di-symbols.js';
+import type {
+	AdsRepository,
+	AnnouncementsRepository,
+	AvatarDecorationsRepository,
+	ChannelsRepository,
+	ChatMessagesRepository,
+	DriveFilesRepository,
+	EmojisRepository,
+	MetasRepository,
+	NotesRepository,
+	PagesRepository,
+	RolesRepository,
+	UsersRepository,
+} from '@/models/_.js';
+import type { MiDriveFile } from '@/models/DriveFile.js';
+import { DriveService } from '@/core/DriveService.js';
+import { InternalStorageService } from '@/core/InternalStorageService.js';
+import { bindThis } from '@/decorators.js';
+import Logger from '@/logger.js';
+import { LoggerService } from './LoggerService.js';
+
+export type EnsureSystemDriveFileArgs = {
+	fileId?: MiDriveFile['id'] | null;
+	url?: string | null;
+	uri?: string | null;
+	sensitive?: boolean;
+};
+
+export type EnsureSystemDriveFileResult = {
+	file: MiDriveFile;
+	created: boolean;
+	reused: boolean;
+};
+
+const metaImageUrlKeys = [
+	'mascotImageUrl',
+	'bannerUrl',
+	'backgroundImageUrl',
+	'logoImageUrl',
+	'iconUrl',
+	'app192IconUrl',
+	'app512IconUrl',
+	'serverErrorImageUrl',
+	'notFoundImageUrl',
+	'infoImageUrl',
+	'longIconUrl',
+	'youBlockedImageUrl',
+	'hanaModeBackground',
+] as const;
+
+@Injectable()
+export class SystemDriveFileService {
+	private readonly logger: Logger;
+
+	constructor(
+		@Inject(DI.driveFilesRepository)
+		private driveFilesRepository: DriveFilesRepository,
+		@Inject(DI.usersRepository)
+		private usersRepository: UsersRepository,
+		@Inject(DI.notesRepository)
+		private notesRepository: NotesRepository,
+		@Inject(DI.pagesRepository)
+		private pagesRepository: PagesRepository,
+		@Inject(DI.channelsRepository)
+		private channelsRepository: ChannelsRepository,
+		@Inject(DI.chatMessagesRepository)
+		private chatMessagesRepository: ChatMessagesRepository,
+		@Inject(DI.emojisRepository)
+		private emojisRepository: EmojisRepository,
+		@Inject(DI.avatarDecorationsRepository)
+		private avatarDecorationsRepository: AvatarDecorationsRepository,
+		@Inject(DI.rolesRepository)
+		private rolesRepository: RolesRepository,
+		@Inject(DI.adsRepository)
+		private adsRepository: AdsRepository,
+		@Inject(DI.announcementsRepository)
+		private announcementsRepository: AnnouncementsRepository,
+		@Inject(DI.metasRepository)
+		private metasRepository: MetasRepository,
+
+		private driveService: DriveService,
+		private internalStorageService: InternalStorageService,
+		loggerService: LoggerService,
+	) {
+		this.logger = loggerService.getLogger('systemDriveFileService');
+	}
+
+	private urlMatchWhere(alias: string, url: string) {
+		return new Brackets(qb => {
+			qb.where(`${alias}.url = :url`, { url })
+				.orWhere(`${alias}.webpublicUrl = :url`, { url })
+				.orWhere(`${alias}.thumbnailUrl = :url`, { url })
+				.orWhere(`${alias}.src = :url`, { url })
+				.orWhere(`${alias}.uri = :url`, { url });
+		});
+	}
+
+	@bindThis
+	private async findReusableSystemFileByUrl(url: string): Promise<MiDriveFile | null> {
+		return await this.driveFilesRepository.createQueryBuilder('file')
+			.where('file.userId IS NULL')
+			.andWhere('file.isLink = FALSE')
+			.andWhere(this.urlMatchWhere('file', url))
+			.orderBy('file.id', 'DESC')
+			.getOne();
+	}
+
+	@bindThis
+	private async findSourceFile(args: EnsureSystemDriveFileArgs): Promise<MiDriveFile | null> {
+		if (args.fileId != null) {
+			return await this.driveFilesRepository.findOneBy({ id: args.fileId });
+		}
+		if (args.url == null) return null;
+
+		return await this.driveFilesRepository.createQueryBuilder('file')
+			.where(this.urlMatchWhere('file', args.url))
+			.orderBy('file.id', 'DESC')
+			.getOne();
+	}
+
+	@bindThis
+	private isReusableSystemFile(file: MiDriveFile | null): boolean {
+		return file != null && file.userId == null && !file.isLink;
+	}
+
+	@bindThis
+	private async copyFileOnce(sourceFile: MiDriveFile | null, url: string, args: EnsureSystemDriveFileArgs): Promise<MiDriveFile> {
+		if (sourceFile?.storedInternal && sourceFile.accessKey != null) {
+			const sourcePath = this.internalStorageService.resolvePath(sourceFile.accessKey);
+			if (fs.existsSync(sourcePath)) {
+				try {
+					return await this.driveService.addFile({
+						user: null,
+						path: sourcePath,
+						name: sourceFile.name,
+						force: true,
+						uri: args.uri ?? sourceFile.uri,
+						sensitive: args.sensitive ?? sourceFile.isSensitive,
+					});
+				} catch (err) {
+					this.logger.warn('Failed to copy internal drive file directly; falling back to URL download', {
+						error: err instanceof Error ? err.message : String(err),
+						fileId: sourceFile.id,
+					});
+				}
+			}
+		}
+
+		return await this.driveService.uploadFromUrl({
+			url,
+			user: null,
+			force: true,
+			uri: args.uri ?? sourceFile?.uri ?? null,
+			sensitive: args.sensitive ?? sourceFile?.isSensitive ?? false,
+		});
+	}
+
+	@bindThis
+	private async copyFileWithRetry(sourceFile: MiDriveFile | null, url: string, args: EnsureSystemDriveFileArgs): Promise<MiDriveFile> {
+		const maxRetryCount = 3;
+		const errors: string[] = [];
+
+		for (let retryCount = 1; retryCount <= maxRetryCount; retryCount++) {
+			try {
+				return await this.copyFileOnce(sourceFile, url, args);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				errors.push(message);
+				this.logger.warn(`Failed to create system drive file (attempt ${retryCount}/${maxRetryCount})`, {
+					error: message,
+					url,
+				});
+				if (retryCount >= maxRetryCount) break;
+				await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
+			}
+		}
+
+		throw new Error(`Failed to create system drive file after ${maxRetryCount} attempts: ${errors.join('; ')}`);
+	}
+
+	/**
+	 * システム資産用の ownerless DriveFile を1つだけ用意する。
+	 * ユーザー所有の元ファイルは削除しない。既に ownerless の実ファイルなら再利用する。
+	 */
+	@bindThis
+	public async ensureSystemFile(args: EnsureSystemDriveFileArgs): Promise<EnsureSystemDriveFileResult> {
+		const sourceFile = await this.findSourceFile(args);
+		if (sourceFile != null && this.isReusableSystemFile(sourceFile)) {
+			return { file: sourceFile, created: false, reused: true };
+		}
+
+		if (args.url != null) {
+			const reusable = await this.findReusableSystemFileByUrl(args.url);
+			if (reusable != null) {
+				return { file: reusable, created: false, reused: true };
+			}
+		}
+
+		const url = args.url ?? sourceFile?.url;
+		if (url == null) {
+			throw new Error('No source URL or file was specified for system drive file.');
+		}
+
+		const file = await this.copyFileWithRetry(sourceFile, url, args);
+		return { file, created: true, reused: false };
+	}
+
+	/**
+	 * ensureSystemFile で新規作成したファイルに紐付く DB 登録/更新が失敗したときの補償削除。
+	 */
+	@bindThis
+	public async discardCreatedFile(result: EnsureSystemDriveFileResult): Promise<void> {
+		if (!result.created) return;
+		try {
+			await this.driveService.deleteFileSync(result.file);
+		} catch (err) {
+			this.logger.warn('Failed to discard unused system drive file', {
+				error: err instanceof Error ? err.message : String(err),
+				fileId: result.file.id,
+			});
+		}
+	}
+
+	private fileUrls(file: MiDriveFile): string[] {
+		return [...new Set([file.url, file.webpublicUrl, file.thumbnailUrl].filter((url): url is string => typeof url === 'string' && url.length > 0))];
+	}
+
+	private metaReferencesUrl(meta: Record<string, any>, urls: Set<string>): boolean {
+		for (const key of metaImageUrlKeys) {
+			const value = meta[key];
+			if (typeof value === 'string' && urls.has(value)) return true;
+		}
+
+		if (Array.isArray(meta.backgroundImageUrls)) {
+			for (const item of meta.backgroundImageUrls) {
+				if (typeof item?.url === 'string' && urls.has(item.url)) return true;
+			}
+		}
+
+		return false;
+	}
+
+	private async hasDirectFileReference(file: MiDriveFile): Promise<boolean> {
+		const [user, page, channel, chatMessage, note] = await Promise.all([
+			this.usersRepository.exists({ where: [{ avatarId: file.id }, { bannerId: file.id }] }),
+			this.pagesRepository.exists({ where: { eyeCatchingImageId: file.id } }),
+			this.channelsRepository.exists({ where: { bannerId: file.id } }),
+			this.chatMessagesRepository.exists({ where: { fileId: file.id } }),
+			this.notesRepository.createQueryBuilder('note')
+				.where(':fileId = ANY(note.fileIds)', { fileId: file.id })
+				.getExists(),
+		]);
+
+		return user || page || channel || chatMessage || note;
+	}
+
+	/**
+	 * URL/ID ベースの後方互換参照スキャン。案Cの参照テーブル化までは、
+	 * ownerless file の削除可否をここで判定する。
+	 */
+	@bindThis
+	public async isSystemFileReferenced(file: MiDriveFile): Promise<boolean> {
+		const urls = this.fileUrls(file);
+		if (urls.length === 0) return false;
+
+		const [emoji, decoration, role, ad, announcement, directReference] = await Promise.all([
+			this.emojisRepository.exists({ where: [{ originalUrl: In(urls) }, { publicUrl: In(urls) }] }),
+			this.avatarDecorationsRepository.exists({ where: { url: In(urls) } }),
+			this.rolesRepository.exists({ where: { iconUrl: In(urls) } }),
+			this.adsRepository.exists({ where: { imageUrl: In(urls) } }),
+			this.announcementsRepository.exists({ where: { imageUrl: In(urls) } }),
+			this.hasDirectFileReference(file),
+		]);
+
+		if (emoji || decoration || role || ad || announcement || directReference) return true;
+
+		const urlSet = new Set(urls);
+		const metas = await this.metasRepository.find();
+		return metas.some(meta => this.metaReferencesUrl(meta, urlSet));
+	}
+
+	@bindThis
+	public async deleteSystemFileIfUnreferenced(file: MiDriveFile): Promise<boolean> {
+		if (file.userId != null) return false;
+		if (await this.isSystemFileReferenced(file)) return false;
+
+		await this.driveService.deleteFileSync(file);
+		return true;
+	}
+
+	@bindThis
+	public async deleteUnreferencedSystemFilesByUrls(urls: (string | null | undefined)[]): Promise<void> {
+		const targets = [...new Set(urls.filter((url): url is string => typeof url === 'string' && url.length > 0))];
+		if (targets.length === 0) return;
+
+		const files = await this.driveFilesRepository.createQueryBuilder('file')
+			.where('file.userId IS NULL')
+			.andWhere(new Brackets(qb => {
+				qb.where('file.url IN (:...urls)', { urls: targets })
+					.orWhere('file.webpublicUrl IN (:...urls)', { urls: targets })
+					.orWhere('file.thumbnailUrl IN (:...urls)', { urls: targets });
+			}))
+			.getMany();
+
+		for (const file of files) {
+			try {
+				await this.deleteSystemFileIfUnreferenced(file);
+			} catch (err) {
+				this.logger.warn('Failed to delete unreferenced system drive file', {
+					error: err instanceof Error ? err.message : String(err),
+					fileId: file.id,
+				});
+			}
+		}
+	}
+
+	@bindThis
+	public async cleanupOrphanedSystemFiles(): Promise<{ scanned: number; deleted: number; referenced: number; failed: number }> {
+		const result = { scanned: 0, deleted: 0, referenced: 0, failed: 0 };
+		let cursor: MiDriveFile['id'] | null = null;
+
+		while (true) {
+			const files = await this.driveFilesRepository.find({
+				where: {
+					userId: IsNull(),
+					...(cursor ? { id: MoreThan(cursor) } : {}),
+				},
+				take: 100,
+				order: { id: 'ASC' },
+			});
+
+			if (files.length === 0) break;
+			cursor = files.at(-1)!.id;
+
+			for (const file of files) {
+				result.scanned++;
+				try {
+					if (await this.deleteSystemFileIfUnreferenced(file)) {
+						result.deleted++;
+					} else {
+						result.referenced++;
+					}
+				} catch (err) {
+					result.failed++;
+					this.logger.warn('Failed to clean orphaned system drive file', {
+						error: err instanceof Error ? err.message : String(err),
+						fileId: file.id,
+					});
+				}
+			}
+
+			if (files.length < 100) break;
+		}
+
+		return result;
+	}
+}
