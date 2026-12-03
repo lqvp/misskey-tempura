@@ -13,7 +13,8 @@ import { QueryService } from '@/core/QueryService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { IdService } from '@/core/IdService.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
-import type { Packed } from '@/misc/json-schema.js';
+import { createPackedNotePredicate, needsPackedNotePostFiltering } from '@/misc/packed-note-filter.js';
+import { TIMELINE_SCAN_BUDGET, resolveInclusiveDateWindow, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -157,25 +158,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const includeKeywords = includeKeywordParams.map(x => x.trim()).filter(x => x !== '');
 			const excludeKeywords = excludeKeywordParams.map(x => x.trim()).filter(x => x !== '');
-			const keywordFiltering = includeKeywords.length > 0 || excludeKeywords.length > 0;
+			const packedNoteFilterOptions = {
+				includeKeywords,
+				excludeKeywords,
+				renoteFilter: ps.renoteFilter,
+				fileFilter: ps.fileFilter,
+				cwFilter: ps.cwFilter,
+				pollFilter: ps.pollFilter,
+				quoteFilter: ps.quoteFilter,
+				visibilityFilter: ps.visibilityFilter,
+			};
 
-			const useDateBounds = ps.sinceId == null && ps.untilId == null;
-			const ascending = ps.sinceId != null
-				? ps.untilId == null
-				: ps.untilId == null && useDateBounds && ps.sinceDate != null && ps.untilDate == null;
-			// 日時境界は同じミリ秒のIDを取りこぼさない最小IDで固定する。
-			// until は指定ミリ秒を含めるため、次のミリ秒の最小IDを上限にする。
-			const sinceDateBoundary = useDateBounds && ps.sinceDate != null ? this.idService.genMinimum(ps.sinceDate) : null;
-			const untilDateBoundaryTime = ps.untilDate != null
-				? this.idService.isSecondPrecision()
-					? Math.floor(ps.untilDate / 1000) * 1000 + 1000
-					: ps.untilDate + 1
-				: null;
-			const untilDateBoundary = useDateBounds && untilDateBoundaryTime != null ? this.idService.genMinimum(untilDateBoundaryTime) : null;
+			const scanWindow = resolveInclusiveDateWindow({
+				sinceId: ps.sinceId,
+				untilId: ps.untilId,
+				sinceDate: ps.sinceDate,
+				untilDate: ps.untilDate,
+			}, this.idService);
 			const buildQuery = (sinceId: string | undefined, untilId: string | undefined, limit: number) => {
-				const effectiveSinceId = sinceId ?? sinceDateBoundary ?? undefined;
-				const effectiveUntilId = untilId ?? untilDateBoundary ?? undefined;
-				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), effectiveSinceId, effectiveUntilId)
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)
 					.andWhere(new Brackets(qb => {
 						for (const [i, condition] of sourceConditions.entries()) {
 							if (i === 0) qb.where(condition, parameters);
@@ -252,79 +253,38 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				// 新しい側へ進む走査で上限側の日時境界もある場合だけ、
 				// makePaginationQuery の両端指定時の降順を昇順へ戻す。
-				if (ascending && effectiveSinceId != null && effectiveUntilId != null) {
+				if (scanWindow.ascending && sinceId != null && untilId != null) {
 					query.orderBy('note.id', 'ASC');
 				}
 
 				return query.limit(limit);
 			};
 
-			const contentSensitiveFiltering = keywordFiltering ||
-				ps.renoteFilter !== 'all' ||
-				ps.fileFilter !== 'all' ||
-				ps.cwFilter !== 'all' ||
-				ps.pollFilter !== 'all' ||
-				ps.quoteFilter !== 'all';
-			const postFiltering = contentSensitiveFiltering || ps.visibilityFilter !== 'all';
-
-			if (!postFiltering) {
-				return await this.noteEntityService.packMany(await buildQuery(ps.sinceId, ps.untilId, ps.limit).getMany(), me);
+			if (!needsPackedNotePostFiltering(packedNoteFilterOptions)) {
+				return await this.noteEntityService.packMany(await buildQuery(scanWindow.sinceId, scanWindow.untilId, ps.limit).getMany(), me);
 			}
 
-			const keywordText = (note: Packed<'Note'>): string => {
-				const renote = note.renote != null && typeof note.renote === 'object' ? note.renote : null;
-				return [note.text, note.cw, renote?.text, renote?.cw].filter((x): x is string => typeof x === 'string').join('\n').toLowerCase();
-			};
-			const hasFiles = (note: Packed<'Note'>): boolean => note.fileIds != null && note.fileIds.length > 0;
-			const isPureRenote = (note: Packed<'Note'>): boolean => note.renoteId != null && note.text == null && note.cw == null && note.replyId == null && !hasFiles(note) && note.poll == null;
-			const matchesTriState = (value: 'all' | 'exclude' | 'only', target: boolean): boolean => !(value === 'exclude' && target) && !(value === 'only' && !target);
-			const matchesVisibility = (note: Packed<'Note'>): boolean => {
-				if (ps.visibilityFilter === 'all') return true;
-				if (ps.visibilityFilter === 'public_non_ltl') return note.dontShowOnLtl === true;
-				if (ps.visibilityFilter === 'public') return note.visibility === 'public' && note.dontShowOnLtl !== true;
-				return note.visibility === ps.visibilityFilter;
-			};
-			const matchesPostFilters = (note: Packed<'Note'>): boolean => {
-				// 中身が隠れたノートを条件ごとに残す/落とすと、隠れたCW・ファイル・引用形式を結果から推測できる。
-				if (note.isHidden && contentSensitiveFiltering) return false;
-				const text = keywordText(note);
-				if (includeKeywords.length > 0 && !includeKeywords.some(x => text.includes(x.toLowerCase()))) return false;
-				if (excludeKeywords.some(x => text.includes(x.toLowerCase()))) return false;
-				const pureRenote = isPureRenote(note);
-				if (!matchesTriState(ps.renoteFilter, pureRenote)) return false;
-				if (!matchesTriState(ps.fileFilter, hasFiles(note))) return false;
-				if (!matchesTriState(ps.cwFilter, note.cw != null)) return false;
-				if (!matchesTriState(ps.pollFilter, note.poll != null)) return false;
-				if (!matchesTriState(ps.quoteFilter, note.renoteId != null && !pureRenote)) return false;
-				return matchesVisibility(note);
-			};
-
-			const results: Packed<'Note'>[] = [];
-			let sinceId = ps.sinceId;
-			let untilId = ps.untilId;
-			const scanLimit = Math.min(100, Math.max(ps.limit * 2, 20));
+			const matchesPostFilters = createPackedNotePredicate(packedNoteFilterOptions);
+			const scanBatchSize = Math.min(100, Math.max(ps.limit * 2, 20));
 
 			// pack後の条件で落ちた分を補わないと、空ページが履歴終端として扱われる。
-			// そのため上限を設けず、十分な件数になるか候補が尽きるまでカーソルを進める。
-			while (results.length < ps.limit) {
-				const batch = await buildQuery(sinceId, untilId, scanLimit).getMany();
-				if (batch.length === 0) break;
+			// ただし1リクエストの走査には予算を設け、候補が多い条件で無制限に履歴を読まない。
+			const scan = await scanIdOrderedWindow({
+				ascending: scanWindow.ascending,
+				sinceId: scanWindow.sinceId,
+				untilId: scanWindow.untilId,
+				targetCount: ps.limit,
+				batchSize: scanBatchSize,
+				scanLimit: TIMELINE_SCAN_BUDGET,
+				fetchBatch: window => buildQuery(window.sinceId, window.untilId, window.limit).getMany(),
+				getId: note => note.id,
+				selectBatch: async batch => {
+					const packed = await this.noteEntityService.packMany(batch, me);
+					return packed.filter(matchesPostFilters);
+				},
+			});
 
-				const packed = await this.noteEntityService.packMany(batch, me);
-				for (const note of packed) {
-					if (!matchesPostFilters(note)) continue;
-					results.push(note);
-					if (results.length >= ps.limit) break;
-				}
-
-				if (batch.length < scanLimit) break;
-				const cursor = batch.at(-1)?.id;
-				if (cursor == null) break;
-				if (ascending) sinceId = cursor;
-				else untilId = cursor;
-			}
-
-			return results;
+			return scan.items;
 		});
 	}
 }

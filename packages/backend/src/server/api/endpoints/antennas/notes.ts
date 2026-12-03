@@ -13,6 +13,7 @@ import { DI } from '@/di-symbols.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { IdService } from '@/core/IdService.js';
 import { FanoutTimelineService, ANTENNA_REMOVED_IDS_TTL_MS } from '@/core/FanoutTimelineService.js';
+import { TIMELINE_SCAN_BUDGET, resolveGeneratedDateWindow, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AntennaService } from '@/core/AntennaService.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
@@ -27,7 +28,7 @@ import { ApiError } from '../../error.js';
 // 補完で一度に読むノート数。一致ノートが足りなければこの単位で古い方へ進む
 const BACKFILL_BATCH_SIZE = 200;
 // 補完で走査する総ノート数の上限。アンテナ作成前まで遡れる一方、無制限にはしない
-const BACKFILL_SCAN_LIMIT = 2000;
+const BACKFILL_SCAN_LIMIT = TIMELINE_SCAN_BUDGET;
 
 export const meta = {
 	tags: ['antennas', 'account', 'notes'],
@@ -89,8 +90,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private apiLoggerService: ApiLoggerService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const untilId = ps.untilId ?? (ps.untilDate ? this.idService.gen(ps.untilDate!) : null);
-			const sinceId = ps.sinceId ?? (ps.sinceDate ? this.idService.gen(ps.sinceDate!) : null);
+			const { sinceId, untilId } = resolveGeneratedDateWindow({
+				sinceId: ps.sinceId,
+				untilId: ps.untilId,
+				sinceDate: ps.sinceDate,
+				untilDate: ps.untilDate,
+			}, this.idService);
 
 			const antenna = await this.antennasRepository.findOneBy({
 				id: ps.antennaId,
@@ -247,10 +252,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			.leftJoinAndSelect('renote.user', 'renoteUser')
 			.orderBy('note.id', 'DESC');
 
-		// カーソル付きの取得では、そのページの範囲に限定して補完する (ページをまたいだ重複を避ける)
-		if (untilId != null) query.andWhere('note.id < :backfillUntilId', { backfillUntilId: untilId });
-		if (sinceId != null) query.andWhere('note.id > :backfillSinceId', { backfillSinceId: sinceId });
-
 		// ミュートしたチャンネルのノートは応答側で落とすので、補完の走査枠も消費させない。
 		// 走査枠を先に埋められると、表示できる一致ノートがあっても判定されず TL が空になる
 		if (mutingChannelIds.length > 0) {
@@ -287,45 +288,50 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		if (need <= 0) return [];
 
 		const scan = async (scanAscending: boolean, lowerBoundId: string | null, scanLimit: number): Promise<string | null> => {
-			let cursor: string | null = null;
-			let scanned = 0;
-			while (result.length < need && scanned < scanLimit) {
-				const batch = query.clone()
-					.orderBy('note.id', scanAscending ? 'ASC' : 'DESC')
-					.take(Math.min(BACKFILL_BATCH_SIZE, scanLimit - scanned));
-				if (cursor != null) batch.andWhere(scanAscending ? 'note.id > :cursor' : 'note.id < :cursor', { cursor });
-				if (lowerBoundId != null) batch.andWhere('note.id > :scanLowerBoundId', { scanLowerBoundId: lowerBoundId });
-
-				const candidates = await batch.getMany();
-				if (candidates.length === 0) return null;
-				scanned += candidates.length;
-				cursor = candidates[candidates.length - 1].id;
-
-				// 判定はノートごとに独立なので並列に回す
-				const evaluated = await Promise.all(candidates.map(async note => {
-					if (note.user == null) return null;
-					if (received.has(note.id)) return null;
-					if (removed.has(note.id)) return null;
-					// 判定に失敗したノートは補完対象から外し、TL 全体を止めない(受信経路と同じ扱い)
-					const hit = await this.antennaService.checkHitAntenna(antenna, note, note.user).catch(err => {
-						this.apiLoggerService.logger.warn(`Failed to evaluate antenna hit for backfill (antenna: ${antenna.id}, note: ${note.id})`, { err });
-						return false;
-					});
-					if (!hit) return null;
-					// 検索中は、検索語にも一致するものだけを数える。
-					// 条件だけで数えると、検索語に一致するノートが窓の外にある場合に空で打ち切ってしまう
-					if (searchQuery != null) {
-						const text = [note.text, note.cw].filter((t): t is string => t != null && t !== '').join('\n').toLowerCase();
-						if (!text.includes(searchQuery)) return null;
-					}
-					return note.id;
-				}));
-				for (const id of evaluated) {
-					if (id != null) result.push(id);
-				}
-			}
+			const scanResult = await scanIdOrderedWindow<MiNote, MiNote['id']>({
+				ascending: scanAscending,
+				sinceId: lowerBoundId ?? sinceId ?? undefined,
+				untilId: untilId ?? undefined,
+				targetCount: need - result.length,
+				truncateAtTarget: false,
+				batchSize: BACKFILL_BATCH_SIZE,
+				scanLimit,
+				fetchBatch: window => {
+					const batch = query.clone()
+						.orderBy('note.id', scanAscending ? 'ASC' : 'DESC')
+						.take(window.limit);
+					// カーソル付きの取得では、そのページの範囲に限定して補完する (ページをまたいだ重複を避ける)
+					if (window.untilId != null) batch.andWhere('note.id < :backfillUntilId', { backfillUntilId: window.untilId });
+					if (window.sinceId != null) batch.andWhere('note.id > :backfillSinceId', { backfillSinceId: window.sinceId });
+					return batch.getMany();
+				},
+				getId: note => note.id,
+				selectBatch: async candidates => {
+					// 判定はノートごとに独立なので並列に回す
+					const evaluated = await Promise.all(candidates.map(async note => {
+						if (note.user == null) return null;
+						if (received.has(note.id)) return null;
+						if (removed.has(note.id)) return null;
+						// 判定に失敗したノートは補完対象から外し、TL 全体を止めない(受信経路と同じ扱い)
+						const hit = await this.antennaService.checkHitAntenna(antenna, note, note.user).catch(err => {
+							this.apiLoggerService.logger.warn(`Failed to evaluate antenna hit for backfill (antenna: ${antenna.id}, note: ${note.id})`, { err });
+							return false;
+						});
+						if (!hit) return null;
+						// 検索中は、検索語にも一致するものだけを数える。
+						// 条件だけで数えると、検索語に一致するノートが窓の外にある場合に空で打ち切ってしまう
+						if (searchQuery != null) {
+							const text = [note.text, note.cw].filter((t): t is string => t != null && t !== '').join('\n').toLowerCase();
+							if (!text.includes(searchQuery)) return null;
+						}
+						return note.id;
+					}));
+					return evaluated.filter((id): id is MiNote['id'] => id != null);
+				},
+			});
+			result.push(...scanResult.items);
 			// 走査上限で打ち切ったときは、最後に調べた位置を返す
-			return result.length < need ? cursor : null;
+			return scanResult.scanLimitReached ? scanResult.cursor : null;
 		};
 
 		// 新しい側からの走査に回す分を残し、1 リクエストで調べる総数は BACKFILL_SCAN_LIMIT に収める
