@@ -49,3 +49,20 @@ export function isSignupPassphraseMatch(input: string | null | undefined, expect
 	if (a.length === 0 || b.length === 0) return false;
 	return timingSafeStringEqual(a, b);
 }
+
+export type StaticSignupCodeKind = 'fixedInviteCode' | 'signupPassphrase';
+
+/**
+ * 固定招待コード・合言葉のどちらに一致するかを返す。
+ * 同じ文字列が両方に設定されていても、これまで通り固定招待コードを優先する。
+ */
+export function resolveStaticSignupCode(
+	input: unknown,
+	fixedInviteCode: string | null | undefined,
+	signupPassphrase: string | null | undefined,
+): StaticSignupCodeKind | null {
+	if (typeof input !== 'string') return null;
+	if (fixedInviteCode != null && timingSafeStringEqual(input, fixedInviteCode)) return 'fixedInviteCode';
+	if (isSignupPassphraseMatch(input, signupPassphrase)) return 'signupPassphrase';
+	return null;
+}

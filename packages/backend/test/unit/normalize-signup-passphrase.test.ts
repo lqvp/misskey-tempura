@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { normalizeSignupPassphrase, isSignupPassphraseMatch } from '@/misc/normalize-signup-passphrase.js';
+import { normalizeSignupPassphrase, isSignupPassphraseMatch, resolveStaticSignupCode } from '@/misc/normalize-signup-passphrase.js';
 
 describe('normalizeSignupPassphrase', () => {
 	test('collapses whitespace and trims', () => {
@@ -53,5 +53,25 @@ describe('isSignupPassphraseMatch', () => {
 		// /signup は生ルートのため文字列以外が渡ってくる可能性がある
 		expect(isSignupPassphraseMatch({} as unknown as string, 'correct')).toBe(false);
 		expect(isSignupPassphraseMatch('correct', [] as unknown as string)).toBe(false);
+	});
+});
+
+describe('resolveStaticSignupCode', () => {
+	test('固定招待コードは厳密一致で判定する', () => {
+		expect(resolveStaticSignupCode('fixed-secret', 'fixed-secret', null)).toBe('fixedInviteCode');
+		expect(resolveStaticSignupCode(' fixed-secret ', 'fixed-secret', null)).toBeNull();
+	});
+
+	test('合言葉は正規化付きで判定する', () => {
+		expect(resolveStaticSignupCode(' himitsu   kotoba ', null, 'Himitsu Kotoba')).toBe('signupPassphrase');
+	});
+
+	test('両方に一致する場合は固定招待コードを優先する', () => {
+		expect(resolveStaticSignupCode('same-secret', 'same-secret', 'same-secret')).toBe('fixedInviteCode');
+	});
+
+	test('不一致と文字列以外を拒否する', () => {
+		expect(resolveStaticSignupCode('wrong', 'fixed-secret', 'Himitsu Kotoba')).toBeNull();
+		expect(resolveStaticSignupCode({}, 'fixed-secret', 'Himitsu Kotoba')).toBeNull();
 	});
 });
