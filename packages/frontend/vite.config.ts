@@ -15,6 +15,10 @@ import pluginUnwindCssModuleClassName from './lib/rollup-plugin-unwind-css-modul
 import pluginJson5 from './lib/vite-plugin-json5.js';
 import type { Options as SearchIndexOptions } from './lib/vite-plugin-create-search-index.js';
 import pluginCreateSearchIndex from './lib/vite-plugin-create-search-index.js';
+import {
+	tempuraEarthquakePreferenceSearchIndexItems,
+	tempuraTimelinePreferenceSearchIndexItems,
+} from './src/pages/settings/tempura-settings/preference-registry.js';
 import pluginWatchLocales from './lib/vite-plugin-watch-locales.js';
 import { pluginRemoveUnrefI18n } from '../frontend-builder/rollup-plugin-remove-unref-i18n.js';
 import { Features } from 'lightningcss';
@@ -59,6 +63,10 @@ export const searchIndexes = [{
 	targetFilePaths: ['src/pages/settings/*.vue', 'src/pages/settings/tempura-settings/*.vue'],
 	mainVirtualModule: 'search-index:settings',
 	modulesToHmrOnUpdate: ['src/pages/settings/index.vue'],
+	schemaSearchIndexItems: {
+		'src/pages/settings/tempura-settings/tempura-earthquake.vue': tempuraEarthquakePreferenceSearchIndexItems,
+		'src/pages/settings/tempura-settings/tempura-timeline.vue': tempuraTimelinePreferenceSearchIndexItems,
+	},
 	verbose: process.env.FRONTEND_SEARCH_INDEX_VERBOSE === 'true',
 }, {
 	targetFilePaths: ['src/pages/admin/*.vue', 'src/pages/admin/tempura/categories/*.vue'],

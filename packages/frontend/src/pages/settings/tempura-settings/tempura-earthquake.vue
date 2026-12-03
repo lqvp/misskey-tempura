@@ -14,17 +14,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkMfm :text="i18n.ts._earthquakeWarning.license"/>
 				</div>
 			</MkInfo>
-			<SearchMarker markerId="tempura-settings-earthquake-notification" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'notification', 'enable', 'intensity', 'style']">
+			<SearchMarker markerId="tempura-settings-earthquake-notification" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'notification', 'enable', 'intensity', 'style']" :children="earthquakeNotificationChildMarkerIds">
 				<FormSection first>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeNotification }}</SearchLabel></template>
-					<SearchMarker :keywords="['earthquake', 'warning', 'enable']">
-						<MkPreferenceContainer k="enableEarthquakeWarning">
-							<MkSwitch v-model="enableEarthquakeWarning">
-								<SearchLabel>{{ i18n.ts._earthquakeWarning.enable }}</SearchLabel>
-								<template #caption>{{ i18n.ts._earthquakeWarning.enableCaption }}</template>
-							</MkSwitch>
-						</MkPreferenceContainer>
-					</SearchMarker>
+					<TempuraPreferenceField :field="enableEarthquakeWarningPreferenceField"/>
 
 					<MkInfo v-if="needsReloadForEarthquakeWarning">
 						{{ i18n.ts.reloadRequiredToApplySettings }}
@@ -34,124 +27,52 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkInfo>
 
 					<div class="_gaps_s">
-						<SearchMarker :keywords="['earthquake', 'intensity', 'threshold']">
-							<MkPreferenceContainer k="earthquakeWarningIntensity">
-								<MkSelect v-model="earthquakeWarningIntensity" :items="earthquakeWarningIntensityItems">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.intensityThreshold }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.intensityDescription }}</template>
-								</MkSelect>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'notification', 'display', 'style']">
-							<MkPreferenceContainer k="earthquakeWarningNotificationStyle">
-								<MkSelect v-model="earthquakeWarningNotificationStyle" :items="earthquakeWarningNotificationStyleItems">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.notificationStyle }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.notificationStyleCaption }}</template>
-								</MkSelect>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'notification', 'duration', 'time']">
-							<MkPreferenceContainer k="earthquakeWarningToastDuration">
-								<MkInput v-model="earthquakeWarningToastDuration" type="number" step="1000" :min="5000">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.toastDuration }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.toastDurationCaption }}</template>
-								</MkInput>
-							</MkPreferenceContainer>
-						</SearchMarker>
+						<TempuraPreferenceField
+							v-for="field in earthquakeNotificationDetailPreferenceFields"
+							:key="field.key"
+							:field="field"
+						/>
 					</div>
 				</FormSection>
 			</SearchMarker>
 
-			<SearchMarker markerId="tempura-settings-earthquake-additional-feeds" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'tsunami', 'warning', 'forecast']">
+			<SearchMarker markerId="tempura-settings-earthquake-additional-feeds" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'tsunami', 'warning', 'forecast']" :children="earthquakeAdditionalFeedsChildMarkerIds">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeAdditionalFeeds }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<SearchMarker :keywords="['tsunami', 'warning', 'advisory']">
-							<MkPreferenceContainer k="enableTsunamiWarning">
-								<MkSwitch v-model="enableTsunamiWarning">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.tsunamiWarning }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.tsunamiWarningCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['tsunami', 'forecast', 'wave']">
-							<MkPreferenceContainer k="enableTsunamiForecastNotification">
-								<MkSwitch v-model="enableTsunamiForecastNotification" :disabled="!enableTsunamiWarning">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.tsunamiForecastNotification }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.tsunamiForecastNotificationCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'information', 'confirmed']">
-							<MkPreferenceContainer k="enableEarthquakeInfoNotification">
-								<MkSwitch v-model="enableEarthquakeInfoNotification">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.earthquakeInfoNotification }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.earthquakeInfoNotificationCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'special', 'nankai', 'hokkaido', 'sanriku']">
-							<MkPreferenceContainer k="enableSpecialEqNotification">
-								<MkSwitch v-model="enableSpecialEqNotification">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.specialEqNotification }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.specialEqNotificationCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
+						<TempuraPreferenceField
+							v-for="field in tempuraEarthquakeAdditionalFeedPreferenceFields"
+							:key="field.key"
+							:field="field"
+						/>
 					</div>
 				</FormSection>
 			</SearchMarker>
 
-			<SearchMarker markerId="tempura-settings-earthquake-sound" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'sound', 'tts', 'voice']">
+			<SearchMarker markerId="tempura-settings-earthquake-sound" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'sound', 'tts', 'voice']" :children="earthquakeSoundChildMarkerIds">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeSound }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<SearchMarker :keywords="['earthquake', 'tts', 'voice', 'speed', 'rate']">
-							<MkPreferenceContainer k="enableEarthquakeWarningTts">
-								<MkSwitch v-model="enableEarthquakeWarningTts">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.enableTts }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.enableTtsCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-
-							<div v-if="enableEarthquakeWarningTts" class="_gaps_m">
-								<MkPreferenceContainer k="earthquakeWarningTtsVoice">
-									<MkSelect v-model="earthquakeWarningTtsVoice" :items="earthquakeWarningTtsVoiceItems">
-										<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.ttsVoice }}</SearchLabel></template>
-										<template #caption>{{ i18n.ts._earthquakeWarning.ttsVoiceCaption }}</template>
-									</MkSelect>
-								</MkPreferenceContainer>
-
-								<MkPreferenceContainer k="earthquakeWarningTtsRate">
-									<MkInput v-model="earthquakeWarningTtsRate" type="number" step="0.1" :min="0.1" :max="10">
-										<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.ttsRate }}</SearchLabel></template>
-										<template #caption>{{ i18n.ts._earthquakeWarning.ttsRateCaption }}</template>
-									</MkInput>
-								</MkPreferenceContainer>
-							</div>
-						</SearchMarker>
+						<TempuraPreferenceField
+							v-for="field in tempuraEarthquakeSoundPreferenceFields"
+							:key="field.key"
+							:field="field"
+							:selectItemsAppenders="selectItemsAppenders"
+						/>
 					</div>
 				</FormSection>
 			</SearchMarker>
 
 			<!-- 地域フィルタリング設定 -->
-			<SearchMarker markerId="tempura-settings-earthquake-region" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'region', 'filter']">
+			<SearchMarker markerId="tempura-settings-earthquake-region" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'region', 'filter']" :children="earthquakeRegionChildMarkerIds">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeRegion }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<SearchMarker :keywords="['earthquake', 'region', 'filter', 'enable']">
-							<MkPreferenceContainer k="enableEarthquakeWarningRegionFilter">
-								<MkSwitch v-model="enableEarthquakeWarningRegionFilter">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.regionFilterEnable }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.regionFilterCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
+						<TempuraPreferenceField
+							v-for="field in tempuraEarthquakeRegionPreferenceFields"
+							:key="field.key"
+							:field="field"
+						/>
 						<div v-if="enableEarthquakeWarningRegionFilter">
 							<!-- TODO: Consider extracting the following region filter switches into a separate, reusable component -->
 							<MkFolder :defaultOpen="false">
@@ -197,55 +118,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<!-- 通知抑制設定 -->
-			<SearchMarker markerId="tempura-settings-earthquake-report" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'report', 'throttle', 'training']">
+			<SearchMarker markerId="tempura-settings-earthquake-report" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'report', 'throttle', 'training']" :children="earthquakeReportChildMarkerIds">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeReport }}</SearchLabel></template>
 					<div class="_gaps_s">
-						<SearchMarker :keywords="['earthquake', 'notification', 'throttle', 'time']">
-							<MkPreferenceContainer k="earthquakeWarningThrottleTime">
-								<MkInput v-model="earthquakeWarningThrottleTime" type="number" step="10" :min="0">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.throttleTime }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.throttleTimeCaption }}</template>
-								</MkInput>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<!-- 訓練報スキップ設定 -->
-						<SearchMarker :keywords="['earthquake', 'ignore', 'training', 'test']">
-							<MkPreferenceContainer k="earthquakeWarningIgnoreTraining">
-								<MkSwitch v-model="earthquakeWarningIgnoreTraining">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.ignoreTraining }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.ignoreTrainingCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'report', 'filter', 'mode']">
-							<MkPreferenceContainer k="earthquakeWarningReportFilterMode">
-								<MkSelect v-model="earthquakeWarningReportFilterMode" :items="earthquakeWarningReportFilterModeItems">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.reportFilterMode }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.reportFilterModeCaption }}</template>
-								</MkSelect>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'report', 'nth', 'number']">
-							<MkPreferenceContainer k="earthquakeWarningReportNumber">
-								<MkInput v-model="earthquakeWarningReportNumber" type="number" :min="1" :disabled="!['nth','both'].includes(earthquakeWarningReportFilterMode)">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.reportNumber }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.reportNumberCaption }}</template>
-								</MkInput>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'report', 'final', 'only']">
-							<MkPreferenceContainer k="earthquakeWarningFinalOnly">
-								<MkSwitch v-model="earthquakeWarningFinalOnly" :disabled="!['final','both'].includes(earthquakeWarningReportFilterMode)">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.finalOnly }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.finalOnlyCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
+						<TempuraPreferenceField
+							v-for="field in tempuraEarthquakeReportPreferenceFields"
+							:key="field.key"
+							:field="field"
+						/>
 
 						<MkButton primary @click="testEarthquakeAlert"><i class="ti ti-bell-ringing"></i> {{ i18n.ts._earthquakeWarning.testNotification }}</MkButton>
 						<div class="test-caption">{{ i18n.ts._earthquakeWarning.testNotificationCaption }}</div>
@@ -254,28 +135,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</SearchMarker>
 
 			<!-- Connection & Logging Settings -->
-			<SearchMarker markerId="tempura-settings-earthquake-connection" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'connection', 'log']">
+			<SearchMarker markerId="tempura-settings-earthquake-connection" :inlining="['tempura-settings-earthquake']" :keywords="['earthquake', 'connection', 'log']" :children="earthquakeConnectionChildMarkerIds">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.earthquakeConnection }}</SearchLabel></template>
 
 					<div class="_gaps_s">
-						<SearchMarker :keywords="['earthquake', 'connection', 'notify']">
-							<MkPreferenceContainer k="earthquakeWarningConnectionNotify">
-								<MkSwitch v-model="earthquakeWarningConnectionNotify">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.connectionNotify }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.connectionNotifyCaption }}</template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['earthquake', 'log', 'level']">
-							<MkPreferenceContainer k="earthquakeWarningLogLevel">
-								<MkSelect v-model="earthquakeWarningLogLevel" :items="earthquakeWarningLogLevelItems">
-									<template #label><SearchLabel>{{ i18n.ts._earthquakeWarning.loggingLevel }}</SearchLabel></template>
-									<template #caption>{{ i18n.ts._earthquakeWarning.loggingLevelCaption }}</template>
-								</MkSelect>
-							</MkPreferenceContainer>
-						</SearchMarker>
+						<TempuraPreferenceField
+							v-for="field in tempuraEarthquakeConnectionPreferenceFields"
+							:key="field.key"
+							:field="field"
+						/>
 
 						<div v-if="earthquakeWarningLogLevel !== 'none'" class="log-actions">
 							<MkButton class="log-button" @click="viewLogs('connection')"><i class="ti ti-history"></i> {{ i18n.ts._earthquakeWarning.connectionLogs }}</MkButton>
@@ -295,8 +164,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, reactive, watch, onMounted, ref, onBeforeUnmount, useId } from 'vue';
 import MkSwitch from '@/components/MkSwitch.vue';
-import MkSelect from '@/components/MkSelect.vue';
-import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import FormSection from '@/components/form/section.vue';
@@ -308,50 +175,32 @@ import { testEarthquakeAlert, getConnectionLogs, getDataLogs, clearAllLogs } fro
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
-import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
+import TempuraPreferenceField from './components/TempuraPreferenceField.vue';
+import {
+	getTempuraPreferenceChildMarkerIds,
+	tempuraEarthquakeAdditionalFeedPreferenceFields,
+	tempuraEarthquakeConnectionPreferenceFields,
+	tempuraEarthquakeNotificationPreferenceFields,
+	tempuraEarthquakeRegionPreferenceFields,
+	tempuraEarthquakeReportPreferenceFields,
+	tempuraEarthquakeSoundPreferenceFields,
+} from './preference-registry.js';
+import type {
+	TempuraPreferenceKey,
+	TempuraPreferenceSelectItemsAppender,
+} from './preference-registry.js';
+
+const [enableEarthquakeWarningPreferenceField, ...earthquakeNotificationDetailPreferenceFields] = tempuraEarthquakeNotificationPreferenceFields;
+
+const earthquakeNotificationChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-notification', [...tempuraEarthquakeNotificationPreferenceFields]);
+const earthquakeAdditionalFeedsChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-additional-feeds', [...tempuraEarthquakeAdditionalFeedPreferenceFields]);
+const earthquakeSoundChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-sound', [...tempuraEarthquakeSoundPreferenceFields]);
+const earthquakeRegionChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-region', [...tempuraEarthquakeRegionPreferenceFields]);
+const earthquakeReportChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-report', [...tempuraEarthquakeReportPreferenceFields]);
+const earthquakeConnectionChildMarkerIds = getTempuraPreferenceChildMarkerIds('tempura-settings-earthquake-connection', [...tempuraEarthquakeConnectionPreferenceFields]);
 
 // State
 const regionSwitchesLabelId = useId();
-
-const enableEarthquakeWarning = computed({
-	get: () => prefer.r.enableEarthquakeWarning.value,
-	set: (value) => {
-		prefer.commit('enableEarthquakeWarning', value);
-	},
-});
-
-const enableTsunamiWarning = prefer.model('enableTsunamiWarning');
-const enableTsunamiForecastNotification = prefer.model('enableTsunamiForecastNotification');
-const enableEarthquakeInfoNotification = prefer.model('enableEarthquakeInfoNotification');
-const enableSpecialEqNotification = prefer.model('enableSpecialEqNotification');
-
-const earthquakeWarningIntensity = computed({
-	get: () => prefer.r.earthquakeWarningIntensity.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningIntensity', value);
-	},
-});
-
-const enableEarthquakeWarningTts = computed({
-	get: () => prefer.r.enableEarthquakeWarningTts.value,
-	set: (value) => {
-		prefer.commit('enableEarthquakeWarningTts', value);
-	},
-});
-
-const earthquakeWarningToastDuration = computed({
-	get: () => prefer.r.earthquakeWarningToastDuration.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningToastDuration', value);
-	},
-});
-
-const earthquakeWarningTtsVoice = computed({
-	get: () => prefer.r.earthquakeWarningTtsVoice.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningTtsVoice', value);
-	},
-});
 
 const availableVoices = ref<SpeechSynthesisVoice[]>([]);
 
@@ -363,27 +212,17 @@ const populateVoices = () => {
 	}
 };
 
-const earthquakeWarningTtsRate = computed({
-	get: () => prefer.r.earthquakeWarningTtsRate.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningTtsRate', value);
-	},
-});
+const earthquakeWarningTtsVoiceItems = computed(() => availableVoices.value.map((voice) => {
+	const displayName = voice.name ?? voice.voiceURI ?? voice.lang;
+	return {
+		value: voice.voiceURI,
+		label: `${displayName} (${voice.lang})`,
+	};
+}));
 
-const earthquakeWarningNotificationStyle = computed({
-	get: () => prefer.r.earthquakeWarningNotificationStyle.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningNotificationStyle', value);
-	},
-});
-
-// 地域フィルタリング設定
-const enableEarthquakeWarningRegionFilter = computed({
-	get: () => prefer.r.enableEarthquakeWarningRegionFilter.value,
-	set: (value) => {
-		prefer.commit('enableEarthquakeWarningRegionFilter', value);
-	},
-});
+const selectItemsAppenders: Partial<Record<TempuraPreferenceKey, TempuraPreferenceSelectItemsAppender>> = {
+	earthquakeWarningTtsVoice: () => earthquakeWarningTtsVoiceItems.value,
+};
 
 // 選択された地域をリアクティブに管理するためのオブジェクト
 const regionFilters = reactive({
@@ -430,101 +269,8 @@ onBeforeUnmount(() => {
 	}
 });
 
-// 通知抑制時間設定
-const earthquakeWarningThrottleTime = computed({
-	get: () => prefer.r.earthquakeWarningThrottleTime.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningThrottleTime', value);
-	},
-});
-
-// 訓練報スキップ設定
-const earthquakeWarningIgnoreTraining = computed({
-	get: () => prefer.r.earthquakeWarningIgnoreTraining.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningIgnoreTraining', value);
-	},
-});
-
-// 接続通知設定
-const earthquakeWarningConnectionNotify = computed({
-	get: () => prefer.r.earthquakeWarningConnectionNotify.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningConnectionNotify', value);
-	},
-});
-
-// ログレベル設定
-const earthquakeWarningLogLevel = computed({
-	get: () => prefer.r.earthquakeWarningLogLevel.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningLogLevel', value);
-	},
-});
-
-// 新しい報告フィルタリング設定
-const earthquakeWarningReportFilterMode = computed({
-	get: () => prefer.r.earthquakeWarningReportFilterMode.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningReportFilterMode', value);
-	},
-});
-
-const earthquakeWarningReportNumber = computed({
-	get: () => prefer.r.earthquakeWarningReportNumber.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningReportNumber', value);
-	},
-});
-
-const earthquakeWarningFinalOnly = computed({
-	get: () => prefer.r.earthquakeWarningFinalOnly.value,
-	set: (value) => {
-		prefer.commit('earthquakeWarningFinalOnly', value);
-	},
-});
-
-const earthquakeWarningIntensityItems = computed(() => [
-	{ value: '1', label: i18n.tsx._earthquakeWarning.shindo({ shindo: 1 }) },
-	{ value: '2', label: i18n.tsx._earthquakeWarning.shindo({ shindo: 2 }) },
-	{ value: '3', label: i18n.tsx._earthquakeWarning.shindo({ shindo: 3 }) },
-	{ value: '4', label: i18n.tsx._earthquakeWarning.shindo({ shindo: 4 }) },
-	{ value: '5-', label: i18n.tsx._earthquakeWarning.shindo({ shindo: '5-' }) },
-	{ value: '5+', label: i18n.tsx._earthquakeWarning.shindo({ shindo: '5+' }) },
-	{ value: '6-', label: i18n.tsx._earthquakeWarning.shindo({ shindo: '6-' }) },
-	{ value: '6+', label: i18n.tsx._earthquakeWarning.shindo({ shindo: '6+' }) },
-	{ value: '7', label: i18n.tsx._earthquakeWarning.shindo({ shindo: 7 }) },
-]);
-
-const earthquakeWarningNotificationStyleItems = computed(() => [
-	{ value: 'simple', label: i18n.ts._earthquakeWarning.notificationStyleSimple },
-	{ value: 'standard', label: i18n.ts._earthquakeWarning.notificationStyleStandard },
-	{ value: 'detailed', label: i18n.ts._earthquakeWarning.notificationStyleDetailed },
-]);
-
-const earthquakeWarningTtsVoiceItems = computed(() => [
-	{ value: null, label: i18n.ts._earthquakeWarning.ttsVoiceDefault },
-	...availableVoices.value.map((voice) => {
-		const displayName = voice.name ?? voice.voiceURI ?? voice.lang;
-		return {
-			value: voice.voiceURI,
-			label: `${displayName} (${voice.lang})`,
-		};
-	}),
-]);
-
-const earthquakeWarningReportFilterModeItems = computed(() => [
-	{ value: 'any', label: i18n.ts._earthquakeWarning.reportFilterModeAny },
-	{ value: 'nth', label: i18n.ts._earthquakeWarning.reportFilterModeNth },
-	{ value: 'final', label: i18n.ts._earthquakeWarning.reportFilterModeFinal },
-	{ value: 'both', label: i18n.ts._earthquakeWarning.reportFilterModeBoth },
-]);
-
-const earthquakeWarningLogLevelItems = computed(() => [
-	{ value: 'none', label: i18n.ts._earthquakeWarning.loggingLevelNone },
-	{ value: 'basic', label: i18n.ts._earthquakeWarning.loggingLevelBasic },
-	{ value: 'detailed', label: i18n.ts._earthquakeWarning.loggingLevelDetailed },
-]);
+const enableEarthquakeWarningRegionFilter = computed(() => prefer.r.enableEarthquakeWarningRegionFilter.value);
+const earthquakeWarningLogLevel = computed(() => prefer.r.earthquakeWarningLogLevel.value);
 
 /**
  * ログを表示する
@@ -575,7 +321,7 @@ function clearLogs() {
 // WebSocket 接続の確立に使われる）。そのため起動時の値と現在値が食い違っている間だけ再読み込みを案内する。
 // それ以外の設定は通知処理のたびに prefer から読み直されるので即時反映され、リロードは不要。
 const startupEnableEarthquakeWarning = prefer.s.enableEarthquakeWarning;
-const needsReloadForEarthquakeWarning = computed(() => enableEarthquakeWarning.value !== startupEnableEarthquakeWarning);
+const needsReloadForEarthquakeWarning = computed(() => prefer.r.enableEarthquakeWarning.value !== startupEnableEarthquakeWarning);
 
 function reload() {
 	unisonReload();
