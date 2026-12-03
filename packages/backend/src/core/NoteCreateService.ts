@@ -977,19 +977,12 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		if (data.deleteAt) {
-			const delay = data.deleteAt.getTime() - Date.now();
-			this.queueService.scheduledNoteDeleteQueue.add(note.id, {
-				noteId: note.id,
-				fileIds: data.files?.map(file => file.id),
-				isScheduledForPrivate: data.isScheduledForPrivate,
-			}, {
-				delay,
-				removeOnComplete: true,
-				removeOnFail: {
-					age: 3600 * 24 * 7, // keep up to 7 days
-					count: 100,
-				},
-			}).catch(err => {
+			this.queueService.scheduledNoteDelete(
+				note.id,
+				data.files?.map(file => file.id),
+				data.deleteAt.getTime(),
+				data.isScheduledForPrivate,
+			).catch(err => {
 				// Redis 障害等でジョブ投入に失敗した場合でも unhandled rejection にせずログに残す
 				this.logger.error(`Failed to enqueue scheduled note deletion for ${note.id}`, { error: err });
 			});

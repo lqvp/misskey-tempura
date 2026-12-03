@@ -3,34 +3,23 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Brackets, In, IsNull, Not } from 'typeorm';
 import { Injectable, Inject } from '@nestjs/common';
-import type { MiUser, MiLocalUser, MiRemoteUser } from '@/models/User.js';
-import type { MiNote, IMentionedRemoteUsers } from '@/models/Note.js';
+import type { MiUser } from '@/models/User.js';
+import type { MiNote } from '@/models/Note.js';
 import type { InstancesRepository, MiMeta, NotesRepository, UsersRepository } from '@/models/_.js';
-import { RelayService } from '@/core/RelayService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { DI } from '@/di-symbols.js';
-import type { Config } from '@/config.js';
 import NotesChart from '@/core/chart/charts/notes.js';
 import PerUserNotesChart from '@/core/chart/charts/per-user-notes.js';
 import InstanceChart from '@/core/chart/charts/instance.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
-import { ApDeliverManagerService } from '@/core/activitypub/ApDeliverManagerService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { bindThis } from '@/decorators.js';
-import { SearchService } from '@/core/SearchService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { IdService } from '@/core/IdService.js';
+import { NoteWithdrawalService, type NoteWithdrawalUser } from '@/core/NoteWithdrawalService.js';
 
 @Injectable()
 export class NoteDeleteService {
 	constructor(
-		@Inject(DI.config)
-		private config: Config,
-
 		@Inject(DI.meta)
 		private meta: MiMeta,
 
@@ -44,17 +33,13 @@ export class NoteDeleteService {
 		private instancesRepository: InstancesRepository,
 
 		private userEntityService: UserEntityService,
-		private globalEventService: GlobalEventService,
-		private relayService: RelayService,
 		private federatedInstanceService: FederatedInstanceService,
-		private apRendererService: ApRendererService,
-		private apDeliverManagerService: ApDeliverManagerService,
-		private searchService: SearchService,
 		private moderationLogService: ModerationLogService,
 		private notesChart: NotesChart,
 		private perUserNotesChart: PerUserNotesChart,
 		private instanceChart: InstanceChart,
 		private idService: IdService,
+		private noteWithdrawalService: NoteWithdrawalService,
 	) {}
 
 	/**
@@ -62,55 +47,34 @@ export class NoteDeleteService {
 	 * @param user 投稿者
 	 * @param note 投稿
 	 */
-	async delete(user: { id: MiUser['id']; uri: MiUser['uri']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, quiet = false, deleter?: MiUser) {
+	async delete(user: NoteWithdrawalUser, note: MiNote, quiet = false, deleter?: MiUser) {
 		const deletedAt = new Date();
 
 		if (note.replyId) {
 			await this.notesRepository.decrement({ id: note.replyId }, 'repliesCount', 1);
 		}
 
-		if (!quiet) {
-			this.globalEventService.publishNoteStream(note, 'deleted', {
-				deletedAt: deletedAt,
-			});
-
-			//#region ローカルの投稿なら削除アクティビティを配送
-			if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
-				let renote: MiNote | null = null;
-
-				// if deleted note is renote
-				if (isRenote(note) && !isQuote(note)) {
-					renote = await this.notesRepository.findOneBy({
-						id: note.renoteId,
-					});
+		await this.noteWithdrawalService.withdrawForDeletion(user, note, {
+			deletedAt,
+			quiet,
+			beforeSearchIndexRemoval: () => {
+				this.notesChart.update(note, false);
+				if (this.meta.enableChartsForRemoteUser || (user.host == null)) {
+					this.perUserNotesChart.update(user, note, false);
 				}
 
-				const content = this.apRendererService.addContext(renote
-					? this.apRendererService.renderUndo(this.apRendererService.renderAnnounce(renote.uri ?? `${this.config.url}/notes/${renote.id}`, note), user)
-					: this.apRendererService.renderDelete(this.apRendererService.renderTombstone(`${this.config.url}/notes/${note.id}`), user));
-
-				this.deliverToConcerned(user, note, content);
-			}
-			//#endregion
-
-			this.notesChart.update(note, false);
-			if (this.meta.enableChartsForRemoteUser || (user.host == null)) {
-				this.perUserNotesChart.update(user, note, false);
-			}
-
-			if (this.meta.enableStatsForFederatedInstances) {
-				if (this.userEntityService.isRemoteUser(user)) {
-					this.federatedInstanceService.fetchOrRegister(user.host).then(async i => {
-						this.instancesRepository.decrement({ id: i.id }, 'notesCount', 1);
-						if (this.meta.enableChartsForFederatedInstances) {
-							this.instanceChart.updateNote(i.host, note, false);
-						}
-					});
+				if (this.meta.enableStatsForFederatedInstances) {
+					if (this.userEntityService.isRemoteUser(user)) {
+						this.federatedInstanceService.fetchOrRegister(user.host).then(async i => {
+							this.instancesRepository.decrement({ id: i.id }, 'notesCount', 1);
+							if (this.meta.enableChartsForFederatedInstances) {
+								this.instanceChart.updateNote(i.host, note, false);
+							}
+						});
+					}
 				}
-			}
-		}
-
-		this.searchService.unindexNote(note);
+			},
+		});
 
 		await this.notesRepository.delete({
 			id: note.id,
@@ -134,36 +98,14 @@ export class NoteDeleteService {
 	 * @param user 投稿者
 	 * @param note 投稿
 	 */
-	async makePrivate(user: { id: MiUser['id']; uri: MiUser['uri']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, quiet = false, deleter?: MiUser) {
-		if (this.userEntityService.isRemoteUser(user)) {
-			// SKIP: should not make private for remote user
-			return;
-		}
-		if (note.visibility === 'specified') {
-			// SKIP: should not make private for already private note
-			return;
-		}
+	async makePrivate(user: NoteWithdrawalUser, note: MiNote, quiet = false, deleter?: MiUser) {
 		const deletedAt = new Date();
-		if (!quiet) {
-			//#region ローカルの投稿なら削除アクティビティを配送
-			if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
-				let renote: MiNote | null = null;
-				this.globalEventService.publishNoteStream(note, 'madePrivate', {
-					deletedAt: deletedAt,
-				});
-				// if deleted note is renote
-				if (isRenote(note) && !isQuote(note)) {
-					renote = await this.notesRepository.findOneBy({
-						id: note.renoteId,
-					});
-				}
-				const content = this.apRendererService.addContext(renote
-					? this.apRendererService.renderUndo(this.apRendererService.renderAnnounce(renote.uri ?? `${this.config.url}/notes/${renote.id}`, note), user)
-					: this.apRendererService.renderDelete(this.apRendererService.renderTombstone(`${this.config.url}/notes/${note.id}`), user));
-				this.deliverToConcerned(user, note, content);
-			}
-		}
-		this.searchService.unindexNote(note);
+		const withdrew = await this.noteWithdrawalService.withdrawForMakePrivate(user, note, {
+			deletedAt,
+			quiet,
+		});
+		if (!withdrew) return;
+
 		await this.notesRepository.update(note.id, {
 			visibility: 'specified',
 		});
@@ -178,7 +120,7 @@ export class NoteDeleteService {
 		// 	});
 		// }
 	}
-	async makePrivateMany(user: { id: MiUser['id']; uri: MiUser['uri']; host: MiUser['host']; isBot: MiUser['isBot']; }, sinceDate: number, untilDate: number, countOnly = false) {
+	async makePrivateMany(user: NoteWithdrawalUser, sinceDate: number, untilDate: number, countOnly = false) {
 		const untilId = this.idService.gen(untilDate);
 		const sinceId = this.idService.gen(sinceDate);
 		const query = this.notesRepository.createQueryBuilder()
@@ -205,55 +147,5 @@ export class NoteDeleteService {
 			}
 			return shouldMakePrivateNotes.length;
 		}
-	}
-
-	@bindThis
-	private async getMentionedRemoteUsers(note: MiNote) {
-		const where = [] as any[];
-
-		// mention / reply / dm
-		const uris = (JSON.parse(note.mentionedRemoteUsers) as IMentionedRemoteUsers).map(x => x.uri);
-		if (uris.length > 0) {
-			where.push(
-				{ uri: In(uris) },
-			);
-		}
-
-		// renote / quote
-		if (note.renoteUserId) {
-			where.push({
-				id: note.renoteUserId,
-			});
-		}
-
-		if (where.length === 0) return [];
-
-		return await this.usersRepository.find({
-			where,
-		}) as MiRemoteUser[];
-	}
-
-	@bindThis
-	private async getRenotedOrRepliedRemoteUsers(note: MiNote) {
-		const query = this.notesRepository.createQueryBuilder('note')
-			.leftJoinAndSelect('note.user', 'user')
-			.where(new Brackets(qb => {
-				qb.orWhere('note.renoteId = :renoteId', { renoteId: note.id });
-				qb.orWhere('note.replyId = :replyId', { replyId: note.id });
-			}))
-			.andWhere({ userHost: Not(IsNull()) });
-		const notes = await query.getMany() as (MiNote & { user: MiRemoteUser })[];
-		const remoteUsers = notes.map(({ user }) => user);
-		return remoteUsers;
-	}
-
-	@bindThis
-	private async deliverToConcerned(user: { id: MiLocalUser['id']; host: null; }, note: MiNote, content: any) {
-		this.apDeliverManagerService.deliverToFollowers(user, content);
-		this.relayService.deliverToRelays(user, content);
-		this.apDeliverManagerService.deliverToUsers(user, content, [
-			...await this.getMentionedRemoteUsers(note),
-			...await this.getRenotedOrRepliedRemoteUsers(note),
-		]);
 	}
 }
