@@ -27,6 +27,11 @@ describe('content-security-policy', () => {
 			toBe("script-src 'self'");
 	});
 
+	test('normalizes newlines in a configured policy', () => {
+		expect(getContentSecurityPolicy("script-src 'self';\nbase-uri 'self'\n")).
+			toBe("script-src 'self'; base-uri 'self'");
+	});
+
 	test('base html passes boot data through a non-executable JSON block', async () => {
 		const html = await BasePage({
 			version: 'test-version',

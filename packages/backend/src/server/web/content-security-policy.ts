@@ -11,5 +11,6 @@ export const defaultContentSecurityPolicy = [
 ].join('; ');
 
 export function getContentSecurityPolicy(configuredPolicy: string | undefined): string {
-	return configuredPolicy != null && configuredPolicy.trim() !== '' ? configuredPolicy : defaultContentSecurityPolicy;
+	const trimmedPolicy = configuredPolicy?.replace(/[\r\n]+/g, ' ').trim();
+	return trimmedPolicy != null && trimmedPolicy !== '' ? trimmedPolicy : defaultContentSecurityPolicy;
 }
