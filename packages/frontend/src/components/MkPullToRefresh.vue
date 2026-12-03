@@ -79,11 +79,16 @@ function unlockDownScroll() {
 	scrollEl.style.overscrollBehavior = 'auto contain';
 }
 
+// スクロールコンテナが無い（windowでスクロールする）レイアウトでは scrollEl は null になる
+function getScrollPos(): number {
+	return scrollEl ? scrollEl.scrollTop : window.scrollY;
+}
+
 function moveStartByMouse(event: MouseEvent) {
 	if (event.button !== 1) return;
 	if (isRefreshing.value) return;
 
-	const scrollPos = scrollEl!.scrollTop;
+	const scrollPos = getScrollPos();
 	if (scrollPos !== 0) {
 		unlockDownScroll();
 		return;
@@ -107,7 +112,7 @@ function moveStartByMouse(event: MouseEvent) {
 function moveStartByTouch(event: TouchEvent) {
 	if (isRefreshing.value) return;
 
-	const scrollPos = scrollEl!.scrollTop;
+	const scrollPos = getScrollPos();
 	if (scrollPos !== 0) {
 		unlockDownScroll();
 		return;
@@ -179,7 +184,7 @@ function onPullRelease() {
 }
 
 function toggleScrollLockOnTouchEnd() {
-	const scrollPos = scrollEl!.scrollTop;
+	const scrollPos = getScrollPos();
 	if (scrollPos === 0) {
 		lockDownScroll();
 	} else {
@@ -188,7 +193,7 @@ function toggleScrollLockOnTouchEnd() {
 }
 
 function moving(event: MouseEvent | TouchEvent) {
-	if ((scrollEl?.scrollTop ?? 0) > SCROLL_STOP + pullDistance.value || isHorizontalSwipeSwiping.value) {
+	if (getScrollPos() > SCROLL_STOP + pullDistance.value || isHorizontalSwipeSwiping.value) {
 		pullDistance.value = 0;
 		isPulledEnough.value = false;
 		onPullRelease();
