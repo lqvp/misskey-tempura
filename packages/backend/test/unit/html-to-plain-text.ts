@@ -61,8 +61,8 @@ describe('HTML descriptions as plain text', () => {
 			serverErrorImageUrl: '', infoImageUrl: '', notFoundImageUrl: '',
 			youBlockedImageUrl: '', customSplashText: null,
 			now: 0, federationEnabled: true, frontendViteFiles: null,
-			frontendBootloaderJs: null, frontendBootloaderCss: null,
-			frontendEmbedViteFiles: null, frontendEmbedBootloaderJs: null, frontendEmbedBootloaderCss: null,
+			frontendBootloaderCss: null,
+			frontendEmbedViteFiles: null, frontendEmbedBootloaderCss: null,
 		});
 		const service = new ClientServerService(
 			{ url: 'https://example.test', rootDir: process.cwd() } as Config,

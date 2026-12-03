@@ -23,10 +23,8 @@ export class HtmlTemplateService {
 	private readonly frontendViteBuilt: string;
 	private readonly frontendEmbedViteBuilt: string;
 	public frontendViteFiles: ViteFiles | null = null;
-	public frontendBootloaderJs: string | null = null;
 	public frontendBootloaderCss: string | null = null;
 	public frontendEmbedViteFiles: ViteFiles | null = null;
-	public frontendEmbedBootloaderJs: string | null = null;
 	public frontendEmbedBootloaderCss: string | null = null;
 
 	constructor(
@@ -100,14 +98,10 @@ export class HtmlTemplateService {
 		this.frontendAssetsFetched = true;
 
 		const [
-			bootJs,
 			bootCss,
-			embedBootJs,
 			embedBootCss,
 		] = await Promise.all([
-			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.frontendViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
-			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/boot.js'), 'utf-8').catch(() => null),
 			fsp.readFile(resolve(this.frontendEmbedViteBuilt, 'loader/style.css'), 'utf-8').catch(() => null),
 		]);
 
@@ -128,20 +122,12 @@ export class HtmlTemplateService {
 			this.frontendViteFiles = this.collectViteAssetFiles(feViteManifest);
 		}
 
-		if (bootJs != null) {
-			this.frontendBootloaderJs = bootJs;
-		}
-
 		if (bootCss != null) {
 			this.frontendBootloaderCss = bootCss;
 		}
 
 		if (embedFeViteManifest != null) {
 			this.frontendEmbedViteFiles = this.collectViteAssetFiles(embedFeViteManifest);
-		}
-
-		if (embedBootJs != null) {
-			this.frontendEmbedBootloaderJs = embedBootJs;
 		}
 
 		if (embedBootCss != null) {
@@ -171,10 +157,8 @@ export class HtmlTemplateService {
 			now: Date.now(),
 			federationEnabled: this.meta.federation !== 'none',
 			frontendViteFiles: this.frontendViteFiles,
-			frontendBootloaderJs: this.frontendBootloaderJs,
 			frontendBootloaderCss: this.frontendBootloaderCss,
 			frontendEmbedViteFiles: this.frontendEmbedViteFiles,
-			frontendEmbedBootloaderJs: this.frontendEmbedBootloaderJs,
 			frontendEmbedBootloaderCss: this.frontendEmbedBootloaderCss,
 		};
 	}

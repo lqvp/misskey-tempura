@@ -5,6 +5,15 @@
 
 'use strict';
 
+const bootConfigElement = document.getElementById('misskey_boot_config');
+if (bootConfigElement == null) {
+	throw new Error('Misskey boot config is missing.');
+}
+const bootConfig = JSON.parse(bootConfigElement.textContent);
+const VERSION = bootConfig.version;
+const CLIENT_ENTRY = bootConfig.clientEntry;
+const LANGS = bootConfig.langs;
+
 // ブロックの中に入れないと、定義した変数がブラウザのグローバルスコープに登録されてしまい邪魔なので
 (async () => {
 	window.onerror = (e) => {
@@ -104,9 +113,12 @@
 		document.body.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M12 9v4" /><path d="M12 16v.01" /></svg>
 		<div class="message">${title}</div>
 		<div class="submessage">Error Code: ${code}</div>
-		<button onclick="location.reload(!0)">
+		<button id="bootErrorReload">
 			<div>${reload}</div>
 		</button>`;
+		document.getElementById('bootErrorReload')?.addEventListener('click', () => {
+			location.reload();
+		});
 		addStyle(`
 		#misskey_app,
 		#splash {

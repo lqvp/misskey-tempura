@@ -47,6 +47,7 @@ import { FeedService } from './FeedService.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
 import { ClientLoggerService } from './ClientLoggerService.js';
 import { HtmlTemplateService } from './HtmlTemplateService.js';
+import { getContentSecurityPolicy } from './content-security-policy.js';
 
 import { BasePage } from './views/base.js';
 import { htmlToPlainText } from '@/misc/html-to-plain-text.js';
@@ -213,6 +214,10 @@ export class ClientServerService {
 		fastify.addHook('onRequest', (request, reply, done) => {
 			// クリックジャッキング防止のためiFrameの中に入れられないようにする
 			reply.header('X-Frame-Options', 'DENY');
+
+			// XSSが存在した場合に影響を軽減する
+			// (script-srcにunsafe-inline等を追加すると意味が無くなるので注意)
+			reply.header('Content-Security-Policy', getContentSecurityPolicy(this.config.contentSecurityPolicy));
 			done();
 		});
 

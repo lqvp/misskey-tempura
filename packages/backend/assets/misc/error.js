@@ -36,5 +36,9 @@
 				el.textContent = messages[key];
 			}
 		}
+
+		document.getElementById('reload')?.addEventListener('click', () => {
+			location.reload();
+		});
 	});
 })();
