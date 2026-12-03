@@ -111,6 +111,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			}, {
 				baseUrl: ps.baseUrl,
 				apiKey: ps.apiKey,
+			}, {
+				baseUrlCompatibility: 'model-list',
 			});
 			if (!connectionResolution.ok) {
 				throw new ApiError(meta.errors.llmApiError, connectionResolution.errorMessage);
