@@ -10,6 +10,7 @@ import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { NoteCreateService } from '@/core/NoteCreateService.js';
+import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { ApiError } from '../../error.js';
 
@@ -302,7 +303,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					apEmojis: ps.noExtractEmojis ? [] : undefined,
 					deleteAt: scheduledDeleteAt,
 					isScheduledForPrivate,
-					deliveryTargets: ps.deliveryTargets ?? undefined,
+					deliveryTargets: normalizeDeliveryTargets(ps.deliveryTargets) ?? undefined,
 				});
 
 				return {

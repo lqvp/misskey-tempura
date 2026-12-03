@@ -320,6 +320,33 @@ describe('ActivityPubAccessControlService', () => {
 			expect(await service.checkNoteAccess(excludeNote, uaRequest('Misskey/13.0.0 (https://excluded.example.com/)'))).toBe(false);
 		});
 
+		test('include の未正規化ホストと IDN を正規化して検証済みホストと比較する', async () => {
+			const includeIdnNote = note({ mode: 'include', hosts: [' 例え.jp ', 'xn--r8jz45g.jp:443'] });
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('xn--r8jz45g.jp'));
+			vi.mocked(httpSignature.verifySignature).mockReturnValue(true);
+
+			expect(await service.checkNoteAccess(includeIdnNote, signedRequest('https://xn--r8jz45g.jp/users/a#main-key'))).toBe(true);
+		});
+
+		test('include の既定ポートは落とし、既定以外のポートは検証済みホストと区別する', async () => {
+			const includeDefaultPortNote = note({ mode: 'include', hosts: ['allowed.example.com:443'] });
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('allowed.example.com'));
+			vi.mocked(httpSignature.verifySignature).mockReturnValue(true);
+			expect(await service.checkNoteAccess(includeDefaultPortNote, signedRequest('https://allowed.example.com/users/a#main-key'))).toBe(true);
+
+			const includeNonDefaultPortNote = note({ mode: 'include', hosts: ['allowed.example.com:8443'] });
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('allowed.example.com:8443'));
+			expect(await service.checkNoteAccess(includeNonDefaultPortNote, signedRequest('https://allowed.example.com:8443/users/a#main-key'))).toBe(true);
+
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('allowed.example.com'));
+			expect(await service.checkNoteAccess(includeNonDefaultPortNote, signedRequest('https://allowed.example.com/users/a#main-key'))).toBe(false);
+		});
+
+		test('exclude の空白と大文字小文字を正規化して UA のホストと比較する', async () => {
+			const excludeNote = note({ mode: 'exclude', hosts: [' Excluded.Example.com:443 '] });
+			expect(await service.checkNoteAccess(excludeNote, uaRequest('Misskey/13.0.0 (https://excluded.example.com/)'))).toBe(false);
+		});
+
 		test('署名が無くて拒否するときは WWW-Authenticate を付けて 401 を返す', async () => {
 			mockMeta.requireSignedApFetch = true;
 			const reply = { code: vi.fn(), header: vi.fn(), send: vi.fn() };
