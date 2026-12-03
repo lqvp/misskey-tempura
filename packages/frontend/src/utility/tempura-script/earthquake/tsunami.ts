@@ -8,6 +8,8 @@ import { formatJSTTime } from './datetime.js';
 import { deliverEarthquakeNotification } from './delivery.js';
 import { addToConnectionLog, addToDataLog } from './logs.js';
 import { compactWhitespace, isRecord, stableJson } from './shared.js';
+import { SnapshotDiffTracker } from './snapshot-diff-tracker.js';
+import type { TrackedSnapshotEntry } from './snapshot-diff-tracker.js';
 import type { WolfxTsunamiArea, WolfxTsunamiData } from './types.js';
 
 const LEVEL_RANK: Record<string, number> = {
@@ -31,12 +33,11 @@ const LEVEL_LABELS: Record<string, string> = {
 const MAX_TRACKED_EVENTS = 20;
 const EVENT_TTL_MS = 24 * 60 * 60 * 1000;
 
-type TrackedTsunamiEvent = {
-	signature: string;
-	notified: boolean;
-	updatedAt: number;
+type TsunamiSnapshotState = {
 	reportIds: string[];
 };
+
+type TrackedTsunamiEvent = Readonly<TrackedSnapshotEntry<TsunamiSnapshotState>>;
 
 export function validateWolfxTsunamiData(input: unknown): input is WolfxTsunamiData {
 	if (!isRecord(input) || input.type !== 'jma_tsunami') return false;
@@ -133,7 +134,10 @@ export function formatTsunamiMessage(data: WolfxTsunamiData): string {
 }
 
 class TsunamiEventTracker {
-	private readonly events = new Map<string, TrackedTsunamiEvent>();
+	private readonly events = new SnapshotDiffTracker<TsunamiSnapshotState>({
+		maxEntries: MAX_TRACKED_EVENTS,
+		ttlMs: EVENT_TTL_MS,
+	});
 
 	public process(input: unknown, now = Date.now()): void {
 		if (!validateWolfxTsunamiData(input)) {
@@ -143,16 +147,17 @@ class TsunamiEventTracker {
 			return;
 		}
 
-		this.prune(now);
+		this.events.prune(now);
 		const key = this.resolveEventKey(input);
 		const nextSignature = signature(input);
 		let prior = this.events.get(key);
 
 		// 同一解除スナップショットでも report id だけ後から増えることがある。
 		// 署名比較で早期 return する前に、信頼できる payload の id だけは紐付けへ残す。
-		if (prior != null && input.report?.id && !prior.reportIds.includes(input.report.id) && this.isUsable(input, prior, now)) {
-			prior = { ...prior, reportIds: [...prior.reportIds, input.report.id] };
-			this.events.set(key, prior);
+		if (prior != null && input.report?.id && !prior.state.reportIds.includes(input.report.id) && this.isUsable(input, prior, now)) {
+			prior = this.events.updateState(key, {
+				reportIds: [...prior.state.reportIds, input.report.id],
+			}) ?? prior;
 		}
 
 		if (prior?.signature === nextSignature) return;
@@ -161,18 +166,18 @@ class TsunamiEventTracker {
 			return;
 		}
 
-		const tracked: TrackedTsunamiEvent = {
+		this.events.record({
+			key,
 			signature: nextSignature,
-			notified: prior?.notified ?? false,
-			updatedAt: now,
-			reportIds: [...new Set([...(prior?.reportIds ?? []), ...(input.report?.id ? [input.report.id] : [])])],
-		};
-		this.events.set(key, tracked);
+			state: {
+				reportIds: [...new Set([...(prior?.state.reportIds ?? []), ...(input.report?.id ? [input.report.id] : [])])],
+			},
+		}, now);
 
 		if (!this.shouldNotify(input, prior)) return;
 
 		deliverEarthquakeNotification(formatTsunamiMessage(input));
-		tracked.notified = true;
+		this.events.markNotified(key, now);
 
 		if ((prefer.s.earthquakeWarningLogLevel || 'none') === 'detailed') {
 			addToDataLog('processed', new Date(), { source: 'jma_tsunami', key, status: input.status, level: highestLevel(input.areas) });
@@ -180,7 +185,7 @@ class TsunamiEventTracker {
 	}
 
 	public reset(): void {
-		this.events.clear();
+		this.events.reset();
 	}
 
 	private isUsable(data: WolfxTsunamiData, prior: TrackedTsunamiEvent | undefined, now: number): boolean {
@@ -201,27 +206,16 @@ class TsunamiEventTracker {
 		if (data.report?.eventIds?.[0]) return data.report.eventIds[0];
 
 		if (data.report?.id) {
-			for (const [key, event] of this.events) {
-				if (event.reportIds.includes(data.report.id)) return key;
+			for (const [key, event] of this.events.snapshot()) {
+				if (event.state.reportIds.includes(data.report.id)) return key;
 			}
 			return `report:${data.report.id}`;
 		}
 
-		const latestNotified = [...this.events.entries()]
+		const latestNotified = [...this.events.snapshot().entries()]
 			.filter(([, event]) => event.notified)
 			.sort((a, b) => b[1].updatedAt - a[1].updatedAt)[0];
 		return latestNotified?.[0] ?? 'current';
-	}
-
-	private prune(now: number): void {
-		for (const [key, event] of this.events) {
-			if (now - event.updatedAt > EVENT_TTL_MS) this.events.delete(key);
-		}
-		while (this.events.size > MAX_TRACKED_EVENTS) {
-			const oldest = this.events.keys().next().value;
-			if (oldest == null) break;
-			this.events.delete(oldest);
-		}
 	}
 }
 

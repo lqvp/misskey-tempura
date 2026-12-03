@@ -4,7 +4,7 @@
  */
 
 import { prefer } from '@/preferences.js';
-import { BaselineCoordinator } from './baseline.js';
+import { BaselineCoordinator, SnapshotDiffTracker } from './snapshot-diff-tracker.js';
 import { formatJSTDateTimeMinutes } from './datetime.js';
 import { deliverEarthquakeNotification } from './delivery.js';
 import { addToConnectionLog, addToDataLog } from './logs.js';
@@ -71,7 +71,7 @@ export function formatSpecialEqMessage(report: WolfxSpecialEqReport): string {
 }
 
 class SpecialEqProcessor {
-	private readonly trackedReports = new Map<string, string>();
+	private readonly trackedReports = new SnapshotDiffTracker({ maxEntries: Number.POSITIVE_INFINITY });
 	private readonly baseline = new BaselineCoordinator<PendingPayload>(pending => {
 		this.process(pending.payload, pending.now);
 	});
@@ -86,7 +86,7 @@ class SpecialEqProcessor {
 				const typedPayload = isRecord(payload) ? { ...payload, type: 'jma_special_eq' } : payload;
 				if (!validateWolfxSpecialEqData(typedPayload)) throw new Error('Invalid special earthquake baseline');
 
-				this.remember(typedPayload);
+				this.remember(typedPayload, Date.now());
 				addToConnectionLog('info', new Date(), `[jma_special_eq] Initialized baseline with ${typedPayload.reports?.length ?? 0} reports`);
 				return true;
 			} catch (error) {
@@ -104,7 +104,7 @@ class SpecialEqProcessor {
 		if (this.baseline.deferIfLoading({ payload: input, now })) return;
 
 		if (!this.baseline.isReady()) {
-			this.remember(input);
+			this.remember(input, now);
 			this.baseline.markReady();
 			addToConnectionLog('info', new Date(), `[jma_special_eq] Initialized baseline with ${input.reports?.length ?? 0} reports`);
 			return;
@@ -114,13 +114,16 @@ class SpecialEqProcessor {
 		for (const report of input.reports ?? []) {
 			const appendix = typeof report.appendix === 'number' ? appendices[report.appendix] ?? '' : '';
 			const key = reportKey(report, appendix);
-			const nextSignature = signature(report, appendix);
-			if (this.trackedReports.get(key) === nextSignature) continue;
-
-			this.trackedReports.set(key, nextSignature);
+			const transition = this.trackedReports.record({
+				key,
+				signature: signature(report, appendix),
+				state: {},
+			}, now);
+			if (!transition.changed) continue;
 			if (!IMPORTANT_PRODUCTS.has(String(report.product ?? ''))) continue;
 
 			deliverEarthquakeNotification(formatSpecialEqMessage(report));
+			this.trackedReports.markNotified(key, now);
 			if ((prefer.s.earthquakeWarningLogLevel || 'none') === 'detailed') {
 				addToDataLog('processed', new Date(now), { source: 'jma_special_eq', product: report.product ?? '', id: key });
 			}
@@ -128,16 +131,20 @@ class SpecialEqProcessor {
 	}
 
 	public reset(): void {
-		this.trackedReports.clear();
+		this.trackedReports.reset();
 		this.baseline.reset();
 	}
 
-	private remember(data: WolfxSpecialEqData): void {
+	private remember(data: WolfxSpecialEqData, now: number): void {
 		const appendices = data.appendices ?? [];
-		for (const report of data.reports ?? []) {
+		this.trackedReports.remember((data.reports ?? []).map(report => {
 			const appendix = typeof report.appendix === 'number' ? appendices[report.appendix] ?? '' : '';
-			this.trackedReports.set(reportKey(report, appendix), signature(report, appendix));
-		}
+			return {
+				key: reportKey(report, appendix),
+				signature: signature(report, appendix),
+				state: {},
+			};
+		}), now);
 	}
 }
 
