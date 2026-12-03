@@ -128,6 +128,7 @@ export class NodeinfoServerService {
 						'enable_wide_emoji_reaction',
 						'emoji_keywords',
 						'emoji_reaction',
+						'multiple_reactions',
 						'quote',
 					],
 				},

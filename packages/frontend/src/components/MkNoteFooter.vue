@@ -29,7 +29,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</button>
 		<button v-else-if="action === 'reaction'" :ref="registerReactionRef" :class="buttonClass" class="_button" :aria-label="noteFooterItemDef.reaction.title" @click="emit('toggleReact')">
 			<i v-if="note.reactionAcceptance === 'likeOnly' && reactiveNote.myReaction != null" class="ti ti-heart-filled" style="color: var(--MI_THEME-love);"></i>
-			<i v-else-if="reactiveNote.myReaction != null" class="ti ti-minus" style="color: var(--MI_THEME-accent);"></i>
 			<i v-else-if="note.reactionAcceptance === 'likeOnly'" class="ti ti-heart"></i>
 			<i v-else class="ti ti-mood-plus"></i>
 			<p v-if="(note.reactionAcceptance === 'likeOnly' || prefer.r.showReactionsCount.value) && reactiveNote.reactionCount > 0" :class="countClass">{{ number(reactiveNote.reactionCount) }}</p>

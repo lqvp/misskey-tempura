@@ -110,6 +110,11 @@ export class MiInstance {
 	public softwareVersion: string | null;
 
 	@Column('boolean', {
+		default: false,
+	})
+	public supportsMultipleReactions: boolean;
+
+	@Column('boolean', {
 		nullable: true,
 	})
 	public openRegistrations: boolean | null;

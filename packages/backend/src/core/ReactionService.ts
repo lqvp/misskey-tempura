@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { EmojisRepository, NoteReactionsRepository, UsersRepository, NotesRepository, MiMeta } from '@/models/_.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
@@ -12,6 +12,8 @@ import type { MiRemoteUser, MiUser } from '@/models/User.js';
 import type { MiNote } from '@/models/Note.js';
 import { IdService } from '@/core/IdService.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
+import { MiFollowing } from '@/models/Following.js';
+import { MiInstance } from '@/models/Instance.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -33,6 +35,7 @@ import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { PER_NOTE_REACTION_USER_PAIR_CACHE_MAX } from '@/const.js';
 import type { Config } from '@/config.js';
 import type { MiEmoji } from '@/models/Emoji.js';
+import type { IActivity } from '@/core/activitypub/type.js';
 
 const FALLBACK = '\u2764';
 
@@ -190,6 +193,86 @@ export class ReactionService {
 		return reaction;
 	}
 
+	private async getReactionRecipientHosts(user: { id: MiUser['id'] }, note: MiNote): Promise<string[]> {
+		const hosts = new Set<string>();
+
+		if (note.userHost != null) {
+			hosts.add(note.userHost);
+		}
+
+		if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
+			const followings = await this.db.getRepository(MiFollowing).find({
+				where: {
+					followeeId: user.id,
+					followerHost: Not(IsNull()),
+				},
+				select: {
+					followerHost: true,
+				},
+			});
+			for (const following of followings) {
+				if (following.followerHost != null) hosts.add(following.followerHost);
+			}
+		} else if (note.visibility === 'specified') {
+			const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
+			for (const visibleUser of visibleUsers) {
+				if (visibleUser?.host != null) hosts.add(visibleUser.host);
+			}
+		}
+
+		return [...hosts];
+	}
+
+	private async splitReactionRecipientHostsByCapability(hosts: string[]): Promise<{ capableHosts: string[]; legacyHosts: string[] }> {
+		if (hosts.length === 0) return { capableHosts: [], legacyHosts: [] };
+
+		const instances = await this.db.getRepository(MiInstance).find({
+			where: {
+				host: In(hosts),
+			},
+			select: {
+				host: true,
+				supportsMultipleReactions: true,
+			},
+		});
+		const capable = new Set(instances.filter(instance => instance.supportsMultipleReactions).map(instance => instance.host));
+
+		return {
+			capableHosts: hosts.filter(host => capable.has(host)),
+			legacyHosts: hosts.filter(host => !capable.has(host)),
+		};
+	}
+
+	private async deliverReactionActivityToHosts(user: { id: MiUser['id']; host: null }, note: MiNote, content: IActivity, hosts: string[]): Promise<void> {
+		if (hosts.length === 0) return;
+
+		const hostSet = new Set(hosts);
+		const dm = this.apDeliverManagerService.createDeliverManager(user, content);
+
+		if (note.userHost != null) {
+			const reactee = await this.usersRepository.findOneBy({ id: note.userId });
+			if (reactee?.host != null && hostSet.has(reactee.host)) {
+				dm.addDirectRecipe(reactee as MiRemoteUser);
+			}
+		}
+
+		if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
+			dm.addSelectiveFollowersRecipe({
+				mode: 'include',
+				hosts,
+			});
+		} else if (note.visibility === 'specified') {
+			const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
+			for (const visibleUser of visibleUsers) {
+				if (visibleUser?.host != null && hostSet.has(visibleUser.host)) {
+					dm.addDirectRecipe(visibleUser as MiRemoteUser);
+				}
+			}
+		}
+
+		trackPromise(dm.execute());
+	}
+
 	@bindThis
 	public async create(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot'] }, note: MiNote, _reaction?: string | null) {
 		// Check blocking
@@ -337,7 +420,7 @@ export class ReactionService {
 				dm.addDirectRecipe(reactee as MiRemoteUser);
 			}
 
-			if (['public', 'home', 'followers'].includes(note.visibility)) {
+			if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
 				dm.addFollowersRecipe();
 			} else if (note.visibility === 'specified') {
 				const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
@@ -389,11 +472,46 @@ export class ReactionService {
 		}
 
 		for (const exist of exists) {
-			await this.deleteReaction(user, note, exist);
+			await this.deleteReaction(user, note, exist, false);
+		}
+
+		if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
+			await this.federateDeletedReactions(user, note, exists);
 		}
 	}
 
-	private async deleteReaction(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, exist: MiNoteReaction) {
+	private async federateDeletedReactions(user: { id: MiUser['id']; host: null }, note: MiNote, deletedReactions: MiNoteReaction[]): Promise<void> {
+		if (deletedReactions.length === 0) return;
+
+		const recipientHosts = await this.getReactionRecipientHosts(user, note);
+		const remainingReactions = await this.noteReactionsRepository.find({
+			where: {
+				noteId: note.id,
+				userId: user.id,
+			},
+			order: {
+				id: 'ASC',
+			},
+		});
+		const { capableHosts, legacyHosts } = await this.splitReactionRecipientHostsByCapability(recipientHosts);
+
+		for (const deletedReaction of deletedReactions) {
+			const undoContent = this.apRendererService.addContext(this.apRendererService.renderUndo(await this.apRendererService.renderLike(deletedReaction, note), user));
+			await this.deliverReactionActivityToHosts(user, note, undoContent, capableHosts);
+		}
+
+		if (remainingReactions.length === 0) {
+			const deletedReaction = deletedReactions.at(-1)!;
+			const undoContent = this.apRendererService.addContext(this.apRendererService.renderUndo(await this.apRendererService.renderLike(deletedReaction, note), user));
+			await this.deliverReactionActivityToHosts(user, note, undoContent, legacyHosts);
+		} else {
+			const replacement = remainingReactions.at(-1)!;
+			const replacementContent = this.apRendererService.addContext(await this.apRendererService.renderLike(replacement, note));
+			await this.deliverReactionActivityToHosts(user, note, replacementContent, legacyHosts);
+		}
+	}
+
+	private async deleteReaction(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, exist: MiNoteReaction, federate = true) {
 		const result = await this.noteReactionsRepository.delete(exist.id);
 
 		if (result.affected !== 1) {
@@ -420,15 +538,8 @@ export class ReactionService {
 		});
 
 		//#region 配信
-		if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
-			const content = this.apRendererService.addContext(this.apRendererService.renderUndo(await this.apRendererService.renderLike(exist, note), user));
-			const dm = this.apDeliverManagerService.createDeliverManager(user, content);
-			if (note.userHost !== null) {
-				const reactee = await this.usersRepository.findOneBy({ id: note.userId });
-				dm.addDirectRecipe(reactee as MiRemoteUser);
-			}
-			dm.addFollowersRecipe();
-			trackPromise(dm.execute());
+		if (federate && this.userEntityService.isLocalUser(user) && !note.localOnly) {
+			await this.federateDeletedReactions(user, note, [exist]);
 		}
 		//#endregion
 	}

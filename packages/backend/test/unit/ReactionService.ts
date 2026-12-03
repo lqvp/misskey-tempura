@@ -225,4 +225,74 @@ describe('ReactionService', () => {
 			assert.strictEqual(inserted[0].reaction, '❤');
 		});
 	});
+
+	describe('federateDeletedReactions', () => {
+		function createHarness(remainingReactions: Array<{ id: string; reaction: string }>) {
+			const deliveries: Array<{ content: any; hosts: string[] }> = [];
+			const service = {
+				getReactionRecipientHosts: vi.fn().mockResolvedValue(['capable.example', 'legacy.example']),
+				splitReactionRecipientHostsByCapability: vi.fn().mockResolvedValue({
+					capableHosts: ['capable.example'],
+					legacyHosts: ['legacy.example'],
+				}),
+				deliverReactionActivityToHosts: vi.fn(async (_user: unknown, _note: unknown, content: unknown, hosts: string[]) => {
+					deliveries.push({ content, hosts });
+				}),
+				noteReactionsRepository: {
+					find: vi.fn().mockResolvedValue(remainingReactions),
+				},
+				apRendererService: {
+					addContext: (content: unknown) => content,
+					renderLike: vi.fn(async (reaction: { id: string; reaction: string }) => ({
+						type: 'Like',
+						id: reaction.id,
+						reaction: reaction.reaction,
+					})),
+					renderUndo: vi.fn((object: unknown) => ({
+						type: 'Undo',
+						object,
+					})),
+				},
+			};
+
+			return { deliveries, service };
+		}
+
+		const user = { id: 'local-user', host: null };
+		const note = { id: 'note', userHost: 'remote.example' };
+		const deletedReaction = { id: 'deleted-reaction', reaction: '🩷' };
+
+		async function callFederateDeletedReactions(service: unknown, deletedReactions = [deletedReaction]) {
+			const method = (ReactionService.prototype as unknown as {
+				federateDeletedReactions: (user: unknown, note: unknown, deletedReactions: unknown[]) => Promise<void>;
+			}).federateDeletedReactions;
+			await method.call(service, user, note, deletedReactions);
+		}
+
+		test('残リアクションがあるときcapableにはUndo・legacyにはreplacement Likeを送る', async () => {
+			const { deliveries, service } = createHarness([{ id: 'remaining-reaction', reaction: '🎉' }]);
+
+			await callFederateDeletedReactions(service);
+
+			assert.strictEqual(deliveries.length, 2);
+			assert.deepStrictEqual(deliveries[0].hosts, ['capable.example']);
+			assert.strictEqual(deliveries[0].content.type, 'Undo');
+			assert.strictEqual(deliveries[0].content.object.reaction, '🩷');
+			assert.deepStrictEqual(deliveries[1].hosts, ['legacy.example']);
+			assert.strictEqual(deliveries[1].content.type, 'Like');
+			assert.strictEqual(deliveries[1].content.reaction, '🎉');
+		});
+
+		test('残リアクションがないときlegacyにもUndoを送る', async () => {
+			const { deliveries, service } = createHarness([]);
+
+			await callFederateDeletedReactions(service);
+
+			assert.strictEqual(deliveries.length, 2);
+			assert.deepStrictEqual(deliveries[0].hosts, ['capable.example']);
+			assert.strictEqual(deliveries[0].content.type, 'Undo');
+			assert.deepStrictEqual(deliveries[1].hosts, ['legacy.example']);
+			assert.strictEqual(deliveries[1].content.type, 'Undo');
+		});
+	});
 });

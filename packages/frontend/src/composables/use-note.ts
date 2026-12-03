@@ -393,9 +393,7 @@ export function useNote(
 
 	function toggleReact(customMockCallback?: (reaction: string) => void) {
 		const myReactions = $appearNote.myReactions ?? [];
-		if (myReactions.length === 0) {
-			react(customMockCallback);
-		} else if (myReactions.length === 1) {
+		if (appearNote.reactionAcceptance === 'likeOnly' && myReactions.length === 1) {
 			if (props.mock && customMockCallback) {
 				customMockCallback(myReactions[0]);
 			} else {

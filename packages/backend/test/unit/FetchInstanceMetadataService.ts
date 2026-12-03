@@ -63,7 +63,7 @@ describe('FetchInstanceMetadataService', () => {
 				if (token === HttpRequestService) {
 					return { getJson: vi.fn(), getHtml: vi.fn(), send: vi.fn() };
 				} else if (token === FederatedInstanceService) {
-					return { fetchOrRegister: vi.fn() };
+					return { fetchOrRegister: vi.fn(), update: vi.fn() };
 				} else if (token === DI.redis) {
 					return createMockRedis();
 				}
@@ -141,5 +141,41 @@ describe('FetchInstanceMetadataService', () => {
 		expect(unlockSpy).toHaveBeenCalledTimes(1);
 		expect(federatedInstanceService.fetchOrRegister).toHaveBeenCalledTimes(0);
 		expect(httpRequestService.getJson).toHaveBeenCalled();
+	});
+
+	test('multiple_reactions featureをcapabilityとして保存する', async () => {
+		const now = Date.now();
+		federatedInstanceService.fetchOrRegister.mockResolvedValue({
+			id: 'instance-id',
+			host: 'example.com',
+			infoUpdatedAt: { getTime: () => now - 10 * 1000 * 60 * 60 * 24 },
+		} as any);
+		httpRequestService.getJson.mockImplementation(async (url: string) => {
+			if (url === 'https://example.com/.well-known/nodeinfo') {
+				return {
+					links: [{
+						rel: 'http://nodeinfo.diaspora.software/ns/schema/2.1',
+						href: 'https://example.com/nodeinfo/2.1',
+					}],
+				};
+			}
+			if (url === 'https://example.com/nodeinfo/2.1') {
+				return {
+					software: { name: 'misskey', version: '2026.11.1' },
+					openRegistrations: true,
+					metadata: {
+						features: ['emoji_reaction', 'multiple_reactions'],
+					},
+				};
+			}
+			throw new Error('not found');
+		});
+		httpRequestService.getHtml.mockRejectedValue(new Error('not found'));
+
+		await fetchInstanceMetadataService.fetchInstanceMetadata({ id: 'instance-id', host: 'example.com' } as any);
+
+		expect(federatedInstanceService.update).toHaveBeenCalledWith('instance-id', expect.objectContaining({
+			supportsMultipleReactions: true,
+		}));
 	});
 });

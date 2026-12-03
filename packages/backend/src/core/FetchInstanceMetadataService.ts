@@ -33,6 +33,7 @@ type NodeInfo = {
 			email?: unknown;
 		};
 		themeColor?: unknown;
+		features?: unknown;
 	};
 };
 
@@ -116,6 +117,7 @@ export class FetchInstanceMetadataService {
 				updates.softwareName = typeof info.software?.name === 'string' ? info.software.name.toLowerCase() : '?';
 				updates.softwareVersion = info.software?.version;
 				updates.openRegistrations = info.openRegistrations;
+				updates.supportsMultipleReactions = Array.isArray(info.metadata?.features) && info.metadata.features.includes('multiple_reactions');
 				updates.maintainerName = info.metadata ? info.metadata.maintainer ? (info.metadata.maintainer.name ?? null) : null : null;
 				updates.maintainerEmail = info.metadata ? info.metadata.maintainer ? (info.metadata.maintainer.email ?? null) : null : null;
 			}
