@@ -217,28 +217,15 @@ export class ReactionService {
 		}
 
 		if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
-			const followings: Array<{ followerHost: string | null }> = note.visibility === 'followers'
-				? await this.db.query(`
-					SELECT DISTINCT reactor_follows."followerHost" AS "followerHost"
-					FROM "following" reactor_follows
-					WHERE reactor_follows."followeeId" = $1
-						AND reactor_follows."followerHost" IS NOT NULL
-						AND EXISTS (
-							SELECT 1
-							FROM "following" author_follows
-							WHERE author_follows."followerId" = reactor_follows."followerId"
-								AND author_follows."followeeId" = $2
-						)
-				`, [user.id, note.userId])
-				: await this.db.getRepository(MiFollowing).find({
-					where: {
-						followeeId: user.id,
-						followerHost: Not(IsNull()),
-					},
-					select: {
-						followerHost: true,
-					},
-				});
+			const followings = await this.db.getRepository(MiFollowing).find({
+				where: {
+					followeeId: user.id,
+					followerHost: Not(IsNull()),
+				},
+				select: {
+					followerHost: true,
+				},
+			});
 			for (const following of followings) {
 				if (following.followerHost != null) hosts.add(following.followerHost);
 			}
@@ -443,28 +430,22 @@ export class ReactionService {
 		//#region 配信
 		if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
 			const content = this.apRendererService.addContext(await this.apRendererService.renderLike(record, note));
-
-			if (note.visibility === 'followers') {
-				const recipientHosts = await this.getReactionRecipientHosts(user, note);
-				await this.deliverReactionActivityToHosts(user, note, content, recipientHosts);
-			} else {
-				const dm = this.apDeliverManagerService.createDeliverManager(user, content);
-				if (note.userHost !== null) {
-					const reactee = await this.usersRepository.findOneBy({ id: note.userId });
-					dm.addDirectRecipe(reactee as MiRemoteUser);
-				}
-
-				if (['public', 'public_non_ltl', 'home'].includes(note.visibility)) {
-					dm.addFollowersRecipe();
-				} else if (note.visibility === 'specified') {
-					const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
-					for (const u of visibleUsers.filter(u => u && this.userEntityService.isRemoteUser(u))) {
-						dm.addDirectRecipe(u as MiRemoteUser);
-					}
-				}
-
-				trackPromise(dm.execute());
+			const dm = this.apDeliverManagerService.createDeliverManager(user, content);
+			if (note.userHost !== null) {
+				const reactee = await this.usersRepository.findOneBy({ id: note.userId });
+				dm.addDirectRecipe(reactee as MiRemoteUser);
 			}
+
+			if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
+				dm.addFollowersRecipe();
+			} else if (note.visibility === 'specified') {
+				const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
+				for (const u of visibleUsers.filter(u => u && this.userEntityService.isRemoteUser(u))) {
+					dm.addDirectRecipe(u as MiRemoteUser);
+				}
+			}
+
+			trackPromise(dm.execute());
 		}
 		//#endregion
 	}

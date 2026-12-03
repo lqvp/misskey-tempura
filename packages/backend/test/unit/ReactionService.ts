@@ -226,30 +226,6 @@ describe('ReactionService', () => {
 		});
 	});
 
-	describe('getReactionRecipientHosts', () => {
-		test('followers限定ノートではノート作者のフォロワーと交差するhostだけを使う', async () => {
-			const query = vi.fn().mockResolvedValue([{ followerHost: 'allowed.example' }]);
-			const service = {
-				db: { query },
-				usersRepository: { findOneBy: vi.fn() },
-			};
-			const method = (ReactionService.prototype as unknown as {
-				getReactionRecipientHosts: (user: unknown, note: unknown) => Promise<string[]>;
-			}).getReactionRecipientHosts;
-
-			const hosts = await method.call(
-				service,
-				{ id: 'reactor' },
-				{ id: 'note', userId: 'author', userHost: 'author.example', visibility: 'followers', visibleUserIds: [] },
-			);
-
-			assert.deepStrictEqual(hosts.sort(), ['allowed.example', 'author.example']);
-			assert.strictEqual(query.mock.calls[0][1][0], 'reactor');
-			assert.strictEqual(query.mock.calls[0][1][1], 'author');
-			assert.match(query.mock.calls[0][0], /author_follows\."followeeId" = \$2/);
-		});
-	});
-
 	describe('federateDeletedReactions', () => {
 		function createHarness(remainingReactions: Array<{ id: string; reaction: string }>) {
 			const deliveries: Array<{ content: any; hosts: string[] }> = [];
