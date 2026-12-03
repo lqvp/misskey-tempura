@@ -92,6 +92,7 @@ import { RegistryApiService } from './RegistryApiService.js';
 import { ReversiService } from './ReversiService.js';
 import { PageService } from './PageService.js';
 import { ActivityPubAccessControlService } from './ActivityPubAccessControlService.js';
+import { AnonymousAccessPolicyService } from './AnonymousAccessPolicyService.js';
 import { ContactFormService } from './ContactFormService.js';
 import { HistoryService } from './HistoryService.js';
 
@@ -435,6 +436,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReversiService,
 		PageService,
 		ActivityPubAccessControlService,
+		AnonymousAccessPolicyService,
 		ContactFormService,
 		HistoryService,
 
@@ -775,6 +777,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReversiService,
 		PageService,
 		ActivityPubAccessControlService,
+		AnonymousAccessPolicyService,
 		ContactFormService,
 		HistoryService,
 

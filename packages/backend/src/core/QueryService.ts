@@ -10,6 +10,7 @@ import type { MiUser } from '@/models/User.js';
 import type { UserProfilesRepository, FollowingsRepository, ChannelFollowingsRepository, BlockingsRepository, NoteThreadMutingsRepository, MutingsRepository, RenoteMutingsRepository, QuoteMutingsRepository, MiMeta } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import type { SelectQueryBuilder } from 'typeorm';
 
 @Injectable()
@@ -43,6 +44,7 @@ export class QueryService {
 		private meta: MiMeta,
 
 		private idService: IdService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 	}
 
@@ -118,11 +120,7 @@ export class QueryService {
 	// lockdown denies them (server-level gate, same behavior as notes/show.ts)
 	@bindThis
 	public generateUgcVisibilityQueryForVisitor(q: SelectQueryBuilder<any>): void {
-		if (this.meta.ugcVisibilityForVisitor === 'none') {
-			q.andWhere('1=0');
-		} else if (this.meta.ugcVisibilityForVisitor === 'local') {
-			q.andWhere(`${q.alias}.userHost IS NULL`);
-		}
+		this.anonymousAccessPolicyService.applyUgcVisibilityQueryForAnonymous(q);
 	}
 
 	// ここでいうBlockedは被Blockedの意
@@ -290,30 +288,7 @@ export class QueryService {
 	public generateVisibilityQuery(q: SelectQueryBuilder<any>, me?: { id: MiUser['id'] } | null): void {
 		// This code must always be synchronized with the checks in NoteEntityService.isVisibleForMe and Stream abstract class Channel.isNoteVisibleForMe.
 		if (me == null) {
-			this.generateUgcVisibilityQueryForVisitor(q);
-
-			const profileSubQuery = this.userProfilesRepository.createQueryBuilder('profile')
-				.select('1')
-				.where('profile.userId = note.userId')
-				.andWhere(new Brackets(qb => {
-					qb
-						.where('(note.visibility = \'public\' AND profile.hidePublicNotes = TRUE)')
-						.orWhere('(note.visibility = \'public_non_ltl\' AND profile.hidePublicNotes = TRUE)')
-						.orWhere('(note.visibility = \'home\' AND profile.hideHomeNotes = TRUE)')
-						.orWhere('(note.localOnly = TRUE AND profile.hideLocalOnlyNotes = TRUE)');
-				}));
-
-			q.andWhere(new Brackets(qb => {
-				qb
-					.where(new Brackets(qb2 => {
-						qb2
-							.where('note.visibility = \'public\'')
-							.orWhere('note.visibility = \'public_non_ltl\'')
-							.orWhere('note.visibility = \'home\'');
-					}))
-				// プロフィールで非表示設定されているノートを除外
-					.andWhere(`NOT EXISTS (${profileSubQuery.getQuery()})`);
-			}));
+			this.anonymousAccessPolicyService.applyVisibilityQueryForAnonymous(q);
 		} else {
 			const followingQuery = this.followingsRepository.createQueryBuilder('following')
 				.select('following.followeeId')

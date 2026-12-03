@@ -15,6 +15,7 @@ import type { GlobalEvents, StreamEventEmitter } from '@/core/GlobalEventService
 import { MiFollowing, MiUserProfile } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
 import { MetaService } from '@/core/MetaService.js';
+import { isUgcVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
@@ -271,7 +272,7 @@ export default class Connection {
 			if (meta.ugcVisibilityForVisitor === 'none') return;
 			if (meta.ugcVisibilityForVisitor === 'local') {
 				const author = await this.cacheService.findUserById(data.body.userId);
-				if (author.host != null) return;
+				if (!isUgcVisibleToAnonymousVisitor(meta.ugcVisibilityForVisitor, author.host)) return;
 			}
 			if (data.type === 'reacted' || data.type === 'unreacted' || data.type === 'pollVoted') {
 				this.sendMessageToWs('noteUpdated', {

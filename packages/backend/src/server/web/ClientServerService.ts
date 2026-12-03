@@ -41,7 +41,7 @@ import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
 import { escapeValue } from '@/misc/prelude/xml.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import { IdService } from '@/core/IdService.js';
 import { FeedService } from './FeedService.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
@@ -131,6 +131,7 @@ export class ClientServerService {
 		private htmlTemplateService: HtmlTemplateService,
 		private clientLoggerService: ClientLoggerService,
 		private idService: IdService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 		//this.createServer = this.createServer.bind(this);
 		const backendRootdir = resolve(this.config.rootDir, 'packages/backend');
@@ -468,7 +469,7 @@ export class ClientServerService {
 
 			if (user == null) return null;
 
-			if (this.meta.ugcVisibilityForVisitor === 'none' || (this.meta.ugcVisibilityForVisitor === 'local' && user.host != null)) {
+			if (!this.anonymousAccessPolicyService.isServerUgcVisibleToAnonymous(user.host)) {
 				return null;
 			}
 
@@ -643,12 +644,7 @@ export class ClientServerService {
 			if (
 				note &&
 				profile != null &&
-				isNoteVisibleToAnonymousVisitor({
-					note: { visibility: note.visibility, localOnly: note.localOnly, createdAt: this.idService.parse(note.id).date },
-					author: note.user!,
-					profile,
-					ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
-				})
+				this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, note.user!, profile)
 			) {
 				const _note = await this.noteEntityService.pack(note);
 				reply.header('Cache-Control', 'public, max-age=15');
@@ -890,12 +886,7 @@ export class ClientServerService {
 
 			// 埋め込みも匿名アクセスの経路なので、REST/feed と同じ非公開設定を適用する
 			const embedProfile = await this.userProfilesRepository.findOneBy({ userId: note.userId });
-			if (!isNoteVisibleToAnonymousVisitor({
-				note: { visibility: note.visibility, localOnly: note.localOnly, createdAt: this.idService.parse(note.id).date },
-				author: note.user!,
-				profile: embedProfile,
-				ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
-			})) return;
+			if (!this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, note.user!, embedProfile)) return;
 
 			const _note = await this.noteEntityService.pack(note, null, { detail: true });
 

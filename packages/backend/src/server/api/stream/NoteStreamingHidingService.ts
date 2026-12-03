@@ -11,6 +11,7 @@ import { deepClone } from '@/misc/clone.js';
 import { isRenotePacked, isQuotePacked } from '@/misc/is-renote.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { MiUser } from '@/models/User.js';
+import { isUgcVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
 
 /** Streamにおいて、ノートを隠す（hideNote）を適用するためのService */
 @Injectable()
@@ -45,8 +46,7 @@ export class NoteStreamingHidingService {
 	public async filter(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'> | null> {
 		const meta = meId == null ? await this.metaService.fetch() : null;
 		if (meta != null) {
-			if (meta.ugcVisibilityForVisitor === 'none') return null;
-			if (meta.ugcVisibilityForVisitor === 'local' && note.user.host != null) return null;
+			if (!isUgcVisibleToAnonymousVisitor(meta.ugcVisibilityForVisitor, note.user.host)) return null;
 			if (!meta.allowAnonymousLocalTimeline && note.user.host == null) return null;
 		}
 

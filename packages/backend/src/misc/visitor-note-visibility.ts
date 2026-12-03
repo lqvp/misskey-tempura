@@ -5,6 +5,24 @@
 
 import { shouldHideNoteByTime } from './should-hide-note-by-time.js';
 
+export type AnonymousUgcVisibility = 'all' | 'local' | 'none';
+
+/**
+ * サーバー設定上、匿名の訪問者に作者ホストのUGCを公開してよいかを返す。
+ */
+export function isUgcVisibleToAnonymousVisitor(ugcVisibilityForVisitor: AnonymousUgcVisibility, authorHost: string | null): boolean {
+	if (ugcVisibilityForVisitor === 'none') return false;
+	if (ugcVisibilityForVisitor === 'local' && authorHost != null) return false;
+	return true;
+}
+
+/**
+ * 匿名の訪問者に公開されうるノートのvisibilityかを返す。
+ */
+export function isAnonymousVisibleNoteVisibility(visibility: string): boolean {
+	return visibility === 'public' || visibility === 'public_non_ltl' || visibility === 'home';
+}
+
 /**
  * 匿名の訪問者(未ログインのWeb/API、署名なしのActivityPub取得)に対して
  * ノートを公開してよいかどうかを判定する共有述語。
@@ -40,14 +58,13 @@ export function isNoteVisibleToAnonymousVisitor(args: {
 	const { note, author, profile, ugcVisibilityForVisitor } = args;
 
 	// サーバー設定によるUGCの公開範囲
-	if (ugcVisibilityForVisitor === 'none') return false;
-	if (ugcVisibilityForVisitor === 'local' && author.host != null) return false;
+	if (!isUgcVisibleToAnonymousVisitor(ugcVisibilityForVisitor, author.host)) return false;
 
 	// 作者がコンテンツのログイン必須化を設定している
 	if (author.requireSigninToViewContents) return false;
 
 	// そもそも匿名に公開される可視性ではない
-	if (note.visibility !== 'public' && note.visibility !== 'public_non_ltl' && note.visibility !== 'home') return false;
+	if (!isAnonymousVisibleNoteVisibility(note.visibility)) return false;
 
 	// ローカル限定ノートは匿名には公開しない
 	// (NoteEntityService.shouldHideNote・FeedService と同じ扱い)

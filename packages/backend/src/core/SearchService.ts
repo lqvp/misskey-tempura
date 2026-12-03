@@ -17,6 +17,7 @@ import { CacheService } from '@/core/CacheService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { IdService } from '@/core/IdService.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import type { Index, Meilisearch } from 'meilisearch';
 
 type K = string;
@@ -109,6 +110,7 @@ export class SearchService {
 		private queryService: QueryService,
 		private idService: IdService,
 		private loggerService: LoggerService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 
 		@Inject(DI.meta)
 		private meta: MiMeta,
@@ -522,7 +524,9 @@ export class SearchService {
 		}
 		if (me == null) {
 			if (this.meta.ugcVisibilityForVisitor === 'none') return [];
-			if (this.meta.ugcVisibilityForVisitor === 'local') filter.qs.push({ op: 'is null', k: 'userHost' });
+			if (this.anonymousAccessPolicyService.requiresLocalUgcPrefilterForAnonymous()) {
+				filter.qs.push({ op: 'is null', k: 'userHost' });
+			}
 		}
 		const [
 			userIdsWhoMeMuting,

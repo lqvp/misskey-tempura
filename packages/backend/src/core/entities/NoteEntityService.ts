@@ -23,6 +23,7 @@ import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { RoleService } from '@/core/RoleService.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { CustomEmojiService } from '../CustomEmojiService.js';
 import type { ReactionService } from '../ReactionService.js';
@@ -106,6 +107,7 @@ export class NoteEntityService implements OnModuleInit {
 		private channelsRepository: ChannelsRepository,
 
 		private roleService: RoleService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 
 		//private userEntityService: UserEntityService,
 		//private driveFileEntityService: DriveFileEntityService,
@@ -146,20 +148,19 @@ export class NoteEntityService implements OnModuleInit {
 		if (meId === packedNote.userId) return false;
 		// TODO: isVisibleForMe を使うようにしても良さそう(型違うけど)
 
-		// ugcVisibilityForVisitor: 未ログインにサーバー設定で禁じられたUGCをpack時点で返さない
-		// (notes/show.ts, users/show.ts と同じサーバーレベルゲート)
-		if (meId == null) {
-			if (this.meta.ugcVisibilityForVisitor === 'none') return true;
-			if (this.meta.ugcVisibilityForVisitor === 'local' && packedNote.user.host != null) return true;
-		}
-
-		if (packedNote.user.requireSigninToViewContents && meId == null) {
-			return true;
-		}
-
 		const hiddenBefore = packedNote.user.makeNotesHiddenBefore;
 		if (shouldHideNoteByTime(hiddenBefore, packedNote.createdAt)) {
 			return true;
+		}
+
+		// 匿名向けのサーバー設定・作者設定・visibility・時限設定は policy 層で一括判定する。
+		// プライバシー設定なので、キャッシュ (他プロセスでは最大 1 分古い) ではなく DB の最新値で判定する
+		// (packMany から渡されるプロフィールもリクエストのたびに DB から一括取得した最新値)
+		if (meId == null) {
+			const profile = profileHint !== undefined
+				? profileHint
+				: await this.userProfilesRepository.findOneBy({ userId: packedNote.userId });
+			return !this.anonymousAccessPolicyService.isPackedNoteVisibleToAnonymous(packedNote, profile);
 		}
 
 		// visibility が specified かつ自分が指定されていなかったら非表示
@@ -174,31 +175,6 @@ export class NoteEntityService implements OnModuleInit {
 					return true;
 				}
 			}
-		}
-
-		// 未ログインかつプロフィールで非表示設定されている場合は非表示
-		if (!meId) {
-			// プライバシー設定なので、キャッシュ (他プロセスでは最大 1 分古い) ではなく DB の最新値で判定する
-			// (packMany から渡されるプロフィールもリクエストのたびに DB から一括取得した最新値)
-			const profile = profileHint !== undefined
-				? profileHint
-				: await this.userProfilesRepository.findOneBy({ userId: packedNote.userId });
-			// プロフィールが存在しない異常データではプライバシー設定を判定できないため、非表示側に倒す
-			if (profile == null) return true;
-			if (packedNote.visibility === 'public' && profile.hidePublicNotes) {
-				return true;
-			}
-			if (packedNote.visibility === 'home' && profile.hideHomeNotes) {
-				return true;
-			}
-			if (packedNote.localOnly && profile.hideLocalOnlyNotes) {
-				return true;
-			}
-		}
-
-		/// 連合なしで未ログインなら非表示
-		if (packedNote.localOnly && !meId) {
-			return true;
 		}
 
 		// visibility が followers かつ自分が投稿者のフォロワーでなかったら非表示

@@ -21,6 +21,7 @@ import { isReply } from '@/misc/is-reply.js';
 import { isInstanceBlocked, isInstanceMuted } from '@/misc/is-instance-muted.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 import { isChannelRelated } from '@/misc/is-channel-related.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 
 type NoteFilter = (note: MiNote) => boolean;
 
@@ -60,6 +61,7 @@ export class FanoutTimelineEndpointService {
 		private fanoutTimelineService: FanoutTimelineService,
 		private utilityService: UtilityService,
 		private channelMutingService: ChannelMutingService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 	}
 
@@ -177,8 +179,7 @@ export class FanoutTimelineEndpointService {
 				// instance lockdown denies them (same behavior as notes/show.ts)
 				const parentFilter = filter;
 				filter = (note) => {
-					if (this.meta.ugcVisibilityForVisitor === 'none') return false;
-					if (this.meta.ugcVisibilityForVisitor === 'local' && note.userHost != null) return false;
+					if (!this.anonymousAccessPolicyService.isServerUgcVisibleToAnonymous(note.userHost)) return false;
 
 					return parentFilter(note);
 				};

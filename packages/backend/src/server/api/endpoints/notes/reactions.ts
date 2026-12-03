@@ -14,7 +14,7 @@ import { CacheService } from '@/core/CacheService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { IdService } from '@/core/IdService.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { ApiError } from '../../error.js';
 
@@ -73,6 +73,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private idService: IdService,
 		private roleService: RoleService,
 		private getterService: GetterService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (!me && !this.serverSettings.allowAnonymousReactions) {
@@ -88,20 +89,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (me == null) {
-				// 匿名向けプライバシーゲート (REST他経路と同じ visitor-note-visibility の判定)
+				// 判定に必要な情報が取れない場合も policy 層で非公開扱いになる
 				const author = await this.cacheService.findUserById(note.userId);
 				const profile = await this.userProfilesRepository.findOneBy({ userId: note.userId });
-				// 判定に必要な情報が取れない場合も isNoteVisibleToAnonymousVisitor 内で非公開扱いになる
-				if (!isNoteVisibleToAnonymousVisitor({
-					note: {
-						visibility: note.visibility,
-						localOnly: note.localOnly,
-						createdAt: this.idService.parse(note.id).date,
-					},
-					author,
-					profile,
-					ugcVisibilityForVisitor: this.serverSettings.ugcVisibilityForVisitor,
-				})) {
+				if (!this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, author, profile)) {
 					throw new ApiError(meta.errors.noSuchNote);
 				}
 			} else {

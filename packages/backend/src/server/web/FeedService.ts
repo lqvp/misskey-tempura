@@ -17,7 +17,7 @@ import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { MfmService } from "@/core/MfmService.js";
 import { parse as mfmParse } from 'mfm-js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 
 @Injectable()
 export class FeedService {
@@ -38,6 +38,7 @@ export class FeedService {
 		private driveFileEntityService: DriveFileEntityService,
 		private idService: IdService,
 		private mfmService: MfmService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 	}
 
@@ -64,12 +65,7 @@ export class FeedService {
 			// QueryService.generateVisibilityQuery anonymous branch).
 			// ugcVisibilityForVisitor と requireSigninToViewContents は
 			// ルート側 (ClientServerService.getFeed) でユーザー単位に判定済み。
-			isNoteVisibleToAnonymousVisitor({
-				note: { visibility: note.visibility, localOnly: note.localOnly, createdAt: this.idService.parse(note.id).date },
-				author: user,
-				profile,
-				ugcVisibilityForVisitor: 'all',
-			}),
+			this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, user, profile),
 		));
 
 		const feed = new Feed({

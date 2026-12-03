@@ -8,8 +8,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { CacheService } from '@/core/CacheService.js';
-import { DI } from '@/di-symbols.js';
-import { MiMeta } from '@/models/Meta.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 import { ApiError } from '../../error.js';
 
@@ -63,12 +62,10 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
-
 		private noteEntityService: NoteEntityService,
 		private getterService: GetterService,
 		private cacheService: CacheService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const note = await this.getterService.getNoteWithRelations(ps.noteId).catch(err => {
@@ -76,16 +73,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			});
 
-			if (note.user!.requireSigninToViewContents && me == null) {
-				throw new ApiError(meta.errors.contentRestrictedByUser);
-			}
-
-			if (this.serverSettings.ugcVisibilityForVisitor === 'none' && me == null) {
-				throw new ApiError(meta.errors.contentRestrictedByServer);
-			}
-
-			if (this.serverSettings.ugcVisibilityForVisitor === 'local' && note.userHost != null && me == null) {
-				throw new ApiError(meta.errors.contentRestrictedByServer);
+			if (me == null) {
+				const restriction = this.anonymousAccessPolicyService.getDirectNoteAccessRestrictionForAnonymous(note, note.user!);
+				if (restriction === 'user') throw new ApiError(meta.errors.contentRestrictedByUser);
+				if (restriction === 'server') throw new ApiError(meta.errors.contentRestrictedByServer);
 			}
 
 			const blockedInstances = new Set<string>();

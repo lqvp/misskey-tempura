@@ -24,7 +24,7 @@ import type { MiFollowing } from '@/models/Following.js';
 import { countIf } from '@/misc/prelude/array.js';
 import type { MiNote } from '@/models/Note.js';
 import { QueryService } from '@/core/QueryService.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -82,6 +82,7 @@ export class ActivityPubServerService {
 		private queryService: QueryService,
 		private fanoutTimelineEndpointService: FanoutTimelineEndpointService,
 		private activityPubAccessControlService: ActivityPubAccessControlService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 		//this.createServer = this.createServer.bind(this);
 	}
@@ -114,12 +115,7 @@ export class ActivityPubServerService {
 	private async denyAnonymousNoteAccess(note: MiNote, request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
 		const noteUser = await this.usersRepository.findOneBy({ id: note.userId });
 		const noteProfile = await this.userProfilesRepository.findOneBy({ userId: note.userId });
-		if (noteUser != null && isNoteVisibleToAnonymousVisitor({
-			note: { visibility: note.visibility, localOnly: note.localOnly, createdAt: this.idService.parse(note.id).date },
-			author: noteUser,
-			profile: noteProfile,
-			ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
-		})) return false;
+		if (noteUser != null && this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, noteUser, noteProfile)) return false;
 
 		if (await this.activityPubAccessControlService.isVerifiedRequester(request)) return false;
 
@@ -534,8 +530,7 @@ export class ActivityPubServerService {
 		// 署名の検証は「匿名には見せられないものがある場合」にだけ行う
 		// (検証のための外向きの取得を通常の公開取得から誘発しないため)
 		const restrictedFromAnonymous = user.requireSigninToViewContents ||
-			this.meta.ugcVisibilityForVisitor === 'none' ||
-			(this.meta.ugcVisibilityForVisitor === 'local' && user.host != null);
+			!this.anonymousAccessPolicyService.isServerUgcVisibleToAnonymous(user.host);
 		if (restrictedFromAnonymous && !(await this.activityPubAccessControlService.isVerifiedRequester(request))) {
 			reply.code(404);
 			return;
@@ -559,12 +554,7 @@ export class ActivityPubServerService {
 				// 配送先を指定したノートは相手ごとに見せるかが変わるので載せない (getUserNotesFromDb と同じ)
 				if (note.deliveryTargets?.hosts != null) return false;
 				if (!(visibilitiesToShow as (MiNote['visibility'])[]).includes(note.visibility)) return false;
-				if (filterAsAnonymous && !isNoteVisibleToAnonymousVisitor({
-					note: { visibility: note.visibility, localOnly: note.localOnly, createdAt: this.idService.parse(note.id).date },
-					author: user,
-					profile: userProfile,
-					ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
-				})) return false;
+				if (filterAsAnonymous && !this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, user, userProfile)) return false;
 				return true;
 			};
 
