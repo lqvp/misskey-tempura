@@ -16,6 +16,7 @@ import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { createPackedNotePredicate, needsPackedNotePostFiltering } from '@/misc/packed-note-filter.js';
 import { TIMELINE_SCAN_BUDGET, resolveInclusiveDateWindow, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
 import { ApiError } from '../../error.js';
+import { ApiLoggerService } from '../../ApiLoggerService.js';
 
 export const meta = {
 	tags: ['notes'],
@@ -102,6 +103,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 		private idService: IdService,
 		private fanoutTimelineService: FanoutTimelineService,
+		private apiLoggerService: ApiLoggerService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const listIds = ps.listIds ?? [];
@@ -274,6 +276,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				sinceId: scanWindow.sinceId,
 				untilId: scanWindow.untilId,
 				targetCount: ps.limit,
+				continueWhenEmptyAfterScanLimit: true,
 				batchSize: scanBatchSize,
 				scanLimit: TIMELINE_SCAN_BUDGET,
 				fetchBatch: window => buildQuery(window.sinceId, window.untilId, window.limit).getMany(),
@@ -283,6 +286,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					return packed.filter(matchesPostFilters);
 				},
 			});
+
+			if (scan.scanned > TIMELINE_SCAN_BUDGET) {
+				this.apiLoggerService.logger.warn('Custom timeline scan exceeded the scan budget', {
+					scanned: scan.scanned,
+					scanBudget: TIMELINE_SCAN_BUDGET,
+				});
+			}
 
 			return scan.items;
 		});

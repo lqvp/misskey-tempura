@@ -316,6 +316,27 @@ describe('CustomTimeline', () => {
 		assert.ok(!res.body.some((note: misskey.entities.Note) => note.id === oldVisible.id));
 	});
 
+	test('走査予算を超える不一致ノートがあっても空ページで履歴を打ち切らない', async () => {
+		const poster = await signup({ username: 'customscanbudget' });
+		const target = await post(poster, { text: 'custom-timeline scan-budget-target' });
+		await setTimeout(5);
+		const startedAt = Date.now();
+		const fillerIds = Array.from({ length: 2000 }, (_, i) => genAidx(startedAt + 1 + i));
+		await db.query(
+			'INSERT INTO "note" ("id", "userId", "text", "visibility") SELECT unnest($1::varchar[]), $2, \'custom-timeline scan-budget-filler\', \'public\'',
+			[fillerIds, poster.id],
+		);
+
+		const res = await api('notes/custom-timeline', {
+			useLocal: true,
+			userIds: [poster.id],
+			includeKeywords: ['scan-budget-target'],
+			limit: 1,
+		}, alice);
+		assert.strictEqual(res.status, 200);
+		assert.deepStrictEqual(res.body.map((note: misskey.entities.Note) => note.id), [target.id]);
+	}, 1000 * 60);
+
 	test('下限日時だけの新着取得は複数バッチを古い順に走査する', async () => {
 		await setTimeout(5);
 		const sinceDate = Date.now();

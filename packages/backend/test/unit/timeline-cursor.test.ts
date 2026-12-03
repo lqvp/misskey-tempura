@@ -112,6 +112,33 @@ describe('scanIdOrderedWindow', () => {
 		expect(windows.map(window => window.limit)).toEqual([2, 1]);
 	});
 
+	it('scanLimitを超えても0件なら空ページによる履歴終端を避けて走査を続ける', async () => {
+		const rows: Row[] = Array.from({ length: 6 }, (_, i) => ({
+			id: String(20 - i).padStart(2, '0'),
+			keep: i === 5,
+		}));
+		const windows: TimelineScanBatchWindow[] = [];
+
+		const scan = await scanIdOrderedWindow<Row, string>({
+			ascending: false,
+			targetCount: 1,
+			continueWhenEmptyAfterScanLimit: true,
+			batchSize: 2,
+			scanLimit: 4,
+			fetchBatch: async window => {
+				windows.push(window);
+				return fetchRows(rows)(window);
+			},
+			getId: row => row.id,
+			selectBatch: batch => batch.filter(row => row.keep).map(row => row.id),
+		});
+
+		expect(scan.items).toEqual(['15']);
+		expect(scan.scanned).toBe(6);
+		expect(scan.scanLimitReached).toBe(false);
+		expect(windows.map(window => window.limit)).toEqual([2, 2, 2]);
+	});
+
 	it('短いバッチを履歴終端として扱い、余分な取得をしない', async () => {
 		const rows: Row[] = [
 			{ id: '20', keep: false },

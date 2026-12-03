@@ -86,6 +86,10 @@ export type TimelineScanOptions<TInput, TOutput> = TimelineWindow & {
 	// false の場合は最終バッチの一致要素をすべて返し、バッチ境界でしか件数を見ない。
 	// アンテナ補完のように、呼び出し側が後段で再度件数制限する走査向け。
 	truncateAtTarget?: boolean;
+	// true の場合、scanLimit を超えても一致要素が0件なら走査を続ける。
+	// 空配列を履歴終端と解釈するページネーションでは、予算超過の空応答で打ち切れないため。
+	// 何件か見つかった時点では通常通り scanLimit で止まり、scanned で超過量を計測できる。
+	continueWhenEmptyAfterScanLimit?: boolean;
 	batchSize: number;
 	scanLimit: number;
 	fetchBatch: (window: TimelineScanBatchWindow) => Promise<TInput[]>;
@@ -122,8 +126,10 @@ export async function scanIdOrderedWindow<TInput, TOutput>(
 		return { items, scanned, cursor, exhausted, scanLimitReached: false };
 	}
 
-	while (items.length < options.targetCount && scanned < options.scanLimit) {
-		const limit = Math.min(options.batchSize, options.scanLimit - scanned);
+	const continueWhenEmptyAfterScanLimit = options.continueWhenEmptyAfterScanLimit === true;
+	while (items.length < options.targetCount && (scanned < options.scanLimit || (continueWhenEmptyAfterScanLimit && items.length === 0))) {
+		const remainingScanBudget = options.scanLimit - scanned;
+		const limit = remainingScanBudget > 0 ? Math.min(options.batchSize, remainingScanBudget) : options.batchSize;
 		const batch = await options.fetchBatch({ sinceId, untilId, limit });
 		if (batch.length === 0) {
 			exhausted = true;
