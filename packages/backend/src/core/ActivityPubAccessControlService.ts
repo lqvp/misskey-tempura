@@ -18,7 +18,7 @@ import type { MiUserPublickey } from '@/models/UserPublickey.js';
 import { bindThis } from '@/decorators.js';
 import type Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { createDeliveryTargetPolicy, normalizeDeliveryTargetHost, normalizeDeliveryTargetHostFromUrl } from '@/misc/delivery-targets.js';
+import { createDeliveryTargetPolicy, normalizeDeliveryTargetHost, normalizeDeliveryTargetHostname, normalizeDeliveryTargetHostFromUrl } from '@/misc/delivery-targets.js';
 import type { MiNote } from '@/models/Note.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 
@@ -54,7 +54,7 @@ export class ActivityPubAccessControlService {
 		// Friendica
 		/friendica-[\d.]+\s+\(https?:\/\/([^/\)]+)/i,
 		// Generic ActivityPub pattern: contains hostname (厳密化)
-		/https?:\/\/([^\/\s\)]+)/i,
+		/https?:\/\/([^\/\s\)?#]+)/i,
 	];
 
 	// checkAccess と checkNoteAccess が同じリクエストで呼ばれるので、解析と検証の結果をリクエストごとに使い回す
@@ -301,7 +301,8 @@ export class ActivityPubAccessControlService {
 		if (signature == null || claimedHost == null) return null;
 
 		// ブロックしているサーバーのアカウントは取りに行かない
-		if (!this.utilityService.isFederationAllowedHost(claimedHost)) return null;
+		const federationHost = normalizeDeliveryTargetHostname(claimedHost);
+		if (federationHost == null || !this.utilityService.isFederationAllowedHost(federationHost)) return null;
 
 		let signer: Signer | null = await this.apDbResolverService.getAuthUserFromKeyId(signature.keyId);
 		if (signer == null) {
@@ -401,7 +402,7 @@ export class ActivityPubAccessControlService {
 		isQuarantined: boolean;
 		reason?: string;
 	}> {
-		const isBlocked = this.utilityService.isBlockedHost(this.meta.blockedHosts, host);
+		const isBlocked = this.utilityService.isBlockedHost(this.meta.blockedHosts, normalizeDeliveryTargetHostname(host) ?? host);
 		if (isBlocked) {
 			return { isBlocked: true, isSuspended: false, isQuarantined: false, reason: 'blocked' };
 		}

@@ -33,6 +33,20 @@ export function normalizeDeliveryTargetHost(host: string): string | null {
 }
 
 /**
+ * ポートを除いたホスト名を返す。ドメイン単位の許可/拒否判定に使う。
+ */
+export function normalizeDeliveryTargetHostname(host: string): string | null {
+	const normalized = normalizeDeliveryTargetHost(host);
+	if (normalized == null) return null;
+	try {
+		const hostname = domainToASCII(new URL(`https://${normalized}`).hostname.toLowerCase());
+		return hostname === '' ? null : hostname;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * ActivityPub の URL (inbox, keyId など) から deliveryTargets と同じホスト表記を得る。
  */
 export function normalizeDeliveryTargetHostFromUrl(urlValue: string): string | null {

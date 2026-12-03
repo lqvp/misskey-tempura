@@ -172,6 +172,12 @@ describe('ActivityPubAccessControlService', () => {
 			expect(result?.host).toBe('blocked.example.com');
 		});
 
+		test('非既定ポート付きの keyId でもドメインブロックを適用する', async () => {
+			mockUtilityService.isBlockedHost.mockImplementation((_: string[], host: string) => host === 'blocked.example.com');
+			const result = await service.checkAccess(signedRequest('https://blocked.example.com:8443/actor#main-key'));
+			expect(result?.reason).toBe('blocked');
+		});
+
 		describe('署名必須モード', () => {
 			beforeEach(() => {
 				mockMeta.requireSignedApFetch = true;
@@ -350,6 +356,12 @@ describe('ActivityPubAccessControlService', () => {
 		test('汎用 UA からも既定以外のポート付きホストを除外判定できる', async () => {
 			const excludeNote = note({ mode: 'exclude', hosts: ['excluded.example.com:8443'] });
 			expect(await service.checkNoteAccess(excludeNote, uaRequest('CustomActivityPub/1.0 https://excluded.example.com:8443/'))).toBe(false);
+		});
+
+		test('汎用 UA のクエリやフラグメントをホスト判定から除く', async () => {
+			const excludeNote = note({ mode: 'exclude', hosts: ['excluded.example.com'] });
+			expect(await service.checkNoteAccess(excludeNote, uaRequest('CustomActivityPub/1.0 https://excluded.example.com?from=ap'))).toBe(false);
+			expect(await service.checkNoteAccess(excludeNote, uaRequest('CustomActivityPub/1.0 https://excluded.example.com#ap'))).toBe(false);
 		});
 
 		test('署名が無くて拒否するときは WWW-Authenticate を付けて 401 を返す', async () => {
