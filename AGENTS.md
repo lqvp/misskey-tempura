@@ -71,6 +71,7 @@
 5. **locale safety**: commit 済み・未commit・untracked の変更集合に `locales/ja-JP.yml` 以外の locale YAML が無いことを確認する
 6. **[CHANGELOG](.claude/skills/shipping-misskey-change/references/tasks/changelog-update.md)**: ユーザーが明示しない限り編集しない。
    ユーザー影響がある変更では引き継ぎに候補を 1 行だけ示す
+7. **diff.md（必須）**: ユーザー影響のある Tempura 独自機能・仕様変更（追加・変更・削除。公開範囲・権限・設定・連合挙動の変化を含む）では、[docs/contributing/feature-catalog.md](docs/contributing/feature-catalog.md) の規則に従って `diff.md` の更新を必ず同じ変更に含める。内部実装のみの変更は不要。判断に迷う場合は記載する方向で検討し、載せない場合は引き継ぎに理由を書く
 
 ### Validation commands
 
@@ -90,4 +91,4 @@
 
 **注意:** backend テスト (`test` / `test:e2e` / `test:fed`) 実行前に `.config/test.yml` が必要 (`ncp .github/misskey/test.yml .config/test.yml` または `cp .github/misskey/test.yml .config/test.yml` で作成)。
 
-> **Misskey-Tempura**: ユーザー影響のある独自機能・仕様変更は `CHANGELOG.md` ではなく `diff.md` を更新してください（規則: [docs/contributing/feature-catalog.md](docs/contributing/feature-catalog.md)）。
+> **Misskey-Tempura**: ユーザー影響のある独自機能・仕様変更は `CHANGELOG.md` ではなく `diff.md` を必ず更新してください（規則: [docs/contributing/feature-catalog.md](docs/contributing/feature-catalog.md)）。機能改修の実装と同じ commit / PR に含め、後回しにしないこと。
