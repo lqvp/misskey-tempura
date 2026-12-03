@@ -3,11 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { QueryService } from '@/core/QueryService.js';
-import type { FollowRequestHistoryRepository } from '@/models/_.js';
-import { DI } from '@/di-symbols.js';
 import { HistoryService } from '@/core/HistoryService.js';
 
 export const meta = {
@@ -98,54 +95,10 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
-		@Inject(DI.followRequestHistoryRepository)
-		private followRequestHistoryRepository: FollowRequestHistoryRepository,
-
-		private queryService: QueryService,
 		private historyService: HistoryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (ps.delete) {
-				const query = this.historyService.createDeleteQuery(
-					this.followRequestHistoryRepository,
-					me.id,
-					['sent', 'wasApproved', 'wasRejected', 'wasBlocked', 'wasUnBlocked'],
-					['received', 'approved', 'rejected'],
-				);
-				await query.execute();
-				return [];
-			}
-
-			const query = this.queryService.makePaginationQuery(
-				this.followRequestHistoryRepository.createQueryBuilder('history'),
-				ps.sinceId,
-				ps.untilId,
-			)
-				.leftJoinAndSelect('history.fromUser', 'fromUser')
-				.leftJoinAndSelect('history.toUser', 'toUser');
-
-			switch (ps.type) {
-				case 'sent': this.historyService.applyTypeCondition(query, 'fromUserId', 'sent', me.id); break;
-				case 'received': this.historyService.applyTypeCondition(query, 'toUserId', 'received', me.id); break;
-				case 'approved': this.historyService.applyTypeCondition(query, 'toUserId', 'approved', me.id); break;
-				case 'rejected': this.historyService.applyTypeCondition(query, 'toUserId', 'rejected', me.id); break;
-				case 'wasApproved': this.historyService.applyTypeCondition(query, 'fromUserId', 'wasApproved', me.id); break;
-				case 'wasRejected': this.historyService.applyTypeCondition(query, 'fromUserId', 'wasRejected', me.id); break;
-				case 'wasBlocked': this.historyService.applyTypeCondition(query, 'fromUserId', 'wasBlocked', me.id); break;
-				case 'wasUnBlocked': this.historyService.applyTypeCondition(query, 'fromUserId', 'wasUnBlocked', me.id); break;
-				default: this.historyService.applyDefaultTypeCondition(query, me.id,
-					['sent', 'wasApproved', 'wasRejected', 'wasBlocked', 'wasUnBlocked'],
-					['received', 'approved', 'rejected']);
-			}
-
-			await this.historyService.applyBlockedUsersFilter(query, me);
-
-			const histories = await query
-				.orderBy('history.timestamp', 'DESC')
-				.take(ps.limit)
-				.getMany();
-
-			return this.historyService.mapHistories(histories, me);
+			return this.historyService.executeFollowRequestHistoryQuery(ps, me);
 		});
 	}
 }
