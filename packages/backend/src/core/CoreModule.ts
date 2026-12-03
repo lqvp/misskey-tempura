@@ -29,6 +29,7 @@ import { CaptchaService } from './CaptchaService.js';
 import { IpIntelligenceService } from './IpIntelligenceService.js';
 import { LoginRiskService } from './LoginRiskService.js';
 import { CustomEmojiService } from './CustomEmojiService.js';
+import { SystemDriveFileService } from './SystemDriveFileService.js';
 import { DeleteAccountService } from './DeleteAccountService.js';
 import { TruncateAccountService } from './TruncateAccountService.js';
 import { DownloadService } from './DownloadService.js';
@@ -191,6 +192,7 @@ const $CaptchaService: Provider = { provide: 'CaptchaService', useExisting: Capt
 const $IpIntelligenceService: Provider = { provide: 'IpIntelligenceService', useExisting: IpIntelligenceService };
 const $LoginRiskService: Provider = { provide: 'LoginRiskService', useExisting: LoginRiskService };
 const $CustomEmojiService: Provider = { provide: 'CustomEmojiService', useExisting: CustomEmojiService };
+const $SystemDriveFileService: Provider = { provide: 'SystemDriveFileService', useExisting: SystemDriveFileService };
 const $DeleteAccountService: Provider = { provide: 'DeleteAccountService', useExisting: DeleteAccountService };
 const $TruncateAccountService: Provider = { provide: 'TruncateAccountService', useExisting: TruncateAccountService };
 const $DownloadService: Provider = { provide: 'DownloadService', useExisting: DownloadService };
@@ -360,6 +362,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		IpIntelligenceService,
 		LoginRiskService,
 		CustomEmojiService,
+		SystemDriveFileService,
 		DeleteAccountService,
 		TruncateAccountService,
 		DownloadService,
@@ -527,6 +530,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$IpIntelligenceService,
 		$LoginRiskService,
 		$CustomEmojiService,
+		$SystemDriveFileService,
 		$DeleteAccountService,
 		$TruncateAccountService,
 		$DownloadService,
@@ -694,6 +698,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		IpIntelligenceService,
 		LoginRiskService,
 		CustomEmojiService,
+		SystemDriveFileService,
 		DeleteAccountService,
 		TruncateAccountService,
 		DownloadService,
@@ -860,6 +865,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$IpIntelligenceService,
 		$LoginRiskService,
 		$CustomEmojiService,
+		$SystemDriveFileService,
 		$DeleteAccountService,
 		$TruncateAccountService,
 		$DownloadService,

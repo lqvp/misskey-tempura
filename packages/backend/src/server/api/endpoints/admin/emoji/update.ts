@@ -101,6 +101,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const error = await this.customEmojiService.update({
 				...required,
 				originalUrl: driveFile != null ? driveFile.url : undefined,
+				fileId: driveFile?.id,
 				category: ps.category,
 				aliases: ps.aliases,
 				license: ps.license,
