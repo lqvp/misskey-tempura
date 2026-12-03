@@ -174,10 +174,6 @@ export const store = markRaw(
 			where: 'account',
 			default: {} as Record<string, string>,
 		},
-		specifiedUsers: {
-			where: 'account',
-			default: [] as string[],
-		},
 	}),
 );
 
