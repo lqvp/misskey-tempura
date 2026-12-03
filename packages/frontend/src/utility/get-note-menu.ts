@@ -53,13 +53,15 @@ type NoteMenuActionProps = {
 	currentAntenna?: Misskey.entities.Antenna | null;
 };
 
-const noteMenuActionDeps: NoteMenuActionDeps = {
-	os,
-	copyToClipboard,
-	directQuote,
-	genEmbedCode,
-	showNoteSummary,
-};
+function createNoteMenuActionDeps(): NoteMenuActionDeps {
+	return {
+		os,
+		copyToClipboard,
+		directQuote,
+		genEmbedCode,
+		showNoteSummary,
+	};
+}
 
 function createNoteMenuActionVisibilityContext(note: Misskey.entities.Note): NoteMenuActionVisibilityContext {
 	return {
@@ -93,7 +95,7 @@ function createNoteMenuActionRuntimeContext(props: NoteMenuActionProps, appearNo
 			});
 			return statePromise;
 		},
-		deps: noteMenuActionDeps,
+		deps: createNoteMenuActionDeps(),
 	};
 }
 
@@ -205,11 +207,11 @@ export async function getNoteClipMenu(props: {
 }
 
 export function getAbuseNoteMenu(note: Misskey.entities.Note, text: string): MenuItem {
-	return createReportAbuseMenuItem(note, text, noteMenuActionDeps);
+	return createReportAbuseMenuItem(note, text, createNoteMenuActionDeps());
 }
 
 export function getCopyNoteLinkMenu(note: Misskey.entities.Note, text: string): MenuItem {
-	return createCopyNoteLinkMenuItem(note, text, noteMenuActionDeps);
+	return createCopyNoteLinkMenuItem(note, text, createNoteMenuActionDeps());
 }
 
 export function getNoteMenu(props: {
