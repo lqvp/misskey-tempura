@@ -7,7 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Brackets, SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { IdService } from '@/core/IdService.js';
-import { isNoteVisibleToAnonymousVisitor, isUgcVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isAnyUgcVisibleToAnonymousVisitor, isNoteVisibleToAnonymousVisitor, isUgcVisibleToAnonymousVisitor, type AnonymousUgcVisibility } from '@/misc/visitor-note-visibility.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { MiNote } from '@/models/Note.js';
 import type { MiUser } from '@/models/User.js';
@@ -47,6 +47,12 @@ export class AnonymousAccessPolicyService {
 		return isUgcVisibleToAnonymousVisitor(this.meta.ugcVisibilityForVisitor, authorHost);
 	}
 
+	/** サーバー設定上、匿名に公開できるUGCが1件でもありうるか。 */
+	@bindThis
+	public allowsAnyUgcForAnonymous(): boolean {
+		return isAnyUgcVisibleToAnonymousVisitor(this.meta.ugcVisibilityForVisitor);
+	}
+
 	/** Meilisearch 側で remote 投稿の事前除外が必要か。 */
 	@bindThis
 	public requiresLocalUgcPrefilterForAnonymous(): boolean {
@@ -70,6 +76,7 @@ export class AnonymousAccessPolicyService {
 		note: Pick<MiNote, 'id' | 'visibility' | 'localOnly'>,
 		author: Pick<MiUser, 'host' | 'requireSigninToViewContents' | 'makeNotesHiddenBefore' | 'makeNotesFollowersOnlyBefore'>,
 		profile: Pick<MiUserProfile, 'hidePublicNotes' | 'hideHomeNotes' | 'hideLocalOnlyNotes'> | null,
+		options: { ugcVisibilityForVisitor?: AnonymousUgcVisibility } = {},
 	): boolean {
 		return isNoteVisibleToAnonymousVisitor({
 			note: {
@@ -79,7 +86,7 @@ export class AnonymousAccessPolicyService {
 			},
 			author,
 			profile,
-			ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
+			ugcVisibilityForVisitor: options.ugcVisibilityForVisitor ?? this.meta.ugcVisibilityForVisitor,
 		});
 	}
 
@@ -104,7 +111,10 @@ export class AnonymousAccessPolicyService {
 		return this.isNoteVisibleToAnonymous(note, author, profile);
 	}
 
-	/** pack済みノートについて、匿名へ公開してよいかを共通述語で判定する。 */
+	/** pack済みノートについて、匿名へ公開してよいかを共通述語で判定する。
+	 * pack 表現では public_non_ltl が public + dontShowOnLtl に分解済みで、
+	 * 既存の treatVisibility もその表現を見て判定するため、ここでは DB 表現へ復元しない。
+	 */
 	@bindThis
 	public isPackedNoteVisibleToAnonymous(
 		packedNote: Packed<'Note'>,

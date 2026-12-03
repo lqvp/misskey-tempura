@@ -7,7 +7,8 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { beforeAll, describe, test } from 'vitest';
-import { api, post, signup } from '../utils.js';
+import { api, initTestDb, post, signup } from '../utils.js';
+import { MiNote } from '@/models/Note.js';
 import type * as misskey from 'misskey-js';
 
 type VisibilityCase = {
@@ -27,9 +28,11 @@ describe('visitor note access truth table', () => {
 	let requireSignin: misskey.entities.SignupResponse;
 	let hidePublic: misskey.entities.SignupResponse;
 	let hideHome: misskey.entities.SignupResponse;
+	let followersOnlyBefore: misskey.entities.SignupResponse;
 
 	let unrestrictedPublic: misskey.entities.Note;
 	let unrestrictedHome: misskey.entities.Note;
+	let unrestrictedPublicNonLtl: misskey.entities.Note;
 	let unrestrictedFollowers: misskey.entities.Note;
 	let unrestrictedLocalOnly: misskey.entities.Note;
 	let requireSigninPublic: misskey.entities.Note;
@@ -37,6 +40,8 @@ describe('visitor note access truth table', () => {
 	let hidePublicHome: misskey.entities.Note;
 	let hideHomePublic: misskey.entities.Note;
 	let hideHomeHome: misskey.entities.Note;
+	let followersOnlyBeforePublic: misskey.entities.Note;
+	let followersOnlyBeforePublicNonLtl: misskey.entities.Note;
 
 	const errorCode = (body: unknown): string | undefined => (body as { error?: { code?: string } }).error?.code;
 
@@ -52,9 +57,11 @@ describe('visitor note access truth table', () => {
 		requireSignin = await signup({ username: 'matrix_signin' });
 		hidePublic = await signup({ username: 'matrix_hidepub' });
 		hideHome = await signup({ username: 'matrix_hidehome' });
+		followersOnlyBefore = await signup({ username: 'matrix_timef' });
 
 		unrestrictedPublic = await post(unrestricted, { text: 'matrix open public' });
 		unrestrictedHome = await post(unrestricted, { text: 'matrix open home', visibility: 'home' });
+		unrestrictedPublicNonLtl = await post(unrestricted, { text: 'matrix open public non ltl', visibility: 'public_non_ltl' });
 		unrestrictedFollowers = await post(unrestricted, { text: 'matrix open followers', visibility: 'followers' });
 		unrestrictedLocalOnly = await post(unrestricted, { text: 'matrix open local', localOnly: true });
 		requireSigninPublic = await post(requireSignin, { text: 'matrix signin public' });
@@ -62,15 +69,29 @@ describe('visitor note access truth table', () => {
 		hidePublicHome = await post(hidePublic, { text: 'matrix hidepub home', visibility: 'home' });
 		hideHomePublic = await post(hideHome, { text: 'matrix hidehome public' });
 		hideHomeHome = await post(hideHome, { text: 'matrix hidehome home', visibility: 'home' });
+		followersOnlyBeforePublic = await post(followersOnlyBefore, { text: 'matrix timef public' });
+		followersOnlyBeforePublicNonLtl = await post(followersOnlyBefore, { text: 'matrix timef public non ltl', visibility: 'public_non_ltl' });
 
 		await api('i/update', { requireSigninToViewContents: true }, requireSignin);
 		await api('i/update', { hidePublicNotes: true }, hidePublic);
 		await api('i/update', { hideHomeNotes: true }, hideHome);
+		await api('i/update', { makeNotesFollowersOnlyBefore: Math.floor(Date.now() / 1000) + 3600 }, followersOnlyBefore);
+
+		// public_non_ltl の作成自体は role policy に依存するため、この真理値表では
+		// 作成後に DB 表現へ直接揃えて「アクセス判定」だけを検証する。
+		const db = await initTestDb(true);
+		try {
+			await db.getRepository(MiNote).update({ id: unrestrictedPublicNonLtl.id }, { visibility: 'public_non_ltl' });
+			await db.getRepository(MiNote).update({ id: followersOnlyBeforePublicNonLtl.id }, { visibility: 'public_non_ltl' });
+		} finally {
+			await db.destroy();
+		}
 	}, 1000 * 60 * 2);
 
 	const cases: VisibilityCase[] = [
 		{ label: '制限なし public', note: () => unrestrictedPublic, show: 'visible', reactions: 'ok', signedInShow: 'visible' },
 		{ label: '制限なし home', note: () => unrestrictedHome, show: 'visible', reactions: 'ok', signedInShow: 'visible' },
+		{ label: '制限なし public_non_ltl', note: () => unrestrictedPublicNonLtl, show: 'visible', reactions: 'ok', signedInShow: 'visible' },
 		{ label: '制限なし followers', note: () => unrestrictedFollowers, show: 'hidden', reactions: 'no-such-note', signedInShow: 'hidden' },
 		{ label: '制限なし localOnly', note: () => unrestrictedLocalOnly, show: 'hidden', reactions: 'no-such-note', signedInShow: 'visible' },
 		{ label: 'requireSignin public', note: () => requireSigninPublic, show: 'restricted-by-user', reactions: 'no-such-note', signedInShow: 'visible' },
@@ -78,6 +99,10 @@ describe('visitor note access truth table', () => {
 		{ label: 'hidePublic home', note: () => hidePublicHome, show: 'visible', reactions: 'ok', signedInShow: 'visible' },
 		{ label: 'hideHome public', note: () => hideHomePublic, show: 'visible', reactions: 'ok', signedInShow: 'visible' },
 		{ label: 'hideHome home', note: () => hideHomeHome, show: 'hidden', reactions: 'no-such-note', signedInShow: 'visible' },
+		{ label: 'followersOnlyBefore public', note: () => followersOnlyBeforePublic, show: 'hidden', reactions: 'no-such-note', signedInShow: 'hidden' },
+		// pack 経路では public_non_ltl が public 表現に分解済みで followers 降格を受ける一方、
+		// notes/reactions は DB 表現を見るため降格対象外になる。現行の外部挙動を固定する。
+		{ label: 'followersOnlyBefore public_non_ltl', note: () => followersOnlyBeforePublicNonLtl, show: 'hidden', reactions: 'ok', signedInShow: 'hidden' },
 	];
 
 	for (const c of cases) {

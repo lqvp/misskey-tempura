@@ -10,6 +10,7 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { NoteStreamingHidingService } from '../NoteStreamingHidingService.js';
 import { bindThis } from '@/decorators.js';
 import type { JsonObject } from '@/misc/json-value.js';
+import { passesAnonymousStreamAuthorGate } from '@/misc/visitor-note-visibility.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
 
@@ -63,9 +64,7 @@ export class HashtagChannel extends Channel {
 		if (!matched) return;
 
 		if (!this.isNoteVisibleForMe(note)) return;
-		if (note.user.requireSigninToViewContents && this.user == null) return;
-		if (note.renote && note.renote.user.requireSigninToViewContents && this.user == null) return;
-		if (note.reply && note.reply.user.requireSigninToViewContents && this.user == null) return;
+		if (this.user == null && !passesAnonymousStreamAuthorGate(note)) return;
 		if (this.isNoteMutedOrBlocked(note)) return;
 
 		const filtered = await this.noteStreamingHidingService.filter(note, this.user?.id ?? null);

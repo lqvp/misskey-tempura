@@ -15,7 +15,7 @@ import type { GlobalEvents, StreamEventEmitter } from '@/core/GlobalEventService
 import { MiFollowing, MiUserProfile } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
 import { MetaService } from '@/core/MetaService.js';
-import { isUgcVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isAnyUgcVisibleToAnonymousVisitor, isUgcVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
@@ -269,7 +269,7 @@ export default class Connection {
 		// pollVoted では発信者（data.body.body.userId）も伏せる。
 		if (this.user == null) {
 			const meta = await this.metaService.fetch();
-			if (meta.ugcVisibilityForVisitor === 'none') return;
+			if (!isAnyUgcVisibleToAnonymousVisitor(meta.ugcVisibilityForVisitor)) return;
 			if (meta.ugcVisibilityForVisitor === 'local') {
 				const author = await this.cacheService.findUserById(data.body.userId);
 				if (!isUgcVisibleToAnonymousVisitor(meta.ugcVisibilityForVisitor, author.host)) return;

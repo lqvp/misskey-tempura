@@ -5,6 +5,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import { SearchService } from '@/core/SearchService.js';
 import FeaturedEndpoint from '@/server/api/endpoints/notes/featured.js';
 import PollRecommendationEndpoint from '@/server/api/endpoints/notes/polls/recommendation.js';
@@ -20,7 +21,13 @@ const makeService = (type: any, fields: Record<string, unknown>): any => {
 describe('visitor visibility before limits', () => {
 	test.each(['local', 'all', 'none'])('Meilisearch applies visitor visibility %s before limiting', async visibility => {
 		const search = vi.fn().mockResolvedValue({ hits: [] });
-		const service = makeService(SearchService, { meilisearch: {}, meilisearchNoteIndex: { search }, meta: { ugcVisibilityForVisitor: visibility } });
+		const service = makeService(SearchService, {
+			meilisearch: {}, meilisearchNoteIndex: { search }, meta: { ugcVisibilityForVisitor: visibility },
+			anonymousAccessPolicyService: {
+				allowsAnyUgcForAnonymous: () => visibility !== 'none',
+				requiresLocalUgcPrefilterForAnonymous: () => visibility === 'local',
+			},
+		});
 		await service.searchNoteByMeilisearch('test', null, {}, { limit: 2 });
 		if (visibility === 'none') {
 			expect(search).not.toHaveBeenCalled();
@@ -232,6 +239,7 @@ describe('visitor visibility before limits', () => {
 	});
 
 	test.each(['public', 'home'])('feeds hide old %s notes demoted to followers-only', async visibility => {
+		const idService = { parse: (id: string) => ({ date: new Date(id === 'old' ? 1000 : 10000) }) };
 		const service = makeService(FeedService, {
 			config: { url: 'https://local.example', host: 'local.example' },
 			userProfilesRepository: { findOneByOrFail: async () => ({ followingVisibility: 'public', followersVisibility: 'public' }) },
@@ -239,7 +247,10 @@ describe('visitor visibility before limits', () => {
 				{ id: 'old', visibility, fileIds: [] }, { id: 'new', visibility, fileIds: [] },
 			] },
 			userEntityService: { getIdenticonUrl: () => undefined },
-			idService: { parse: (id: string) => ({ date: new Date(id === 'old' ? 1000 : 10000) }) },
+			idService,
+			anonymousAccessPolicyService: makeService(AnonymousAccessPolicyService, {
+				meta: { ugcVisibilityForVisitor: 'all' }, idService,
+			}),
 		});
 		const feed = await service.packFeed({ id: 'user', username: 'user', makeNotesFollowersOnlyBefore: 5 });
 		expect(feed.items.map((item: any) => item.link)).toEqual(['https://local.example/notes/new']);
@@ -281,6 +292,9 @@ describe('reaction diff visitor visibility', () => {
 			customEmojiService: { populateEmojis: async () => [] },
 			idService: { parse: () => ({ date: new Date() }) },
 			roleService: { isAdministrator: async () => false },
+			anonymousAccessPolicyService: makeService(AnonymousAccessPolicyService, {
+				meta: { ugcVisibilityForVisitor: visibility },
+			}),
 			cacheService: { findUserById: async () => ({}), userProfileCache: { fetch: async () => ({}) } },
 		});
 		expect((await service.fetchDiffs(notes.map(n => n.id))).map((n: any) => n.id))
@@ -300,6 +314,9 @@ describe('reaction diff visitor visibility', () => {
 			customEmojiService: { populateEmojis: async () => [] },
 			idService: { parse: () => ({ date: createdAt }) },
 			roleService: { isAdministrator: async () => isAdmin },
+			anonymousAccessPolicyService: makeService(AnonymousAccessPolicyService, {
+				meta: { ugcVisibilityForVisitor: 'all' },
+			}),
 			cacheService: { findUserById: async () => author, userProfileCache: { fetch: async () => profile } },
 		});
 		return { service, seen };

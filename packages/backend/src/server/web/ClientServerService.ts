@@ -42,7 +42,6 @@ import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityServi
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
 import { escapeValue } from '@/misc/prelude/xml.js';
 import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
-import { IdService } from '@/core/IdService.js';
 import { FeedService } from './FeedService.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
 import { ClientLoggerService } from './ClientLoggerService.js';
@@ -130,7 +129,6 @@ export class ClientServerService {
 		private feedService: FeedService,
 		private htmlTemplateService: HtmlTemplateService,
 		private clientLoggerService: ClientLoggerService,
-		private idService: IdService,
 		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 		//this.createServer = this.createServer.bind(this);
@@ -408,7 +406,7 @@ export class ClientServerService {
 				'/url',
 			];
 
-			if (this.meta.ugcVisibilityForVisitor === 'none') {
+			if (!this.anonymousAccessPolicyService.allowsAnyUgcForAnonymous()) {
 				disallowedPaths.push(
 					'/@',
 					'/notes',
@@ -556,8 +554,7 @@ export class ClientServerService {
 
 			if (
 				user != null && (
-					this.meta.ugcVisibilityForVisitor === 'all' ||
-						(this.meta.ugcVisibilityForVisitor === 'local' && user.host == null)
+					this.anonymousAccessPolicyService.isServerUgcVisibleToAnonymous(user.host)
 				)
 			) {
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });

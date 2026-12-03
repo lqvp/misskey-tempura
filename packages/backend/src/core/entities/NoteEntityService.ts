@@ -701,7 +701,7 @@ export class NoteEntityService implements OnModuleInit {
 		// ユーザー設定(requireSigninToViewContents)は従来どおり除外する。
 		// プレースホルダ化されるノート(pack 層で isHidden になるもの)は、プレースホルダが
 		// id・作者・件数・日時を残すのと同じく、この部分形状でもエントリ(件数)を返す(#617 item 9)。
-		if (meId == null && this.meta.ugcVisibilityForVisitor === 'none') return [];
+		if (meId == null && !this.anonymousAccessPolicyService.allowsAnyUgcForAnonymous()) return [];
 
 		// pack() と同じ判定で管理者はプライバシーゲートを免除する (shouldHideNote 準拠)
 		const isAdmin = meId != null ? await this.roleService.isAdministrator({ id: meId }) : false;
@@ -726,7 +726,7 @@ export class NoteEntityService implements OnModuleInit {
 
 		const notes: MiNote[] = [];
 		for (const rawNote of fetched) {
-			if (meId == null && this.meta.ugcVisibilityForVisitor === 'local' && rawNote.userHost != null) continue;
+			if (meId == null && !this.anonymousAccessPolicyService.isServerUgcVisibleToAnonymous(rawNote.userHost)) continue;
 			let note = rawNote;
 			const createdAt = this.idService.parse(rawNote.id).date.toISOString();
 			const author = await this.cacheService.findUserById(rawNote.userId);

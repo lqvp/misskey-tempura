@@ -65,7 +65,7 @@ export class FeedService {
 			// QueryService.generateVisibilityQuery anonymous branch).
 			// ugcVisibilityForVisitor と requireSigninToViewContents は
 			// ルート側 (ClientServerService.getFeed) でユーザー単位に判定済み。
-			this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, user, profile),
+			this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, user, profile, { ugcVisibilityForVisitor: 'all' }),
 		));
 
 		const feed = new Feed({

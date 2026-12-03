@@ -11,6 +11,7 @@ import { DI } from '@/di-symbols.js';
 import type { RolesRepository } from '@/models/_.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import type { JsonObject } from '@/misc/json-value.js';
+import { passesAnonymousStreamAuthorGate } from '@/misc/visitor-note-visibility.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
 
@@ -61,9 +62,7 @@ export class RoleTimelineChannel extends Channel {
 			let note = data.body;
 
 			if (note.visibility !== 'public') return;
-			if (note.user.requireSigninToViewContents && this.user == null) return;
-			if (note.renote && note.renote.user.requireSigninToViewContents && this.user == null) return;
-			if (note.reply && note.reply.user.requireSigninToViewContents && this.user == null) return;
+			if (this.user == null && !passesAnonymousStreamAuthorGate(note)) return;
 
 			if (this.isNoteMutedOrBlocked(note)) return;
 

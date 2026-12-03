@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isNoteVisibleToAnonymousVisitor, passesAnonymousStreamAuthorGate } from '@/misc/visitor-note-visibility.js';
 
 const CREATED_AT = new Date('2026-01-01T00:00:00.000Z');
 // CREATED_AT より後のタイムスタンプ(秒): この値より前に作られたノートは非表示
@@ -129,5 +129,22 @@ describe('isNoteVisibleToAnonymousVisitor', () => {
 		test('makeNotesFollowersOnlyBefore より前の public_non_ltl ノートは降格対象外なので公開する', () => {
 			expect(visible({ note: { visibility: 'public_non_ltl' }, author: { makeNotesFollowersOnlyBefore: CUTOFF_AFTER_CREATED } })).toBe(true);
 		});
+	});
+});
+
+describe('passesAnonymousStreamAuthorGate', () => {
+	const openNote = { user: { requireSigninToViewContents: undefined } };
+	const restrictedNote = { user: { requireSigninToViewContents: true } };
+
+	test('本文・renote・reply のいずれも制限なしなら配信する', () => {
+		expect(passesAnonymousStreamAuthorGate({ ...openNote, renote: openNote, reply: openNote })).toBe(true);
+	});
+
+	test.each([
+		['本文', { ...restrictedNote, renote: openNote, reply: openNote }],
+		['renote', { ...openNote, renote: restrictedNote, reply: openNote }],
+		['reply', { ...openNote, renote: openNote, reply: restrictedNote }],
+	])('%s の作者がログイン必須化なら配信しない', (_label, note) => {
+		expect(passesAnonymousStreamAuthorGate(note)).toBe(false);
 	});
 });

@@ -523,7 +523,7 @@ export class SearchService {
 			}
 		}
 		if (me == null) {
-			if (this.meta.ugcVisibilityForVisitor === 'none') return [];
+			if (!this.anonymousAccessPolicyService.allowsAnyUgcForAnonymous()) return [];
 			if (this.anonymousAccessPolicyService.requiresLocalUgcPrefilterForAnonymous()) {
 				filter.qs.push({ op: 'is null', k: 'userHost' });
 			}

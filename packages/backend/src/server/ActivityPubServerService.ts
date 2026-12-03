@@ -25,7 +25,6 @@ import { countIf } from '@/misc/prelude/array.js';
 import type { MiNote } from '@/models/Note.js';
 import { QueryService } from '@/core/QueryService.js';
 import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
-import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ActivityPubAccessControlService } from '@/core/ActivityPubAccessControlService.js';
@@ -78,7 +77,6 @@ export class ActivityPubServerService {
 		private apRendererService: ApRendererService,
 		private queueService: QueueService,
 		private userKeypairService: UserKeypairService,
-		private idService: IdService,
 		private queryService: QueryService,
 		private fanoutTimelineEndpointService: FanoutTimelineEndpointService,
 		private activityPubAccessControlService: ActivityPubAccessControlService,
@@ -113,9 +111,7 @@ export class ActivityPubServerService {
 	 */
 	@bindThis
 	private async denyAnonymousNoteAccess(note: MiNote, request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
-		const noteUser = await this.usersRepository.findOneBy({ id: note.userId });
-		const noteProfile = await this.userProfilesRepository.findOneBy({ userId: note.userId });
-		if (noteUser != null && this.anonymousAccessPolicyService.isNoteVisibleToAnonymous(note, noteUser, noteProfile)) return false;
+		if (await this.anonymousAccessPolicyService.isStoredNoteVisibleToAnonymous(note)) return false;
 
 		if (await this.activityPubAccessControlService.isVerifiedRequester(request)) return false;
 
