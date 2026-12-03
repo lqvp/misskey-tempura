@@ -4,7 +4,9 @@
  */
 
 import * as fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import * as Redis from 'ioredis';
 import { Brackets, In, IsNull, MoreThan } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type {
@@ -56,7 +58,13 @@ const metaImageUrlKeys = [
 	'infoImageUrl',
 	'longIconUrl',
 	'youBlockedImageUrl',
+	'hanaModeIcon',
 	'hanaModeBackground',
+	'customCursorUrl',
+	'customCursorPointerUrl',
+	'customCursorTextUrl',
+	'customCursorProgressUrl',
+	'customCursorWaitUrl',
 ] as const;
 
 @Injectable()
@@ -92,6 +100,8 @@ export class SystemDriveFileService {
 		private announcementsRepository: AnnouncementsRepository,
 		@Inject(DI.metasRepository)
 		private metasRepository: MetasRepository,
+		@Inject(DI.redisForPub)
+		private redisForPub: Redis.Redis,
 
 		private driveService: DriveService,
 		private internalStorageService: InternalStorageService,
@@ -104,9 +114,7 @@ export class SystemDriveFileService {
 		return new Brackets(qb => {
 			qb.where(`${alias}.url = :url`, { url })
 				.orWhere(`${alias}.webpublicUrl = :url`, { url })
-				.orWhere(`${alias}.thumbnailUrl = :url`, { url })
-				.orWhere(`${alias}.src = :url`, { url })
-				.orWhere(`${alias}.uri = :url`, { url });
+				.orWhere(`${alias}.thumbnailUrl = :url`, { url });
 		});
 	}
 
@@ -136,6 +144,52 @@ export class SystemDriveFileService {
 	@bindThis
 	private isReusableSystemFile(file: MiDriveFile | null): boolean {
 		return file != null && file.userId == null && !file.isLink;
+	}
+
+	private lockKey(fileId: MiDriveFile['id']): string {
+		return `systemDriveFile:lock:${fileId}`;
+	}
+
+	private reuseLeaseKey(fileId: MiDriveFile['id']): string {
+		return `systemDriveFile:reuse:${fileId}`;
+	}
+
+	private async acquireFileLock(fileId: MiDriveFile['id']): Promise<(() => Promise<void>) | null> {
+		const token = randomUUID();
+		const key = this.lockKey(fileId);
+
+		for (let attempt = 0; attempt < 20; attempt++) {
+			const acquired = await this.redisForPub.set(key, token, 'PX', 30000, 'NX');
+			if (acquired === 'OK') {
+				return async () => {
+					await this.redisForPub.eval(
+						'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
+						1,
+						key,
+						token,
+					);
+				};
+			}
+			await new Promise(resolve => setTimeout(resolve, 50));
+		}
+
+		return null;
+	}
+
+	private async markReusableSystemFile(file: MiDriveFile): Promise<MiDriveFile | null> {
+		const unlock = await this.acquireFileLock(file.id);
+		if (unlock == null) return null;
+
+		try {
+			const current = await this.driveFilesRepository.findOneBy({ id: file.id });
+			if (current == null || !this.isReusableSystemFile(current)) return null;
+
+			// DB 登録側が参照行を作り終えるまで、cleanup から見える短い借用期間を確保する。
+			await this.redisForPub.set(this.reuseLeaseKey(file.id), '1', 'PX', 60000);
+			return current;
+		} finally {
+			await unlock();
+		}
 	}
 
 	@bindThis
@@ -201,13 +255,19 @@ export class SystemDriveFileService {
 	public async ensureSystemFile(args: EnsureSystemDriveFileArgs): Promise<EnsureSystemDriveFileResult> {
 		const sourceFile = await this.findSourceFile(args);
 		if (sourceFile != null && this.isReusableSystemFile(sourceFile)) {
-			return { file: sourceFile, created: false, reused: true };
+			const reusable = await this.markReusableSystemFile(sourceFile);
+			if (reusable != null) {
+				return { file: reusable, created: false, reused: true };
+			}
 		}
 
 		if (args.url != null) {
-			const reusable = await this.findReusableSystemFileByUrl(args.url);
-			if (reusable != null) {
-				return { file: reusable, created: false, reused: true };
+			const candidate = await this.findReusableSystemFileByUrl(args.url);
+			if (candidate != null) {
+				const reusable = await this.markReusableSystemFile(candidate);
+				if (reusable != null) {
+					return { file: reusable, created: false, reused: true };
+				}
 			}
 		}
 
@@ -303,10 +363,21 @@ export class SystemDriveFileService {
 	@bindThis
 	public async deleteSystemFileIfUnreferenced(file: MiDriveFile): Promise<boolean> {
 		if (file.userId != null) return false;
-		if (await this.isSystemFileReferenced(file)) return false;
 
-		await this.driveService.deleteFileSync(file);
-		return true;
+		const unlock = await this.acquireFileLock(file.id);
+		if (unlock == null) return false;
+
+		try {
+			const current = await this.driveFilesRepository.findOneBy({ id: file.id });
+			if (current == null || current.userId != null) return false;
+			if (await this.redisForPub.exists(this.reuseLeaseKey(file.id))) return false;
+			if (await this.isSystemFileReferenced(current)) return false;
+
+			await this.driveService.deleteFileSync(current);
+			return true;
+		} finally {
+			await unlock();
+		}
 	}
 
 	@bindThis
