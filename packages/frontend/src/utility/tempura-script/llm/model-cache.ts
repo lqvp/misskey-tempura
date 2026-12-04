@@ -149,12 +149,13 @@ export function toModelInfos(data: unknown[] | undefined): LLMModelInfo[] {
 		.filter((m): m is { id?: string; [key: string]: unknown } => m != null && typeof m === 'object' && typeof (m as Record<string, unknown>)['id'] === 'string')
 		.map((m) => {
 			const result = detectImageInputSupport(m);
+			const contextWindow = detectContextWindow(m);
 			return {
 				id: m.id as string,
 				imageInput: result,
 				detectedBy: includesVisionHint(m) ? 'field' : 'name',
-				contextWindow: detectContextWindow(m),
-				isServerModel: m['isServerModel'] === true,
+				...(contextWindow != null ? { contextWindow } : {}),
+				...(m['isServerModel'] === true ? { isServerModel: true as const } : {}),
 			};
 		});
 }
