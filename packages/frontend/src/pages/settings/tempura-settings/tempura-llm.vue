@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'openai', 'temperature', 'sampling']">
 							<MkPreferenceContainer k="openaiTemperature">
-								<MkInput v-model="openaiTemperature" type="number" style="margin: 0;" :disabled="useServerLLMAPI">
+								<MkInput v-model="openaiTemperature" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
 									<template #label><SearchLabel>{{ i18n.ts._llm.openaiTemperatureLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.openaiTemperatureCaption }}</template>
 								</MkInput>
@@ -79,33 +79,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<div class="_formCaption">{{ i18n.ts._llm.openaiAdvancedParamsCaption }}</div>
 
 								<MkPreferenceContainer k="openaiMaxTokens">
-									<MkInput v-model="openaiMaxTokens" type="number" style="margin: 0;" :disabled="useServerLLMAPI">
+									<MkInput v-model="openaiMaxTokens" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
 										<template #label><SearchLabel>{{ i18n.ts._llm.openaiMaxTokensLabel }}</SearchLabel></template>
 										<template #caption>{{ i18n.ts._llm.openaiMaxTokensCaption }}</template>
 									</MkInput>
 								</MkPreferenceContainer>
 
 								<MkPreferenceContainer k="openaiTopP">
-									<MkInput v-model="openaiTopP" type="number" style="margin: 0;" :disabled="useServerLLMAPI">
+									<MkInput v-model="openaiTopP" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
 										<template #label><SearchLabel>{{ i18n.ts._llm.openaiTopPLabel }}</SearchLabel></template>
 										<template #caption>{{ i18n.ts._llm.openaiTopPCaption }}</template>
 									</MkInput>
 								</MkPreferenceContainer>
 
 								<MkPreferenceContainer k="openaiPresencePenalty">
-									<MkInput v-model="openaiPresencePenalty" type="number" style="margin: 0;" :disabled="useServerLLMAPI">
+									<MkInput v-model="openaiPresencePenalty" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
 										<template #label><SearchLabel>{{ i18n.ts._llm.openaiPresencePenaltyLabel }}</SearchLabel></template>
 									</MkInput>
 								</MkPreferenceContainer>
 
 								<MkPreferenceContainer k="openaiFrequencyPenalty">
-									<MkInput v-model="openaiFrequencyPenalty" type="number" style="margin: 0;" :disabled="useServerLLMAPI">
+									<MkInput v-model="openaiFrequencyPenalty" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
 										<template #label><SearchLabel>{{ i18n.ts._llm.openaiFrequencyPenaltyLabel }}</SearchLabel></template>
 									</MkInput>
 								</MkPreferenceContainer>
 
 								<MkPreferenceContainer k="openaiSeed">
-									<MkInput v-model="openaiSeed" type="number" style="margin: 0;" :disabled="useServerLLMAPI">
+									<MkInput v-model="openaiSeed" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
 										<template #label><SearchLabel>{{ i18n.ts._llm.openaiSeedLabel }}</SearchLabel></template>
 										<template #caption>{{ i18n.ts._llm.openaiSeedCaption }}</template>
 									</MkInput>

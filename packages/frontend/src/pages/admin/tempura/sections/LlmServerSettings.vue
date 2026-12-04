@@ -58,15 +58,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_m">
 				<div class="_formCaption">{{ i18n.ts._llm._server.serverOpenAIParamsDescription }}</div>
 
-				<MkInput v-model="form.state.serverOpenAITemperature" type="number">
+				<MkInput v-model="form.state.serverOpenAITemperature" type="number" nullableNumber>
 					<template #label>{{ i18n.ts._llm.openaiTemperatureLabel }}</template>
 				</MkInput>
 
-				<MkInput v-model="form.state.serverOpenAIMaxTokens" type="number">
+				<MkInput v-model="form.state.serverOpenAIMaxTokens" type="number" nullableNumber>
 					<template #label>{{ i18n.ts._llm.openaiMaxTokensLabel }}</template>
 				</MkInput>
 
-				<MkInput v-model="form.state.serverOpenAITopP" type="number">
+				<MkInput v-model="form.state.serverOpenAITopP" type="number" nullableNumber>
 					<template #label>{{ i18n.ts._llm.openaiTopPLabel }}</template>
 				</MkInput>
 
