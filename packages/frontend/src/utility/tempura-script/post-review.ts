@@ -129,7 +129,7 @@ export function buildPostReviewSystemInstruction(): string {
 		'You are a pre-post review assistant for a microblogging draft.',
 		'Review the draft text and attached images. Do not rewrite the whole post unless a small concrete improvement is needed.',
 		'Check: unclear or risky wording, missing content warning, missing image alt text, and whether the post is understandable.',
-		'For altTexts, write concise Japanese alt text only for images whose content is actually attached to this request and visible to you. Use the fileIndex from the input. If no image content is attached or an image cannot be seen, return an empty altTexts array rather than guessing from file names.',
+		'For altTexts, write concise Japanese alt text only for images whose content is actually attached to this request and visible to you, and only when the image does not already have useful alt text. Use the fileIndex from the input. If no image content is attached, an image cannot be seen, or useful alt text already exists, return an empty altTexts array rather than guessing from file names.',
 		'Set cw.needed=true only when a content warning is genuinely useful (sensitive imagery, spoilers, violence, sexual content, flashing imagery, heavy topics, or similar).',
 		'Respond ONLY with a valid JSON object in this exact schema, without markdown fences:',
 		'{"summary":"one sentence overall assessment","suggestions":["short concrete suggestion"],"cw":{"needed":false,"reason":"","suggestion":""},"altTexts":[{"fileIndex":1,"alt":"concise alt text"}]}',
@@ -162,5 +162,9 @@ export async function reviewPostDraft(args: {
 	if (parsed == null) {
 		throw new Error('invalid post review response');
 	}
+	const altTargetIndexes = new Set(mediaFiles
+		.filter(({ file }) => (file.comment?.trim() ?? '') === '')
+		.map(({ fileIndex }) => fileIndex));
+	parsed.altTexts = parsed.altTexts.filter(({ fileIndex }) => altTargetIndexes.has(fileIndex));
 	return parsed;
 }

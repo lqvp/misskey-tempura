@@ -13,7 +13,8 @@ vi.mock('@/utility/tempura-script/llm.js', () => ({
 }));
 
 import { buildProfileSummaryUserContent, truncateTextByChars } from '@/utility/tempura-script/profile-summary-input.js';
-import { buildPostReviewUserContent, hasPostReviewableContent, parsePostReviewResponse, selectPostReviewMediaFiles } from '@/utility/tempura-script/post-review.js';
+import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
+import { buildPostReviewUserContent, hasPostReviewableContent, parsePostReviewResponse, reviewPostDraft, selectPostReviewMediaFiles } from '@/utility/tempura-script/post-review.js';
 import { prepareNotificationsForDigest } from '@/utility/tempura-script/notification-digest.js';
 import { detectContextWindow, inputCharBudgetFromContextWindow, toModelInfos } from '@/utility/tempura-script/llm/model-cache.js';
 
@@ -94,6 +95,33 @@ describe('post review response parser', () => {
 		expect(content).toContain('- fileIndex: 5');
 		expect(content).not.toContain('fifth.png');
 		expect(content).not.toContain('animation.gif');
+	});
+
+	it('drops alt suggestions for images that already have alt text or were not reviewed', async () => {
+		vi.mocked(generateLLMResponse).mockResolvedValueOnce({
+			choices: [{ message: { content: JSON.stringify({
+				summary: 'summary',
+				altTexts: [
+					{ fileIndex: 1, alt: 'overwrite existing alt' },
+					{ fileIndex: 2, alt: 'new alt' },
+					{ fileIndex: 3, alt: 'gif alt' },
+					{ fileIndex: 4, alt: 'missing file alt' },
+				],
+			}) } }],
+		});
+		const file = (name: string, type: string, comment: string | null) => ({ name, type, isSensitive: false, comment }) as never;
+
+		const result = await reviewPostDraft({
+			text: 'text',
+			cw: null,
+			files: [
+				file('existing.png', 'image/png', 'already useful'),
+				file('new.png', 'image/png', null),
+				file('animation.gif', 'image/gif', null),
+			],
+		});
+
+		expect(result.altTexts).toEqual([{ fileIndex: 2, alt: 'new alt' }]);
 	});
 
 	it('does not treat GIF-only or video-only silent drafts as reviewable', () => {
