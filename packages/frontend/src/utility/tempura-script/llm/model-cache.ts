@@ -39,7 +39,6 @@ export const FALLBACK_LLM_INPUT_CHAR_BUDGET = 96_000;
 export const MAX_LLM_INPUT_CHAR_BUDGET = 128_000;
 /** ユーザー自身のキーで呼ぶ直指定モードの上限。1M context モデルでは約 73% まで使う */
 export const MAX_DIRECT_LLM_INPUT_CHAR_BUDGET = 768_000;
-const MIN_LLM_INPUT_CHAR_BUDGET = 4_096;
 
 /**
  * 画像入力対応の判定パイプライン (三値)
@@ -143,7 +142,7 @@ export function detectContextWindow(model: { id?: string; [key: string]: unknown
  */
 export function inputCharBudgetFromContextWindow(contextWindow: number | undefined, maxBudget = MAX_LLM_INPUT_CHAR_BUDGET): number {
 	if (contextWindow == null) return FALLBACK_LLM_INPUT_CHAR_BUDGET;
-	return Math.min(maxBudget, Math.max(MIN_LLM_INPUT_CHAR_BUDGET, Math.floor(contextWindow * 0.75)));
+	return Math.min(maxBudget, Math.floor(contextWindow * 0.75));
 }
 
 export function toModelInfos(data: unknown[] | undefined): LLMModelInfo[] {

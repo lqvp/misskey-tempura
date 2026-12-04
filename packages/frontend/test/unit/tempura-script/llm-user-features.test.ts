@@ -100,6 +100,7 @@ describe('LLM context input budgeting', () => {
 	it('reads provider context window fields and keeps server schema headroom', () => {
 		expect(detectContextWindow({ id: 'model', context_window: 131072 })).toBe(131072);
 		expect(detectContextWindow({ id: 'model', maxContextLength: '262144' })).toBe(262144);
+		expect(inputCharBudgetFromContextWindow(2048)).toBe(1536);
 		expect(inputCharBudgetFromContextWindow(131072)).toBe(98304);
 		expect(inputCharBudgetFromContextWindow(1048576)).toBe(128000);
 		expect(inputCharBudgetFromContextWindow(1048576, 768000)).toBe(768000);
