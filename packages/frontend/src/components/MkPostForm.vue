@@ -1115,6 +1115,17 @@ function isAnnoying(text: string): boolean {
 }
 
 async function uploadFiles() {
+	if (uploader.items.value.some(x => x.preprocessing)) {
+		await new Promise<void>((resolve) => {
+			const stop = watch(() => uploader.items.value.some(x => x.preprocessing), (preprocessing) => {
+				if (!preprocessing) {
+					stop();
+					resolve();
+				}
+			});
+		});
+	}
+
 	await uploader.upload();
 
 	for (const uploadedItem of uploader.items.value.filter(x => x.uploaded != null)) {
