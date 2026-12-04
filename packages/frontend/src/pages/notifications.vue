@@ -32,6 +32,10 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { Paginator } from '@/utility/paginator.js';
+import { generateNotificationDigest } from '@/utility/tempura-script/notification-digest.js';
+import { displayLlmError } from '@/utils/errorHandler.js';
+import { prefer } from '@/preferences.js';
+import { $i } from '@/i.js';
 
 const tab = ref('all');
 const includeTypes = ref<string[] | null>(null);
@@ -67,11 +71,31 @@ function setFilter(ev: PointerEvent) {
 	os.popupMenu(items, ev.currentTarget ?? ev.target);
 }
 
+async function openNotificationDigest() {
+	const done = os.waiting();
+	try {
+		const digest = await generateNotificationDigest();
+		done({ success: true });
+		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkNotificationDigestDialog.vue').then(x => x.default), {
+			digest,
+		}, {
+			closed: () => dispose(),
+		});
+	} catch (error) {
+		done();
+		displayLlmError(error as Error, i18n.ts._llm._error.notificationDigest);
+	}
+}
+
 const headerActions = computed<PageHeaderItem[]>(() => ([tab.value === 'all' ? {
 	text: i18n.ts.filter,
 	icon: 'ti ti-filter',
 	highlighted: includeTypes.value != null,
 	handler: setFilter,
+} : undefined, tab.value === 'all' && ($i?.policies.canUseGeminiLLMAPI || prefer.s.openaiToken) ? {
+	text: i18n.ts._llm.notificationDigest,
+	icon: 'ti ti-sparkles',
+	handler: openNotificationDigest,
 } : undefined, tab.value === 'all' ? {
 	text: i18n.ts.markAllAsRead,
 	icon: 'ti ti-check',

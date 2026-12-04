@@ -27,7 +27,17 @@ export interface LLMModelInfo {
 	imageInput: 'supported' | 'unsupported' | 'unknown';
 	/** 判定根拠 ('field' = モダリティ情報、'name' = モデル名推測) */
 	detectedBy?: 'field' | 'name';
+	/** /models が返すコンテキスト長 (トークン数)。不明なら undefined */
+	contextWindow?: number;
+	/** サーバー提供モードでサーバー設定のモデルなら true */
+	isServerModel?: boolean;
 }
+
+/** コンテキスト長が不明なモデルに使う保守的な入力文字数予算 */
+export const FALLBACK_LLM_INPUT_CHAR_BUDGET = 96_000;
+/** notes/llm-gen の text 上限 (131072) を超えないよう残す上限 */
+export const MAX_LLM_INPUT_CHAR_BUDGET = 128_000;
+const MIN_LLM_INPUT_CHAR_BUDGET = 4_096;
 
 /**
  * 画像入力対応の判定パイプライン (三値)
@@ -103,12 +113,49 @@ export function detectImageInputSupport(model: { id?: string; [key: string]: unk
 	return 'unknown';
 }
 
+function numericContextWindow(value: unknown): number | undefined {
+	if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.floor(value);
+	if (typeof value === 'string' && value.trim() !== '') {
+		const parsed = Number(value);
+		if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);
+	}
+	return undefined;
+}
+
+/** プロバイダごとに異なるコンテキスト長フィールドを読む */
+export function detectContextWindow(model: { id?: string; [key: string]: unknown }): number | undefined {
+	const record = model as Record<string, unknown>;
+	for (const key of ['context_window', 'contextWindow', 'max_context_length', 'maxContextLength', 'context_length', 'contextLength']) {
+		const value = numericContextWindow(record[key]);
+		if (value != null) return value;
+	}
+	return undefined;
+}
+
+/**
+ * コンテキスト長 (トークン) から、1 回のユーザーコンテンツに使う文字数予算を計算する。
+ *
+ * 日本語では 1 トークンあたりの文字数が小さいため、文字数へ変換せず
+ * 「コンテキストの 75% をそのまま文字数の上限」とする保守的な換算にしている。
+ * 応答・システムプロンプト・JSON 制御文の余白を残すため 100% は使わない。
+ */
+export function inputCharBudgetFromContextWindow(contextWindow: number | undefined): number {
+	if (contextWindow == null) return FALLBACK_LLM_INPUT_CHAR_BUDGET;
+	return Math.min(MAX_LLM_INPUT_CHAR_BUDGET, Math.max(MIN_LLM_INPUT_CHAR_BUDGET, Math.floor(contextWindow * 0.75)));
+}
+
 export function toModelInfos(data: unknown[] | undefined): LLMModelInfo[] {
 	return (data ?? [])
 		.filter((m): m is { id?: string; [key: string]: unknown } => m != null && typeof m === 'object' && typeof (m as Record<string, unknown>)['id'] === 'string')
 		.map((m) => {
 			const result = detectImageInputSupport(m);
-			return { id: m.id as string, imageInput: result, detectedBy: includesVisionHint(m) ? 'field' : 'name' };
+			return {
+				id: m.id as string,
+				imageInput: result,
+				detectedBy: includesVisionHint(m) ? 'field' : 'name',
+				contextWindow: detectContextWindow(m),
+				isServerModel: m['isServerModel'] === true,
+			};
 		});
 }
 
@@ -277,6 +324,25 @@ export async function fetchAvailableModels(): Promise<LLMModelInfo[]> {
 		dropModelInfos(modelListFetch);
 		return [];
 	}
+}
+
+/**
+ * 現在の接続先・選択モデルから、1 回のユーザーコンテンツに使う文字数予算を返す。
+ *
+ * サーバー提供モードでは notes/llm-models が isServerModel を返す。未取得や判別失敗時は
+ * コンテキスト長不明として保守的な既定値へ倒す (送信自体は行わず、予算計算だけの helper)。
+ */
+export async function resolveCurrentInputCharBudget(): Promise<number> {
+	let infos = cachedModelInfosForCurrentEndpoint();
+	if (infos.length === 0) {
+		infos = await fetchAvailableModels();
+	}
+
+	const selected = isServerLLMPreferred()
+		? infos.find((model) => model.isServerModel === true)
+		: infos.find((model) => model.id === (prefer.s.openaiModel?.trim() || 'gpt-4o-mini'));
+
+	return inputCharBudgetFromContextWindow(selected?.contextWindow);
 }
 
 /**

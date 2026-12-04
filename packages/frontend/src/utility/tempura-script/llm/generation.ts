@@ -48,7 +48,7 @@ async function fileToDataUrl(url: string): Promise<string> {
  * サーバー提供の LLM API (notes/llm-gen) を呼び出す
  */
 export async function generateViaServer(
-	{ note, userContent, systemInstruction, signal, usagePurpose = 'other' }: GenerateLLMOptions,
+	{ note, files, userContent, systemInstruction, signal, usagePurpose = 'other' }: GenerateLLMOptions,
 	expectedDestinationId?: string,
 ): Promise<LLMResponse> {
 	const text = wrapUserData(userContent ?? note?.text ?? '');
@@ -58,8 +58,8 @@ export async function generateViaServer(
 	// NOTE: サーバー設定のモデル名はクライアントから取得できないため、
 	// サーバーモードでは画像対応判定によらずメディアトグルのみで判断する。
 	// モデルが画像に対応せず拒否された場合は、サーバー側がテキストだけで送り直す
-	if (note && useLLMWithMedia) {
-		for (const file of (note.files ?? [])) {
+	if (useLLMWithMedia) {
+		for (const file of (files ?? note?.files ?? [])) {
 			if (file.type.startsWith('image/') && !file.type.includes('gif')) {
 				fileUris.push(file.url);
 			}
@@ -168,7 +168,7 @@ export function verifyBeforeSend(
  *   この関数が実際に POST する URL から算出した送信先を渡す
  */
 export async function generateOpenAIDirect(
-	{ note, userContent, systemInstruction, signal, retryOnBodyFailure = false }: GenerateLLMOptions,
+	{ note, files, userContent, systemInstruction, signal, retryOnBodyFailure = false }: GenerateLLMOptions,
 	verifyBeforeAttempt: (requestDestination: LLMDestination) => void,
 ): Promise<LLMResponse> {
 	const { openaiToken, openaiBaseUrl, openaiModel } = prefer.s;
@@ -191,8 +191,8 @@ export async function generateOpenAIDirect(
 	const content: ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] = [
 		{ type: 'text', text },
 	];
-	if (note && useLLMWithMedia && effectiveImageInputSupport(model) !== 'unsupported') {
-		const mediaFiles = (note.files ?? [])
+	if (useLLMWithMedia && effectiveImageInputSupport(model) !== 'unsupported') {
+		const mediaFiles = (files ?? note?.files ?? [])
 			.filter(file => file.type.startsWith('image/') && !file.type.includes('gif'))
 			.slice(0, 4);
 		for (const file of mediaFiles) {

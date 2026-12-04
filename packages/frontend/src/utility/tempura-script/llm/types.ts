@@ -8,7 +8,7 @@ import type { LLMResponse } from '@/utility/tempura-script/llm-response.js';
 
 export type { LLMResponse };
 
-export type LlmUsagePurpose = 'note-summary' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'other';
+export type LlmUsagePurpose = 'note-summary' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'post-review' | 'notification-digest' | 'other';
 
 /**
  * LLM の実際の送信先を表す識別子
@@ -19,6 +19,8 @@ export type LLMDestination = `server:${string}` | `direct:${string}`;
 
 export interface GenerateLLMOptions {
 	note?: Misskey.entities.Note;
+	/** note を持たない下書きレビューなどで画像だけを送るための添付ファイル */
+	files?: Misskey.entities.DriveFile[];
 	userContent?: string;
 	systemInstruction?: string;
 	/** サーバー提供LLMの利用統計に使う用途 (直指定APIでは送信されない) */

@@ -1,0 +1,132 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/utility/misskey-api.js', () => ({
+	misskeyApi: vi.fn(),
+}));
+vi.mock('@/utility/tempura-script/llm.js', () => ({
+	generateLLMResponse: vi.fn(),
+}));
+
+import { buildProfileSummaryUserContent, truncateTextByChars } from '@/utility/tempura-script/profile-summary-input.js';
+import { parsePostReviewResponse } from '@/utility/tempura-script/post-review.js';
+import { prepareNotificationsForDigest } from '@/utility/tempura-script/notification-digest.js';
+import { detectContextWindow, inputCharBudgetFromContextWindow, toModelInfos } from '@/utility/tempura-script/llm/model-cache.js';
+
+describe('profile summary input budgeting', () => {
+	it('caps the generated input at the requested character budget', () => {
+		const result = buildProfileSummaryUserContent({
+			name: 'name',
+			location: 'tokyo',
+			description: 'description',
+		}, Array.from({ length: 1000 }, (_, i) => `note ${i} ${'x'.repeat(500)}`), 10_000);
+
+		expect(result.userContent.length).toBeLessThanOrEqual(10_000);
+		expect(result.includedNoteCount).toBeLessThan(1000);
+		expect(result.omittedNoteCount).toBe(1000 - result.includedNoteCount);
+		expect(result.userContent).toContain('省略');
+	});
+
+	it('truncates individual long notes before packing them', () => {
+		const result = buildProfileSummaryUserContent({
+			name: null,
+			location: null,
+			description: null,
+		}, ['x'.repeat(3000)], 5000);
+
+		expect(result.truncatedNoteCount).toBe(1);
+		expect(result.includedNoteCount).toBe(1);
+		expect(result.userContent).toContain('…');
+	});
+
+	it('truncates unicode text without splitting surrogate pairs', () => {
+		const result = truncateTextByChars('😀😀😀', 2);
+		expect(result.truncated).toBe(true);
+		expect(Array.from(result.text)).toEqual(['😀', '…']);
+	});
+});
+
+describe('post review response parser', () => {
+	it('parses the JSON response and normalizes optional fields', () => {
+		const parsed = parsePostReviewResponse(JSON.stringify({
+			summary: '全体的に問題ありません',
+			suggestions: ['冒頭を短くすると読みやすくなります'],
+			cw: { needed: true, reason: 'ネタバレを含みます', suggestion: '映画のネタバレ' },
+			altTexts: [{ fileIndex: 1, alt: '机の上の白い猫' }],
+		}));
+
+		expect(parsed).toEqual({
+			summary: '全体的に問題ありません',
+			suggestions: ['冒頭を短くすると読みやすくなります'],
+			cw: { needed: true, reason: 'ネタバレを含みます', suggestion: '映画のネタバレ' },
+			altTexts: [{ fileIndex: 1, alt: '机の上の白い猫' }],
+		});
+	});
+
+	it('rejects invalid JSON and invalid file indexes', () => {
+		expect(parsePostReviewResponse('not json')).toBeNull();
+		expect(parsePostReviewResponse('{"altTexts":[{"fileIndex":0,"alt":"bad"},{"fileIndex":2,"alt":"ok"}]}')?.altTexts).toEqual([
+			{ fileIndex: 2, alt: 'ok' },
+		]);
+	});
+});
+
+describe('LLM context input budgeting', () => {
+	it('reads provider context window fields and keeps server schema headroom', () => {
+		expect(detectContextWindow({ id: 'model', context_window: 131072 })).toBe(131072);
+		expect(detectContextWindow({ id: 'model', maxContextLength: '262144' })).toBe(262144);
+		expect(inputCharBudgetFromContextWindow(131072)).toBe(98304);
+		expect(inputCharBudgetFromContextWindow(1048576)).toBe(128000);
+		expect(inputCharBudgetFromContextWindow(undefined)).toBe(96000);
+	});
+
+	it('keeps context metadata in normalized model info', () => {
+		expect(toModelInfos([{ id: 'server-model', context_window: 262144, isServerModel: true }])).toEqual([
+			{ id: 'server-model', imageInput: 'unknown', detectedBy: 'name', contextWindow: 262144, isServerModel: true },
+		]);
+	});
+});
+
+describe('notification digest preparation', () => {
+	const baseNotification = {
+		id: 'notification1',
+		createdAt: '2025-01-02T03:04:00.000Z',
+		type: 'mention',
+		user: { username: 'alice', host: null },
+	};
+
+	it('omits direct and local-only notes entirely, and omits followers-only bodies', () => {
+		const prepared = prepareNotificationsForDigest([
+			{
+				...baseNotification,
+				id: 'direct',
+				note: { id: 'direct-note', visibility: 'specified', text: 'secret' },
+			},
+			{
+				...baseNotification,
+				id: 'local',
+				note: { id: 'local-note', visibility: 'public', localOnly: true, text: 'local secret' },
+			},
+			{
+				...baseNotification,
+				id: 'followers',
+				note: { id: 'followers-note', visibility: 'followers', text: 'followers secret' },
+			},
+			{
+				...baseNotification,
+				id: 'public',
+				note: { id: 'public-note', visibility: 'public', text: 'public text' },
+			},
+		] as never[]);
+
+		expect(prepared.count).toBe(2);
+		expect(prepared.promptInput).not.toContain('secret');
+		expect(prepared.promptInput).toContain('(followers-only content omitted)');
+		expect(prepared.promptInput).toContain('public text');
+		expect(prepared.refMap.get('n2')).toBe('public-note');
+	});
+});

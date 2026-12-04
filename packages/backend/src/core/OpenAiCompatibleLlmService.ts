@@ -36,6 +36,13 @@ export interface OpenAiCompatibleLlmModelHints {
 	type?: unknown;
 	architecture?: unknown;
 	capabilities?: unknown;
+	context_window?: unknown;
+	contextWindow?: unknown;
+	max_context_length?: unknown;
+	maxContextLength?: unknown;
+	context_length?: unknown;
+	contextLength?: unknown;
+	isServerModel?: boolean;
 }
 
 function resolveOpenAiCompatibleBaseURL(
@@ -64,7 +71,20 @@ function pickModelHints(model: unknown): OpenAiCompatibleLlmModelHints | null {
 	const record = model as Record<string, unknown>;
 	if (typeof record.id !== 'string') return null;
 	const hints: OpenAiCompatibleLlmModelHints = { id: record.id };
-	for (const key of ['input_modalities', 'inputModalities', 'modality', 'type', 'architecture', 'capabilities'] as const) {
+	for (const key of [
+		'input_modalities',
+		'inputModalities',
+		'modality',
+		'type',
+		'architecture',
+		'capabilities',
+		'context_window',
+		'contextWindow',
+		'max_context_length',
+		'maxContextLength',
+		'context_length',
+		'contextLength',
+	] as const) {
 		if (key in record) {
 			(hints as unknown as Record<string, unknown>)[key] = record[key];
 		}

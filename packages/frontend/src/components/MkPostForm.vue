@@ -160,6 +160,8 @@ import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
 import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
 import { transformTextWithLLM } from '@/utility/tempura-script/text-transformations.js';
+import { reviewPostDraft } from '@/utility/tempura-script/post-review.js';
+import { displayLlmError } from '@/utils/errorHandler.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
@@ -407,11 +409,56 @@ const bottomItemActionDef: PostFormFooterActionRegistry = reactive({
 			});
 		},
 	},
+	postReview: {
+		hide: computed(() => !($i.policies.canUseGeminiLLMAPI || openaiToken.value)),
+		action: reviewDraftWithLLM,
+	},
 	deliveryTargets: {
 		active: deliveryTargets,
 		action: openDeliveryTargetsDialog,
 	},
 });
+
+async function reviewDraftWithLLM() {
+	if (text.value.trim() === '' && files.value.length === 0) {
+		os.alert({ type: 'error', text: i18n.ts._llm._error.noteMissing });
+		return;
+	}
+
+	const done = os.waiting();
+	try {
+		const review = await reviewPostDraft({
+			text: text.value,
+			cw: useCw.value ? cw.value : null,
+			files: files.value,
+		});
+		done({ success: true });
+		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
+			review,
+			files: files.value,
+		}, {
+			applyCw: (value: string) => {
+				useCw.value = true;
+				cw.value = value;
+			},
+			applyAlt: (fileIndex: number, value: string) => {
+				const file = files.value[fileIndex - 1];
+				if (file == null) return;
+				misskeyApi('drive/files/update', {
+					fileId: file.id,
+					comment: value,
+				}).then(() => {
+					file.comment = value;
+					os.toast(i18n.ts._llm.altTextApplied);
+				});
+			},
+			closed: () => dispose(),
+		});
+	} catch (error) {
+		done();
+		displayLlmError(error as Error, i18n.ts._llm._error.postReview);
+	}
+}
 
 watch(text, () => {
 	checkMissingMention();

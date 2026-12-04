@@ -50,6 +50,10 @@ export const bottomItemDef = {
 		title: i18n.ts._llm.notesTransformation,
 		icon: 'ti ti-notes',
 	},
+	postReview: {
+		title: i18n.ts._llm.postReview,
+		icon: 'ti ti-sparkles',
+	},
 	deliveryTargets: {
 		title: i18n.ts._deliveryTargetControl.deliveryTargetControl,
 		icon: 'ti-server-2',
