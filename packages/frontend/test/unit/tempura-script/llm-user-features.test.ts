@@ -81,6 +81,7 @@ describe('LLM context input budgeting', () => {
 		expect(detectContextWindow({ id: 'model', maxContextLength: '262144' })).toBe(262144);
 		expect(inputCharBudgetFromContextWindow(131072)).toBe(98304);
 		expect(inputCharBudgetFromContextWindow(1048576)).toBe(128000);
+		expect(inputCharBudgetFromContextWindow(1048576, 768000)).toBe(768000);
 		expect(inputCharBudgetFromContextWindow(undefined)).toBe(96000);
 	});
 
@@ -127,6 +128,9 @@ describe('notification digest preparation', () => {
 		expect(prepared.promptInput).not.toContain('secret');
 		expect(prepared.promptInput).toContain('(followers-only content omitted)');
 		expect(prepared.promptInput).toContain('public text');
-		expect(prepared.refMap.get('n2')).toBe('public-note');
+		expect(prepared.refMap.get('n2')).toMatchObject({
+			noteId: 'public-note',
+			username: '@alice',
+		});
 	});
 });

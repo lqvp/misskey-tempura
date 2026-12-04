@@ -35,8 +35,10 @@ export interface LLMModelInfo {
 
 /** コンテキスト長が不明なモデルに使う保守的な入力文字数予算 */
 export const FALLBACK_LLM_INPUT_CHAR_BUDGET = 96_000;
-/** notes/llm-gen の text 上限 (131072) を超えないよう残す上限 */
+/** notes/llm-gen の text 上限 (131072) を超えないよう残すサーバー提供モードの上限 */
 export const MAX_LLM_INPUT_CHAR_BUDGET = 128_000;
+/** ユーザー自身のキーで呼ぶ直指定モードの上限。1M context モデルでは約 73% まで使う */
+export const MAX_DIRECT_LLM_INPUT_CHAR_BUDGET = 768_000;
 const MIN_LLM_INPUT_CHAR_BUDGET = 4_096;
 
 /**
@@ -139,9 +141,9 @@ export function detectContextWindow(model: { id?: string; [key: string]: unknown
  * 「コンテキストの 75% をそのまま文字数の上限」とする保守的な換算にしている。
  * 応答・システムプロンプト・JSON 制御文の余白を残すため 100% は使わない。
  */
-export function inputCharBudgetFromContextWindow(contextWindow: number | undefined): number {
+export function inputCharBudgetFromContextWindow(contextWindow: number | undefined, maxBudget = MAX_LLM_INPUT_CHAR_BUDGET): number {
 	if (contextWindow == null) return FALLBACK_LLM_INPUT_CHAR_BUDGET;
-	return Math.min(MAX_LLM_INPUT_CHAR_BUDGET, Math.max(MIN_LLM_INPUT_CHAR_BUDGET, Math.floor(contextWindow * 0.75)));
+	return Math.min(maxBudget, Math.max(MIN_LLM_INPUT_CHAR_BUDGET, Math.floor(contextWindow * 0.75)));
 }
 
 export function toModelInfos(data: unknown[] | undefined): LLMModelInfo[] {
@@ -339,11 +341,15 @@ export async function resolveCurrentInputCharBudget(): Promise<number> {
 		infos = await fetchAvailableModels();
 	}
 
-	const selected = isServerLLMPreferred()
+	const useServerApi = isServerLLMPreferred();
+	const selected = useServerApi
 		? infos.find((model) => model.isServerModel === true)
 		: infos.find((model) => model.id === (prefer.s.openaiModel?.trim() || 'gpt-4o-mini'));
 
-	return inputCharBudgetFromContextWindow(selected?.contextWindow);
+	return inputCharBudgetFromContextWindow(
+		selected?.contextWindow,
+		useServerApi ? MAX_LLM_INPUT_CHAR_BUDGET : MAX_DIRECT_LLM_INPUT_CHAR_BUDGET,
+	);
 }
 
 /**

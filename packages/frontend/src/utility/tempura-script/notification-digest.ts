@@ -8,7 +8,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { parseTlDigestResponse } from '@/utility/tempura-script/tl-digest/parser.js';
-import type { ParsedTlDigest } from '@/utility/tempura-script/tl-digest/types.js';
+import type { ParsedTlDigest, PreparedDigestNote } from '@/utility/tempura-script/tl-digest/types.js';
 
 const MAX_NOTIFICATIONS = 100;
 const MAX_TEXT_CHARS = 240;
@@ -40,11 +40,11 @@ function acct(user: unknown): string {
 
 export function prepareNotificationsForDigest(notifications: readonly Misskey.entities.Notification[]): {
 	promptInput: string;
-	refMap: Map<string, string>;
+	refMap: Map<string, PreparedDigestNote>;
 	count: number;
 } {
 	const lines: string[] = [];
-	const refMap = new Map<string, string>();
+	const refMap = new Map<string, PreparedDigestNote>();
 	let index = 0;
 
 	for (const item of notifications) {
@@ -63,7 +63,6 @@ export function prepareNotificationsForDigest(notifications: readonly Misskey.en
 		if (typeof raw.reaction === 'string') parts.push(`reaction: ${raw.reaction}`);
 
 		if (note != null) {
-			if (typeof note.id === 'string') refMap.set(seqId, note.id);
 			const bodyAllowed = visibility === 'public' || visibility === 'home' || visibility === 'public_non_ltl';
 			const cw = typeof note.cw === 'string' ? note.cw : '';
 			const text = typeof note.text === 'string' ? note.text : '';
@@ -74,7 +73,18 @@ export function prepareNotificationsForDigest(notifications: readonly Misskey.en
 				parts.push('note: (followers-only content omitted)');
 			}
 		}
-		lines.push(parts.join(' '));
+		const line = parts.join(' ');
+		if (typeof note?.id === 'string') {
+			refMap.set(seqId, {
+				seqId,
+				noteId: note.id,
+				username: user,
+				createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
+				line,
+				renoteCount: 0,
+			});
+		}
+		lines.push(line);
 	}
 
 	return { promptInput: lines.join('\n'), refMap, count: lines.length };
