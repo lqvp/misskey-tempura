@@ -93,6 +93,8 @@ type Source = {
 
 	allowedPrivateNetworks?: string[];
 
+	contentSecurityPolicy?: string;
+
 	maxFileSize?: number;
 	multipartTempDir?: string;
 
@@ -183,6 +185,7 @@ export type Config = {
 	proxySmtp: string | undefined;
 	proxyBypassHosts: string[] | undefined;
 	allowedPrivateNetworks: string[] | undefined;
+	contentSecurityPolicy: string | undefined;
 	maxFileSize: number;
 	multipartTempDir: string;
 	clusterLimit: number | undefined;
@@ -349,6 +352,7 @@ export function loadConfig(): Config {
 		proxySmtp: config.proxySmtp,
 		proxyBypassHosts: config.proxyBypassHosts,
 		allowedPrivateNetworks: config.allowedPrivateNetworks,
+		contentSecurityPolicy: config.contentSecurityPolicy,
 		maxFileSize: config.maxFileSize ?? 262144000,
 		multipartTempDir: config.multipartTempDir ?? resolve(rootDir, '.data'),
 		clusterLimit: config.clusterLimit,

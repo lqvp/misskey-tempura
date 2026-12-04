@@ -42,7 +42,7 @@ export function ErrorPage(props: {
 					</svg>
 					<h1 data-i18n="title">Failed to initialize Misskey</h1>
 
-					<button class="button-big" onclick="location.reload();">
+					<button class="button-big" id="reload">
 						<span class="button-label-big" data-i18n="reload">Reload</span>
 					</button>
 
