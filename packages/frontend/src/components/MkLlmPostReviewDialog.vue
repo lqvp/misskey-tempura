@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.altBody">
 						<div :class="$style.fileName">{{ fileFor(alt.fileIndex)?.name ?? `#${alt.fileIndex}` }}</div>
 						<div :class="$style.text">{{ alt.alt }}</div>
-						<MkButton small @click="applyAlt(alt)">{{ i18n.ts._llm.applyAltText }}</MkButton>
+						<MkButton v-if="fileFor(alt.fileIndex)" small @click="applyAlt(alt)">{{ i18n.ts._llm.applyAltText }}</MkButton>
 					</div>
 				</div>
 			</section>

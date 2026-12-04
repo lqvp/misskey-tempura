@@ -73,22 +73,26 @@ function setFilter(ev: PointerEvent) {
 
 async function openNotificationDigest() {
 	const waitingState: { done?: ReturnType<typeof os.waiting> } = {};
+	let digest: Awaited<ReturnType<typeof generateNotificationDigest>>;
 	try {
-		const digest = await generateNotificationDigest({
+		digest = await generateNotificationDigest({
 			beforeSend: (_destination, sending) => {
 				if (sending) waitingState.done ??= os.waiting();
 			},
 		});
-		waitingState.done?.({ success: true });
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkNotificationDigestDialog.vue').then(x => x.default), {
-			digest,
-		}, {
-			closed: () => dispose(),
-		});
 	} catch (error) {
 		waitingState.done?.();
 		displayLlmError(error as Error, i18n.ts._llm._error.notificationDigest);
+		return;
 	}
+
+	waitingState.done?.({ success: true });
+	// 読込失敗は popupAsyncWithDialog が通知するため、ここでは重複表示しない
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkNotificationDigestDialog.vue').then(x => x.default), {
+		digest,
+	}, {
+		closed: () => dispose(),
+	}).catch(() => ({ dispose: () => {} }));
 }
 
 const headerActions = computed<PageHeaderItem[]>(() => ([tab.value === 'all' ? {

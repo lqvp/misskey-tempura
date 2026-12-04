@@ -69,6 +69,7 @@ describe('post review response parser', () => {
 
 	it('rejects invalid JSON and invalid file indexes', () => {
 		expect(parsePostReviewResponse('not json')).toBeNull();
+		expect(parsePostReviewResponse('{}')).toBeNull();
 		expect(parsePostReviewResponse('{"altTexts":[{"fileIndex":0,"alt":"bad"},{"fileIndex":2,"alt":"ok"}]}')?.altTexts).toEqual([
 			{ fileIndex: 2, alt: 'ok' },
 		]);

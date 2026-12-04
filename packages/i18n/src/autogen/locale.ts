@@ -15994,17 +15994,21 @@ export interface Locale extends ILocale {
          */
         "applyCw": string;
         /**
-         * 画像のalt文本
+         * 画像の代替テキスト
          */
         "postReviewAltTexts": string;
         /**
-         * alt文本を適用
+         * 代替テキストを適用
          */
         "applyAltText": string;
         /**
-         * alt文本を適用しました
+         * 代替テキストを適用しました
          */
         "altTextApplied": string;
+        /**
+         * 代替テキストの保存に失敗しました。時間をおいて再試行してください。
+         */
+        "altTextApplyFailed": string;
         /**
          * 投稿前に気になる点は見つかりませんでした。
          */

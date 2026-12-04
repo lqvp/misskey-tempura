@@ -439,8 +439,9 @@ async function reviewDraftWithLLM() {
 	}
 
 	const waitingState: { done?: ReturnType<typeof os.waiting> } = {};
+	let review: Awaited<ReturnType<typeof reviewPostDraft>>;
 	try {
-		const review = await reviewPostDraft({
+		review = await reviewPostDraft({
 			text: text.value,
 			cw: useCw.value ? cw.value : null,
 			files: files.value,
@@ -448,32 +449,37 @@ async function reviewDraftWithLLM() {
 				if (sending) waitingState.done ??= os.waiting();
 			},
 		});
-		waitingState.done?.({ success: true });
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
-			review,
-			files: files.value,
-		}, {
-			applyCw: (value: string) => {
-				useCw.value = true;
-				cw.value = value;
-			},
-			applyAlt: (fileIndex: number, value: string) => {
-				const file = files.value[fileIndex - 1];
-				if (file == null) return;
-				misskeyApi('drive/files/update', {
-					fileId: file.id,
-					comment: value,
-				}).then(() => {
-					file.comment = value;
-					os.toast(i18n.ts._llm.altTextApplied);
-				});
-			},
-			closed: () => dispose(),
-		});
 	} catch (error) {
 		waitingState.done?.();
 		displayLlmError(error as Error, i18n.ts._llm._error.postReview);
+		return;
 	}
+
+	waitingState.done?.({ success: true });
+	// 読込失敗は popupAsyncWithDialog が通知するため、ここでは重複表示しない
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
+		review,
+		files: files.value,
+	}, {
+		applyCw: (value: string) => {
+			useCw.value = true;
+			cw.value = value;
+		},
+		applyAlt: (fileIndex: number, value: string) => {
+			const file = files.value[fileIndex - 1];
+			if (file == null) return;
+			misskeyApi('drive/files/update', {
+				fileId: file.id,
+				comment: value,
+			}).then(() => {
+				file.comment = value;
+				os.toast(i18n.ts._llm.altTextApplied);
+			}).catch(() => {
+				os.alert({ type: 'error', text: i18n.ts._llm.altTextApplyFailed });
+			});
+		},
+		closed: () => dispose(),
+	}).catch(() => ({ dispose: () => {} }));
 }
 
 watch(text, () => {

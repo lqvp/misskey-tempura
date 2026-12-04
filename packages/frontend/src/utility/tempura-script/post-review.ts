@@ -7,9 +7,6 @@ import * as Misskey from 'misskey-js';
 import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
 import type { GenerateLLMOptions } from '@/utility/tempura-script/llm.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
-import { effectiveImageInputSupport } from '@/utility/tempura-script/llm/model-cache.js';
-import { isLLMMediaEnabled, isServerLLMPreferred } from '@/utility/tempura-script/llm/preferences.js';
-import { prefer } from '@/preferences.js';
 
 export interface PostReviewAltText {
 	fileIndex: number;
@@ -51,7 +48,7 @@ function extractJsonObject(text: string): Record<string, unknown> | null {
 
 export function parsePostReviewResponse(text: string): PostReviewResult | null {
 	const root = extractJsonObject(text);
-	if (root == null) return null;
+	if (root == null || !['summary', 'suggestions', 'cw', 'altTexts'].some((key) => key in root)) return null;
 	const cw = asRecord(root.cw);
 	const altTexts = Array.isArray(root.altTexts)
 		? root.altTexts.flatMap((item): PostReviewAltText[] => {
@@ -127,14 +124,12 @@ export function buildPostReviewUserContent(args: {
 	].join('\n');
 }
 
-export function buildPostReviewSystemInstruction(mediaWillBeSent: boolean): string {
+export function buildPostReviewSystemInstruction(): string {
 	return [
 		'You are a pre-post review assistant for a microblogging draft.',
 		'Review the draft text and attached images. Do not rewrite the whole post unless a small concrete improvement is needed.',
 		'Check: unclear or risky wording, missing content warning, missing image alt text, and whether the post is understandable.',
-		mediaWillBeSent
-			? 'For altTexts, write concise Japanese alt text for images that do not already have useful alt text. Use the fileIndex from the input. Do not invent details that are not visible.'
-			: 'Image content is not attached to this request because media transmission is disabled or unsupported. Return an empty altTexts array rather than guessing from file names.',
+		'For altTexts, write concise Japanese alt text only for images whose content is actually attached to this request and visible to you. Use the fileIndex from the input. If no image content is attached or an image cannot be seen, return an empty altTexts array rather than guessing from file names.',
 		'Set cw.needed=true only when a content warning is genuinely useful (sensitive imagery, spoilers, violence, sexual content, flashing imagery, heavy topics, or similar).',
 		'Respond ONLY with a valid JSON object in this exact schema, without markdown fences:',
 		'{"summary":"one sentence overall assessment","suggestions":["short concrete suggestion"],"cw":{"needed":false,"reason":"","suggestion":""},"altTexts":[{"fileIndex":1,"alt":"concise alt text"}]}',
@@ -148,9 +143,6 @@ export async function reviewPostDraft(args: {
 	files: Misskey.entities.DriveFile[];
 	beforeSend?: GenerateLLMOptions['beforeSend'];
 }): Promise<PostReviewResult> {
-	const mediaWillBeSent = isLLMMediaEnabled() && (
-		isServerLLMPreferred() || effectiveImageInputSupport(prefer.s.openaiModel?.trim() || 'gpt-4o-mini') !== 'unsupported'
-	);
 	const mediaFiles = selectPostReviewMediaFiles(args.files);
 	if (!hasPostReviewableContent(args)) {
 		throw new Error('no reviewable post content');
@@ -162,7 +154,7 @@ export async function reviewPostDraft(args: {
 			cw: args.cw,
 			files: mediaFiles,
 		}),
-		systemInstruction: buildPostReviewSystemInstruction(mediaWillBeSent),
+		systemInstruction: buildPostReviewSystemInstruction(),
 		files: mediaFiles.map(({ file }) => file),
 		beforeSend: args.beforeSend,
 	});

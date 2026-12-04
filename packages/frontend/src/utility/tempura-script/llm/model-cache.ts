@@ -337,7 +337,22 @@ export async function fetchAvailableModels(): Promise<LLMModelInfo[]> {
 export async function resolveCurrentInputCharBudget(): Promise<number> {
 	let infos = cachedModelInfosForCurrentEndpoint();
 	if (infos.length === 0) {
-		infos = await fetchAvailableModels();
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const endpointBeforeFetch = currentModelListEndpoint();
+			const useServerApiBeforeFetch = isServerLLMPreferred();
+			const fetched = await fetchAvailableModels();
+
+			if (endpointBeforeFetch === currentModelListEndpoint() && useServerApiBeforeFetch === isServerLLMPreferred()) {
+				infos = fetched;
+				break;
+			}
+
+			// 取得中に接続先が変わった場合、古い接続先のコンテキスト長で予算を決めない。
+			// 既に新しい接続先の一覧があればそれを使い、なければ現在の接続先で取り直す。
+			infos = cachedModelInfosForCurrentEndpoint();
+			if (infos.length > 0) break;
+			if (attempt === 2) throw new Error('LLM endpoint changed while fetching models');
+		}
 	}
 
 	const useServerApi = isServerLLMPreferred();
