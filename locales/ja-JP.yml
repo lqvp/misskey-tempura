@@ -1779,6 +1779,8 @@ _llmUsage:
     profile-summary: "プロフィール要約"
     text-transform: "テキスト変換"
     tl-digest: "タイムラインダイジェスト"
+    post-review: "投稿前レビュー"
+    notification-digest: "通知ダイジェスト"
     other: "その他"
 
 _delivery:
@@ -4220,6 +4222,8 @@ _llm:
     responseParse: "LLM API応答の解析に失敗しました。"
     noteSummarization: "ノートの要約に失敗しました。"
     noteSummaryFetch: "要約の取得に失敗しました。"
+    postReview: "投稿前レビューの取得に失敗しました。"
+    notificationDigest: "通知ダイジェストの取得に失敗しました。"
   title: "LLM設定"
   useGeminiLLMAPI: "サーバーのLLM APIを使用"
   useGeminiLLMAPIDescription: "サーバーが提供するOpenAI互換APIを使用して、LLMを実行します。"
@@ -4265,6 +4269,17 @@ _llm:
   openaiTemperatureLabel: "Temperature"
   openaiTemperatureCaption: "生成のランダム性 (0.0〜2.0)。要約には低め (0〜0.3) が向きます。空欄の場合はプロバイダの既定値を使います。サーバー提供モードでは無効です。"
   modelImageUnsupported: "このモデルは画像入力に非対応です。メディア付きノートではテキストのみが送られます。"
+  postReview: "投稿前レビュー"
+  postReviewSuggestions: "改善提案"
+  postReviewCw: "CWの提案"
+  applyCw: "CWを適用"
+  postReviewAltTexts: "画像の代替テキスト"
+  applyAltText: "代替テキストを適用"
+  altTextApplied: "代替テキストを適用しました"
+  altTextApplyFailed: "代替テキストの保存に失敗しました。時間をおいて再試行してください。"
+  postReviewNoIssues: "投稿前に気になる点は見つかりませんでした。"
+  notificationDigest: "通知ダイジェスト"
+  notificationDigestEmpty: "重要な通知は見つかりませんでした。"
 
 _noteSearch:
   enhanceSearch: "検索強化"

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 	resize: vi.fn(),
 	animated: vi.fn(),
 	close: vi.fn(),
+	uploadFile: vi.fn(),
 	settings: {
 		keepOriginalFilename: true,
 		defaultImageCompressionLevel: 1,
@@ -25,7 +26,7 @@ vi.mock('is-file-animated', () => ({ default: mocks.animated }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: mocks.settings } }));
 vi.mock('@/i.js', () => ({ ensureSignin: () => ({ policies: { watermarkAvailable: false } }) }));
 vi.mock('@/os.js', () => ({}));
-vi.mock('@/utility/drive.js', () => ({ uploadFile: vi.fn(), UploadAbortedError: class extends Error {} }));
+vi.mock('@/utility/drive.js', () => ({ uploadFile: mocks.uploadFile, UploadAbortedError: class extends Error {} }));
 vi.mock('@/utility/isWebpSupported.js', () => ({ isWebpSupported: () => true }));
 
 let app: App;
@@ -100,5 +101,49 @@ describe('uploader image preprocessing', () => {
 		expect(log).toHaveBeenCalledWith('Failed to resize image', error);
 		expect(item.preprocessedFile).toBe(file);
 		expect(mocks.close).toHaveBeenCalled();
+	});
+
+	test('waits for preprocessing before uploading the processed file', async () => {
+		let finishResize!: (blob: Blob) => void;
+		mocks.resize.mockImplementationOnce(() => new Promise<Blob>((resolve) => {
+			finishResize = resolve;
+		}));
+		mocks.uploadFile.mockImplementation(() => ({
+			filePromise: Promise.resolve({ id: 'uploaded' }),
+			abort: vi.fn(),
+		}));
+
+		uploader.addFiles([new File(['x'.repeat(100)], 'photo.png', { type: 'image/png' })]);
+		await vi.waitFor(() => expect(mocks.resize).toHaveBeenCalled());
+
+		const uploadPromise = uploader.upload();
+		expect(mocks.uploadFile).not.toHaveBeenCalled();
+
+		finishResize(new Blob(['small'], { type: 'image/webp' }));
+		await uploadPromise;
+
+		expect(mocks.uploadFile).toHaveBeenCalledTimes(1);
+		expect(mocks.uploadFile.mock.calls[0][0]).toBeInstanceOf(Blob);
+	});
+
+	test('does not upload when preprocessing is aborted while upload waits', async () => {
+		let finishResize!: (blob: Blob) => void;
+		mocks.resize.mockImplementationOnce(() => new Promise<Blob>((resolve) => {
+			finishResize = resolve;
+		}));
+		mocks.uploadFile.mockImplementation(() => ({
+			filePromise: Promise.resolve({ id: 'uploaded' }),
+			abort: vi.fn(),
+		}));
+
+		uploader.addFiles([new File(['x'.repeat(100)], 'photo.png', { type: 'image/png' })]);
+		await vi.waitFor(() => expect(mocks.resize).toHaveBeenCalled());
+
+		const uploadPromise = uploader.upload();
+		uploader.abortAll();
+		finishResize(new Blob(['small'], { type: 'image/webp' }));
+		await uploadPromise;
+
+		expect(mocks.uploadFile).not.toHaveBeenCalled();
 	});
 });

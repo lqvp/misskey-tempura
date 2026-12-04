@@ -65,8 +65,10 @@ describe('reaction visibility after user relation changes', () => {
 		const changed = vi.fn();
 		globalEvents.on('userRelationsChanged', changed);
 		try {
-			vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'DENIED' } }), { status: 400 })));
-			await expect(misskeyApi(endpoint, { userId: 'reactor' })).rejects.toEqual({ code: 'DENIED' });
+			vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+				error: { code: 'DENIED', message: 'Denied', id: 'test-error', kind: 'client' },
+			}), { status: 400 })));
+			await expect(misskeyApi(endpoint, { userId: 'reactor' })).rejects.toMatchObject({ code: 'DENIED' });
 			expect(changed).not.toHaveBeenCalled();
 		} finally {
 			globalEvents.off('userRelationsChanged', changed);

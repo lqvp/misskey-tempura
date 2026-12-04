@@ -7039,6 +7039,14 @@ export interface Locale extends ILocale {
              */
             "tl-digest": string;
             /**
+             * 投稿前レビュー
+             */
+            "post-review": string;
+            /**
+             * 通知ダイジェスト
+             */
+            "notification-digest": string;
+            /**
              * その他
              */
             "other": string;
@@ -15782,6 +15790,14 @@ export interface Locale extends ILocale {
              * 要約の取得に失敗しました。
              */
             "noteSummaryFetch": string;
+            /**
+             * 投稿前レビューの取得に失敗しました。
+             */
+            "postReview": string;
+            /**
+             * 通知ダイジェストの取得に失敗しました。
+             */
+            "notificationDigest": string;
         };
         /**
          * LLM設定
@@ -15961,6 +15977,50 @@ export interface Locale extends ILocale {
          * このモデルは画像入力に非対応です。メディア付きノートではテキストのみが送られます。
          */
         "modelImageUnsupported": string;
+        /**
+         * 投稿前レビュー
+         */
+        "postReview": string;
+        /**
+         * 改善提案
+         */
+        "postReviewSuggestions": string;
+        /**
+         * CWの提案
+         */
+        "postReviewCw": string;
+        /**
+         * CWを適用
+         */
+        "applyCw": string;
+        /**
+         * 画像の代替テキスト
+         */
+        "postReviewAltTexts": string;
+        /**
+         * 代替テキストを適用
+         */
+        "applyAltText": string;
+        /**
+         * 代替テキストを適用しました
+         */
+        "altTextApplied": string;
+        /**
+         * 代替テキストの保存に失敗しました。時間をおいて再試行してください。
+         */
+        "altTextApplyFailed": string;
+        /**
+         * 投稿前に気になる点は見つかりませんでした。
+         */
+        "postReviewNoIssues": string;
+        /**
+         * 通知ダイジェスト
+         */
+        "notificationDigest": string;
+        /**
+         * 重要な通知は見つかりませんでした。
+         */
+        "notificationDigestEmpty": string;
     };
     "_noteSearch": {
         /**
