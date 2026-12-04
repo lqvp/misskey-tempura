@@ -13,7 +13,7 @@ vi.mock('@/utility/tempura-script/llm.js', () => ({
 }));
 
 import { buildProfileSummaryUserContent, truncateTextByChars } from '@/utility/tempura-script/profile-summary-input.js';
-import { buildPostReviewUserContent, parsePostReviewResponse, selectPostReviewMediaFiles } from '@/utility/tempura-script/post-review.js';
+import { buildPostReviewUserContent, hasPostReviewableContent, parsePostReviewResponse, selectPostReviewMediaFiles } from '@/utility/tempura-script/post-review.js';
 import { prepareNotificationsForDigest } from '@/utility/tempura-script/notification-digest.js';
 import { detectContextWindow, inputCharBudgetFromContextWindow, toModelInfos } from '@/utility/tempura-script/llm/model-cache.js';
 
@@ -93,6 +93,26 @@ describe('post review response parser', () => {
 		expect(content).toContain('- fileIndex: 5');
 		expect(content).not.toContain('fifth.png');
 		expect(content).not.toContain('animation.gif');
+	});
+
+	it('does not treat GIF-only or video-only silent drafts as reviewable', () => {
+		const file = (name: string, type: string) => ({ name, type, isSensitive: false, comment: null }) as never;
+
+		expect(hasPostReviewableContent({
+			text: '',
+			cw: null,
+			files: [file('animation.gif', 'image/gif'), file('video.mp4', 'video/mp4')],
+		})).toBe(false);
+		expect(hasPostReviewableContent({
+			text: '',
+			cw: ' spoiler ',
+			files: [file('animation.gif', 'image/gif')],
+		})).toBe(true);
+		expect(hasPostReviewableContent({
+			text: '',
+			cw: null,
+			files: [file('image.png', 'image/png')],
+		})).toBe(true);
 	});
 });
 

@@ -160,7 +160,7 @@ import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
 import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
 import { transformTextWithLLM } from '@/utility/tempura-script/text-transformations.js';
-import { reviewPostDraft } from '@/utility/tempura-script/post-review.js';
+import { hasPostReviewableContent, reviewPostDraft } from '@/utility/tempura-script/post-review.js';
 import { displayLlmError } from '@/utils/errorHandler.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
@@ -429,7 +429,11 @@ async function reviewDraftWithLLM() {
 		}
 	}
 
-	if (text.value.trim() === '' && files.value.length === 0) {
+	if (!hasPostReviewableContent({
+		text: text.value,
+		cw: useCw.value ? cw.value : null,
+		files: files.value,
+	})) {
 		os.alert({ type: 'error', text: i18n.ts._llm._error.noteMissing });
 		return;
 	}

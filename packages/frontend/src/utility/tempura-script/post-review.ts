@@ -93,6 +93,16 @@ export function selectPostReviewMediaFiles(files: readonly Misskey.entities.Driv
 	}).slice(0, 4);
 }
 
+export function hasPostReviewableContent(args: {
+	text: string;
+	cw: string | null;
+	files: readonly Misskey.entities.DriveFile[];
+}): boolean {
+	return args.text.trim() !== '' ||
+		(args.cw?.trim() ?? '') !== '' ||
+		selectPostReviewMediaFiles(args.files).length > 0;
+}
+
 export function buildPostReviewUserContent(args: {
 	text: string;
 	cw: string | null;
@@ -142,6 +152,9 @@ export async function reviewPostDraft(args: {
 		isServerLLMPreferred() || effectiveImageInputSupport(prefer.s.openaiModel?.trim() || 'gpt-4o-mini') !== 'unsupported'
 	);
 	const mediaFiles = selectPostReviewMediaFiles(args.files);
+	if (!hasPostReviewableContent(args)) {
+		throw new Error('no reviewable post content');
+	}
 	const response = await generateLLMResponse({
 		usagePurpose: 'post-review',
 		userContent: buildPostReviewUserContent({
