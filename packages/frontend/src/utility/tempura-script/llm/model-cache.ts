@@ -29,6 +29,8 @@ export interface LLMModelInfo {
 	detectedBy?: 'field' | 'name';
 	/** /models が返すコンテキスト長 (トークン数)。不明なら undefined */
 	contextWindow?: number;
+	/** reasoning/effort 系パラメータ対応のヒント。不明なら unknown */
+	reasoningSupport?: 'supported' | 'unsupported' | 'unknown';
 	/** サーバー提供モードでサーバー設定のモデルなら true */
 	isServerModel?: boolean;
 }
@@ -114,6 +116,34 @@ export function detectImageInputSupport(model: { id?: string; [key: string]: unk
 	return 'unknown';
 }
 
+/**
+ * reasoning/effort 系パラメータ対応のヒントを読む。
+ *
+ * OpenAI 互換 API には対応パラメータを返す標準がないため、明示的な
+ * `capabilities.reasoning` や `supported_parameters` の記載がある場合だけ
+ * supported/unsupported にし、それ以外は unknown にする。
+ */
+export function detectReasoningSupport(model: { id?: string; [key: string]: unknown }): 'supported' | 'unsupported' | 'unknown' {
+	const record = model as Record<string, unknown>;
+	const caps = record['capabilities'];
+	if (Array.isArray(caps)) {
+		if (caps.includes('reasoning')) return 'supported';
+	}
+	if (caps != null && typeof caps === 'object') {
+		const reasoning = (caps as Record<string, unknown>)['reasoning'];
+		if (typeof reasoning === 'boolean') return reasoning ? 'supported' : 'unsupported';
+	}
+
+	for (const key of ['supported_parameters', 'supportedParameters', 'parameters'] as const) {
+		const value = record[key];
+		if (!Array.isArray(value)) continue;
+		if (value.some(item => typeof item === 'string' && (item === 'reasoning' || item === 'reasoning_effort'))) {
+			return 'supported';
+		}
+	}
+	return 'unknown';
+}
+
 function numericContextWindow(value: unknown): number | undefined {
 	if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.floor(value);
 	if (typeof value === 'string' && value.trim() !== '') {
@@ -155,6 +185,7 @@ export function toModelInfos(data: unknown[] | undefined): LLMModelInfo[] {
 				id: m.id as string,
 				imageInput: result,
 				detectedBy: includesVisionHint(m) ? 'field' : 'name',
+				reasoningSupport: detectReasoningSupport(m),
 				...(contextWindow != null ? { contextWindow } : {}),
 				...(m['isServerModel'] === true ? { isServerModel: true as const } : {}),
 			};

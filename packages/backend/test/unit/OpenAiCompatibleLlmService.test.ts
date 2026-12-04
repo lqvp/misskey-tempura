@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
-import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
+import { OpenAiCompatibleLlmService, parseOpenAiCompatibleLlmExtraParamsJson, sanitizeOpenAiCompatibleLlmParams } from '@/core/OpenAiCompatibleLlmService.js';
 
 const SERVER_SETTINGS = {
 	serverOpenAIBaseURL: ' https://server-llm.example.com/v1/ ',
@@ -111,5 +111,26 @@ describe('OpenAiCompatibleLlmService.resolveConnection', () => {
 				baseURL: 'https://server-llm.example.com/v1',
 			},
 		});
+	});
+});
+
+describe('OpenAI-compatible extra params', () => {
+	test('parses a JSON object and rejects malformed or reserved keys', () => {
+		expect(parseOpenAiCompatibleLlmExtraParamsJson('{"response_format":{"type":"json_object"}}')).toEqual({
+			ok: true,
+			params: { response_format: { type: 'json_object' } },
+		});
+		expect(parseOpenAiCompatibleLlmExtraParamsJson('{')).toEqual({ ok: false, reason: 'invalidJson' });
+		expect(parseOpenAiCompatibleLlmExtraParamsJson('[]')).toEqual({ ok: false, reason: 'notObject' });
+		expect(parseOpenAiCompatibleLlmExtraParamsJson('{"stream":true}')).toEqual({ ok: false, reason: 'reservedKey' });
+	});
+
+	test('sanitizes reserved keys defensively before sending', () => {
+		expect(sanitizeOpenAiCompatibleLlmParams({
+			model: 'evil',
+			messages: [],
+			stream: true,
+			temperature: 0.2,
+		})).toEqual({ temperature: 0.2 });
 	});
 });

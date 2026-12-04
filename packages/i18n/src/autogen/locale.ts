@@ -15716,6 +15716,18 @@ export interface Locale extends ILocale {
              * モデル一覧の取得に失敗しました。APIキーとベースURLを保存してから再度取得してください。
              */
             "serverFetchModelsError": string;
+            /**
+             * サーバー提供モードで送信する生成パラメータです。空欄はプロバイダの既定値を使います。ユーザーのAPIキーで直接呼び出す場合には適用されません。
+             */
+            "serverOpenAIParamsDescription": string;
+            /**
+             * 追加パラメータ (JSON)
+             */
+            "serverOpenAIExtraParams": string;
+            /**
+             * JSONオブジェクトで指定したキーを Chat Completions リクエストへ追加します。同じキーはこちらが優先されます。model / messages / stream は指定できません。
+             */
+            "serverOpenAIExtraParamsDescription": string;
         };
         "_error": {
             /**
@@ -15766,6 +15778,10 @@ export interface Locale extends ILocale {
              * LLM API のレスポンスフォーマットが不正です。
              */
             "responseFormat": string;
+            /**
+             * 詳細パラメータのJSONが不正です。JSONオブジェクトであること、model / messages / stream を含まないことを確認してください。
+             */
+            "invalidAdvancedParams": string;
             /**
              * プロフィール要約の取得に失敗しました。
              */
@@ -15973,6 +15989,70 @@ export interface Locale extends ILocale {
          * 生成のランダム性 (0.0〜2.0)。要約には低め (0〜0.3) が向きます。空欄の場合はプロバイダの既定値を使います。サーバー提供モードでは無効です。
          */
         "openaiTemperatureCaption": string;
+        /**
+         * 詳細パラメータ
+         */
+        "openaiAdvancedParamsLabel": string;
+        /**
+         * ユーザーのAPIキーで直接呼び出す場合だけ送信されます。モデルが対応しないパラメータはAPIエラーになるか無視されることがあります。
+         */
+        "openaiAdvancedParamsCaption": string;
+        /**
+         * 最大出力トークン数
+         */
+        "openaiMaxTokensLabel": string;
+        /**
+         * max_tokens として送信します。空欄の場合はプロバイダの既定値を使います。
+         */
+        "openaiMaxTokensCaption": string;
+        /**
+         * Top-p
+         */
+        "openaiTopPLabel": string;
+        /**
+         * top_p として送信します。空欄の場合はプロバイダの既定値を使います。
+         */
+        "openaiTopPCaption": string;
+        /**
+         * Presence penalty
+         */
+        "openaiPresencePenaltyLabel": string;
+        /**
+         * Frequency penalty
+         */
+        "openaiFrequencyPenaltyLabel": string;
+        /**
+         * Seed
+         */
+        "openaiSeedLabel": string;
+        /**
+         * seed として送信します。対応しているモデルでは再現性が上がります。
+         */
+        "openaiSeedCaption": string;
+        /**
+         * Reasoning effort
+         */
+        "openaiReasoningEffortLabel": string;
+        /**
+         * low / medium / high などを reasoning_effort として送信します。対応値はプロバイダとモデルに依存します。
+         */
+        "openaiReasoningEffortCaption": string;
+        /**
+         * 追加パラメータ (JSON)
+         */
+        "openaiExtraParamsLabel": string;
+        /**
+         * JSONオブジェクトで指定したキーを Chat Completions リクエストへ追加します。同じキーはこちらが優先されます。model / messages / stream は指定できません。
+         */
+        "openaiExtraParamsCaption": string;
+        /**
+         * このモデルはreasoning系パラメータに対応していると判定されました。
+         */
+        "modelReasoningSupported": string;
+        /**
+         * このモデルはreasoning非対応と判定されました。設定するとAPIエラーになるか無視される可能性があります。
+         */
+        "modelReasoningUnsupported": string;
         /**
          * このモデルは画像入力に非対応です。メディア付きノートではテキストのみが送られます。
          */

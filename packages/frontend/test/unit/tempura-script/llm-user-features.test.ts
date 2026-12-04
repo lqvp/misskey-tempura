@@ -17,6 +17,7 @@ import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
 import { buildPostReviewUserContent, hasPostReviewableContent, parsePostReviewResponse, reviewPostDraft, selectPostReviewMediaFiles } from '@/utility/tempura-script/post-review.js';
 import { prepareNotificationsForDigest } from '@/utility/tempura-script/notification-digest.js';
 import { detectContextWindow, inputCharBudgetFromContextWindow, toModelInfos } from '@/utility/tempura-script/llm/model-cache.js';
+import { buildDirectLlmRequestParams, parseLlmExtraParamsJson } from '@/utility/tempura-script/llm/params.js';
 
 describe('profile summary input budgeting', () => {
 	it('caps the generated input at the requested character budget', () => {
@@ -158,8 +159,47 @@ describe('LLM context input budgeting', () => {
 
 	it('keeps context metadata in normalized model info', () => {
 		expect(toModelInfos([{ id: 'server-model', context_window: 262144, isServerModel: true }])).toEqual([
-			{ id: 'server-model', imageInput: 'unknown', detectedBy: 'name', contextWindow: 262144, isServerModel: true },
+			{ id: 'server-model', imageInput: 'unknown', detectedBy: 'name', reasoningSupport: 'unknown', contextWindow: 262144, isServerModel: true },
 		]);
+	});
+
+	it('reads reasoning support hints when providers expose them', () => {
+		expect(toModelInfos([{ id: 'reasoning-model', capabilities: { reasoning: true } }])[0].reasoningSupport).toBe('supported');
+		expect(toModelInfos([{ id: 'plain-model', capabilities: { reasoning: false } }])[0].reasoningSupport).toBe('unsupported');
+		expect(toModelInfos([{ id: 'parameter-model', supported_parameters: ['reasoning_effort'] }])[0].reasoningSupport).toBe('supported');
+	});
+});
+
+describe('direct LLM request params', () => {
+	it('builds canonical params and lets extra JSON override them', () => {
+		expect(buildDirectLlmRequestParams({
+			temperature: 0.2,
+			topP: 0.8,
+			maxTokens: 512.9,
+			presencePenalty: 0.1,
+			frequencyPenalty: -0.1,
+			seed: 42.9,
+			reasoningEffort: ' high ',
+			extraParamsJson: '{"temperature":0.7,"response_format":{"type":"json_object"}}',
+		})).toEqual({
+			ok: true,
+			params: {
+				temperature: 0.7,
+				top_p: 0.8,
+				max_tokens: 512,
+				presence_penalty: 0.1,
+				frequency_penalty: -0.1,
+				seed: 42,
+				reasoning_effort: 'high',
+				response_format: { type: 'json_object' },
+			},
+		});
+	});
+
+	it('rejects malformed or dangerous extra params', () => {
+		expect(parseLlmExtraParamsJson('{')).toEqual({ ok: false, reason: 'invalidJson' });
+		expect(parseLlmExtraParamsJson('[]')).toEqual({ ok: false, reason: 'notObject' });
+		expect(parseLlmExtraParamsJson('{"stream":true}')).toEqual({ ok: false, reason: 'reservedKey' });
 	});
 });
 

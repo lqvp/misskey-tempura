@@ -12038,6 +12038,11 @@ export interface operations {
                         serverOpenAIApiKey: string | null;
                         serverOpenAIBaseURL: string | null;
                         serverOpenAIModels: string;
+                        serverOpenAITemperature: number | null;
+                        serverOpenAIMaxTokens: number | null;
+                        serverOpenAITopP: number | null;
+                        serverOpenAIReasoningEffort: string | null;
+                        serverOpenAIExtraParams: string | null;
                         customCursorUrl: string | null;
                         customCursorPointerUrl: string | null;
                         customCursorTextUrl: string | null;
@@ -15952,6 +15957,11 @@ export interface operations {
                     serverOpenAIApiKey?: string | null;
                     serverOpenAIBaseURL?: string | null;
                     serverOpenAIModels?: string;
+                    serverOpenAITemperature?: number | null;
+                    serverOpenAIMaxTokens?: number | null;
+                    serverOpenAITopP?: number | null;
+                    serverOpenAIReasoningEffort?: string | null;
+                    serverOpenAIExtraParams?: string | null;
                     customCursorUrl?: string | null;
                     customCursorPointerUrl?: string | null;
                     customCursorTextUrl?: string | null;
