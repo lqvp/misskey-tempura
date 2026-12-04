@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { FormSaveCancel, useForm } from '@/composables/use-form.js';
 import * as Misskey from 'misskey-js';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -157,6 +157,11 @@ const fetchingModels = ref(false);
 const fetchError = ref(false);
 const modelItems = computed(() => models.value.map((m) => ({ value: m.id, label: m.id })));
 const selectedModel = computed(() => models.value.find((m) => m.id === form.state.serverOpenAIModels));
+
+watch([() => form.state.serverOpenAIApiKey, () => form.state.serverOpenAIBaseURL], () => {
+	// notes/llm-models は保存済みの接続先を使うため、接続先の編集中は以前の取得結果を表示しない
+	models.value = [];
+});
 
 async function fetchModels(): Promise<void> {
 	fetchingModels.value = true;

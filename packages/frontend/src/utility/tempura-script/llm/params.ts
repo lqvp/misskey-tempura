@@ -61,7 +61,10 @@ export function buildDirectLlmRequestParams(input: {
 
 	if (temperature != null) params.temperature = temperature;
 	if (topP != null) params.top_p = topP;
-	if (maxTokens != null && maxTokens > 0) params.max_tokens = Math.floor(maxTokens);
+	if (maxTokens != null) {
+		const integerMaxTokens = Math.floor(maxTokens);
+		if (integerMaxTokens > 0) params.max_tokens = integerMaxTokens;
+	}
 	if (presencePenalty != null) params.presence_penalty = presencePenalty;
 	if (frequencyPenalty != null) params.frequency_penalty = frequencyPenalty;
 	if (seed != null) params.seed = Math.floor(seed);

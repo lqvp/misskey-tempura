@@ -196,6 +196,11 @@ describe('direct LLM request params', () => {
 		});
 	});
 
+	it('omits max_tokens when integer normalization would make it zero', () => {
+		expect(buildDirectLlmRequestParams({ maxTokens: 0.5 })).toEqual({ ok: true, params: {} });
+		expect(buildDirectLlmRequestParams({ maxTokens: 1 })).toEqual({ ok: true, params: { max_tokens: 1 } });
+	});
+
 	it('rejects malformed or dangerous extra params', () => {
 		expect(parseLlmExtraParamsJson('{')).toEqual({ ok: false, reason: 'invalidJson' });
 		expect(parseLlmExtraParamsJson('[]')).toEqual({ ok: false, reason: 'notObject' });
