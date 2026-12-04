@@ -5,6 +5,7 @@
 
 import * as Misskey from 'misskey-js';
 import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
+import type { GenerateLLMOptions } from '@/utility/tempura-script/llm.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { effectiveImageInputSupport } from '@/utility/tempura-script/llm/model-cache.js';
 import { isLLMMediaEnabled, isServerLLMPreferred } from '@/utility/tempura-script/llm/preferences.js';
@@ -122,6 +123,7 @@ export async function reviewPostDraft(args: {
 	text: string;
 	cw: string | null;
 	files: Misskey.entities.DriveFile[];
+	beforeSend?: GenerateLLMOptions['beforeSend'];
 }): Promise<PostReviewResult> {
 	const mediaWillBeSent = isLLMMediaEnabled() && (
 		isServerLLMPreferred() || effectiveImageInputSupport(prefer.s.openaiModel?.trim() || 'gpt-4o-mini') !== 'unsupported'
@@ -131,6 +133,7 @@ export async function reviewPostDraft(args: {
 		userContent: buildPostReviewUserContent(args),
 		systemInstruction: buildPostReviewSystemInstruction(mediaWillBeSent),
 		files: args.files,
+		beforeSend: args.beforeSend,
 	});
 	const parsed = parsePostReviewResponse(extractLLMText(response));
 	if (parsed == null) {

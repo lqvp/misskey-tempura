@@ -425,14 +425,17 @@ async function reviewDraftWithLLM() {
 		return;
 	}
 
-	const done = os.waiting();
+	const waitingState: { done?: ReturnType<typeof os.waiting> } = {};
 	try {
 		const review = await reviewPostDraft({
 			text: text.value,
 			cw: useCw.value ? cw.value : null,
 			files: files.value,
+			beforeSend: (_destination, sending) => {
+				if (sending) waitingState.done ??= os.waiting();
+			},
 		});
-		done({ success: true });
+		waitingState.done?.({ success: true });
 		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
 			review,
 			files: files.value,
@@ -455,7 +458,7 @@ async function reviewDraftWithLLM() {
 			closed: () => dispose(),
 		});
 	} catch (error) {
-		done();
+		waitingState.done?.();
 		displayLlmError(error as Error, i18n.ts._llm._error.postReview);
 	}
 }

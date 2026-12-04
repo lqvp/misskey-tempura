@@ -6,6 +6,7 @@
 import * as Misskey from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
+import type { GenerateLLMOptions } from '@/utility/tempura-script/llm.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { parseTlDigestResponse } from '@/utility/tempura-script/tl-digest/parser.js';
 import type { ParsedTlDigest, PreparedDigestNote } from '@/utility/tempura-script/tl-digest/types.js';
@@ -103,7 +104,9 @@ function buildSystemInstruction(): string {
 	].join('\n');
 }
 
-export async function generateNotificationDigest(): Promise<ParsedTlDigest & { count: number }> {
+export async function generateNotificationDigest(options: {
+	beforeSend?: GenerateLLMOptions['beforeSend'];
+} = {}): Promise<ParsedTlDigest & { count: number }> {
 	const notifications = await misskeyApi('i/notifications', {
 		limit: MAX_NOTIFICATIONS,
 		markAsRead: false,
@@ -116,6 +119,7 @@ export async function generateNotificationDigest(): Promise<ParsedTlDigest & { c
 		usagePurpose: 'notification-digest',
 		userContent: prepared.promptInput,
 		systemInstruction: buildSystemInstruction(),
+		beforeSend: options.beforeSend,
 	});
 	const parsed = parseTlDigestResponse(extractLLMText(response), prepared.refMap);
 	if (parsed == null) {
