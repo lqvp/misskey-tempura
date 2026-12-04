@@ -5,7 +5,7 @@
 
 import * as Misskey from 'misskey-js';
 import { EventEmitter } from 'eventemitter3';
-import { computed, markRaw, onMounted, onUnmounted, ref, triggerRef } from 'vue';
+import { computed, markRaw, onMounted, onUnmounted, ref, triggerRef, watch } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { WatermarkLayers, WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
 import type { ImageFrameParams, ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
@@ -128,6 +128,7 @@ export function useUploader(options: {
 	});
 
 	const items = ref<UploaderItem[]>([]);
+	let uploadAbortVersion = 0;
 
 	function initializeFile(file: File) {
 		const id = genId();
@@ -594,16 +595,31 @@ export function useUploader(options: {
 	}
 
 	async function upload() { // エラーハンドリングなどを考慮してシーケンシャルにやる
-		items.value = items.value.map(item => ({
-			...item,
-			aborted: false,
-			uploadFailed: false,
-			uploading: false,
-		}));
+		const abortVersion = uploadAbortVersion;
+
+		for (const item of items.value) {
+			item.aborted = false;
+			item.uploadFailed = false;
+			item.uploading = false;
+		}
 
 		for (const item of items.value.filter(item => item.uploaded == null)) {
+			while (items.value.some(item => item.preprocessing)) {
+				await new Promise<void>((resolve) => {
+					const stop = watch(() => items.value.some(item => item.preprocessing), (preprocessing) => {
+						if (!preprocessing) {
+							stop();
+							resolve();
+						}
+					});
+				});
+				if (abortVersion !== uploadAbortVersion) return;
+			}
+
+			if (abortVersion !== uploadAbortVersion) return;
+
 			// アップロード処理途中で値が変わる場合（途中で全キャンセルされたりなど）もあるので、Array filterではなくここでチェック
-			if (item.aborted) {
+			if (!items.value.includes(item) || item.aborted) {
 				continue;
 			}
 
@@ -612,6 +628,8 @@ export function useUploader(options: {
 	}
 
 	function abortAll() {
+		uploadAbortVersion++;
+
 		for (const item of items.value) {
 			if (item.uploaded != null) {
 				continue;
