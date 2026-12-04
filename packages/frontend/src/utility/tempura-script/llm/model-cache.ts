@@ -181,11 +181,12 @@ export function toModelInfos(data: unknown[] | undefined): LLMModelInfo[] {
 		.map((m) => {
 			const result = detectImageInputSupport(m);
 			const contextWindow = detectContextWindow(m);
+			const reasoningSupport = detectReasoningSupport(m);
 			return {
 				id: m.id as string,
 				imageInput: result,
 				detectedBy: includesVisionHint(m) ? 'field' : 'name',
-				reasoningSupport: detectReasoningSupport(m),
+				...(reasoningSupport !== 'unknown' ? { reasoningSupport } : {}),
 				...(contextWindow != null ? { contextWindow } : {}),
 				...(m['isServerModel'] === true ? { isServerModel: true as const } : {}),
 			};

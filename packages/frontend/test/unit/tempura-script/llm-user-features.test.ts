@@ -159,7 +159,7 @@ describe('LLM context input budgeting', () => {
 
 	it('keeps context metadata in normalized model info', () => {
 		expect(toModelInfos([{ id: 'server-model', context_window: 262144, isServerModel: true }])).toEqual([
-			{ id: 'server-model', imageInput: 'unknown', detectedBy: 'name', reasoningSupport: 'unknown', contextWindow: 262144, isServerModel: true },
+			{ id: 'server-model', imageInput: 'unknown', detectedBy: 'name', contextWindow: 262144, isServerModel: true },
 		]);
 	});
 
