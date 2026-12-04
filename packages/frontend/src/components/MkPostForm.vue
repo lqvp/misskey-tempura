@@ -420,6 +420,15 @@ const bottomItemActionDef: PostFormFooterActionRegistry = reactive({
 });
 
 async function reviewDraftWithLLM() {
+	if (uploader.items.value.some(x => x.uploaded == null)) {
+		await uploadFiles();
+
+		// アップロード失敗したものがあるとレビュー対象から漏れるため中止
+		if (uploader.items.value.some(x => x.uploaded == null)) {
+			return;
+		}
+	}
+
 	if (text.value.trim() === '' && files.value.length === 0) {
 		os.alert({ type: 'error', text: i18n.ts._llm._error.noteMissing });
 		return;
