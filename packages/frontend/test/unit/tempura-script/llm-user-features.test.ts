@@ -13,7 +13,7 @@ vi.mock('@/utility/tempura-script/llm.js', () => ({
 }));
 
 import { buildProfileSummaryUserContent, truncateTextByChars } from '@/utility/tempura-script/profile-summary-input.js';
-import { parsePostReviewResponse } from '@/utility/tempura-script/post-review.js';
+import { buildPostReviewUserContent, parsePostReviewResponse, selectPostReviewMediaFiles } from '@/utility/tempura-script/post-review.js';
 import { prepareNotificationsForDigest } from '@/utility/tempura-script/notification-digest.js';
 import { detectContextWindow, inputCharBudgetFromContextWindow, toModelInfos } from '@/utility/tempura-script/llm/model-cache.js';
 
@@ -72,6 +72,27 @@ describe('post review response parser', () => {
 		expect(parsePostReviewResponse('{"altTexts":[{"fileIndex":0,"alt":"bad"},{"fileIndex":2,"alt":"ok"}]}')?.altTexts).toEqual([
 			{ fileIndex: 2, alt: 'ok' },
 		]);
+	});
+
+	it('keeps original file indexes while limiting review images to four non-GIF images', () => {
+		const file = (name: string, type: string) => ({ name, type, isSensitive: false, comment: null }) as never;
+		const files = [
+			file('first.png', 'image/png'),
+			file('animation.gif', 'image/gif'),
+			file('second.png', 'image/png'),
+			file('third.png', 'image/png'),
+			file('fourth.png', 'image/png'),
+			file('fifth.png', 'image/png'),
+			file('document.pdf', 'application/pdf'),
+		];
+
+		const selected = selectPostReviewMediaFiles(files);
+		expect(selected.map(({ fileIndex }) => fileIndex)).toEqual([1, 3, 4, 5]);
+
+		const content = buildPostReviewUserContent({ text: 'text', cw: null, files: selected });
+		expect(content).toContain('- fileIndex: 5');
+		expect(content).not.toContain('fifth.png');
+		expect(content).not.toContain('animation.gif');
 	});
 });
 

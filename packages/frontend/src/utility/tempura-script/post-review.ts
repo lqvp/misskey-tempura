@@ -80,13 +80,26 @@ function normalizeInline(text: string): string {
 	return text.replace(/\s+/g, ' ').trim();
 }
 
+export interface PostReviewMediaFile {
+	file: Misskey.entities.DriveFile;
+	/** 投稿フォーム上の添付ファイル index (1始まり) */
+	fileIndex: number;
+}
+
+export function selectPostReviewMediaFiles(files: readonly Misskey.entities.DriveFile[]): PostReviewMediaFile[] {
+	return files.flatMap((file, index) => {
+		if (!file.type.startsWith('image/') || file.type.includes('gif')) return [];
+		return [{ file, fileIndex: index + 1 }];
+	}).slice(0, 4);
+}
+
 export function buildPostReviewUserContent(args: {
 	text: string;
 	cw: string | null;
-	files: readonly Misskey.entities.DriveFile[];
+	files: readonly PostReviewMediaFile[];
 }): string {
-	const fileLines = args.files.map((file, index) => [
-		`- fileIndex: ${index + 1}`,
+	const fileLines = args.files.map(({ file, fileIndex }) => [
+		`- fileIndex: ${fileIndex}`,
 		`name: ${file.name}`,
 		`type: ${file.type}`,
 		`sensitive: ${file.isSensitive ? 'yes' : 'no'}`,
@@ -128,11 +141,16 @@ export async function reviewPostDraft(args: {
 	const mediaWillBeSent = isLLMMediaEnabled() && (
 		isServerLLMPreferred() || effectiveImageInputSupport(prefer.s.openaiModel?.trim() || 'gpt-4o-mini') !== 'unsupported'
 	);
+	const mediaFiles = selectPostReviewMediaFiles(args.files);
 	const response = await generateLLMResponse({
 		usagePurpose: 'post-review',
-		userContent: buildPostReviewUserContent(args),
+		userContent: buildPostReviewUserContent({
+			text: args.text,
+			cw: args.cw,
+			files: mediaFiles,
+		}),
 		systemInstruction: buildPostReviewSystemInstruction(mediaWillBeSent),
-		files: args.files,
+		files: mediaFiles.map(({ file }) => file),
 		beforeSend: args.beforeSend,
 	});
 	const parsed = parsePostReviewResponse(extractLLMText(response));
