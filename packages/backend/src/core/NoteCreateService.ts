@@ -24,6 +24,8 @@ import { MiPoll } from '@/models/Poll.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import type { MiChannel } from '@/models/Channel.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
+import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
+import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { RelayService } from '@/core/RelayService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { DI } from '@/di-symbols.js';
@@ -45,7 +47,7 @@ import { ApDeliverManagerService } from '@/core/activitypub/ApDeliverManagerServ
 import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
 import { bindThis } from '@/decorators.js';
 import { DB_MAX_NOTE_TEXT_LENGTH } from '@/const.js';
-import { RoleService } from '@/core/RoleService.js';
+import { RoleService, type RolePolicies } from '@/core/RoleService.js';
 import { SearchService } from '@/core/SearchService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
@@ -61,6 +63,8 @@ import type Logger from '@/logger.js';
 import { CacheService } from '@/core/CacheService.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { extractUrlsForKeyWordCheck } from '@/misc/extract-urls-for-keyword-check.js';
+import { resolveNoteVisibilityForCreate, isVisibilityPolicyTarget, type RenoteTargetVisibility } from '@/core/note-visibility-policy.js';
+import { toCanonicalNoteVisibility, type NoteVisibility } from '@/misc/note-visibility.js';
 
 type NotificationType = 'reply' | 'renote' | 'quote' | 'mention';
 
@@ -215,7 +219,7 @@ type Option = {
 	localOnly?: boolean | null;
 	reactionAcceptance?: MiNote['reactionAcceptance'];
 	cw?: string | null;
-	visibility?: string;
+	visibility?: NoteVisibility;
 	visibleUsers?: MinimumUser[] | null;
 	channel?: MiChannel | null;
 	apMentions?: MinimumUser[] | null;
@@ -227,7 +231,7 @@ type Option = {
 	app?: MiApp | null;
 	deleteAt?: Date | null;
 	isScheduledForPrivate?: boolean;
-	deliveryTargets?: { mode: 'include' | 'exclude'; hosts: string[] } | null;
+	deliveryTargets?: DeliveryTargets | null;
 };
 
 @Injectable()
@@ -332,7 +336,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		fileIds: MiDriveFile['id'][];
 		text: string | null;
 		cw: string | null;
-		visibility: string;
+		visibility: NoteVisibility;
 		visibleUserIds: MiUser['id'][];
 		channelId: MiChannel['id'] | null;
 		localOnly: boolean;
@@ -343,7 +347,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		apEmojis?: string[] | null;
 		deleteAt?: Date | null;
 		isScheduledForPrivate?: boolean;
-		deliveryTargets?: { mode: 'include' | 'exclude'; hosts: string[] } | null;
+		deliveryTargets?: DeliveryTargets | null;
 	}): Promise<MiNote> {
 		const visibleUsers = data.visibleUserIds.length > 0 ? await this.usersRepository.findBy({
 			id: In(data.visibleUserIds),
@@ -497,11 +501,13 @@ export class NoteCreateService implements OnApplicationShutdown {
 		isBot: MiUser['isBot'];
 		isCat: MiUser['isCat'];
 	}, data: Option, silent = false): Promise<MiNote> {
+		let userPolicies: RolePolicies | null = null;
+
 		// isScheduledForPrivate は make-private 系エンドポイントと同じく canUseMakePrivate で制限する
 		// (requiredRolePolicy と同様に root / Admin は許可する)
 		if (data.isScheduledForPrivate) {
-			const policies = await this.roleService.getUserPolicies(user.id);
-			if (!policies.canUseMakePrivate && !(await this.roleService.isAdministrator(user))) {
+			userPolicies = await this.roleService.getUserPolicies(user.id);
+			if (!userPolicies.canUseMakePrivate && !(await this.roleService.isAdministrator(user))) {
 				throw new IdentifiableError('7b1e4c9a-3f6d-4a2b-8c5e-9d0f1a2b3c4d', 'You are not allowed to make notes private.');
 			}
 		}
@@ -525,36 +531,17 @@ export class NoteCreateService implements OnApplicationShutdown {
 		if (data.createdAt == null) data.createdAt = new Date();
 		if (data.visibility == null) data.visibility = 'public';
 		if (data.localOnly == null) data.localOnly = false;
+		if (data.deliveryTargets != null) data.deliveryTargets = normalizeDeliveryTargets(data.deliveryTargets);
 		if (data.channel != null) data.visibility = 'public';
 		if (data.channel != null) data.visibleUsers = [];
 		if (data.channel != null) data.localOnly = true;
 
-		if (['public', 'public_non_ltl', 'home'].includes(data.visibility) && data.channel == null) {
-			const sensitiveWords = this.meta.sensitiveWords;
-			const sensitiveWordsTarget = data.cw ?? data.text ?? '';
-			if (sensitiveWords.length > 0 && this.utilityService.isKeyWordIncluded([sensitiveWordsTarget, ...extractUrlsForKeyWordCheck(sensitiveWordsTarget)].join('\n'), sensitiveWords)) {
-				const policies = await this.roleService.getUserPolicies(user.id);
-				data.visibility = policies.canHomeNote ? 'home' : 'followers';
-			} else {
-				const policies = await this.roleService.getUserPolicies(user.id);
-				if (data.visibility === 'public' && policies.canPublicNote === false) {
-					data.visibility = policies.canHomeNote ? 'home' : 'followers';
-				}
-
-				if (data.visibility === 'home' && policies.canHomeNote === false) {
-					data.visibility = 'followers';
-				}
-			}
-		}
-
-		if (['public_non_ltl'].includes(data.visibility) && data.channel == null) {
-			const policies = await this.roleService.getUserPolicies(user.id);
-			if (policies.canPublicNonLtlNote === false) {
-				// public_non_ltl を許可されていない場合は home に降格するが、
-				// home 投稿も許可されていない場合は followers まで落とす
-				data.visibility = policies.canHomeNote ? 'home' : 'followers';
-			}
-		}
+		const sensitiveWords = this.meta.sensitiveWords;
+		const sensitiveWordsTarget = data.cw ?? data.text ?? '';
+		const containsSensitiveWords = isVisibilityPolicyTarget(data.visibility, data.channel != null)
+			&& sensitiveWords.length > 0
+			&& this.utilityService.isKeyWordIncluded([sensitiveWordsTarget, ...extractUrlsForKeyWordCheck(sensitiveWordsTarget)].join('\n'), sensitiveWords);
+		const policies = userPolicies ?? await this.roleService.getUserPolicies(user.id);
 
 		const hasProhibitedWords = this.checkProhibitedWordsContain({
 			cw: data.cw,
@@ -566,41 +553,23 @@ export class NoteCreateService implements OnApplicationShutdown {
 			throw new IdentifiableError('689ee33f-f97c-479a-ac49-1b9f8140af99', 'Note contains prohibited words');
 		}
 
-		const inSilencedInstance = this.utilityService.isSilencedHost(this.meta.silencedHosts, user.host);
+		const isSilencedRemoteUser = this.utilityService.isSilencedHost(this.meta.silencedHosts, user.host) && user.host !== null;
 
-		if (data.visibility === 'public' && inSilencedInstance && user.host !== null) {
-			data.visibility = 'home';
-		}
-
+		let renoteVisibility: RenoteTargetVisibility | null = null;
 		if (data.renote) {
-			switch (data.renote.visibility) {
-				case 'public':
-					// public noteは無条件にrenote可能
-					break;
-				case 'public_non_ltl':
-					// publicと同じ
-					break;
-				case 'home':
-					// home noteはhome以下にrenote可能
-					if (data.visibility === 'public' || data.visibility === 'public_non_ltl') {
-						data.visibility = 'home';
-					}
-					break;
-				case 'followers':
-					// 他人のfollowers noteはreject
-					if (data.renote.userId !== user.id) {
-						throw new Error('Renote target is not public or home');
-					}
+			const visibility = data.renote.visibility;
 
-					// followers noteはfollowers以下にrenote可能
-					if (data.visibility === 'public' || data.visibility === 'home') {
-						data.visibility = 'followers';
-					}
-					break;
-				case 'specified':
-					// specified / direct noteはreject
-					throw new Error('Renote target is not public or home');
+			// 他人のfollowers noteはreject
+			if (visibility === 'followers' && data.renote.userId !== user.id) {
+				throw new Error('Renote target is not public or home');
 			}
+
+			// specified / direct noteはreject
+			if (visibility === 'specified') {
+				throw new Error('Renote target is not public or home');
+			}
+
+			renoteVisibility = visibility;
 
 			// ローカルのみをRenoteしたらローカルのみにする
 			if (data.renote.localOnly && data.channel == null) {
@@ -621,45 +590,21 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		if (data.reply) {
-			switch (data.reply.visibility) {
-				case 'public':
-				case 'public_non_ltl':
-					// public noteは無条件にreply可能
-					break;
-				case 'home':
-					// home noteはhome以下にreply可能
-					if (data.visibility === 'public' || data.visibility === 'public_non_ltl') {
-						data.visibility = 'home';
-					}
-					break;
-				case 'followers':
-					// followers noteはfollowers以下にreply可能
-					if (data.visibility === 'public' || data.visibility === 'public_non_ltl' || data.visibility === 'home') {
-						data.visibility = 'followers';
-					}
-					break;
-				case 'specified':
-					// specified / direct noteはspecifiedのみreply可能
-					if (data.visibility !== 'specified') {
-						data.visibility = 'specified';
-					}
-					break;
-			}
-
 			// ローカルのみにリプライしたらローカルのみにする
 			if (data.reply.localOnly && data.channel == null) {
 				data.localOnly = true;
 			}
 		}
 
-		// home 投稿が許可されていない場合は followers に落とす
-		// (sensitiveWords / silenced instance / renote / reply による再昇格も含む)
-		if (data.visibility === 'home' && data.channel == null) {
-			const policies = await this.roleService.getUserPolicies(user.id);
-			if (policies.canHomeNote === false) {
-				data.visibility = 'followers';
-			}
-		}
+		data.visibility = resolveNoteVisibilityForCreate({
+			visibility: data.visibility,
+			policies,
+			hasChannel: data.channel != null,
+			containsSensitiveWords,
+			isSilencedRemoteUser,
+			replyVisibility: data.reply?.visibility ?? null,
+			renoteVisibility,
+		});
 
 		if (data.text) {
 			if (data.text.length > DB_MAX_NOTE_TEXT_LENGTH) {
@@ -733,7 +678,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		const effectiveMentionCount = Math.max(mentionedUsers.length, data.apMentionRawCount ?? 0);
-		if (effectiveMentionCount > 0 && effectiveMentionCount > (await this.roleService.getUserPolicies(user.id)).mentionLimit) {
+		if (effectiveMentionCount > 0 && effectiveMentionCount > policies.mentionLimit) {
 			throw new IdentifiableError('9f466dab-c856-48cd-9e65-ff90ff750580', 'Note contains too many mentions');
 		}
 
@@ -822,7 +767,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 						expiresAt: data.poll!.expiresAt,
 						multiple: data.poll!.multiple,
 						votes: new Array(data.poll!.choices.length).fill(0),
-						noteVisibility: insert.visibility === 'public_non_ltl' ? 'public' : insert.visibility,
+						noteVisibility: toCanonicalNoteVisibility(insert.visibility),
 						userId: user.id,
 						userHost: user.host,
 						channelId: insert.channelId,
@@ -977,19 +922,12 @@ export class NoteCreateService implements OnApplicationShutdown {
 		}
 
 		if (data.deleteAt) {
-			const delay = data.deleteAt.getTime() - Date.now();
-			this.queueService.scheduledNoteDeleteQueue.add(note.id, {
-				noteId: note.id,
-				fileIds: data.files?.map(file => file.id),
-				isScheduledForPrivate: data.isScheduledForPrivate,
-			}, {
-				delay,
-				removeOnComplete: true,
-				removeOnFail: {
-					age: 3600 * 24 * 7, // keep up to 7 days
-					count: 100,
-				},
-			}).catch(err => {
+			this.queueService.scheduledNoteDelete(
+				note.id,
+				data.files?.map(file => file.id),
+				data.deleteAt.getTime(),
+				data.isScheduledForPrivate,
+			).catch(err => {
 				// Redis 障害等でジョブ投入に失敗した場合でも unhandled rejection にせずログに残す
 				this.logger.error(`Failed to enqueue scheduled note deletion for ${note.id}`, { error: err });
 			});

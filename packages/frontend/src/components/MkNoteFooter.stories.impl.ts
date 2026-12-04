@@ -44,6 +44,7 @@ const reactiveNote: ReactiveNoteData = {
 	reactionCount: 0,
 	reactionEmojis: {},
 	myReaction: null,
+	myReactions: [],
 	pollChoices: [],
 };
 

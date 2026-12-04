@@ -6,16 +6,24 @@
 import { prefer } from '@/preferences.js';
 import { intensityExceedsThreshold } from './intensity.js';
 import { passesRegionFilter } from './region-filter.js';
+import { stableJson } from './shared.js';
+import { SnapshotDiffTracker } from './snapshot-diff-tracker.js';
 import { isThrottled } from './throttle.js';
+import type { TrackedSnapshotEntry } from './snapshot-diff-tracker.js';
 import type { EarthquakeAlertData } from './types.js';
 
-interface TrackedEarthquakeEvent {
+type EarthquakeEventSnapshotState = {
 	lastSerial: number;
-	notified: boolean;
 	isFinal: boolean;
 	isCancel: boolean;
+};
+
+export type TrackedEarthquakeEvent = EarthquakeEventSnapshotState & {
+	notified: boolean;
 	updatedAt: number;
-}
+};
+
+type TrackedEarthquakeSnapshot = Readonly<TrackedSnapshotEntry<EarthquakeEventSnapshotState>>;
 
 export type EarthquakeReportDecision = {
 	notify: boolean;
@@ -32,112 +40,99 @@ export type EarthquakeReportDecision = {
 		| 'throttled';
 };
 
-const events = new Map<string, TrackedEarthquakeEvent>();
 const MAX_TRACKED_EVENTS = 100;
 const EVENT_TTL_MS = 24 * 60 * 60 * 1000;
-
-function pruneEvents(now: number): void {
-	for (const [eventId, event] of events) {
-		if (now - event.updatedAt > EVENT_TTL_MS) {
-			events.delete(eventId);
-		}
-	}
-
-	while (events.size > MAX_TRACKED_EVENTS) {
-		const oldest = events.keys().next().value;
-		if (oldest == null) break;
-		events.delete(oldest);
-	}
-}
 
 function passesReportFilter(data: EarthquakeAlertData): boolean {
 	const filterMode = prefer.s.earthquakeWarningReportFilterMode || 'any';
 	if ((filterMode === 'final' || filterMode === 'both') && prefer.s.earthquakeWarningFinalOnly && !data.isFinal) return false;
 
 	const nth = prefer.s.earthquakeWarningReportNumber;
-
 	switch (filterMode) {
-		case 'nth':
-			return nth != null && data.Serial === Number(nth);
-		case 'final':
-			return data.isFinal;
-		case 'both':
-			return (nth != null && data.Serial === Number(nth)) || data.isFinal;
-		default:
-			return true;
+		case 'nth': return nth != null && data.Serial === Number(nth);
+		case 'final': return data.isFinal;
+		case 'both': return (nth != null && data.Serial === Number(nth)) || data.isFinal;
+		default: return true;
 	}
 }
 
-/**
- * 報の順序とイベント終端を管理しながら、この報を通知するか決める。
- *
- * Wolfx は同一 EventID の続報を送るため、通知可否とは独立に
- * 最後に処理した Serial を先に記録する。これにより最初の報が弱くても、
- * 後続の強い報や最終報を正しく判定できる。
- */
+class EarthquakeEventTracker {
+	private readonly events = new SnapshotDiffTracker<EarthquakeEventSnapshotState>({
+		maxEntries: MAX_TRACKED_EVENTS,
+		ttlMs: EVENT_TTL_MS,
+	});
+
+	public consume(data: EarthquakeAlertData, now = Date.now()): EarthquakeReportDecision {
+		if (data.isTraining && prefer.s.earthquakeWarningIgnoreTraining) {
+			return { notify: false, reason: 'training' };
+		}
+
+		this.events.prune(now);
+		const existing = this.events.get(data.EventID);
+		const terminalReason = this.terminalReason(data, existing);
+		if (terminalReason != null) return { notify: false, reason: terminalReason };
+
+		const tracked = this.events.record({
+			key: data.EventID,
+			signature: stableJson([data.Serial, data.isFinal, data.isCancel]),
+			state: {
+				lastSerial: data.Serial,
+				isFinal: data.isFinal,
+				isCancel: data.isCancel,
+			},
+		}, now).current;
+
+		if (data.isCancel) {
+			return tracked.notified
+				? { notify: true, reason: 'notify' }
+				: { notify: false, reason: 'unnotified-cancellation' };
+		}
+		if (!intensityExceedsThreshold(data.MaxIntensity)) return { notify: false, reason: 'below-intensity-threshold' };
+		if (prefer.s.enableEarthquakeWarningRegionFilter && !passesRegionFilter(data)) return { notify: false, reason: 'outside-region' };
+		if (!passesReportFilter(data)) return { notify: false, reason: 'report-filtered' };
+		if (isThrottled(data.EventID, now)) return { notify: false, reason: 'throttled' };
+
+		this.events.markNotified(data.EventID, now);
+		return { notify: true, reason: 'notify' };
+	}
+
+	public reset(): void {
+		this.events.reset();
+	}
+
+	public snapshot(): ReadonlyMap<string, Readonly<TrackedEarthquakeEvent>> {
+		return new Map([...this.events.snapshot()].map(([eventId, event]) => [eventId, {
+			lastSerial: event.state.lastSerial,
+			notified: event.notified,
+			isFinal: event.state.isFinal,
+			isCancel: event.state.isCancel,
+			updatedAt: event.updatedAt,
+		}]));
+	}
+
+	private terminalReason(
+		data: EarthquakeAlertData,
+		existing: TrackedEarthquakeSnapshot | undefined,
+	): EarthquakeReportDecision['reason'] | null {
+		if (existing == null) return null;
+		if (data.Serial <= existing.state.lastSerial) return 'duplicate-report';
+		if (existing.state.isCancel) return 'cancelled-event';
+		if (existing.state.isFinal && !data.isCancel) return 'finished-event';
+		return null;
+	}
+}
+
+const tracker = new EarthquakeEventTracker();
+
+/** 報の順序とイベント終端を管理しながら、この報を通知するか決める。 */
 export function consumeEarthquakeReport(data: EarthquakeAlertData, now = Date.now()): EarthquakeReportDecision {
-	if (data.isTraining && prefer.s.earthquakeWarningIgnoreTraining) {
-		return { notify: false, reason: 'training' };
-	}
-
-	pruneEvents(now);
-
-	const existing = events.get(data.EventID);
-	if (existing) {
-		if (data.Serial <= existing.lastSerial) {
-			return { notify: false, reason: 'duplicate-report' };
-		}
-		if (existing.isCancel) {
-			return { notify: false, reason: 'cancelled-event' };
-		}
-		if (existing.isFinal && !data.isCancel) {
-			return { notify: false, reason: 'finished-event' };
-		}
-	}
-
-	const tracked: TrackedEarthquakeEvent = {
-		lastSerial: data.Serial,
-		notified: existing?.notified ?? false,
-		isFinal: data.isFinal,
-		isCancel: data.isCancel,
-		updatedAt: now,
-	};
-	events.set(data.EventID, tracked);
-
-	// キャンセル報は震度や報フィルタより優先する。ただし一度も通知していない
-	// イベントの取消を出しても意味がないので畳み込む。
-	if (data.isCancel) {
-		return tracked.notified
-			? { notify: true, reason: 'notify' }
-			: { notify: false, reason: 'unnotified-cancellation' };
-	}
-
-	if (!intensityExceedsThreshold(data.MaxIntensity)) {
-		return { notify: false, reason: 'below-intensity-threshold' };
-	}
-
-	if (prefer.s.enableEarthquakeWarningRegionFilter && !passesRegionFilter(data)) {
-		return { notify: false, reason: 'outside-region' };
-	}
-
-	if (!passesReportFilter(data)) {
-		return { notify: false, reason: 'report-filtered' };
-	}
-
-	if (isThrottled(data.EventID, now)) {
-		return { notify: false, reason: 'throttled' };
-	}
-
-	tracked.notified = true;
-	return { notify: true, reason: 'notify' };
+	return tracker.consume(data, now);
 }
 
-/** テスト用: イベント処理状態を初期化する。 */
 export function resetEarthquakeEventState(): void {
-	events.clear();
+	tracker.reset();
 }
 
-/** テスト用: 現在のイベント状態のスナップショットを返す。 */
 export function getEarthquakeEventStateSnapshot(): ReadonlyMap<string, Readonly<TrackedEarthquakeEvent>> {
-	return new Map(events);
+	return tracker.snapshot();
 }

@@ -20,53 +20,44 @@ const REGION_AREA_KEYWORDS: Record<string, string[]> = {
 	kyushu: ['福岡', '佐賀', '長崎', '熊本', '大分', '宮崎', '鹿児島', '沖縄', '奄美', '壱岐', '対馬', '種子島', '屋久島'],
 };
 
+const REGION_MATCHERS = Object.entries(REGION_AREA_KEYWORDS).map(([region, keywords]) => ({
+	region,
+	matches: (areaName: string) => keywords.some(keyword => areaName.includes(keyword)),
+}));
+
 function regionsFromWarnArea(data: EarthquakeAlertData): Set<string> {
 	const regions = new Set<string>();
 	for (const area of data.WarnArea) {
-		for (const [region, keywords] of Object.entries(REGION_AREA_KEYWORDS)) {
-			if (keywords.some(keyword => area.Chiiki.includes(keyword))) {
-				regions.add(region);
-			}
+		for (const matcher of REGION_MATCHERS) {
+			if (matcher.matches(area.Chiiki)) regions.add(matcher.region);
 		}
 	}
 	return regions;
 }
 
-/**
- * 地域フィルタリング: 設定された地域に関する地震のみ通知する。
- * 警戒地域が判別できる場合は震源地ではなく警戒地域を優先し、
- * 判別できない場合だけ従来の震源座標による大まかな判定へフォールバックする。
- */
+/** 警戒区域の地名を優先し、判別できない場合だけ震源座標の簡易判定へフォールバックする。 */
 export function passesRegionFilter(data: EarthquakeAlertData): boolean {
-	if (!prefer.s.enableEarthquakeWarningRegionFilter) {
-		return true;
-	}
+	if (!prefer.s.enableEarthquakeWarningRegionFilter) return true;
 
 	const selectedRegions = prefer.s.earthquakeWarningRegionFilter || [];
-	if (selectedRegions.length === 0) {
-		return true;
-	}
+	if (selectedRegions.length === 0) return true;
 
 	const warnedRegions = regionsFromWarnArea(data);
 	if (warnedRegions.size > 0) {
 		return selectedRegions.some(region => warnedRegions.has(region));
 	}
 
-	const region = getRegionFromCoordinates(data.Latitude, data.Longitude);
-	return selectedRegions.includes(region);
+	return selectedRegions.includes(getRegionFromCoordinates(data.Latitude, data.Longitude));
 }
 
-/**
- * 座標から日本の地域を大まかに判定するフォールバック。
- * 警戒区域の文字列が使えない場合だけ使う簡易判定で、厳密な行政区域境界ではない。
- */
+/** 厳密な行政区域境界ではなく、警戒区域が取れない場合の簡易フォールバック。 */
 export function getRegionFromCoordinates(latitude: number, longitude: number): string {
 	if (latitude >= 41.5) return 'hokkaido';
 	if (latitude >= 38.0) return 'tohoku';
-	if (latitude >= 35.0 && latitude < 38.0 && longitude >= 138.5) return 'kanto';
-	if (latitude >= 35.0 && latitude < 38.0 && longitude < 138.5) return 'chubu';
-	if (latitude >= 33.5 && latitude < 35.0 && longitude >= 135.0) return 'kinki';
-	if (latitude >= 33.5 && latitude < 35.0 && longitude < 135.0) return 'chugoku';
-	if (latitude >= 32.0 && latitude < 33.5) return 'shikoku';
+	if (latitude >= 35.0 && longitude >= 138.5) return 'kanto';
+	if (latitude >= 35.0) return 'chubu';
+	if (latitude >= 33.5 && longitude >= 135.0) return 'kinki';
+	if (latitude >= 33.5) return 'chugoku';
+	if (latitude >= 32.0) return 'shikoku';
 	return 'kyushu';
 }

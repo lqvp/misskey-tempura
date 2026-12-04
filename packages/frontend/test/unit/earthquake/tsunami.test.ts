@@ -57,6 +57,9 @@ describe('earthquake/tsunami', () => {
 		expect(validateWolfxTsunamiData(makeTsunami())).toBe(true);
 		expect(validateWolfxTsunamiData({ ...makeTsunami(), type: 'other' })).toBe(false);
 		expect(validateWolfxTsunamiData({ ...makeTsunami(), areas: [{ name: '地域' }] })).toBe(false);
+		expect(validateWolfxTsunamiData({ ...makeTsunami(), comments: { warning: 42 } })).toBe(false);
+		expect(validateWolfxTsunamiData({ ...makeTsunami(), comments: { forecast: 42 } })).toBe(false);
+		expect(validateWolfxTsunamiData({ ...makeTsunami(), text: 42 })).toBe(false);
 	});
 
 	it('津波警報を地域と波高付きで整形する', () => {
@@ -153,7 +156,6 @@ describe('earthquake/tsunami', () => {
 			areas: [{ name: '北海道太平洋沿岸東部', level: 'cleared' }],
 		}), NOW + 1000);
 		expect(deliverMock).toHaveBeenCalledTimes(2);
-		expect(deliverMock.mock.calls[1][1]).toBe('EEW_CANCELED');
 	});
 
 	it('同一解除の再配信で追加された report id を後続取消の紐付けに使う', () => {

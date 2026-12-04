@@ -674,15 +674,15 @@ jobs:
             NEW_VERSION="${CURRENT_VERSION%"$OLD_SUFFIX"}tempura-${NEW_TEMPURA_PART}"
             echo "New version: $NEW_VERSION"
 
-            # package.jsonを更新
-            jq --arg version "$NEW_VERSION" '.version = $version' package.json > package.json.tmp
+            # package.jsonを upstream と同じタブ整形で更新
+            jq --tab --arg version "$NEW_VERSION" '.version = $version' package.json > package.json.tmp
             mv package.json.tmp package.json
 
             FILES_TO_ADD=(package.json)
 
             # misskey-jsのpackage.jsonも存在すれば更新
             if [ -f "packages/misskey-js/package.json" ]; then
-              jq --arg version "$NEW_VERSION" '.version = $version' packages/misskey-js/package.json > packages/misskey-js/package.json.tmp
+              jq --tab --arg version "$NEW_VERSION" '.version = $version' packages/misskey-js/package.json > packages/misskey-js/package.json.tmp
               mv packages/misskey-js/package.json.tmp packages/misskey-js/package.json
               FILES_TO_ADD+=(packages/misskey-js/package.json)
             fi

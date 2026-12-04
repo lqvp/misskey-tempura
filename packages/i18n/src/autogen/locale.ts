@@ -169,10 +169,6 @@ export interface Locale extends ILocale {
      */
     "save": string;
     /**
-     * 読み込み
-     */
-    "load": string;
-    /**
      * ユーザー
      */
     "users": string;
@@ -9109,6 +9105,10 @@ export interface Locale extends ILocale {
              */
             "pinMax": string;
             /**
+             * 1つのノートに付けられるリアクションの最大数
+             */
+            "reactionsPerNoteLimit": string;
+            /**
              * アンテナの作成可能数
              */
             "antennaMax": string;
@@ -16461,34 +16461,6 @@ export interface Locale extends ILocale {
          * 詳細（すべての情報）
          */
         "notificationStyleDetailed": string;
-        /**
-         * 通知音を有効にする
-         */
-        "soundEnable": string;
-        /**
-         * 地震速報受信時に警告音を鳴らします
-         */
-        "soundEnableCaption": string;
-        /**
-         * 通知音のタイプ
-         */
-        "soundType": string;
-        /**
-         * 地震情報の種類に応じた通知音を選択します
-         */
-        "soundTypeCaption": string;
-        /**
-         * 自動（種類に応じて最適な音声）
-         */
-        "soundTypeAuto": string;
-        /**
-         * 緊急地震速報音
-         */
-        "soundTypeEew": string;
-        /**
-         * 地震情報音声
-         */
-        "soundTypeInfo": string;
         /**
          * 有効
          */

@@ -73,7 +73,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchRole);
 			}
 
-			if (!role.canEditMembersByModerator && !(await this.roleService.isAdministrator(me))) {
+			if (!await this.roleService.canManageRoleMembers(me, role)) {
 				throw new ApiError(meta.errors.accessDenied);
 			}
 

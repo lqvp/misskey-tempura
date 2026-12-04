@@ -16,71 +16,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton inline @click="toggleAllHidden(true)"><i class="ti ti-check"></i> <SearchLabel>{{ i18n.ts.enableAll }}</SearchLabel></MkButton>
 						<MkButton inline @click="toggleAllHidden(false)"><i class="ti ti-x"></i> <SearchLabel>{{ i18n.ts.disableAll }}</SearchLabel></MkButton>
 					</div>
-					<SearchMarker :keywords="['local', 'timeline', 'hide']">
-						<MkPreferenceContainer k="hideLocalTimeLine">
-							<MkSwitch v-model="hideLocalTimeLine">
-								<template #caption>{{ i18n.ts.__TL_conf.hideLocalTimeLineDescription }}</template>
-								<SearchLabel>{{ i18n.ts.__TL_conf.hideLocalTimeLine }}</SearchLabel>
-							</MkSwitch>
-						</MkPreferenceContainer>
+					<SearchMarker markerId="tempura-preference-hideLocalTimeLine" data-in-app-search-marker-id="tempura-preference-hideLocalTimeLine" :label="i18n.ts.__TL_conf.hideLocalTimeLine" :keywords="['local', 'timeline', 'hide']">
+						<TempuraPreferenceField :field="hideLocalTimeLineField"/>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['social', 'timeline', 'hide']">
-						<MkPreferenceContainer k="hideSocialTimeLine">
-							<MkSwitch v-model="hideSocialTimeLine">
-								<template #caption>{{ i18n.ts.__TL_conf.hideSocialTimeLineDescription }}</template>
-								<SearchLabel>{{ i18n.ts.__TL_conf.hideSocialTimeLine }}</SearchLabel>
-							</MkSwitch>
-						</MkPreferenceContainer>
+					<SearchMarker markerId="tempura-preference-hideSocialTimeLine" data-in-app-search-marker-id="tempura-preference-hideSocialTimeLine" :label="i18n.ts.__TL_conf.hideSocialTimeLine" :keywords="['social', 'timeline', 'hide']">
+						<TempuraPreferenceField :field="hideSocialTimeLineField"/>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['global', 'timeline', 'hide']">
-						<MkPreferenceContainer k="hideGlobalTimeLine">
-							<MkSwitch v-model="hideGlobalTimeLine">
-								<template #caption>{{ i18n.ts.__TL_conf.hideGlobalTimeLineDescription }}</template>
-								<SearchLabel>{{ i18n.ts.__TL_conf.hideGlobalTimeLine }}</SearchLabel>
-							</MkSwitch>
-						</MkPreferenceContainer>
+					<SearchMarker markerId="tempura-preference-hideGlobalTimeLine" data-in-app-search-marker-id="tempura-preference-hideGlobalTimeLine" :label="i18n.ts.__TL_conf.hideGlobalTimeLine" :keywords="['global', 'timeline', 'hide']">
+						<TempuraPreferenceField :field="hideGlobalTimeLineField"/>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['lists', 'hide']">
-						<MkPreferenceContainer k="hideLists">
-							<MkSwitch v-model="hideLists">
-								<template #caption>{{ i18n.ts.__TL_conf.hideListsDescription }}</template>
-								<SearchLabel>{{ i18n.ts.__TL_conf.hideLists }}</SearchLabel>
-							</MkSwitch>
-						</MkPreferenceContainer>
+					<SearchMarker markerId="tempura-preference-hideLists" data-in-app-search-marker-id="tempura-preference-hideLists" :label="i18n.ts.__TL_conf.hideLists" :keywords="['lists', 'hide']">
+						<TempuraPreferenceField :field="hideListsField"/>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['antennas', 'hide']">
-						<MkPreferenceContainer k="hideAntennas">
-							<MkSwitch v-model="hideAntennas">
-								<template #caption>{{ i18n.ts.__TL_conf.hideAntennasDescription }}</template>
-								<SearchLabel>{{ i18n.ts.__TL_conf.hideAntennas }}</SearchLabel>
-							</MkSwitch>
-						</MkPreferenceContainer>
+					<SearchMarker markerId="tempura-preference-hideAntennas" data-in-app-search-marker-id="tempura-preference-hideAntennas" :label="i18n.ts.__TL_conf.hideAntennas" :keywords="['antennas', 'hide']">
+						<TempuraPreferenceField :field="hideAntennasField"/>
 					</SearchMarker>
 
-					<SearchMarker :keywords="['channel', 'hide']">
-						<MkPreferenceContainer k="hideChannel">
-							<MkSwitch v-model="hideChannel">
-								<template #caption>{{ i18n.ts.__TL_conf.hideChannelDescription }}</template>
-								<SearchLabel>{{ i18n.ts.__TL_conf.hideChannel }}</SearchLabel>
-							</MkSwitch>
-						</MkPreferenceContainer>
+					<SearchMarker markerId="tempura-preference-hideChannel" data-in-app-search-marker-id="tempura-preference-hideChannel" :label="i18n.ts.__TL_conf.hideChannel" :keywords="['channel', 'hide']">
+						<TempuraPreferenceField :field="hideChannelField"/>
 					</SearchMarker>
 				</div>
 			</FormSection>
 
 			<FormSection>
 				<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.timelineRecord }}</SearchLabel></template>
-				<SearchMarker :keywords="['viewed', 'renotes', 'enable']">
-					<MkPreferenceContainer k="enableViewedRenotes">
-						<MkSwitch v-model="enableViewedRenotes">
-							<template #caption>{{ i18n.ts._enableViewedRenotes.caption }}</template>
-							<SearchLabel>{{ i18n.ts._enableViewedRenotes.title }}</SearchLabel>
-						</MkSwitch>
-					</MkPreferenceContainer>
+				<SearchMarker markerId="tempura-preference-enableViewedRenotes" data-in-app-search-marker-id="tempura-preference-enableViewedRenotes" :label="i18n.ts._enableViewedRenotes.title" :keywords="['viewed', 'renotes', 'enable']">
+					<TempuraPreferenceField :field="enableViewedRenotesField"/>
 				</SearchMarker>
 			</FormSection>
 		</div>
@@ -89,36 +54,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import MkSwitch from '@/components/MkSwitch.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
 import FormSection from '@/components/form/section.vue';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
-import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
+import TempuraPreferenceField from './components/TempuraPreferenceField.vue';
+import { tempuraTimelineHidePreferenceFields, tempuraTimelineRecordPreferenceFields } from './preference-registry.js';
 
-const hideLocalTimeLine = prefer.model('hideLocalTimeLine');
-const hideGlobalTimeLine = prefer.model('hideGlobalTimeLine');
-const hideSocialTimeLine = prefer.model('hideSocialTimeLine');
-const hideLists = prefer.model('hideLists');
-const hideAntennas = prefer.model('hideAntennas');
-const hideChannel = prefer.model('hideChannel');
-const enableViewedRenotes = prefer.model('enableViewedRenotes');
+const [
+	hideLocalTimeLineField,
+	hideSocialTimeLineField,
+	hideGlobalTimeLineField,
+	hideListsField,
+	hideAntennasField,
+	hideChannelField,
+] = tempuraTimelineHidePreferenceFields;
+const [enableViewedRenotesField] = tempuraTimelineRecordPreferenceFields;
 
 function toggleAllHidden(value: boolean) {
-	type TimelineSettingKey = 'hideLocalTimeLine' | 'hideGlobalTimeLine' | 'hideSocialTimeLine' | 'hideLists' | 'hideAntennas' | 'hideChannel';
-	const settings: TimelineSettingKey[] = [
-		'hideLocalTimeLine',
-		'hideGlobalTimeLine',
-		'hideSocialTimeLine',
-		'hideLists',
-		'hideAntennas',
-		'hideChannel',
-	];
-
-	settings.forEach(setting => {
-		prefer.commit(setting, value);
-	});
+	for (const field of tempuraTimelineHidePreferenceFields) {
+		prefer.commit(field.key, value);
+	}
 }
-
 </script>

@@ -9,6 +9,7 @@ import type { MiLocalUser } from '@/models/User.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { LlmUsageService } from '@/core/LlmUsageService.js';
 import { computeServerOpenAIDestinationId } from '@/core/entities/MetaEntityService.js';
+import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
 import { ApiError } from '@/server/api/error.js';
 import LlmGenEndpoint from '@/server/api/endpoints/notes/llm-gen.js';
 
@@ -32,7 +33,7 @@ const recordInBackgroundMock = vi.fn();
 
 function makeEndpoint(metaOverrides: Partial<MiMeta> = {}): LlmGenEndpoint {
 	const meta = { ...META, ...metaOverrides } as unknown as MiMeta;
-	return new LlmGenEndpoint(meta, { send: sendMock } as unknown as HttpRequestService, { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
+	return new LlmGenEndpoint(meta, new OpenAiCompatibleLlmService({ send: sendMock } as unknown as HttpRequestService), { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
 }
 
 // この endpoint は requireCredential: true なので、ユーザーは非 null のローカルユーザーとして渡す
@@ -262,7 +263,7 @@ describe('notes/llm-gen expectedDestinationId', () => {
 			serverOpenAIBaseURL: '  https://api.example.com/v1/  ',
 		} as unknown as MiMeta;
 		const expectedDestinationId = computeServerOpenAIDestinationId(paddedMeta);
-		const endpoint = new LlmGenEndpoint(paddedMeta, { send: sendMock } as unknown as HttpRequestService, { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
+		const endpoint = new LlmGenEndpoint(paddedMeta, new OpenAiCompatibleLlmService({ send: sendMock } as unknown as HttpRequestService), { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
 
 		await exec(endpoint, { text: 'hello', expectedDestinationId });
 
@@ -273,7 +274,7 @@ describe('notes/llm-gen expectedDestinationId', () => {
 	test('uses snapshotted server settings even if serverSettings mutates mid-request', async () => {
 		const mutableMeta = { ...META } as unknown as MiMeta;
 		const expectedDestinationId = computeServerOpenAIDestinationId(mutableMeta);
-		const endpoint = new LlmGenEndpoint(mutableMeta, { send: sendMock } as unknown as HttpRequestService, { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
+		const endpoint = new LlmGenEndpoint(mutableMeta, new OpenAiCompatibleLlmService({ send: sendMock } as unknown as HttpRequestService), { recordInBackground: recordInBackgroundMock } as unknown as LlmUsageService);
 
 		sendMock
 			.mockImplementationOnce(async () => {

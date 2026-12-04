@@ -647,9 +647,6 @@ export const PREF_DEF = definePreferences({
 	useTextAreaAutoSize: {
 		default: false,
 	},
-	specifiedUsers: {
-		default: [] as string[],
-	},
 	useGeminiLLMAPI: {
 		default: false,
 	},
@@ -749,12 +746,6 @@ export const PREF_DEF = definePreferences({
 	},
 	earthquakeWarningNotificationStyle: {
 		default: 'standard', // 'detailed', 'standard', 'simple'
-	},
-	earthquakeWarningSound: {
-		default: true, // 通知音を有効
-	},
-	earthquakeWarningSoundType: {
-		default: 'auto', // 'eew', 'info', 'auto'
 	},
 	earthquakeWarningRegionFilter: {
 		default: [] as string[], // 通知する地域のリスト（空の場合はすべての地域）

@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	ref="buttonEl"
 	v-ripple="canToggle"
 	class="_button"
-	:class="[$style.root, { [$style.reacted]: myReaction == reaction, [$style.canToggle]: (isLocal && canToggle), [$style.canToggleFallback]: props.reaction.includes('@'), [$style.small]: prefer.s.reactionsDisplaySize === 'small', [$style.large]: prefer.s.reactionsDisplaySize === 'large' }]"
+	:class="[$style.root, { [$style.reacted]: isReacted, [$style.canToggle]: (isLocal && canToggle), [$style.canToggleFallback]: props.reaction.includes('@'), [$style.small]: prefer.s.reactionsDisplaySize === 'small', [$style.large]: prefer.s.reactionsDisplaySize === 'large' }]"
 	@click="toggleReaction()"
 	@contextmenu.prevent.stop="menu"
 >
@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, inject, onMounted, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { getUnicodeEmojiOrNull } from '@@/js/emojilist.js';
-import { getEmojiNameFromReaction, isLocalCustomEmojiReaction } from '@@/js/emoji-name.js';
+import { getEmojiNameFromReaction, isLocalCustomEmojiReaction, normalizeReactionForCompare } from '@@/js/emoji-name.js';
 import MkCustomEmojiDetailedDialog from './MkCustomEmojiDetailedDialog.vue';
 import type { MenuItem } from '@/types/menu';
 import XDetails from '@/components/MkReactionsViewer.details.vue';
@@ -48,6 +48,7 @@ const props = defineProps<{
 	reaction: string;
 	reactionEmojis: Misskey.entities.Note['reactionEmojis'];
 	myReaction: Misskey.entities.Note['myReaction'];
+	myReactions?: Misskey.entities.Note['myReactions'];
 	count: number;
 	isInitial: boolean;
 }>();
@@ -72,14 +73,21 @@ function getReactionName(reaction: string, formated = false) {
 const isLocal = computed(() => !props.reaction.match(/@\w/));
 const isAvailable = computed(() => isLocal.value ? true : customEmojisMap.has(getReactionName(props.reaction)));
 
+const isReacted = computed(() => {
+	const myReactions = props.myReactions ?? (props.myReaction ? [props.myReaction] : []);
+	return myReactions.some(myReaction => normalizeReactionForCompare(myReaction) === normalizeReactionForCompare(props.reaction));
+});
+
 const canToggle = computed(() => {
 	if ($i == null) return false;
+	if (isReacted.value) return true;
 	const emoji = customEmojisMap.get(emojiName.value) ?? getUnicodeEmojiOrNull(props.reaction);
 	const permissionTarget = emoji ?? props.reaction;
 	if (!checkReactionPermissions($i, props.note, permissionTarget)) return false;
 
 	return emoji != null || !isLocal.value;
 });
+
 const canGetInfo = computed(() => props.reaction.includes(':'));
 
 const plainReaction = computed(() => customEmojisMap.has(emojiName.value) ? getReactionName(props.reaction, true) : props.reaction);
@@ -93,11 +101,6 @@ const hideReactionCount = computed(() => {
 		default: return false;
 	}
 });
-
-// :x: と :x@.: はどちらもローカル絵文字なので揃える。Unicode 絵文字は異体字セレクタの有無を無視する
-function normalizeReactionForCompare(reaction: string): string {
-	return reaction.replace(/^:([^:@]+)@\.:$/, ':$1:').replace(/\ufe0f/g, '');
-}
 
 function emitReacted(userId: Misskey.entities.User['id']) {
 	let emoji: { name: string; url: string } | undefined;
@@ -124,63 +127,41 @@ async function toggleReaction() {
 	if ($i == null) return;
 
 	const me = $i;
-
 	const reaction = getReactionName(props.reaction, true);
-	const oldReaction = props.myReaction ? getReactionName(props.myReaction, true) : null;
-	// 別ホストの同名絵文字を同じリアクションとみなさないよう、ホストを残したまま比べる
-	const isSameReaction = props.myReaction != null && normalizeReactionForCompare(props.myReaction) === normalizeReactionForCompare(props.reaction);
 
-	if (prefer.s.enableReactionConfirm && !oldReaction) {
-		const confirm = await os.confirm({
-			type: 'info',
-			text: i18n.ts.addReactionConfirm,
-		});
-		if (confirm.canceled) return;
-	}
-
-	if (oldReaction) {
+	if (isReacted.value) {
 		const confirm = await os.confirm({
 			type: 'warning',
-			text: !isSameReaction ? i18n.ts.changeReactionConfirm : i18n.ts.cancelReactionConfirm,
+			text: i18n.ts.cancelReactionConfirm,
 		});
 		if (confirm.canceled) return;
-
-		if (!isSameReaction) {
-			sound.playMisskeySfx('reaction');
-			haptic();
-		}
 
 		if (mock) {
 			emit('reactionToggled', reaction, (props.count - 1));
 			return;
 		}
 
-		// 取り消しの通知と変更先の送信には整形前の名前を使う。整形後の名前だと ❤ が :❤: になったり、リモート絵文字のホストが落ちたりする
-		const rawOldReaction = props.myReaction!;
 		misskeyApi('notes/reactions/delete', {
 			noteId: props.noteId,
+			reaction: props.reaction,
 		}).then(() => {
 			noteEvents.emit(`unreacted:${props.noteId}`, {
 				userId: me.id,
-				reaction: rawOldReaction,
+				reaction: props.reaction,
 			});
-			if (!isSameReaction) {
-				misskeyApi('notes/reactions/create', {
-					noteId: props.noteId,
-					reaction: props.reaction,
-				}).then(() => {
-					emitReacted(me.id);
-				});
-			}
 		});
 	} else {
-		// enableReactionConfirmが有効な場合は上部で既に確認済みなので、confirmOnReactのみチェック
-		if (!prefer.s.enableReactionConfirm && prefer.s.confirmOnReact) {
+		if (prefer.s.enableReactionConfirm) {
+			const confirm = await os.confirm({
+				type: 'info',
+				text: i18n.ts.addReactionConfirm,
+			});
+			if (confirm.canceled) return;
+		} else if (prefer.s.confirmOnReact) {
 			const confirm = await os.confirm({
 				type: 'question',
 				text: i18n.tsx.reactAreYouSure({ emoji: props.reaction.replace('@.', '') }),
 			});
-
 			if (confirm.canceled) return;
 		}
 
@@ -198,10 +179,6 @@ async function toggleReaction() {
 		}).then(() => {
 			emitReacted(me.id);
 		});
-		// TODO: 上位コンポーネントでやる
-		//if (props.note.text && props.note.text.length > 100 && (Date.now() - new Date(props.note.createdAt).getTime() < 1000 * 3)) {
-		//	claimAchievement('reactWithoutRead');
-		//}
 	}
 }
 

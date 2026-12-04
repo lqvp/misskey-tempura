@@ -22,6 +22,10 @@ import { RateLimiterService } from './api/RateLimiterService.js';
 import { SigninApiService } from './api/SigninApiService.js';
 import { SigninService } from './api/SigninService.js';
 import { SignupApiService } from './api/SignupApiService.js';
+import { SignupInvitationService } from './api/signup/SignupInvitationService.js';
+import { SignupNotificationService } from './api/signup/SignupNotificationService.js';
+import { SignupSlotService } from './api/signup/SignupSlotService.js';
+import { SignupUsecaseService } from './api/signup/SignupUsecaseService.js';
 import { StreamingApiServerService } from './api/StreamingApiServerService.js';
 import { OpenApiServerService } from './api/openapi/OpenApiServerService.js';
 import { ClientServerService } from './web/ClientServerService.js';
@@ -83,6 +87,10 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		SigninWithPasskeyApiService,
 		SigninService,
 		SignupApiService,
+		SignupInvitationService,
+		SignupNotificationService,
+		SignupSlotService,
+		SignupUsecaseService,
 		StreamingApiServerService,
 		MainChannel,
 		AdminChannel,

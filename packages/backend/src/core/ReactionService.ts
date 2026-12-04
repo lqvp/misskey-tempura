@@ -4,13 +4,16 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { EmojisRepository, NoteReactionsRepository, UsersRepository, NotesRepository, MiMeta } from '@/models/_.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import type { MiRemoteUser, MiUser } from '@/models/User.js';
 import type { MiNote } from '@/models/Note.js';
 import { IdService } from '@/core/IdService.js';
-import type { MiNoteReaction } from '@/models/NoteReaction.js';
+import { MiNoteReaction } from '@/models/NoteReaction.js';
+import { MiFollowing } from '@/models/Following.js';
+import { MiInstance } from '@/models/Instance.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -29,9 +32,11 @@ import { FeaturedService } from '@/core/FeaturedService.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
+import { createDeliveryTargetPolicy } from '@/misc/delivery-targets.js';
 import { PER_NOTE_REACTION_USER_PAIR_CACHE_MAX } from '@/const.js';
 import type { Config } from '@/config.js';
 import type { MiEmoji } from '@/models/Emoji.js';
+import type { IActivity } from '@/core/activitypub/type.js';
 
 const FALLBACK = '\u2764';
 
@@ -72,6 +77,9 @@ export const decodeCustomEmojiRegexp = /^:([\w+-]+)(?:@([\w.-]+))?:$/;
 @Injectable()
 export class ReactionService {
 	constructor(
+		@Inject(DI.db)
+		private db: DataSource,
+
 		@Inject(DI.meta)
 		private meta: MiMeta,
 
@@ -107,6 +115,187 @@ export class ReactionService {
 	) {
 	}
 
+	private async resolveReaction(user: { id: MiUser['id']; host: MiUser['host'] }, note: MiNote, _reaction?: string | null): Promise<string> {
+		let reaction = _reaction ?? FALLBACK;
+
+		if (note.reactionAcceptance === 'likeOnly' || ((note.reactionAcceptance === 'likeOnlyForRemote' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && (user.host != null))) {
+			reaction = '\u2764';
+		} else if (_reaction != null) {
+			const custom = reaction.match(decodeCustomEmojiRegexp);
+			if (custom) {
+				const reacterHost = this.utilityService.toPunyNullable(user.host);
+				const localHost = this.utilityService.toPunyNullable(this.config.host);
+
+				let emoji: MiEmoji | null = null;
+
+				const name = custom[1];
+				const noteHost = note.userHost;
+				const emojiDeclaratedHostRaw = custom.at(2);
+				const emojiDeclaratedHost = emojiDeclaratedHostRaw == null
+					? undefined
+					: emojiDeclaratedHostRaw === '.'
+						? null
+						: this.utilityService.toPunyNullable(emojiDeclaratedHostRaw);
+				const resolvedDeclaratedHost = emojiDeclaratedHost === localHost ? null : emojiDeclaratedHost;
+
+				let hostsToSearch: (string | null | undefined)[] = [];
+
+				if (!reacterHost) {
+					if (resolvedDeclaratedHost !== undefined) {
+						hostsToSearch = [resolvedDeclaratedHost, null, noteHost];
+					} else {
+						hostsToSearch = [null, noteHost];
+					}
+				} else {
+					if (resolvedDeclaratedHost !== undefined) {
+						hostsToSearch = [resolvedDeclaratedHost];
+					} else {
+						hostsToSearch = [reacterHost];
+					}
+				}
+
+				const hosts = [...new Set(hostsToSearch.filter((x): x is string | null => x !== undefined))];
+
+				for (const host of hosts) {
+					emoji = host == null
+						? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
+						: await this.emojisRepository.findOneBy({
+							host: host,
+							name,
+						});
+
+					if (emoji) break;
+				}
+
+				if (emoji) {
+					const canUseLocalOnlyEmoji = note.userHost === reacterHost && (note.renoteUserHost == null || note.renoteUserHost === reacterHost);
+
+					if ((!emoji.localOnly || canUseLocalOnlyEmoji) && (emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
+						reaction = emoji.host ? `:${name}@${emoji.host}:` : `:${name}:`;
+
+						if ((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && emoji.isSensitive) {
+							reaction = FALLBACK;
+						}
+
+						if (reacterHost != null && this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, reacterHost)) {
+							reaction = FALLBACK;
+						}
+					} else {
+						reaction = FALLBACK;
+					}
+				} else {
+					reaction = FALLBACK;
+				}
+			} else {
+				reaction = this.normalize(reaction);
+			}
+		}
+
+		return reaction;
+	}
+
+	private resolveReactionForDeletion(_reaction: string | null | undefined, userHost: MiUser['host']): string {
+		const reaction = _reaction ?? FALLBACK;
+		const custom = reaction.match(decodeCustomEmojiRegexp);
+
+		if (custom) {
+			const name = custom[1];
+			const declaredHost = custom[2];
+			if (declaredHost == null) {
+				return userHost == null ? `:${name}:` : `:${name}@${userHost}:`;
+			}
+			if (declaredHost === '.' || this.utilityService.toPuny(declaredHost) === this.utilityService.toPuny(this.config.host)) {
+				return `:${name}:`;
+			}
+			return `:${name}@${this.utilityService.toPuny(declaredHost)}:`;
+		}
+
+		return this.normalize(reaction);
+	}
+
+	private async getReactionRecipientHosts(user: { id: MiUser['id'] }, note: MiNote): Promise<string[]> {
+		const hosts = new Set<string>();
+
+		if (note.userHost != null) {
+			hosts.add(note.userHost);
+		}
+
+		if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
+			const followings = await this.db.getRepository(MiFollowing).find({
+				where: {
+					followeeId: user.id,
+					followerHost: Not(IsNull()),
+				},
+				select: {
+					followerHost: true,
+				},
+			});
+			const deliveryTargetPolicy = createDeliveryTargetPolicy(note.deliveryTargets);
+			for (const following of followings) {
+				if (following.followerHost != null && (deliveryTargetPolicy == null || deliveryTargetPolicy.allowsHost(following.followerHost))) {
+					hosts.add(following.followerHost);
+				}
+			}
+		} else if (note.visibility === 'specified') {
+			const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
+			for (const visibleUser of visibleUsers) {
+				if (visibleUser?.host != null) hosts.add(visibleUser.host);
+			}
+		}
+
+		return [...hosts];
+	}
+
+	private async splitReactionRecipientHostsByCapability(hosts: string[]): Promise<{ capableHosts: string[]; legacyHosts: string[] }> {
+		if (hosts.length === 0) return { capableHosts: [], legacyHosts: [] };
+
+		const instances = await this.db.getRepository(MiInstance).find({
+			where: {
+				host: In(hosts),
+			},
+			select: {
+				host: true,
+				supportsMultipleReactions: true,
+			},
+		});
+		const capable = new Set(instances.filter(instance => instance.supportsMultipleReactions).map(instance => instance.host));
+
+		return {
+			capableHosts: hosts.filter(host => capable.has(host)),
+			legacyHosts: hosts.filter(host => !capable.has(host)),
+		};
+	}
+
+	private async deliverReactionActivityToHosts(user: { id: MiUser['id']; host: null }, note: MiNote, content: IActivity, hosts: string[]): Promise<void> {
+		if (hosts.length === 0) return;
+
+		const hostSet = new Set(hosts);
+		const dm = this.apDeliverManagerService.createDeliverManager(user, content);
+
+		if (note.userHost != null) {
+			const reactee = await this.usersRepository.findOneBy({ id: note.userId });
+			if (reactee?.host != null && hostSet.has(reactee.host)) {
+				dm.addDirectRecipe(reactee as MiRemoteUser);
+			}
+		}
+
+		if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
+			dm.addSelectiveFollowersRecipe({
+				mode: 'include',
+				hosts,
+			});
+		} else if (note.visibility === 'specified') {
+			const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
+			for (const visibleUser of visibleUsers) {
+				if (visibleUser?.host != null && hostSet.has(visibleUser.host)) {
+					dm.addDirectRecipe(visibleUser as MiRemoteUser);
+				}
+			}
+		}
+
+		trackPromise(dm.execute());
+	}
+
 	@bindThis
 	public async create(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot'] }, note: MiNote, _reaction?: string | null) {
 		// Check blocking
@@ -127,84 +316,7 @@ export class ReactionService {
 			throw new IdentifiableError('12c35529-3c79-4327-b1cc-e2cf63a71925', 'You cannot react to Renote.');
 		}
 
-		let reaction = _reaction ?? FALLBACK;
-
-		if (note.reactionAcceptance === 'likeOnly' || ((note.reactionAcceptance === 'likeOnlyForRemote' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && (user.host != null))) {
-			reaction = '\u2764';
-		} else if (_reaction != null) {
-			const custom = reaction.match(decodeCustomEmojiRegexp);
-			if (custom) {
-				const reacterHost = this.utilityService.toPunyNullable(user.host);
-				const localHost = this.utilityService.toPunyNullable(this.config.host);
-
-				let emoji: MiEmoji | null = null;
-
-				const name = custom[1];
-				const noteHost = note.userHost;
-				const emojiDeclaratedHostRaw = custom.at(2); // リアクションで指定された絵文字のホスト
-				const emojiDeclaratedHost = emojiDeclaratedHostRaw == null
-					? undefined
-					: emojiDeclaratedHostRaw === '.'
-						? null
-						: this.utilityService.toPunyNullable(emojiDeclaratedHostRaw);
-				const resolvedDeclaratedHost = emojiDeclaratedHost === localHost ? null : emojiDeclaratedHost;
-
-				let hostsToSearch: (string | null | undefined)[] = [];
-
-				if (!reacterHost) { // ローカルユーザーからのリアクション
-					if (resolvedDeclaratedHost !== undefined) { // :emoji@host: / :emoji@.:
-						hostsToSearch = [resolvedDeclaratedHost, null, noteHost];
-					} else { // :emoji:
-						hostsToSearch = [null, noteHost];
-					}
-				} else { // リモートユーザーからのリアクション
-					if (resolvedDeclaratedHost !== undefined) { // :emoji@host: / :emoji@.:
-						hostsToSearch = [resolvedDeclaratedHost];
-					} else { // :emoji: (host 指定なし)
-						hostsToSearch = [reacterHost];
-					}
-				}
-
-				const hosts = [...new Set(hostsToSearch.filter((x): x is string | null => x !== undefined))];
-
-				for (const host of hosts) {
-					emoji = host == null
-						// localEmojisCache はプロセス間で無効化されず、追加直後の絵文字を古いまま返すことがある
-						? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
-						: await this.emojisRepository.findOneBy({
-							host: host,
-							name,
-						});
-
-					if (emoji) break;
-				}
-
-				if (emoji) {
-					const canUseLocalOnlyEmoji = note.userHost === reacterHost && (note.renoteUserHost == null || note.renoteUserHost === reacterHost);
-
-					if ((!emoji.localOnly || canUseLocalOnlyEmoji) && (emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
-						reaction = emoji.host ? `:${name}@${emoji.host}:` : `:${name}:`;
-
-						// センシティブ
-						if ((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && emoji.isSensitive) {
-							reaction = FALLBACK;
-						}
-
-						// for media silenced host, custom emoji reactions are not allowed
-						if (reacterHost != null && this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, reacterHost)) {
-							reaction = FALLBACK;
-						}
-					} else {
-						// リアクションとして使う権限がない
-						reaction = FALLBACK;
-					}
-				} else {
-					reaction = FALLBACK;
-				}
-			} else {
-				reaction = this.normalize(reaction);
-			}
-		}
+		const reaction = await this.resolveReaction(user, note, _reaction);
 
 		if (/['\\]/.test(reaction)) {
 			throw new IdentifiableError('ea07adfd-4fe2-4075-b8cd-b2403944516e', 'Invalid reaction.');
@@ -217,27 +329,41 @@ export class ReactionService {
 			reaction,
 		};
 
-		try {
-			await this.noteReactionsRepository.insert(record);
-		} catch (e) {
-			if (isDuplicateKeyValueError(e)) {
-				const exists = await this.noteReactionsRepository.findOneByOrFail({
+		const policies = await this.roleService.getUserPolicies(user.id);
+		const reactionLimit = Math.min(20, Math.max(0, policies.reactionsPerNoteLimit));
+
+		await this.db.transaction(async transactionalEntityManager => {
+			await transactionalEntityManager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`note-reaction:${note.id}:${user.id}`]);
+
+			const reactionRepository = transactionalEntityManager.getRepository(MiNoteReaction);
+			const alreadyExists = await reactionRepository.exists({
+				where: {
 					noteId: note.id,
 					userId: user.id,
-				});
+					reaction,
+				},
+			});
+			if (alreadyExists) {
+				throw new IdentifiableError('51c42bb4-931a-456b-bff7-e5a8a70dd298');
+			}
 
-				if (exists.reaction !== reaction) {
-					// 別のリアクションがすでにされていたら置き換える
-					await this.delete(user, note);
-					await this.noteReactionsRepository.insert(record);
-				} else {
-					// 同じリアクションがすでにされていたらエラー
+			const reactionCount = await reactionRepository.countBy({
+				noteId: note.id,
+				userId: user.id,
+			});
+			if (reactionCount >= reactionLimit) {
+				throw new IdentifiableError('861849e9-da09-4f9c-8d78-1ca4a979fba8', 'Too many reactions.');
+			}
+
+			try {
+				await reactionRepository.insert(record);
+			} catch (e) {
+				if (isDuplicateKeyValueError(e)) {
 					throw new IdentifiableError('51c42bb4-931a-456b-bff7-e5a8a70dd298');
 				}
-			} else {
 				throw e;
 			}
-		}
+		});
 
 		// Increment reactions count
 		if (this.meta.enableReactionsBuffering) {
@@ -317,8 +443,12 @@ export class ReactionService {
 				dm.addDirectRecipe(reactee as MiRemoteUser);
 			}
 
-			if (['public', 'home', 'followers'].includes(note.visibility)) {
-				dm.addFollowersRecipe();
+			if (['public', 'public_non_ltl', 'home', 'followers'].includes(note.visibility)) {
+				if (note.deliveryTargets) {
+					dm.addSelectiveFollowersRecipe(note.deliveryTargets);
+				} else {
+					dm.addFollowersRecipe();
+				}
 			} else if (note.visibility === 'specified') {
 				const visibleUsers = await Promise.all(note.visibleUserIds.map(id => this.usersRepository.findOneBy({ id })));
 				for (const u of visibleUsers.filter(u => u && this.userEntityService.isRemoteUser(u))) {
@@ -332,18 +462,100 @@ export class ReactionService {
 	}
 
 	@bindThis
-	public async delete(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote) {
-		// if already unreacted
-		const exist = await this.noteReactionsRepository.findOneBy({
-			noteId: note.id,
-			userId: user.id,
-		});
+	public async delete(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, _reaction?: string | null) {
+		const reaction = this.resolveReactionForDeletion(_reaction, user.host);
+
+		if (/['\\]/.test(reaction)) {
+			throw new IdentifiableError('ea07adfd-4fe2-4075-b8cd-b2403944516e', 'Invalid reaction.');
+		}
+
+		// create 時に受け入れ設定 (likeOnly 等) や非センシティブ変換で ❤ に置き換えられて保存されている場合がある。
+		// 変換前の絵文字で見つからないときは変換後の絵文字でも探す (連合の Undo Like は変換前の絵文字で届く)。
+		const candidates = [reaction];
+		if (reaction !== FALLBACK && (
+			note.reactionAcceptance === 'likeOnly' ||
+			((note.reactionAcceptance === 'likeOnlyForRemote' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && user.host != null) ||
+			note.reactionAcceptance === 'nonSensitiveOnly' ||
+			note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote' ||
+			(user.host != null && this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, user.host))
+		)) {
+			candidates.push(FALLBACK);
+		}
+
+		let exist: MiNoteReaction | null = null;
+		for (const candidate of candidates) {
+			exist = await this.noteReactionsRepository.findOneBy({
+				noteId: note.id,
+				userId: user.id,
+				reaction: candidate,
+			});
+			if (exist != null) break;
+		}
 
 		if (exist == null) {
 			throw new IdentifiableError('60527ec9-b4cb-4a88-a6bd-32d3ad26817d', 'not reacted');
 		}
 
-		// Delete reaction
+		await this.deleteReaction(user, note, exist);
+	}
+
+	@bindThis
+	public async deleteAll(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote) {
+		const exists = await this.noteReactionsRepository.find({
+			where: {
+				noteId: note.id,
+				userId: user.id,
+			},
+			order: {
+				id: 'ASC',
+			},
+		});
+
+		if (exists.length === 0) {
+			throw new IdentifiableError('60527ec9-b4cb-4a88-a6bd-32d3ad26817d', 'not reacted');
+		}
+
+		for (const exist of exists) {
+			await this.deleteReaction(user, note, exist, false);
+		}
+
+		if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
+			await this.federateDeletedReactions(user, note, exists);
+		}
+	}
+
+	private async federateDeletedReactions(user: { id: MiUser['id']; host: null }, note: MiNote, deletedReactions: MiNoteReaction[]): Promise<void> {
+		if (deletedReactions.length === 0) return;
+
+		const recipientHosts = await this.getReactionRecipientHosts(user, note);
+		const remainingReactions = await this.noteReactionsRepository.find({
+			where: {
+				noteId: note.id,
+				userId: user.id,
+			},
+			order: {
+				id: 'ASC',
+			},
+		});
+		const { capableHosts, legacyHosts } = await this.splitReactionRecipientHostsByCapability(recipientHosts);
+
+		for (const deletedReaction of deletedReactions) {
+			const undoContent = this.apRendererService.addContext(this.apRendererService.renderUndo(await this.apRendererService.renderLike(deletedReaction, note), user));
+			await this.deliverReactionActivityToHosts(user, note, undoContent, capableHosts);
+		}
+
+		if (remainingReactions.length === 0) {
+			const deletedReaction = deletedReactions.at(-1)!;
+			const undoContent = this.apRendererService.addContext(this.apRendererService.renderUndo(await this.apRendererService.renderLike(deletedReaction, note), user));
+			await this.deliverReactionActivityToHosts(user, note, undoContent, legacyHosts);
+		} else {
+			const replacement = remainingReactions.at(-1)!;
+			const replacementContent = this.apRendererService.addContext(await this.apRendererService.renderLike(replacement, note));
+			await this.deliverReactionActivityToHosts(user, note, replacementContent, legacyHosts);
+		}
+	}
+
+	private async deleteReaction(user: { id: MiUser['id']; host: MiUser['host']; isBot: MiUser['isBot']; }, note: MiNote, exist: MiNoteReaction, federate = true) {
 		const result = await this.noteReactionsRepository.delete(exist.id);
 
 		if (result.affected !== 1) {
@@ -370,15 +582,8 @@ export class ReactionService {
 		});
 
 		//#region 配信
-		if (this.userEntityService.isLocalUser(user) && !note.localOnly) {
-			const content = this.apRendererService.addContext(this.apRendererService.renderUndo(await this.apRendererService.renderLike(exist, note), user));
-			const dm = this.apDeliverManagerService.createDeliverManager(user, content);
-			if (note.userHost !== null) {
-				const reactee = await this.usersRepository.findOneBy({ id: note.userId });
-				dm.addDirectRecipe(reactee as MiRemoteUser);
-			}
-			dm.addFollowersRecipe();
-			trackPromise(dm.execute());
+		if (federate && this.userEntityService.isLocalUser(user) && !note.localOnly) {
+			await this.federateDeletedReactions(user, note, [exist]);
 		}
 		//#endregion
 	}

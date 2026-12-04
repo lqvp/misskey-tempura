@@ -32,11 +32,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { reactive, ref } from 'vue';
+import { computed } from 'vue';
 import { i18n } from '@/i18n.js';
 import * as misskey from 'misskey-js';
-import { safeHttpUrl } from '@@/js/url.js';
 import MkContainer from '@/components/MkContainer.vue';
+import { useListenBrainzProfile } from '@/composables/use-listenbrainz.js';
 
 const props = withDefaults(
 	defineProps<{
@@ -45,93 +45,8 @@ const props = withDefaults(
 	{},
 );
 
-const listenbrainz = reactive({
-	title: '',
-	artist: '',
-	lastlisten: '',
-	img: '',
-	musicbrainzurl: '#',
-	listenbrainzurl: '#',
-});
-
-const listenbrainzUsername = props.user.listenbrainz ?? null;
-const hasData = ref(false);
-
-if (listenbrainzUsername) {
-	(async () => {
-		const getLMData = async (title: string, artist: string) => {
-			const lookupUrl = new URL('https://api.listenbrainz.org/1/metadata/lookup/');
-			lookupUrl.searchParams.set('artist_name', artist);
-			lookupUrl.searchParams.set('recording_name', title);
-			const response = await window.fetch(
-				lookupUrl.toString(),
-				{
-					method: 'GET',
-					headers: {
-						'Content-Type': 'application/json',
-					},
-				},
-			);
-			const data = await response.json();
-			if (!data.recording_name) {
-				return null;
-			}
-			const titler: string = data.recording_name;
-			const artistr: string = data.artist_credit_name;
-			const img: string = data.release_mbid
-				? `https://coverartarchive.org/release/${data.release_mbid}/front-250`
-				: 'https://coverartarchive.org/img/big_logo.svg';
-			const fallbackUrl = safeHttpUrl(data.additional_info?.origin_url) ?? '#';
-			const musicbrainzurl: string = data.recording_mbid
-				? `https://musicbrainz.org/recording/${data.recording_mbid}`
-				: fallbackUrl;
-			const listenbrainzurl: string = data.recording_mbid
-				? `https://listenbrainz.org/player?recording_mbids=${data.recording_mbid}`
-				: fallbackUrl;
-			return [titler, artistr, img, musicbrainzurl, listenbrainzurl];
-		};
-
-		const response = await window.fetch(
-			`https://api.listenbrainz.org/1/user/${encodeURIComponent(listenbrainzUsername)}/playing-now`,
-			{
-				method: 'GET',
-				headers: {
-					'Content-Type': 'application/json',
-				},
-			},
-		);
-		const playingNow = await response.json();
-		if (playingNow.payload?.listens && playingNow.payload.listens.length !== 0) {
-			const playing = playingNow.payload.listens[0];
-			const title: string = playing.track_metadata.track_name;
-			const artist: string = playing.track_metadata.artist_name;
-			const lastlisten: string = playing.playing_now;
-			const img = 'https://coverartarchive.org/img/big_logo.svg';
-			await getLMData(title, artist).then((lmData) => {
-				if (!lmData) {
-					const additionalOrigin = safeHttpUrl(playing.track_metadata.additional_info?.origin_url) ?? '#';
-					listenbrainz.title = title;
-					listenbrainz.img = img;
-					listenbrainz.artist = artist;
-					listenbrainz.lastlisten = lastlisten;
-					listenbrainz.musicbrainzurl = additionalOrigin;
-					listenbrainz.listenbrainzurl = additionalOrigin;
-					hasData.value = true;
-				} else {
-					listenbrainz.title = lmData[0];
-					listenbrainz.img = lmData[2];
-					listenbrainz.artist = lmData[1];
-					listenbrainz.lastlisten = lastlisten;
-					listenbrainz.musicbrainzurl = lmData[3];
-					listenbrainz.listenbrainzurl = lmData[4];
-					hasData.value = true;
-				}
-			});
-		}
-	})().catch((err) => {
-		console.error('Failed to fetch ListenBrainz playing-now:', err);
-	});
-}
+const listenbrainzUsername = computed(() => props.user.listenbrainz ?? null);
+const { profile: listenbrainz, hasData } = useListenBrainzProfile(listenbrainzUsername);
 </script>
 
 <style lang="scss" scoped>

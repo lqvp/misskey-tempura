@@ -6,83 +6,50 @@
 import { prefer } from '@/preferences.js';
 import type { ConnectionLogEntry, DataLogEntry } from './types.js';
 
-// In-memory logs (will be lost on page refresh)
+const MAX_LOG_ENTRIES = 100;
+
 let connectionLog: ConnectionLogEntry[] = [];
 let dataLog: DataLogEntry[] = [];
-const MAX_LOG_ENTRIES = 100; // 最大ログエントリー数
 
-/**
- * Add entry to connection log
- */
-export function addToConnectionLog(type: 'info' | 'error' | 'warning', timestamp: Date, message: string): void {
-	// Check if logging is enabled
-	const logLevel = prefer.s.earthquakeWarningLogLevel || 'none';
-	if (logLevel === 'none') return;
+function logLevel(): string {
+	return prefer.s.earthquakeWarningLogLevel || 'none';
+}
 
-	// For basic level, only log errors
-	if (logLevel === 'basic' && type !== 'error') return;
+function prependCapped<T>(entries: T[], entry: T): T[] {
+	entries.unshift(entry);
+	return entries.length > MAX_LOG_ENTRIES ? entries.slice(0, MAX_LOG_ENTRIES) : entries;
+}
 
-	// Log to console for easier debugging
+export function addToConnectionLog(type: ConnectionLogEntry['type'], timestamp: Date, message: string): void {
+	const level = logLevel();
+	if (level === 'none') return;
+	if (level === 'basic' && type !== 'error') return;
+
 	console.debug(`[EarthquakeWarning] [${type}] ${message}`);
-
-	// Add to log
-	connectionLog.unshift({ type, timestamp, message });
-
-	// Trim log to maximum size
-	if (connectionLog.length > MAX_LOG_ENTRIES) {
-		connectionLog = connectionLog.slice(0, MAX_LOG_ENTRIES);
-	}
+	connectionLog = prependCapped(connectionLog, { type, timestamp, message });
 }
 
-/**
- * Add entry to data log
- */
-export function addToDataLog(type: 'received' | 'processed' | 'error', timestamp: Date, data: unknown): void {
-	// Check if data logging is enabled
-	const logLevel = prefer.s.earthquakeWarningLogLevel || 'none';
-	if (logLevel !== 'detailed') return;
+export function addToDataLog(type: DataLogEntry['type'], timestamp: Date, data: unknown): void {
+	if (logLevel() !== 'detailed') return;
 
-	// Log to console for easier debugging
 	console.debug(`[EarthquakeWarning] [Data ${type}]`, data);
-
-	// Add to log
-	dataLog.unshift({ type, timestamp, data });
-
-	// Trim log to maximum size
-	if (dataLog.length > MAX_LOG_ENTRIES) {
-		dataLog = dataLog.slice(0, MAX_LOG_ENTRIES);
-	}
+	dataLog = prependCapped(dataLog, { type, timestamp, data });
 }
 
-/**
- * Initialize logs
- */
 export function initializeLogs(): void {
-	// Clear existing logs
 	connectionLog = [];
 	dataLog = [];
-
-	// Log initialization
 	addToConnectionLog('info', new Date(), 'Earthquake warning system initialized');
 }
 
-/**
- * Get connection log entries
- */
 export function getConnectionLogs(): ConnectionLogEntry[] {
 	return [...connectionLog];
 }
 
-/**
- * Get data log entries
- */
 export function getDataLogs(): DataLogEntry[] {
 	return [...dataLog];
 }
 
-/**
- * Clear all logs
- */
 export function clearAllLogs(): void {
 	connectionLog = [];
 	dataLog = [];

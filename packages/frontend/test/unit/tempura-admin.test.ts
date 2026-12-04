@@ -95,7 +95,7 @@ const EXPECTED_CATEGORIES = [
 		markerId: 'tempuraAdminIntegrations',
 		label: () => i18n.ts._tempuraAdmin.groupIntegrations,
 		sections: [
-			'GeminiSettings',
+			'LlmServerSettings',
 			'DeeplFreeModeSettings',
 			'ObjectStorageRemoteSettings',
 		],

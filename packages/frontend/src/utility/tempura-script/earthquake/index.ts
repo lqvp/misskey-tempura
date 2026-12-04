@@ -7,47 +7,40 @@ import { watch } from 'vue';
 import { prefer } from '@/preferences.js';
 import { formatAlertMessage } from './alert-format.js';
 import { deliverEarthquakeNotification } from './delivery.js';
-import { getIntensityThreshold, getSoundTypeForIntensity, intensityOrder } from './intensity.js';
+import { getIntensityThreshold, intensityOrder } from './intensity.js';
 import { addToDataLog, initializeLogs } from './logs.js';
-import { connectEarthquakeWarningWs, disconnectEarthquakeWarningWs, syncEarthquakeWarningWs } from './ws-client.js';
+import { disconnectEarthquakeWarningWs, syncEarthquakeWarningWs } from './ws-client.js';
 import type { EarthquakeAlertData } from './types.js';
 
-/** テスト通知を表示する。実際のイベント状態には影響させない。 */
-export function testEarthquakeAlert(): void {
+let stopPreferenceWatch: (() => void) | null = null;
+
+function createTestAlert(): EarthquakeAlertData {
 	const threshold = getIntensityThreshold();
 	const thresholdIndex = intensityOrder.indexOf(threshold);
-	const mockData: EarthquakeAlertData = {
+	const now = new Date().toISOString();
+
+	return {
 		type: 'jma_eew',
 		Title: '緊急地震速報（テスト）',
 		CodeType: 'テスト',
-		Issue: {
-			Source: '気象庁',
-			Status: 'テスト配信',
-		},
+		Issue: { Source: '気象庁', Status: 'テスト配信' },
 		EventID: 'TEST12345',
 		Serial: 1,
-		AnnouncedTime: new Date().toISOString(),
-		OriginTime: new Date().toISOString(),
+		AnnouncedTime: now,
+		OriginTime: now,
 		Hypocenter: 'テスト震源地',
 		Latitude: 35.6895,
 		Longitude: 139.6917,
 		Magnitude: 6.5,
 		Depth: 10,
 		MaxIntensity: intensityOrder[Math.min(thresholdIndex + 1, intensityOrder.length - 1)] || '7',
-		Accuracy: {
-			Epicenter: 'テスト',
-			Depth: 'テスト',
-			Magnitude: 'テスト',
-		},
-		MaxIntChange: {
-			String: '',
-			Reason: '',
-		},
+		Accuracy: { Epicenter: 'テスト', Depth: 'テスト', Magnitude: 'テスト' },
+		MaxIntChange: { String: '', Reason: '' },
 		WarnArea: [{
 			Chiiki: 'テスト地域',
 			Shindo1: threshold,
 			Shindo2: '1',
-			Time: new Date().toISOString(),
+			Time: now,
 			Type: '予報',
 			Arrive: '',
 		}],
@@ -59,36 +52,40 @@ export function testEarthquakeAlert(): void {
 		isCancel: false,
 		OriginalText: 'テスト配信用データ',
 	};
+}
 
+/** テスト通知を表示する。実際のイベント状態には影響させない。 */
+export function testEarthquakeAlert(): void {
+	const data = createTestAlert();
 	window.setTimeout(() => {
-		const message = formatAlertMessage(mockData);
-		const logLevel = prefer.s.earthquakeWarningLogLevel || 'none';
-		if (logLevel === 'basic' || logLevel === 'detailed') {
-			addToDataLog('received', new Date(), { ...mockData, isTest: true });
+		if ((prefer.s.earthquakeWarningLogLevel || 'none') !== 'none') {
+			addToDataLog('received', new Date(), { ...data, isTest: true });
 		}
 
-		const soundType = getSoundTypeForIntensity(mockData.MaxIntensity, mockData.isWarn, mockData.isCancel);
-		deliverEarthquakeNotification(message, soundType, { toastPrefix: '[テスト] ', ttsPrefix: 'テスト、' });
+		deliverEarthquakeNotification(
+			formatAlertMessage(data),
+			{ toastPrefix: '[テスト] ', ttsPrefix: 'テスト、' },
+		);
 	}, 500);
+}
+
+function watchPreferences(): void {
+	stopPreferenceWatch?.();
+	stopPreferenceWatch = watch([
+		prefer.r.enableEarthquakeWarning,
+		prefer.r.enableTsunamiWarning,
+		prefer.r.enableEarthquakeInfoNotification,
+		prefer.r.enableSpecialEqNotification,
+	], () => {
+		syncEarthquakeWarningWs();
+	});
 }
 
 /** ユーザー設定に応じて地震速報システムを初期化する。 */
 export function initEarthquakeWarning(): void {
 	initializeLogs();
-	disconnectEarthquakeWarningWs();
-
-	if (prefer.s.enableEarthquakeWarning) {
-		connectEarthquakeWarningWs();
-	}
-
-	watch([
-		() => prefer.s.enableEarthquakeWarning,
-		() => prefer.s.enableTsunamiWarning,
-		() => prefer.s.enableEarthquakeInfoNotification,
-		() => prefer.s.enableSpecialEqNotification,
-	], () => {
-		syncEarthquakeWarningWs();
-	});
+	watchPreferences();
+	syncEarthquakeWarningWs();
 }
 
 export type { ConnectionLogEntry, DataLogEntry, EarthquakeAlertData, EarthquakeListEntry } from './types.js';

@@ -38,6 +38,7 @@ import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { notePage } from '@@/js/note.js';
+import { normalizeReactionForCompare } from '@@/js/emoji-name.js';
 import type { DI as DIType } from '@/di.js';
 import type { ExtractInjectedType } from '@/types/misc.js';
 import type { MenuItem } from '@/types/menu.js';
@@ -344,7 +345,6 @@ export function useNote(
 			noteId: appearNote.id,
 			reaction: prefer.s.selectReaction,
 		}).then(() => {
-			$appearNote.myReaction = prefer.s.selectReaction;
 			noteEvents.emit(`reacted:${appearNote.id}`, {
 				userId: $i!.id,
 				reaction: prefer.s.selectReaction,
@@ -383,36 +383,44 @@ export function useNote(
 		});
 	}
 
-	function undoReact(): void {
-		const oldReaction = $appearNote.myReaction;
+	function undoReact(reaction?: string): void {
+		const oldReaction = reaction ?? $appearNote.myReaction;
 		if (!oldReaction) return;
 		if (props.mock) return;
-		misskeyApi('notes/reactions/delete', { noteId: appearNote.id }).then(() => {
+		misskeyApi('notes/reactions/delete', { noteId: appearNote.id, reaction: oldReaction }).then(() => {
 			noteEvents.emit(`unreacted:${appearNote.id}`, { userId: $i!.id, reaction: oldReaction });
 		});
 	}
 
 	function toggleReact(customMockCallback?: (reaction: string) => void) {
-		if ($appearNote.myReaction == null) {
-			react(customMockCallback);
-		} else {
+		const myReactions = $appearNote.myReactions ?? [];
+		if (appearNote.reactionAcceptance === 'likeOnly' && myReactions.length === 1) {
 			if (props.mock && customMockCallback) {
-				customMockCallback($appearNote.myReaction);
+				customMockCallback(myReactions[0]);
 			} else {
-				undoReact();
+				undoReact(myReactions[0]);
 			}
+		} else {
+			react(customMockCallback);
 		}
 	}
 
 	function toggleHeartReact(customMockCallback?: (reaction: string) => void) {
-		if ($appearNote.myReaction == null) {
-			heartReact(customMockCallback);
-		} else {
+		const myReactions = $appearNote.myReactions ?? [];
+		// 件数ではなくクイックいいねで使う絵文字が既に付いているかで分岐する。
+		// 付いていればそのリアクションだけを取り消し、付いていなければ追加する
+		// likeOnly のノートではどの絵文字も ❤ に変換されて保存されるため、❤ を照合する
+		const selectReaction = appearNote.reactionAcceptance === 'likeOnly' ? '❤' : prefer.s.selectReaction;
+		const target = normalizeReactionForCompare(selectReaction);
+		const matched = myReactions.find(myReaction => normalizeReactionForCompare(myReaction) === target);
+		if (matched != null) {
 			if (props.mock && customMockCallback) {
-				customMockCallback($appearNote.myReaction);
+				customMockCallback(matched);
 			} else {
-				undoReact();
+				undoReact(matched);
 			}
+		} else {
+			heartReact(customMockCallback);
 		}
 	}
 
