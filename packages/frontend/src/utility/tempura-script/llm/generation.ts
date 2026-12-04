@@ -8,6 +8,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { isLLMMediaEnabled, isServerLLMPreferred } from './preferences.js';
 import { effectiveImageInputSupport } from './model-cache.js';
+import { buildDirectLlmRequestParams } from './params.js';
 import { LLM_RETRY_POLICY_BILLABLE, computeLLMRetryDelay, requestWithRetry } from './retry.js';
 import { classifyFetchResponse, computeCurrentLLMDestination, directEndpointFromUrl } from './transport.js';
 import type { GenerateLLMOptions, LLMDestination, LLMResponse } from './types.js';
@@ -205,14 +206,27 @@ export async function generateOpenAIDirect(
 		}
 	}
 
+	const requestParams = buildDirectLlmRequestParams({
+		temperature: prefer.s.openaiTemperature,
+		topP: prefer.s.openaiTopP,
+		maxTokens: prefer.s.openaiMaxTokens,
+		presencePenalty: prefer.s.openaiPresencePenalty,
+		frequencyPenalty: prefer.s.openaiFrequencyPenalty,
+		seed: prefer.s.openaiSeed,
+		reasoningEffort: prefer.s.openaiReasoningEffort,
+		extraParamsJson: prefer.s.openaiExtraParams,
+	});
+	if (!requestParams.ok) {
+		throw new Error(i18n.ts._llm._error.invalidAdvancedParams);
+	}
+
 	const requestBody = {
+		...requestParams.params,
 		model,
 		messages: [
 			{ role: 'system', content: systemInstruction ?? '' },
 			{ role: 'user', content },
 		],
-		// 生成パラメータ (設定されている場合のみ送信、空欄は NaN になるため除外)
-		...(Number.isFinite(prefer.s.openaiTemperature) ? { temperature: prefer.s.openaiTemperature } : {}),
 	};
 
 	const body = JSON.stringify(requestBody);

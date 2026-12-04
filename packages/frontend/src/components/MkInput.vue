@@ -83,6 +83,8 @@ const props = defineProps<{
 	debounce?: boolean | number;
 	throttle?: boolean | number;
 	manualSave?: boolean;
+	/** number input で空欄を 0 ではなく null として扱う */
+	nullableNumber?: boolean;
 	small?: boolean;
 	large?: boolean;
 }>();
@@ -129,7 +131,11 @@ const onKeydown = (ev: KeyboardEvent) => {
 const updated = () => {
 	changed.value = false;
 	if (props.type === 'number') {
-		emit('update:modelValue', typeof v.value === 'number' ? v.value as ModelValueType<T> : parseFloat(v.value ?? '0') as ModelValueType<T>);
+		if (props.nullableNumber && (v.value == null || v.value === '')) {
+			emit('update:modelValue', null as unknown as ModelValueType<T>);
+		} else {
+			emit('update:modelValue', typeof v.value === 'number' ? v.value as ModelValueType<T> : parseFloat(v.value ?? '0') as ModelValueType<T>);
+		}
 	} else {
 		emit('update:modelValue', v.value ?? '');
 	}

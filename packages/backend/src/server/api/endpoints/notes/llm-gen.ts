@@ -7,7 +7,7 @@ import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MiMeta } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
+import { OpenAiCompatibleLlmService, parseOpenAiCompatibleLlmExtraParamsJson } from '@/core/OpenAiCompatibleLlmService.js';
 import { LlmUsageService, emptyLlmUsageTokens, extractLlmUsageTokens, llmUsagePurposes } from '@/core/LlmUsageService.js';
 import { computeServerOpenAIDestinationId } from '@/core/entities/MetaEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -140,6 +140,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				serverOpenAIDestinationKey,
 				serverOpenAIApiKey,
 				serverOpenAIModels,
+				serverOpenAITemperature,
+				serverOpenAIMaxTokens,
+				serverOpenAITopP,
+				serverOpenAIReasoningEffort,
+				serverOpenAIExtraParams,
 			} = this.serverSettings;
 
 			// ユーザー指定パラメータ (ユーザー直指定モード) の場合はサーバー設定の有効状態を参照しない
@@ -176,6 +181,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			const apiKey = connection.apiKey;
 			const model = ps.model || serverOpenAIModels || 'gpt-4o-mini';
 			const recordsServerUsage = !connection.userSpecified;
+			let generationParams: Record<string, unknown> | undefined;
+			if (recordsServerUsage) {
+				const extraParams = parseOpenAiCompatibleLlmExtraParamsJson(serverOpenAIExtraParams);
+				if (!extraParams.ok) {
+					throw new ApiError(meta.errors.llmApiError, `serverOpenAIExtraParams is invalid: ${extraParams.reason}`);
+				}
+				generationParams = {
+					...(serverOpenAITemperature != null && Number.isFinite(serverOpenAITemperature) ? { temperature: serverOpenAITemperature } : {}),
+					...(serverOpenAIMaxTokens != null && Number.isFinite(serverOpenAIMaxTokens) && serverOpenAIMaxTokens > 0 ? { max_tokens: Math.floor(serverOpenAIMaxTokens) } : {}),
+					...(serverOpenAITopP != null && Number.isFinite(serverOpenAITopP) ? { top_p: serverOpenAITopP } : {}),
+					...(serverOpenAIReasoningEffort != null && serverOpenAIReasoningEffort.trim() !== '' ? { reasoning_effort: serverOpenAIReasoningEffort.trim() } : {}),
+					...extraParams.params,
+				};
+			}
 			let upstreamAttempted = false;
 			let succeeded = false;
 			let usage = emptyLlmUsageTokens();
@@ -201,6 +220,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 					model,
 					prompt: ps.prompt,
 					content,
+					params: generationParams,
 					timeout,
 					signal,
 				});

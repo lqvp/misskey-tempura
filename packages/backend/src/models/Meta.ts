@@ -1239,6 +1239,33 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	})
 	public serverOpenAIModels: string;
 
+	@Column('double precision', {
+		nullable: true,
+	})
+	public serverOpenAITemperature: number | null;
+
+	@Column('integer', {
+		nullable: true,
+	})
+	public serverOpenAIMaxTokens: number | null;
+
+	@Column('double precision', {
+		nullable: true,
+	})
+	public serverOpenAITopP: number | null;
+
+	@Column('varchar', {
+		length: 64,
+		nullable: true,
+	})
+	public serverOpenAIReasoningEffort: string | null;
+
+	@Column('varchar', {
+		length: 8192,
+		nullable: true,
+	})
+	public serverOpenAIExtraParams: string | null;
+
 	@Column('varchar', {
 		length: 1024,
 		nullable: true,

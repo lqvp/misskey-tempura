@@ -921,6 +921,26 @@ export const meta = {
 				type: 'string',
 				optional: false, nullable: false,
 			},
+			serverOpenAITemperature: {
+				type: 'number',
+				optional: false, nullable: true,
+			},
+			serverOpenAIMaxTokens: {
+				type: 'number',
+				optional: false, nullable: true,
+			},
+			serverOpenAITopP: {
+				type: 'number',
+				optional: false, nullable: true,
+			},
+			serverOpenAIReasoningEffort: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			serverOpenAIExtraParams: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
 			customCursorUrl: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -1251,6 +1271,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				serverOpenAIApiKey: instance.serverOpenAIApiKey,
 				serverOpenAIBaseURL: instance.serverOpenAIBaseURL,
 				serverOpenAIModels: instance.serverOpenAIModels,
+				serverOpenAITemperature: instance.serverOpenAITemperature,
+				serverOpenAIMaxTokens: instance.serverOpenAIMaxTokens,
+				serverOpenAITopP: instance.serverOpenAITopP,
+				serverOpenAIReasoningEffort: instance.serverOpenAIReasoningEffort,
+				serverOpenAIExtraParams: instance.serverOpenAIExtraParams,
 				customCursorUrl: instance.customCursorUrl,
 				customCursorPointerUrl: instance.customCursorPointerUrl,
 				customCursorTextUrl: instance.customCursorTextUrl,

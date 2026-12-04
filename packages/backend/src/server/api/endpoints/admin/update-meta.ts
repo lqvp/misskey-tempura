@@ -10,6 +10,7 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MetaService, MetaUpdateConflictError } from '@/core/MetaService.js';
 import { QueueService } from '@/core/QueueService.js';
+import { parseOpenAiCompatibleLlmExtraParamsJson } from '@/core/OpenAiCompatibleLlmService.js';
 import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
 import { normalizeSignupPassphrase } from '@/misc/normalize-signup-passphrase.js';
@@ -37,6 +38,11 @@ export const meta = {
 			message: 'LLM usage retention settings were changed concurrently. Reload and try again.',
 			code: 'CONFLICTING_LLM_USAGE_RETENTION',
 			id: '8f08a41f-6c70-4d76-a3f9-33eb2f2b78d2',
+		},
+		invalidServerOpenAIExtraParams: {
+			message: 'serverOpenAIExtraParams must be a JSON object without model, messages, or stream.',
+			code: 'INVALID_SERVER_OPENAI_EXTRA_PARAMS',
+			id: 'b59dcb43-a91e-4b79-83e0-0b062e937261',
 		},
 	},
 } as const;
@@ -342,6 +348,11 @@ export const paramDef = {
 		serverOpenAIApiKey: { type: 'string', nullable: true, maxLength: 1024 },
 		serverOpenAIBaseURL: { type: 'string', nullable: true, maxLength: 512 },
 		serverOpenAIModels: { type: 'string', nullable: false, maxLength: 512 },
+		serverOpenAITemperature: { type: 'number', nullable: true },
+		serverOpenAIMaxTokens: { type: 'integer', nullable: true, minimum: 1 },
+		serverOpenAITopP: { type: 'number', nullable: true },
+		serverOpenAIReasoningEffort: { type: 'string', nullable: true, maxLength: 64 },
+		serverOpenAIExtraParams: { type: 'string', nullable: true, maxLength: 8192 },
 		customCursorUrl: { type: 'string', nullable: true },
 		customCursorPointerUrl: { type: 'string', nullable: true },
 		customCursorTextUrl: { type: 'string', nullable: true },
@@ -1240,6 +1251,29 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.serverOpenAIModels !== undefined) {
 				set.serverOpenAIModels = ps.serverOpenAIModels;
+			}
+
+			if (ps.serverOpenAITemperature !== undefined) {
+				set.serverOpenAITemperature = ps.serverOpenAITemperature;
+			}
+
+			if (ps.serverOpenAIMaxTokens !== undefined) {
+				set.serverOpenAIMaxTokens = ps.serverOpenAIMaxTokens;
+			}
+
+			if (ps.serverOpenAITopP !== undefined) {
+				set.serverOpenAITopP = ps.serverOpenAITopP;
+			}
+
+			if (ps.serverOpenAIReasoningEffort !== undefined) {
+				set.serverOpenAIReasoningEffort = ps.serverOpenAIReasoningEffort;
+			}
+
+			if (ps.serverOpenAIExtraParams !== undefined) {
+				if (!parseOpenAiCompatibleLlmExtraParamsJson(ps.serverOpenAIExtraParams).ok) {
+					throw new ApiError(meta.errors.invalidServerOpenAIExtraParams);
+				}
+				set.serverOpenAIExtraParams = ps.serverOpenAIExtraParams;
 			}
 
 			if (ps.customCursorUrl !== undefined) {
