@@ -18,14 +18,14 @@ export const pendingApiRequestsCount = ref(0);
  * code/name/message/info は従来の object と同じプロパティとして参照できるようにする。
  */
 export class MisskeyApiError extends Error {
-	public readonly id: string;
-	public readonly code: string;
-	public readonly kind: Misskey.api.APIError['kind'];
-	public readonly info: Misskey.api.APIError['info'];
+	public readonly id?: string;
+	public readonly code?: string;
+	public readonly kind?: Misskey.api.APIError['kind'];
+	public readonly info?: Misskey.api.APIError['info'];
 	public readonly endpoint: string;
 
-	constructor(error: Misskey.api.APIError, endpoint: string) {
-		super(error.message);
+	constructor(error: Partial<Misskey.api.APIError>, endpoint: string) {
+		super(error.message ?? error.code ?? 'Misskey API error');
 		this.name = error.code || 'MisskeyApiError';
 		this.id = error.id;
 		this.code = error.code;
@@ -37,9 +37,13 @@ export class MisskeyApiError extends Error {
 
 function toApiError(body: unknown, endpoint: string): Error {
 	const error = body != null && typeof body === 'object'
-		? (body as { error?: Misskey.api.APIError }).error
+		? (body as { error?: Partial<Misskey.api.APIError> }).error
 		: undefined;
-	if (error != null && typeof error.message === 'string' && typeof error.code === 'string') {
+	if (error != null && (
+		typeof error.message === 'string' ||
+		typeof error.code === 'string' ||
+		typeof error.id === 'string'
+	)) {
 		return new MisskeyApiError(error, endpoint);
 	}
 	return new Error(`Misskey API error: ${endpoint}`);
