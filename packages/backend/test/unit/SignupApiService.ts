@@ -21,7 +21,7 @@ import { SignupInvitationService } from '@/server/api/signup/SignupInvitationSer
 import { SignupNotificationService } from '@/server/api/signup/SignupNotificationService.js';
 import { SignupSlotService } from '@/server/api/signup/SignupSlotService.js';
 import { SignupUsecaseService } from '@/server/api/signup/SignupUsecaseService.js';
-import { SignupRoleAssignmentService } from '@/server/api/signup/SignupRoleAssignmentService.js';
+import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.js';
 import type { MiMeta, ModerationLogsRepository, RegistrationTicketsRepository, RoleAssignmentsRepository, RolesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import type { MiUser } from '@/models/User.js';

@@ -13,7 +13,7 @@ import { EmailService } from '@/core/EmailService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { acquireDistributedLock } from '@/misc/distributed-lock.js';
-import { SignupRoleAssignmentService } from '../../signup/SignupRoleAssignmentService.js';
+import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.js';
 
 export const meta = {
 	tags: ['admin'],

@@ -26,7 +26,6 @@ import { SignupInvitationService } from './api/signup/SignupInvitationService.js
 import { SignupNotificationService } from './api/signup/SignupNotificationService.js';
 import { SignupSlotService } from './api/signup/SignupSlotService.js';
 import { SignupUsecaseService } from './api/signup/SignupUsecaseService.js';
-import { SignupRoleAssignmentService } from './api/signup/SignupRoleAssignmentService.js';
 import { StreamingApiServerService } from './api/StreamingApiServerService.js';
 import { OpenApiServerService } from './api/openapi/OpenApiServerService.js';
 import { ClientServerService } from './web/ClientServerService.js';
@@ -92,7 +91,6 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		SignupNotificationService,
 		SignupSlotService,
 		SignupUsecaseService,
-		SignupRoleAssignmentService,
 		StreamingApiServerService,
 		MainChannel,
 		AdminChannel,

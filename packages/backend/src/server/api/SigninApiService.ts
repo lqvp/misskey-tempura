@@ -36,7 +36,7 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { RateLimiterService } from './RateLimiterService.js';
 import { SigninService, describeLoginLocation, formatSigninHeaders, sanitizeSigninHeaders } from './SigninService.js';
 import { LoginChallengeService } from './LoginChallengeService.js';
-import { SignupRoleAssignmentService } from './signup/SignupRoleAssignmentService.js';
+import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.js';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 

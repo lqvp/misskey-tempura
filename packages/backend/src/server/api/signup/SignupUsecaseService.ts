@@ -22,7 +22,7 @@ import type { Packed } from '@/misc/json-schema.js';
 import { SignupInvitationService, invitationCodeMailTimeoutMs } from './SignupInvitationService.js';
 import { SignupNotificationService } from './SignupNotificationService.js';
 import { SignupSlotService } from './SignupSlotService.js';
-import { SignupRoleAssignmentService } from './SignupRoleAssignmentService.js';
+import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.js';
 import type { SignupAccess, SignupFlowInput, SignupFlowResult, SignupPendingCompletionResult, SignupRoute } from './SignupFlowTypes.js';
 
 @Injectable()
