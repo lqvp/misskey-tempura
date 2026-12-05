@@ -285,14 +285,21 @@ describe('RemoteUserFollowListService', () => {
 	});
 
 	test('リモートAPIが要求件数を超えて返しても超過分を解決しない', async () => {
-		httpRequestService.send.mockResolvedValue(apiResponse(Array.from({ length: 5 }, (_, i) => ({
-			id: `row${i}`,
-			createdAt: '2026-12-05T00:00:00.000Z',
-			followee: {
-				username: `user${i}`,
-				host: null,
-			},
-		}))));
+		httpRequestService.send.mockResolvedValue(apiResponse([
+			...Array.from({ length: 3 }, (_, i) => ({
+				id: `invalid${i}`,
+				createdAt: '2026-12-05T00:00:00.000Z',
+				followee: { host: null },
+			})),
+			...Array.from({ length: 3 }, (_, i) => ({
+				id: `row${i}`,
+				createdAt: '2026-12-05T00:00:00.000Z',
+				followee: {
+					username: `user${i}`,
+					host: null,
+				},
+			})),
+		]));
 
 		const result = await service.fetch(targetUser, 'following', { limit: 2 }, null);
 

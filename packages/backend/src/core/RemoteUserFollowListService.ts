@@ -135,14 +135,15 @@ export class RemoteUserFollowListService {
 			const response = await this.postApi(origin, `/api/users/${kind}`, body);
 			if (!Array.isArray(response)) return null;
 
-			const entries = response.slice(0, pagination.limit).map(item => this.normalizeEntry(item, kind)).filter((entry): entry is RemoteFollowListEntry => entry != null);
-			if (entries.length === 0) return [];
+			const entries = response.map(item => this.normalizeEntry(item, kind)).filter((entry): entry is RemoteFollowListEntry => entry != null);
+			const candidates = entries.map(entry => ({
+				entry,
+				reference: this.normalizeUserReference(entry.user, user.host),
+			})).filter((candidate): candidate is { entry: RemoteFollowListEntry; reference: RemoteUserReference } => candidate.reference != null).slice(0, pagination.limit);
+			if (candidates.length === 0) return [];
 
 			const limitResolve = promiseLimit<{ entry: RemoteFollowListEntry; user: MiUser } | null>(4);
-			const resolvedEntries = (await Promise.all(entries.map(entry => limitResolve(async () => {
-				const reference = this.normalizeUserReference(entry.user, user.host);
-				if (reference == null) return null;
-
+			const resolvedEntries = (await Promise.all(candidates.map(({ entry, reference }) => limitResolve(async () => {
 				const resolvedUser = await this.resolveUserReference(reference);
 				return resolvedUser == null ? null : { entry, user: resolvedUser };
 			})))).filter((entry): entry is { entry: RemoteFollowListEntry; user: MiUser } => entry != null);
