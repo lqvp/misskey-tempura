@@ -166,6 +166,9 @@ describe('RemoteUserFollowListService', () => {
 					untilId: 'cursorid',
 				}),
 			}),
+			expect.objectContaining({
+				throwErrorWhenResponseNotOk: false,
+			}),
 		);
 		expect(remoteUserResolveService.resolveUser).toHaveBeenCalledExactlyOnceWith('remoteLocal', 'misskey.example');
 		expect(result).toHaveLength(1);

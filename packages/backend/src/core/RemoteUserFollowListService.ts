@@ -458,6 +458,8 @@ export class RemoteUserFollowListService {
 			body: JSON.stringify(body),
 			timeout: 10000,
 			size: 10 * 1024 * 1024,
+		}, {
+			throwErrorWhenResponseNotOk: false,
 		});
 
 		return await res.json();
