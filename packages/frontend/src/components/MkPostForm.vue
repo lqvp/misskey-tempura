@@ -1108,6 +1108,7 @@ function deleteDraft() {
 
 async function saveServerDraft(options: {
 	isActuallyScheduled?: boolean;
+	token?: string;
 } = {}) {
 	return await os.apiWithDialog(serverDraftId.value == null ? 'notes/drafts/create' : 'notes/drafts/update', {
 		...(serverDraftId.value == null ? {} : { draftId: serverDraftId.value }),
@@ -1125,7 +1126,7 @@ async function saveServerDraft(options: {
 		reactionAcceptance: reactionAcceptance.value,
 		scheduledAt: scheduledAt.value,
 		isActuallyScheduled: options.isActuallyScheduled ?? false,
-	});
+	}, options.token);
 }
 
 function isAnnoying(text: string): boolean {
@@ -1143,6 +1144,22 @@ async function uploadFiles() {
 		files.value.push(uploadedItem.uploaded!);
 		uploader.removeItem(uploadedItem);
 	}
+}
+
+async function getPostAccountToken(): Promise<string | undefined | null> {
+	if (!postAccount.value) return undefined;
+
+	const storedAccounts = await getAccounts();
+	const storedAccount = storedAccounts.find(x => x.id === postAccount.value?.id);
+	if (storedAccount && storedAccount.token != null) {
+		return storedAccount.token;
+	}
+
+	await os.alert({
+		type: 'error',
+		text: 'cannot find the token of the selected account.',
+	});
+	return null;
 }
 
 async function post(ev?: PointerEvent) {
@@ -1255,21 +1272,8 @@ async function post(ev?: PointerEvent) {
 		}
 	}
 
-	let token: string | undefined = undefined;
-
-	if (postAccount.value) {
-		const storedAccounts = await getAccounts();
-		const storedAccount = storedAccounts.find(x => x.id === postAccount.value?.id);
-		if (storedAccount && storedAccount.token != null) {
-			token = storedAccount.token;
-		} else {
-			await os.alert({
-				type: 'error',
-				text: 'cannot find the token of the selected account.',
-			});
-			return;
-		}
-	}
+	const token = await getPostAccountToken();
+	if (token === null) return;
 
 	posting.value = true;
 	misskeyApi('notes/create', postData, token).then((res) => {
@@ -1353,8 +1357,12 @@ async function post(ev?: PointerEvent) {
 async function postAsScheduled() {
 	if (props.mock) return;
 
+	const token = await getPostAccountToken();
+	if (token === null) return;
+
 	await saveServerDraft({
 		isActuallyScheduled: true,
+		token,
 	});
 }
 
