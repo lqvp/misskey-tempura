@@ -10,6 +10,7 @@ import { $i, iAmModerator, iAmSubModerator } from '@/i.js';
 import MkLoading from '@/pages/_loading_.vue';
 import MkError from '@/pages/_error_.vue';
 import PageTimeline from '@/pages/timeline.vue';
+import { tempuraAdminRoutes, tempuraRootRoutes, tempuraSettingsRoutes } from '@tempura/frontend/routes.js';
 
 export const page = (loader: AsyncComponentLoader) => defineAsyncComponent({
 	loader: loader,
@@ -139,11 +140,7 @@ export const ROUTE_DEF = [{
 		path: '/navbar',
 		name: 'navbar',
 		component: page(() => import('@/pages/settings/navbar.vue')),
-	}, {
-		path: '/post-form',
-		name: 'post-form',
-		component: page(() => import('@tempura/frontend/pages/settings/post-form.vue')),
-	}, {
+	}, ...tempuraSettingsRoutes, {
 		path: '/statusbar',
 		name: 'statusbar',
 		component: page(() => import('@/pages/settings/statusbar.vue')),
@@ -204,10 +201,6 @@ export const ROUTE_DEF = [{
 		name: 'other',
 		component: page(() => import('@/pages/settings/other.vue')),
 	}, {
-		path: '/tempura-settings',
-		name: 'tempura-settings',
-		component: page(() => import('@tempura/frontend/pages/settings/tempura-settings.vue')),
-	}, {
 		path: '/',
 		component: page(() => import('@/pages/_empty_.vue')),
 	}],
@@ -237,22 +230,8 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/about-misskey.vue')),
 	hash: 'initialTab',
 }, {
-	path: '/about-misskey-tempura',
-	component: page(() => import('@tempura/frontend/pages/about-misskey-tempura.vue')),
-	hash: 'initialTab',
-}, {
-	path: '/tempura-diff',
-	component: page(() => import('@tempura/frontend/pages/tempura-changelog.vue')),
-}, {
-	// Legacy Compatibility
-	path: '/tempura-changelog',
-	redirect: '/tempura-diff',
-}, {
 	path: '/contact',
 	component: page(() => import('@/pages/contact.vue')),
-}, {
-	path: '/contact-form',
-	component: page(() => import('@tempura/frontend/pages/contact-form.vue')),
 }, {
 	path: '/invite',
 	name: 'invite',
@@ -512,15 +491,7 @@ export const ROUTE_DEF = [{
 		path: '/abuses',
 		name: 'abuses',
 		component: page(() => import('@/pages/admin/abuses.vue')),
-	}, {
-		path: '/llm-moderation',
-		name: 'llmModeration',
-		component: page(() => import('@tempura/frontend/pages/admin/llm-moderation.vue')),
-	}, {
-		path: '/llm-usage',
-		name: 'llmUsage',
-		component: page(() => import('@tempura/frontend/pages/admin/llm-usage.vue')),
-	}, {
+	}, ...tempuraAdminRoutes, {
 		path: '/modlog',
 		name: 'modlog',
 		component: page(() => import('@/pages/admin/modlog.vue')),
@@ -573,22 +544,6 @@ export const ROUTE_DEF = [{
 		name: 'system-webhook',
 		component: page(() => import('@/pages/admin/system-webhook.vue')),
 	}, {
-		path: '/approvals',
-		name: 'approvals',
-		component: page(() => import('@tempura/frontend/pages/admin/approvals.vue')),
-	}, {
-		path: '/tempura-admin',
-		name: 'tempura-admin',
-		component: page(() => import('@tempura/frontend/pages/admin/tempura-admin.vue')),
-	}, {
-		path: '/tempura-contact',
-		name: 'tempura-contact',
-		component: page(() => import('@tempura/frontend/pages/admin/tempura-contact.vue')),
-	}, {
-		path: '/contact-form-categories',
-		name: 'contact-form-categories',
-		component: page(() => import('@tempura/frontend/pages/admin/contact-form-categories.vue')),
-	}, {
 		path: '/',
 		component: page(() => import('@/pages/_empty_.vue')),
 	}],
@@ -621,14 +576,6 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/follow-requests.vue')),
 	loginRequired: true,
 }, {
-	path: '/my/follow-requests-history',
-	component: page(() => import('@tempura/frontend/pages/follow-requests-history.vue')),
-	loginRequired: true,
-}, {
-	path: '/my/follow-history',
-	component: page(() => import('@tempura/frontend/pages/follow-history.vue')),
-	loginRequired: true,
-}, {
 	path: '/my/lists/:listId',
 	component: page(() => import('@/pages/my-lists/list.vue')),
 	loginRequired: true,
@@ -651,10 +598,6 @@ export const ROUTE_DEF = [{
 }, {
 	path: '/my/antennas',
 	component: page(() => import('@/pages/my-antennas/index.vue')),
-	loginRequired: true,
-}, {
-	path: '/my/make-private-many',
-	component: page(() => import('@tempura/frontend/pages/make-private-many.vue')),
 	loginRequired: true,
 }, {
 	path: '/timeline/list/:listId',
@@ -681,10 +624,6 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/reversi/index.vue')),
 	loginRequired: false,
 }, {
-	path: '/taiko',
-	component: page(() => import('@tempura/frontend/pages/taiko/index.vue')),
-	loginRequired: false,
-}, {
 	path: '/reversi/g/:gameId',
 	component: page(() => import('@/pages/reversi/game.vue')),
 	loginRequired: false,
@@ -697,15 +636,11 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/debug.vue')),
 	loginRequired: false,
 }, {
-	path: '/reaction-stats',
-	component: page(() => import('@tempura/frontend/pages/reaction-stats.vue')),
-	loginRequired: true,
-}, {
 	// テスト用リダイレクト設定。ログイン中ユーザのプロフィールにリダイレクトする
 	path: '/redirect-test',
 	redirect: $i ? `@${$i.username}` : '/',
 	loginRequired: true,
-}, {
+}, ...tempuraRootRoutes, {
 	path: '/:(*)',
 	component: page(() => import('@/pages/not-found.vue')),
 }] as const satisfies RouteDef[];
