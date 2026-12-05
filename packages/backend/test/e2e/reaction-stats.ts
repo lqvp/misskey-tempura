@@ -15,15 +15,21 @@ import type * as misskey from 'misskey-js';
 describe('reaction stats', () => {
 	let alice: misskey.entities.SignupResponse;
 	let bob: misskey.entities.SignupResponse;
+	let carol: misskey.entities.SignupResponse;
 
 	beforeAll(async () => {
 		const db = await initTestDb(true);
 		alice = await signup({ username: 'reaction_stats_alice' });
 		bob = await signup({ username: 'reaction_stats_bob' });
+		carol = await signup({ username: 'reaction_stats_carol' });
 
 		const note1 = await post(bob, { text: 'reaction stats 1' });
 		const note2 = await post(bob, { text: 'reaction stats 2' });
 		const note3 = await post(bob, { text: 'reaction stats 3' });
+		const publicNonLtlNote = await post(bob, { text: 'reaction stats public non ltl', visibility: 'public_non_ltl' });
+		const homeNote = await post(bob, { text: 'reaction stats home', visibility: 'home' });
+		const followersNote = await post(bob, { text: 'reaction stats followers', visibility: 'followers' });
+		const specifiedNote = await post(bob, { text: 'reaction stats specified', visibility: 'specified', visibleUserIds: [carol.id] });
 
 		await successfulApiCall({ endpoint: 'notes/reactions/create', parameters: { noteId: note1.id, reaction: '🎉' }, user: alice });
 		await successfulApiCall({ endpoint: 'notes/reactions/create', parameters: { noteId: note2.id, reaction: '🎉' }, user: alice });
@@ -32,6 +38,12 @@ describe('reaction stats', () => {
 		await db.query('INSERT INTO note_reaction (id, "userId", "noteId", reaction) VALUES ($1, $2, $3, $4), ($5, $2, $6, $7)', [
 			'statsprobe0001', bob.id, note1.id, ':probe@remote.example:',
 			'statsprobe0002', note2.id, ':probe:',
+		]);
+		await db.query('INSERT INTO note_reaction (id, "userId", "noteId", reaction) VALUES ($1, $2, $3, $4), ($5, $2, $6, $4), ($7, $2, $8, $9), ($10, $2, $11, $9)', [
+			'statsincl0001', carol.id, publicNonLtlNote.id, ':included:',
+			'statsincl0002', homeNote.id,
+			'statsrestr001', followersNote.id, ':restricted:',
+			'statsrestr002', specifiedNote.id,
 		]);
 
 		const config = loadConfig();
@@ -111,6 +123,29 @@ describe('reaction stats', () => {
 			percentage: 100,
 		});
 		assert.strictEqual(res.items.some(item => item.reaction.includes('@remote.example')), false);
+	});
+
+	test('ユーザー別統計は自分の限定公開ノートへのリアクションも含める', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'reaction-stats',
+			parameters: { scope: 'user' },
+			user: carol,
+		});
+
+		assert.strictEqual(res.totalCount, 4);
+		assert.strictEqual(res.uniqueCount, 2);
+		assert.strictEqual(res.items.find(item => item.reaction === ':restricted:')?.count, 2);
+	});
+
+	test('サーバー全体統計は限定公開ノートを除外する', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'reaction-stats',
+			parameters: { scope: 'site' },
+			user: alice,
+		});
+
+		assert.strictEqual(res.items.find(item => item.reaction === ':included:')?.count, 2);
+		assert.strictEqual(res.items.some(item => item.reaction === ':restricted:'), false);
 	});
 
 	test('サーバー全体統計を返す', async () => {

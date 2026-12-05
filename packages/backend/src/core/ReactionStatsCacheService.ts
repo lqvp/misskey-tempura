@@ -64,6 +64,12 @@ export class ReactionStatsCacheService implements OnApplicationShutdown {
 
 		if (userId != null) {
 			itemsQuery.where('nr.userId = :userId', { userId });
+		} else {
+			itemsQuery
+				.innerJoin('nr.note', 'note')
+				.where('note.visibility IN (:...siteVisibilities)', {
+					siteVisibilities: ['public', 'public_non_ltl', 'home'],
+				});
 		}
 
 		// Offset pagination slices this snapshot, so keep every grouped reaction type rather than only the first page.
