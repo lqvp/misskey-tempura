@@ -64,7 +64,7 @@ describe('Tempura設定 > プライバシーセクション', () => {
 		// defineAsyncComponent の解決順に依存させると、フルスイート並列実行時の
 		// CPU 競合で描画が間に合わずフレークするため、テンプレートの宣言順を直接検証する。
 		// vitest の root は packages/frontend なので、そこからの相対パスで読む
-		const source = await readFile('src/pages/settings/tempura-settings.vue', 'utf8');
+		const source = await readFile('../tempura/frontend/pages/settings/tempura-settings.vue', 'utf8');
 		// 内側にも <template #label> があるため、最後の </template> で切る
 		const template = source.slice(source.indexOf('<template>'), source.lastIndexOf('</template>'));
 		// <XxxSettings/> を出現順に取り出し、コンポーネント名 -> セクション名に引き直す
