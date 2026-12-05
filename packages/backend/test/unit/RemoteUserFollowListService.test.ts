@@ -275,4 +275,72 @@ describe('RemoteUserFollowListService', () => {
 		});
 		expect(secondPage![0].id < cursor!).toBe(true);
 	});
+
+	test('管理者が連合を拒否したサーバーへはリモート一覧を取得しにいかない', async () => {
+		utilityService.isFederationAllowedHost.mockReturnValue(false);
+
+		await expect(service.fetch(targetUser, 'following', { limit: 10 }, null)).resolves.toBeNull();
+		expect(httpRequestService.send).not.toHaveBeenCalled();
+		expect(apResolverService.createResolver).not.toHaveBeenCalled();
+	});
+
+	test('リモートAPIが要求件数を超えて返しても超過分を解決しない', async () => {
+		httpRequestService.send.mockResolvedValue(apiResponse(Array.from({ length: 5 }, (_, i) => ({
+			id: `row${i}`,
+			createdAt: '2026-12-05T00:00:00.000Z',
+			followee: {
+				username: `user${i}`,
+				host: null,
+			},
+		}))));
+
+		const result = await service.fetch(targetUser, 'following', { limit: 2 }, null);
+
+		expect(result).toHaveLength(2);
+		expect(remoteUserResolveService.resolveUser).toHaveBeenCalledTimes(2);
+	});
+
+	test('ActivityPubでは新規方向や日付条件をローカル側の部分集合へフォールバックする', async () => {
+		httpRequestService.send.mockResolvedValue(apiResponse({
+			error: { code: 'CREDENTIAL_REQUIRED' },
+		}));
+
+		await expect(service.fetch(targetUser, 'following', { limit: 10, sinceId: 'abc' }, null)).resolves.toBeNull();
+		await expect(service.fetch(targetUser, 'following', { limit: 10, untilDate: Date.now() }, null)).resolves.toBeNull();
+		expect(apResolverService.createResolver).not.toHaveBeenCalled();
+	});
+
+	test('ページ分割されていないActivityPub collectionもインライン項目から取得できる', async () => {
+		httpRequestService.send.mockResolvedValue(apiResponse({
+			error: { code: 'CREDENTIAL_REQUIRED' },
+		}));
+		const collectionUrl = `${targetUser.uri}/following`;
+		const items = Array.from({ length: 12 }, (_, i) => `https://misskey.example/users/ffee${i}`);
+		apResolverService.createResolver.mockImplementation(async () => ({
+			resolve: vi.fn(async (value: unknown) => {
+				if (value === targetUser.uri) {
+					return {
+						type: 'Person',
+						id: targetUser.uri,
+						following: collectionUrl,
+					};
+				}
+				throw new Error(`unexpected AP fetch: ${String(value)}`);
+			}),
+			resolveCollection: vi.fn(async () => ({
+				type: 'OrderedCollection',
+				id: collectionUrl,
+				totalItems: items.length,
+				orderedItems: items,
+			})),
+		}) as never);
+
+		const firstPage = await service.fetch(targetUser, 'following', { limit: 10 }, null);
+		expect(firstPage).toHaveLength(10);
+		expect(firstPage?.[0].followeeId).toBe('resolved-ffee0');
+
+		const secondPage = await service.fetch(targetUser, 'following', { limit: 10, untilId: firstPage?.at(-1)?.id }, null);
+		expect(secondPage).toHaveLength(2);
+		expect(secondPage?.map(entry => entry.followeeId)).toEqual(['resolved-ffee10', 'resolved-ffee11']);
+	});
 });

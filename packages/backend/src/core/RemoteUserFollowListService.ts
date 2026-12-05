@@ -98,6 +98,8 @@ export class RemoteUserFollowListService {
 		pagination: PaginationParams,
 		me?: { id: MiUser['id'] } | null,
 	): Promise<Packed<'Following'>[] | null> {
+		if (!this.utilityService.isFederationAllowedHost(user.host)) return null;
+
 		const apiResult = await this.fetchViaMisskeyApi(user, kind, pagination, me);
 		if (apiResult != null) return apiResult;
 
@@ -133,7 +135,7 @@ export class RemoteUserFollowListService {
 			const response = await this.postApi(origin, `/api/users/${kind}`, body);
 			if (!Array.isArray(response)) return null;
 
-			const entries = response.map(item => this.normalizeEntry(item, kind)).filter((entry): entry is RemoteFollowListEntry => entry != null);
+			const entries = response.slice(0, pagination.limit).map(item => this.normalizeEntry(item, kind)).filter((entry): entry is RemoteFollowListEntry => entry != null);
 			if (entries.length === 0) return [];
 
 			const limitResolve = promiseLimit<{ entry: RemoteFollowListEntry; user: MiUser } | null>(4);
@@ -172,7 +174,9 @@ export class RemoteUserFollowListService {
 		me?: { id: MiUser['id'] } | null,
 	): Promise<Packed<'Following'>[] | null> {
 		try {
-			if (pagination.sinceId != null || pagination.sinceDate != null) return [];
+			// ActivityPub collection には行ごとの作成日時や cursor がなく、新規方向や日付条件を正しく適用できない。
+			// 誤った一覧を返すより、ローカルに federation 済みの部分集合へフォールバックする。
+			if (pagination.sinceId != null || pagination.sinceDate != null || pagination.untilDate != null) return null;
 
 			const cursor = pagination.untilId != null ? this.decodeApCursor(pagination.untilId) : null;
 			if (pagination.untilId != null && cursor == null) return null;
@@ -183,12 +187,14 @@ export class RemoteUserFollowListService {
 			if (collectionRef == null) return null;
 
 			const collection = await resolver.resolveCollection(collectionRef);
-			const firstPageUrl = this.extractApUrl(collection.first);
 			const collectionUrl = this.extractApUrl(collectionRef);
+			const collectionRecord = collection as unknown as Record<string, unknown>;
+			const inlineItems = collectionRecord.orderedItems ?? collectionRecord.items;
+			const firstPageUrl = this.extractApUrl(collection.first) ?? (inlineItems != null ? collectionUrl : null);
 			if (firstPageUrl == null || collectionUrl == null || !this.isSameOrigin(firstPageUrl, collectionUrl)) return null;
 			if (cursor != null && (cursor.collectionUrl !== collectionUrl || !this.isSameOrigin(cursor.pageUrl, collectionUrl))) return null;
 
-			const entries = await this.collectApEntries(resolver, firstPageUrl, collectionUrl, pagination.limit, cursor);
+			const entries = await this.collectApEntries(resolver, firstPageUrl, collectionUrl, pagination.limit, cursor, collection);
 			if (entries == null) return null;
 			if (entries.length === 0) return [];
 
@@ -220,6 +226,7 @@ export class RemoteUserFollowListService {
 		collectionUrl: string,
 		limit: number,
 		cursor: ApCursor | null,
+		inlineFirstPage?: IObject,
 	): Promise<ApFollowListEntry[] | null> {
 		const entries: ApFollowListEntry[] = [];
 		let pageUrl: string | null = cursor?.pageUrl ?? firstPageUrl;
@@ -227,7 +234,7 @@ export class RemoteUserFollowListService {
 		let index = cursor == null ? 0 : cursor.index + 1;
 
 		for (let pageCount = 0; entries.length < limit && pageUrl != null && pageCount < 10; pageCount++) {
-			const page = await resolver.resolve(pageUrl);
+			const page = inlineFirstPage != null && pageUrl === collectionUrl ? inlineFirstPage : await resolver.resolve(pageUrl);
 			const pageRecord = page as unknown as Record<string, unknown>;
 			const rawItems = pageRecord.orderedItems ?? pageRecord.items;
 			const items = Array.isArray(rawItems) ? rawItems : rawItems == null ? [] : [rawItems];
