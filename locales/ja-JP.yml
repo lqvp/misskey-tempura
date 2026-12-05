@@ -4623,10 +4623,21 @@ sendNotificationConfirm: "通知を送信しますか？"
 
 _reactionStats:
   reactionStats: "リアクション統計"
-  reactionStatsDescription: "あなたが付けたリアクション、またはサーバー全体のリアクションの統計を表示します。"
+  reactionStatsDescription: "あなたが付けたリアクション、またはサーバー全体のリアクションの内訳を確認できます。集計はキャッシュされるため、最新のリアクションが反映されるまで時間がかかることがあります。"
+  summary: "概要"
+  topReactions: "上位リアクション"
   totalReactions: "総リアクション数"
   uniqueReactions: "リアクションの種類"
   mostUsedReaction: "最多リアクション"
+  lastUpdated: "最終更新"
+  noReactions: "まだリアクションがありません"
+  failedToLoad: "リアクション統計を読み込めませんでした"
+  hiddenTypes: "ほか {count} 種類"
+  displayMode: "表示モード"
+  ranking: "ランキング"
+  chart: "チャート"
+  reactionBreakdown: "リアクションの内訳"
+  otherReactions: "その他"
 
 showOnlySensitiveFiles: "センシティブなファイルのみ"
 
