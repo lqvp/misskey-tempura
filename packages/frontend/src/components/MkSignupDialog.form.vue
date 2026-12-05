@@ -70,6 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkCaptcha v-if="instance.enableMcaptcha" ref="mcaptcha" v-model="mCaptchaResponse" :class="$style.captcha" provider="mcaptcha" :sitekey="instance.mcaptchaSiteKey" :instanceUrl="instance.mcaptchaInstanceUrl"/>
 			<MkCaptcha v-if="instance.enableRecaptcha" ref="recaptcha" v-model="reCaptchaResponse" :class="$style.captcha" provider="recaptcha" :sitekey="instance.recaptchaSiteKey"/>
 			<MkCaptcha v-if="instance.enableTurnstile" ref="turnstile" v-model="turnstileResponse" :class="$style.captcha" provider="turnstile" :sitekey="instance.turnstileSiteKey"/>
+			<MkCaptcha v-if="instance.enableCap" ref="cap" v-model="capResponse" :class="$style.captcha" provider="cap" :sitekey="instance.capSiteKey" :instanceUrl="instance.capInstanceUrl"/>
 			<MkCaptcha v-if="instance.enableTestcaptcha" ref="testcaptcha" v-model="testcaptchaResponse" :class="$style.captcha" provider="testcaptcha" :sitekey="null"/>
 			<MkButton type="submit" :disabled="shouldDisableSubmitting" large gradate rounded data-testid="signup-submit" style="margin: 0 auto;">
 				<template v-if="submitting">
@@ -123,6 +124,7 @@ const hcaptcha = ref<Captcha | undefined>();
 const mcaptcha = ref<Captcha | undefined>();
 const recaptcha = ref<Captcha | undefined>();
 const turnstile = ref<Captcha | undefined>();
+const cap = ref<Captcha | undefined>();
 const testcaptcha = ref<Captcha | undefined>();
 
 const username = ref<string>('');
@@ -147,6 +149,7 @@ const hCaptchaResponse = ref<string | null>(null);
 const mCaptchaResponse = ref<string | null>(null);
 const reCaptchaResponse = ref<string | null>(null);
 const turnstileResponse = ref<string | null>(null);
+const capResponse = ref<string | null>(null);
 const testcaptchaResponse = ref<string | null>(null);
 let usernameAbortController: AbortController | null = null;
 let emailAbortController: AbortController | null = null;
@@ -156,11 +159,12 @@ const canSubmitForm = computed(() => {
 	if (instance.emailRequiredForSignup && !props.skipEmailAuth && emailState.value !== 'ok') return false;
 	if (passwordStrength.value === 'low' || passwordStrength.value === '') return false;
 	if (passwordRetypeState.value !== 'match') return false;
-	if (instance.enableHcaptcha && hCaptchaResponse.value === '') return false;
-	if (instance.enableMcaptcha && mCaptchaResponse.value === '') return false;
-	if (instance.enableRecaptcha && reCaptchaResponse.value === '') return false;
-	if (instance.enableTurnstile && turnstileResponse.value === '') return false;
-	if (instance.enableTestcaptcha && testcaptchaResponse.value === '') return false;
+	if (instance.enableHcaptcha && !hCaptchaResponse.value) return false;
+	if (instance.enableMcaptcha && !mCaptchaResponse.value) return false;
+	if (instance.enableRecaptcha && !reCaptchaResponse.value) return false;
+	if (instance.enableTurnstile && !turnstileResponse.value) return false;
+	if (instance.enableCap && !capResponse.value) return false;
+	if (instance.enableTestcaptcha && !testcaptchaResponse.value) return false;
 	return true;
 });
 
@@ -328,6 +332,7 @@ async function onSubmit(): Promise<void> {
 		'm-captcha-response': mCaptchaResponse.value,
 		'g-recaptcha-response': reCaptchaResponse.value,
 		'turnstile-response': turnstileResponse.value,
+		'cap-response': capResponse.value,
 		'testcaptcha-response': testcaptchaResponse.value,
 	};
 

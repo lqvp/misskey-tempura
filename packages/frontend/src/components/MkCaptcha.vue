@@ -48,7 +48,11 @@ export type Captcha = {
 	getResponse(id: string): string;
 };
 
-export type CaptchaProvider = 'hcaptcha' | 'recaptcha' | 'turnstile' | 'mcaptcha' | 'testcaptcha';
+export type CaptchaProvider = 'hcaptcha' | 'recaptcha' | 'turnstile' | 'mcaptcha' | 'cap' | 'testcaptcha';
+
+type CapWidgetElement = HTMLElement & {
+	reset?: () => void;
+};
 
 type CaptchaContainer = {
 	readonly [_ in CaptchaProvider]?: Captcha;
@@ -91,6 +95,7 @@ const mCaptchaIframeUrl = computed(() => {
 
 const testcaptchaInput = ref('');
 const testcaptchaPassed = ref(false);
+const capWidget = ref<CapWidgetElement | null>(null);
 
 const variable = computed(() => {
 	switch (props.provider) {
@@ -98,11 +103,14 @@ const variable = computed(() => {
 		case 'recaptcha': return 'grecaptcha';
 		case 'turnstile': return 'turnstile';
 		case 'mcaptcha': return 'mcaptcha';
+		case 'cap': return 'cap';
 		case 'testcaptcha': return 'testcaptcha';
 	}
 });
 
-const loaded = !!(window as any)[variable.value];
+const loaded = props.provider === 'cap'
+	? window.customElements.get('cap-widget') != null
+	: !!(window as any)[variable.value];
 
 const src = computed(() => {
 	switch (props.provider) {
@@ -110,6 +118,14 @@ const src = computed(() => {
 		case 'recaptcha': return 'https://www.recaptcha.net/recaptcha/api.js?render=explicit';
 		case 'turnstile': return 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 		case 'mcaptcha': return null;
+		case 'cap': {
+			if (!props.instanceUrl) return null;
+			try {
+				return new URL('/assets/widget.js', props.instanceUrl).toString();
+			} catch {
+				return null;
+			}
+		}
 		case 'testcaptcha': return null;
 	}
 });
@@ -150,6 +166,7 @@ function reset() {
 
 	testcaptchaPassed.value = false;
 	testcaptchaInput.value = '';
+	capWidget.value?.reset?.();
 
 	if (mCaptchaReciever != null) {
 		mCaptchaReciever.destroy();
@@ -187,6 +204,16 @@ async function requestRender() {
 			'expired-callback': () => callback(undefined),
 			'error-callback': () => callback(undefined),
 		});
+	} else if (props.provider === 'cap' && captchaEl.value instanceof Element && props.instanceUrl && props.sitekey && window.customElements.get('cap-widget') != null) {
+		const elem = window.document.createElement('cap-widget') as CapWidgetElement;
+		elem.setAttribute('data-cap-api-endpoint', new URL(`/${encodeURIComponent(props.sitekey)}/`, props.instanceUrl).toString());
+		elem.addEventListener('solve', (event) => {
+			callback((event as CustomEvent<{ token?: string }>).detail?.token);
+		});
+		elem.addEventListener('error', () => callback(undefined));
+		elem.addEventListener('reset', () => callback(undefined));
+		captchaEl.value.appendChild(elem);
+		capWidget.value = elem;
 	} else if (props.provider === 'mcaptcha' && props.instanceUrl && props.sitekey) {
 		const { default: Reciever } = await import('@mcaptcha/core-glue');
 		mCaptchaReciever = new Reciever({
@@ -212,6 +239,7 @@ function clearWidget() {
 		// レンダリング先のコンテナの中身を掃除し、フォームが増殖するのを抑止
 		captchaEl.value.innerHTML = '';
 	}
+	capWidget.value = null;
 }
 
 function callback(response?: string) {

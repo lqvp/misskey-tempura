@@ -132,6 +132,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<FormSection v-else-if="instance.enableMcaptcha">
 					<MkCaptcha v-model="captchaToken" provider="mcaptcha" :sitekey="instance.mcaptchaSiteKey" :instanceUrl="instance.mcaptchaInstanceUrl"/>
 				</FormSection>
+				<FormSection v-else-if="instance.enableCap">
+					<MkCaptcha v-model="captchaToken" provider="cap" :sitekey="instance.capSiteKey" :instanceUrl="instance.capInstanceUrl"/>
+				</FormSection>
 				<FormSection v-else-if="instance.enableTestcaptcha">
 					<MkCaptcha v-model="captchaToken" provider="testcaptcha" :sitekey="null"/>
 				</FormSection>
@@ -380,7 +383,7 @@ const canSubmit = computed(() => {
 
 	// CAPTCHA必須の場合
 	const captchaRequired = instance.enableHcaptcha || instance.enableRecaptcha ||
-	                       instance.enableTurnstile || instance.enableMcaptcha || instance.enableTestcaptcha;
+	                       instance.enableTurnstile || instance.enableMcaptcha || instance.enableCap || instance.enableTestcaptcha;
 	if (captchaRequired && !captchaToken.value) return false;
 
 	return true;
@@ -418,6 +421,8 @@ async function submit() {
 			payload['cf-turnstile-response'] = captchaToken.value;
 		} else if (instance.enableMcaptcha && captchaToken.value) {
 			payload['m-captcha-response'] = captchaToken.value;
+		} else if (instance.enableCap && captchaToken.value) {
+			payload['cap-response'] = captchaToken.value;
 		} else if (instance.enableTestcaptcha && captchaToken.value) {
 			payload['testcaptcha-response'] = captchaToken.value;
 		}

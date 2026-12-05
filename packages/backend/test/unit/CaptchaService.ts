@@ -75,6 +75,7 @@ describe('CaptchaService', () => {
 		httpRequestService.send.mockResolvedValue({
 			ok: false,
 			status: 400,
+			json: async () => ({ success: false, error: 'invalid token' }),
 		} as Response);
 	}
 
@@ -163,6 +164,33 @@ describe('CaptchaService', () => {
 		});
 	});
 
+	describe('verifyCap', () => {
+		const host = 'https://localhost';
+
+		test('success', async () => {
+			successMock({ success: true });
+			await service.verifyCap('secret', 'sitekey', host, 'response');
+		});
+
+		test('noResponseProvided', async () => {
+			await testCaptchaError(captchaErrorCodes.noResponseProvided, () => service.verifyCap('secret', 'sitekey', host, null));
+		});
+
+		test('requestFailed', async () => {
+			httpRequestService.send.mockResolvedValue({
+				ok: false,
+				status: 500,
+				json: async () => ({ success: false, error: 'server error' }),
+			} as Response);
+			await testCaptchaError(captchaErrorCodes.requestFailed, () => service.verifyCap('secret', 'sitekey', host, 'response'));
+		});
+
+		test('verificationFailed', async () => {
+			failureHttpMock();
+			await testCaptchaError(captchaErrorCodes.verificationFailed, () => service.verifyCap('secret', 'sitekey', host, 'response'));
+		});
+	});
+
 	describe('verifyTurnstile', () => {
 		test('success', async () => {
 			successMock({ success: true });
@@ -209,6 +237,7 @@ describe('CaptchaService', () => {
 				enableMcaptcha: false,
 				enableRecaptcha: false,
 				enableTurnstile: false,
+				enableCap: false,
 				enableTestcaptcha: false,
 				hcaptchaSiteKey: 'hcaptcha-sitekey',
 				hcaptchaSecretKey: 'hcaptcha-secret',
@@ -219,6 +248,9 @@ describe('CaptchaService', () => {
 				recaptchaSecretKey: 'recaptcha-secret',
 				turnstileSiteKey: 'turnstile-sitekey',
 				turnstileSecretKey: 'turnstile-secret',
+				capSiteKey: 'cap-sitekey',
+				capSecretKey: 'cap-secret',
+				capInstanceUrl: 'https://localhost',
 			});
 
 			const result = await service.get();
@@ -232,6 +264,9 @@ describe('CaptchaService', () => {
 			expect(result.recaptcha.secretKey).toBe('recaptcha-secret');
 			expect(result.turnstile.siteKey).toBe('turnstile-sitekey');
 			expect(result.turnstile.secretKey).toBe('turnstile-secret');
+			expect(result.cap.siteKey).toBe('cap-sitekey');
+			expect(result.cap.secretKey).toBe('cap-secret');
+			expect(result.cap.instanceUrl).toBe('https://localhost');
 		});
 
 		describe('provider', () => {
@@ -300,6 +335,20 @@ describe('CaptchaService', () => {
 				expect(result.provider).toBe('turnstile');
 			});
 
+			test('cap', async () => {
+				setupMeta({
+					enableHcaptcha: false,
+					enableMcaptcha: false,
+					enableRecaptcha: false,
+					enableTurnstile: false,
+					enableCap: true,
+					enableTestcaptcha: false,
+				});
+
+				const result = await service.get();
+				expect(result.provider).toBe('cap');
+			});
+
 			test('testcaptcha', async () => {
 				setupMeta({
 					enableHcaptcha: false,
@@ -339,6 +388,7 @@ describe('CaptchaService', () => {
 						enableMcaptcha: false,
 						enableRecaptcha: false,
 						enableTurnstile: false,
+						enableCap: false,
 						enableTestcaptcha: false,
 					},
 				);
@@ -356,6 +406,7 @@ describe('CaptchaService', () => {
 						enableMcaptcha: false,
 						enableRecaptcha: false,
 						enableTurnstile: false,
+						enableCap: false,
 						enableTestcaptcha: false,
 						hcaptchaSiteKey: 'hcaptcha-sitekey',
 						hcaptchaSecretKey: 'hcaptcha-secret',
@@ -376,6 +427,7 @@ describe('CaptchaService', () => {
 						enableMcaptcha: true,
 						enableRecaptcha: false,
 						enableTurnstile: false,
+						enableCap: false,
 						enableTestcaptcha: false,
 						mcaptchaSitekey: 'mcaptcha-sitekey',
 						mcaptchaSecretKey: 'mcaptcha-secret',
@@ -396,6 +448,7 @@ describe('CaptchaService', () => {
 						enableMcaptcha: false,
 						enableRecaptcha: true,
 						enableTurnstile: false,
+						enableCap: false,
 						enableTestcaptcha: false,
 						recaptchaSiteKey: 'recaptcha-sitekey',
 						recaptchaSecretKey: 'recaptcha-secret',
@@ -415,9 +468,32 @@ describe('CaptchaService', () => {
 						enableMcaptcha: false,
 						enableRecaptcha: false,
 						enableTurnstile: true,
+						enableCap: false,
 						enableTestcaptcha: false,
 						turnstileSiteKey: 'turnstile-sitekey',
 						turnstileSecretKey: 'turnstile-secret',
+					},
+				);
+			});
+
+			test('cap', async () => {
+				await assertSuccess(
+					service.save('cap', {
+						sitekey: 'cap-sitekey',
+						secret: 'cap-secret',
+						instanceUrl: host,
+						captchaResult: 'cap-passed',
+					}),
+					{
+						enableHcaptcha: false,
+						enableMcaptcha: false,
+						enableRecaptcha: false,
+						enableTurnstile: false,
+						enableCap: true,
+						enableTestcaptcha: false,
+						capSiteKey: 'cap-sitekey',
+						capSecretKey: 'cap-secret',
+						capInstanceUrl: host,
 					},
 				);
 			});
@@ -434,6 +510,7 @@ describe('CaptchaService', () => {
 						enableMcaptcha: false,
 						enableRecaptcha: false,
 						enableTurnstile: false,
+						enableCap: false,
 						enableTestcaptcha: true,
 					},
 				);
@@ -491,6 +568,18 @@ describe('CaptchaService', () => {
 						service.save('turnstile', {
 							sitekey: 'turnstile-sitekey',
 							secret: 'turnstile-secret',
+							captchaResult: null,
+						}),
+					);
+				});
+
+				test('cap', async () => {
+					await assertFailure(
+						captchaErrorCodes.invalidParameters,
+						service.save('cap', {
+							sitekey: 'cap-sitekey',
+							secret: 'cap-secret',
+							instanceUrl: host,
 							captchaResult: null,
 						}),
 					);
@@ -605,6 +694,18 @@ describe('CaptchaService', () => {
 							sitekey: 'turnstile-sitekey',
 							secret: 'turnstile-secret',
 							captchaResult: 'turnstile-passed',
+						}),
+					);
+				});
+
+				test('cap', async () => {
+					await assertFailure(
+						captchaErrorCodes.verificationFailed,
+						service.save('cap', {
+							sitekey: 'cap-sitekey',
+							secret: 'cap-secret',
+							instanceUrl: host,
+							captchaResult: 'cap-passed',
 						}),
 					);
 				});

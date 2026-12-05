@@ -1807,6 +1807,26 @@ export interface Locale extends ILocale {
      */
     "turnstileSecretKey": string;
     /**
+     * Cap
+     */
+    "cap": string;
+    /**
+     * Capを有効にする
+     */
+    "enableCap": string;
+    /**
+     * サイトキー
+     */
+    "capSiteKey": string;
+    /**
+     * シークレットキー
+     */
+    "capSecretKey": string;
+    /**
+     * CapサーバーのURL
+     */
+    "capInstanceUrl": string;
+    /**
      * 複数のCaptchaを使用すると干渉を起こす可能性があります。他のCaptchaを無効にしますか？キャンセルして複数のCaptchaを有効化したままにすることも可能です。
      */
     "avoidMultiCaptchaConfirm": string;
@@ -14133,6 +14153,10 @@ export interface Locale extends ILocale {
          * 詳細は下記ページをご確認ください。
          */
         "testSiteKeyMessage": string;
+        /**
+         * Capサーバーで Widget files を有効にし、サイトキーとシークレットキーを入力してください。
+         */
+        "capAssetServerMessage": string;
         "_error": {
             "_requestFailed": {
                 /**

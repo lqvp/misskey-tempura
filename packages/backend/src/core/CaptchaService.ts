@@ -11,7 +11,7 @@ import { MiMeta } from '@/models/Meta.js';
 import Logger from '@/logger.js';
 import { LoggerService } from './LoggerService.js';
 
-export const supportedCaptchaProviders = ['none', 'hcaptcha', 'mcaptcha', 'recaptcha', 'turnstile', 'testcaptcha'] as const;
+export const supportedCaptchaProviders = ['none', 'hcaptcha', 'mcaptcha', 'recaptcha', 'turnstile', 'cap', 'testcaptcha'] as const;
 export type CaptchaProvider = typeof supportedCaptchaProviders[number];
 
 export const captchaErrorCodes = {
@@ -42,6 +42,11 @@ export type CaptchaSetting = {
 	turnstile: {
 		siteKey: string | null;
 		secretKey: string | null;
+	}
+	cap: {
+		siteKey: string | null;
+		secretKey: string | null;
+		instanceUrl: string | null;
 	}
 };
 
@@ -185,6 +190,40 @@ export class CaptchaService {
 	}
 
 	@bindThis
+	public async verifyCap(secret: string, siteKey: string, instanceUrl: string, response: string | null | undefined): Promise<void> {
+		if (response == null) {
+			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'cap-failed: no response provided');
+		}
+
+		const endpointUrl = new URL(`/${encodeURIComponent(siteKey)}/siteverify`, instanceUrl);
+		const result = await this.httpRequestService.send(endpointUrl.toString(), {
+			method: 'POST',
+			body: JSON.stringify({
+				secret,
+				response,
+			}),
+			headers: {
+				'Content-Type': 'application/json',
+			},
+		}, { throwErrorWhenResponseNotOk: false }).catch(err => {
+			throw new CaptchaError(captchaErrorCodes.requestFailed, `cap-request-failed: ${err}`);
+		});
+
+		const resp = (await result.json().catch(() => ({}))) as { success?: boolean; error?: string };
+
+		if (!result.ok) {
+			throw new CaptchaError(
+				result.status >= 500 ? captchaErrorCodes.requestFailed : captchaErrorCodes.verificationFailed,
+				`cap-failed: ${resp.error ?? `cap returned ${result.status}`}`,
+			);
+		}
+
+		if (resp.success !== true) {
+			throw new CaptchaError(captchaErrorCodes.verificationFailed, `cap-failed: ${resp.error ?? 'verification failed'}`);
+		}
+	}
+
+	@bindThis
 	public async verifyTestcaptcha(response: string | null | undefined): Promise<void> {
 		if (response == null) {
 			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'testcaptcha-failed: no response provided');
@@ -219,6 +258,10 @@ export class CaptchaService {
 				provider = 'turnstile';
 				break;
 			}
+			case meta.enableCap: {
+				provider = 'cap';
+				break;
+			}
 			case meta.enableTestcaptcha: {
 				provider = 'testcaptcha';
 				break;
@@ -248,6 +291,11 @@ export class CaptchaService {
 				siteKey: meta.turnstileSiteKey,
 				secretKey: meta.turnstileSecretKey,
 			},
+			cap: {
+				siteKey: meta.capSiteKey,
+				secretKey: meta.capSecretKey,
+				instanceUrl: meta.capInstanceUrl,
+			},
 		};
 	}
 
@@ -265,6 +313,7 @@ export class CaptchaService {
 	 * @see verifyMcaptcha
 	 * @see verifyRecaptcha
 	 * @see verifyTurnstile
+	 * @see verifyCap
 	 * @see verifyTestcaptcha
 	 */
 	@bindThis
@@ -320,6 +369,14 @@ export class CaptchaService {
 				await this.verifyTurnstile(params.secret, params.captchaResult);
 				await this.updateMeta(provider, params);
 			},
+			cap: async () => {
+				if (!params?.secret || !params.sitekey || !params.instanceUrl || !params.captchaResult) {
+					throw new CaptchaError(captchaErrorCodes.invalidParameters, 'cap-failed: secret, sitekey, instanceUrl and captureResult are required');
+				}
+
+				await this.verifyCap(params.secret, params.sitekey, params.instanceUrl, params.captchaResult);
+				await this.updateMeta(provider, params);
+			},
 			testcaptcha: async () => {
 				if (!params?.captchaResult) {
 					throw new CaptchaError(captchaErrorCodes.invalidParameters, 'turnstile-failed: captureResult are required');
@@ -360,6 +417,7 @@ export class CaptchaService {
 				('enableMcaptcha' | 'mcaptchaSitekey' | 'mcaptchaSecretKey' | 'mcaptchaInstanceUrl') |
 				('enableRecaptcha' | 'recaptchaSiteKey' | 'recaptchaSecretKey') |
 				('enableTurnstile' | 'turnstileSiteKey' | 'turnstileSecretKey') |
+				('enableCap' | 'capSiteKey' | 'capSecretKey' | 'capInstanceUrl') |
 				('enableTestcaptcha')
 			>
 		> = {
@@ -367,6 +425,7 @@ export class CaptchaService {
 			enableMcaptcha: provider === 'mcaptcha',
 			enableRecaptcha: provider === 'recaptcha',
 			enableTurnstile: provider === 'turnstile',
+			enableCap: provider === 'cap',
 			enableTestcaptcha: provider === 'testcaptcha',
 		};
 
@@ -395,6 +454,12 @@ export class CaptchaService {
 			case 'turnstile': {
 				updateIfNotUndefined('turnstileSiteKey', params?.sitekey);
 				updateIfNotUndefined('turnstileSecretKey', params?.secret);
+				break;
+			}
+			case 'cap': {
+				updateIfNotUndefined('capSiteKey', params?.sitekey);
+				updateIfNotUndefined('capSecretKey', params?.secret);
+				updateIfNotUndefined('capInstanceUrl', params?.instanceUrl);
 				break;
 			}
 		}

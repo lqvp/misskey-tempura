@@ -276,6 +276,29 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@Column('boolean', {
 		default: false,
 	})
+	public enableCap: boolean;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capSiteKey: string | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capSecretKey: string | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capInstanceUrl: string | null;
+
+	@Column('boolean', {
+		default: false,
+	})
 	public enableTestcaptcha: boolean;
 
 	// chaptcha系を追加した際にはnodeinfoのレスポンスに追加するのを忘れないようにすること

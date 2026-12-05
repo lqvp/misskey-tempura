@@ -148,6 +148,18 @@ export const packedMetaLiteSchema = {
 			type: 'string',
 			optional: false, nullable: true,
 		},
+		enableCap: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		capSiteKey: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
+		capInstanceUrl: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
 		enableTestcaptcha: {
 			type: 'boolean',
 			optional: false, nullable: false,
@@ -573,6 +585,10 @@ export const packedMetaDetailedOnlySchema = {
 					optional: false, nullable: false,
 				},
 				recaptcha: {
+					type: 'boolean',
+					optional: false, nullable: false,
+				},
+				cap: {
 					type: 'boolean',
 					optional: false, nullable: false,
 				},
