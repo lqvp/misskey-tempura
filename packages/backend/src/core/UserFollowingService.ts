@@ -113,10 +113,11 @@ export class UserFollowingService implements OnModuleInit {
 	public async follow(
 		_follower: ThinUser,
 		_followee: ThinUser,
-		{ requestId, silent = false, withReplies }: {
+		{ requestId, silent = false, withReplies, skipRoleCheck = false }: {
 			requestId?: string,
 			silent?: boolean,
 			withReplies?: boolean,
+			skipRoleCheck?: boolean,
 		} = {},
 	): Promise<void> {
 		/**
@@ -130,6 +131,13 @@ export class UserFollowingService implements OnModuleInit {
 		if (this.userEntityService.isRemoteUser(follower) && this.userEntityService.isRemoteUser(followee)) {
 			// What?
 			throw new Error('Remote user cannot follow remote user.');
+		}
+
+		if (!skipRoleCheck && this.userEntityService.isLocalUser(follower)) {
+			const policies = await this.roleService.getUserPolicies(follower.id);
+			if (!policies.canFollow && !(await this.roleService.isAdministrator(follower))) {
+				throw new IdentifiableError('4d7f6b8b-6263-42b3-b112-cc6ab0bfca4a', 'You are not allowed to follow users.');
+			}
 		}
 
 		// check blocking
@@ -410,8 +418,12 @@ export class UserFollowingService implements OnModuleInit {
 				});
 
 				if (!alreadyFollowing) {
-					// フォローバックを実行
-					await this.follow(followee, follower, { silent: true });
+					// フォローバックは副次的な処理なので、失敗しても元のフォローは成功として扱う
+					try {
+						await this.follow(followee, follower, { silent: true });
+					} catch (err) {
+						logger.warn(`Auto follow back failed. ${followee.id} => ${follower.id}`, { err });
+					}
 				}
 			}
 		}

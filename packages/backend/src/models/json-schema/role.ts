@@ -178,11 +178,19 @@ export const packedRolePoliciesSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		canCreateNote: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
 		canPublicNote: {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
 		canHomeNote: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		canFollow: {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},

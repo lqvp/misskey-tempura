@@ -27,6 +27,46 @@ describe('note role policies', () => {
 		assert.fail('timed out waiting for role policies');
 	}
 
+	test('canCreateNote が無効な場合、notes/create は拒否される', async () => {
+		const user = await signup({ username: 'cannot_create_note' });
+		const createdRole = await role(root, { name: 'canCreateNoteFalse' }, {
+			canCreateNote: { useDefault: false, priority: 0, value: false },
+		});
+		assert.ok(createdRole.id);
+
+		const assign = await api('admin/roles/assign', { userId: user.id, roleId: createdRole.id }, root);
+		assert.strictEqual(assign.status, 204);
+		await waitForPolicies(user, p => p.canCreateNote === false);
+
+		const denied = await api('notes/create', { text: 'denied note' }, user);
+		assert.strictEqual(denied.status, 403);
+		assert.strictEqual(castAsError(denied.body as Record<string, unknown>).error.code, 'ROLE_PERMISSION_DENIED');
+
+		await api('admin/roles/unassign', { userId: user.id, roleId: createdRole.id }, root);
+		await waitForPolicies(user, p => p.canCreateNote === true);
+		const allowed = await api('notes/create', { text: 'allowed note' }, user);
+		assert.strictEqual(allowed.status, 200);
+
+		await api('admin/roles/delete', { roleId: createdRole.id }, root);
+	});
+
+	test('root は canCreateNote を持たなくてもノートを作成できる', async () => {
+		const createdRole = await role(root, { name: 'rootCanCreateNoteFalse' }, {
+			canCreateNote: { useDefault: false, priority: 0, value: false },
+		});
+		assert.ok(createdRole.id);
+
+		const assign = await api('admin/roles/assign', { userId: root.id, roleId: createdRole.id }, root);
+		assert.strictEqual(assign.status, 204);
+		await waitForPolicies(root, p => p.canCreateNote === false);
+
+		const res = await api('notes/create', { text: 'root note' }, root);
+		assert.strictEqual(res.status, 200);
+
+		await api('admin/roles/unassign', { userId: root.id, roleId: createdRole.id }, root);
+		await api('admin/roles/delete', { roleId: createdRole.id }, root);
+	});
+
 	test('canHomeNote が無効な場合、public_non_ltl は followers まで降格される', async () => {
 		const user = await signup({ username: 'can_home_note_false' });
 		const createdRole = await role(root, { name: 'canHomeNoteFalse' }, {

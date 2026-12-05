@@ -40,6 +40,7 @@ export class RelationshipProcessorService {
 			requestId: job.data.requestId,
 			silent: job.data.silent,
 			withReplies: job.data.withReplies,
+			skipRoleCheck: job.data.skipRoleCheck,
 		});
 		return 'ok';
 	}

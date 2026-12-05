@@ -4587,6 +4587,14 @@ export interface Locale extends ILocale {
      */
     "permissionDeniedErrorDescription": string;
     /**
+     * このアカウントではノートの作成が許可されていません。
+     */
+    "noteCreationNotAllowed": string;
+    /**
+     * このアカウントではフォローが許可されていません。
+     */
+    "followNotAllowed": string;
+    /**
      * プリセット
      */
     "preset": string;
@@ -9081,6 +9089,10 @@ export interface Locale extends ILocale {
              */
             "ltlAvailable": string;
             /**
+             * ノート作成の許可
+             */
+            "canCreateNote": string;
+            /**
              * パブリック投稿の許可
              */
             "canPublicNote": string;
@@ -9088,6 +9100,10 @@ export interface Locale extends ILocale {
              * ホーム投稿の許可
              */
             "canHomeNote": string;
+            /**
+             * フォローの許可
+             */
+            "canFollow": string;
             /**
              * ノート内の最大メンション数
              */

@@ -113,6 +113,7 @@ import XPolicyEditor from './roles.policy-editor.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { deepClone } from '@/utility/clone.js';
+import { deepEqual } from '@/utility/deep-equal.js';
 import type { PolicyMeta } from './roles.policy-editor.vue';
 
 type RoleLike = Pick<Misskey.entities.Role, 'name' | 'description' | 'isAdministrator' | 'isModerator' | 'color' | 'iconUrl' | 'target' | 'isPublic' | 'isExplorable' | 'asBadge' | 'canEditMembersByModerator' | 'displayOrder' | 'preserveAssignmentOnMoveAccount' | 'permissionGroup' | 'isRainbow'> & {
@@ -137,14 +138,24 @@ const props = defineProps<{
 const role = ref(deepClone(props.modelValue));
 
 // fill missing policy
+const implicitPolicyDefaults = new Map<string, any>();
 for (const ROLE_POLICY of Misskey.rolePolicies) {
 	if (role.value.policies[ROLE_POLICY] == null) {
-		role.value.policies[ROLE_POLICY] = {
+		const filledPolicy = {
 			useDefault: true,
 			priority: 0,
 			value: instance.policies[ROLE_POLICY],
 		};
+		role.value.policies[ROLE_POLICY] = filledPolicy;
+		implicitPolicyDefaults.set(ROLE_POLICY, deepClone(filledPolicy));
 	}
+}
+
+function policiesForSave() {
+	return Object.fromEntries(Object.entries(role.value.policies).filter(([key, policy]) => {
+		const implicitDefault = implicitPolicyDefaults.get(key);
+		return implicitDefault == null || !deepEqual(policy as any, implicitDefault);
+	}));
 }
 
 function updateAvatarDecorationLimit(value: string | number) {
@@ -227,7 +238,7 @@ const save = throttle(100, () => {
 		asBadge: role.value.asBadge,
 		canEditMembersByModerator: role.value.canEditMembersByModerator,
 		preserveAssignmentOnMoveAccount: role.value.preserveAssignmentOnMoveAccount,
-		policies: role.value.policies,
+		policies: policiesForSave(),
 	};
 
 	emit('update:modelValue', data);
