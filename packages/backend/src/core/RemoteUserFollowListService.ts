@@ -103,9 +103,12 @@ export class RemoteUserFollowListService {
 		const sinceApiRowId = pagination.sinceId != null ? this.decodeApiCursor(pagination.sinceId) : null;
 		const untilApiRowId = pagination.untilId != null ? this.decodeApiCursor(pagination.untilId) : null;
 		const isApCursor = pagination.untilId != null && this.decodeApCursor(pagination.untilId) != null;
+		const isApSinceCursor = pagination.sinceId != null && this.decodeApCursor(pagination.sinceId) != null;
+		if (isApSinceCursor) return [];
 
 		// ローカルfallbackのIDはremote cursorと区別できないため、remote側へ送らずローカル検索へ戻す。
-		if ((pagination.sinceId != null && sinceApiRowId == null) || (pagination.untilId != null && untilApiRowId == null && !isApCursor)) return null;
+		// ただし '0' は古い順の初回取得を表す番兵で、まだ取得元が決まっていない。
+		if ((pagination.sinceId != null && pagination.sinceId !== '0' && sinceApiRowId == null) || (pagination.untilId != null && untilApiRowId == null && !isApCursor)) return null;
 
 		if (sinceApiRowId != null || untilApiRowId != null) {
 			const apiResult = await this.fetchViaMisskeyApi(user, kind, {
@@ -160,7 +163,8 @@ export class RemoteUserFollowListService {
 				entry,
 				reference: this.normalizeUserReference(entry.user, user.host),
 			})).filter((candidate): candidate is { entry: RemoteFollowListEntry; reference: RemoteUserReference } => candidate.reference != null).slice(0, pagination.limit);
-			if (candidates.length === 0) return [];
+			if (entries.length === 0) return [];
+			if (candidates.length === 0) return null;
 
 			const limitResolve = promiseLimit<{ entry: RemoteFollowListEntry; user: MiUser } | null>(4);
 			const resolvedEntries = (await Promise.all(candidates.map(({ entry, reference }) => limitResolve(async () => {

@@ -405,4 +405,44 @@ describe('RemoteUserFollowListService', () => {
 		expect(secondPage).toHaveLength(2);
 		expect(secondPage?.map(entry => entry.followeeId)).toEqual(['resolved-ffee10', 'resolved-ffee11']);
 	});
+
+	test('古い順の初回取得を表す0はremote APIへそのまま委譲できる', async () => {
+		httpRequestService.send.mockResolvedValue(apiResponse([
+			{
+				id: 'row',
+				createdAt: '2026-12-05T00:00:00.000Z',
+				followee: {
+					username: 'elsewhere',
+					host: null,
+				},
+			},
+		]));
+
+		const result = await service.fetch(targetUser, 'following', { limit: 10, sinceId: '0' }, null);
+
+		expect(result).toHaveLength(1);
+		expect(httpRequestService.send).toHaveBeenCalledWith(
+			'https://misskey.example/api/users/following',
+			expect.objectContaining({
+				body: JSON.stringify({ userId: 'remotetargetid', limit: 10, sinceId: '0' }),
+			}),
+			expect.anything(),
+		);
+	});
+
+	test('連合制限で全件除外されたremote API応答はfallbackへ戻す', async () => {
+		utilityService.isFederationAllowedHost.mockImplementation(host => host === 'misskey.example');
+		httpRequestService.send.mockResolvedValue(apiResponse([
+			{
+				id: 'row',
+				createdAt: '2026-12-05T00:00:00.000Z',
+				followee: {
+					username: 'blocked',
+					host: 'blocked.example',
+				},
+			},
+		]));
+
+		await expect(service.fetch(targetUser, 'following', { limit: 10 }, null)).resolves.toBeNull();
+	});
 });
