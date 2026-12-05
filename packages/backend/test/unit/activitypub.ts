@@ -25,6 +25,7 @@ import { CONTEXT } from '@/core/activitypub/misc/contexts.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
+import { CacheService } from '@/core/CacheService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { MiMeta, MiNote, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
@@ -102,6 +103,7 @@ describe('ActivityPub', () => {
 	let jsonLdService: JsonLdService;
 	let resolver: MockResolver;
 	let federatedInstanceService: FederatedInstanceService;
+	let cacheService: CacheService;
 
 	const metaInitial = {
 		cacheRemoteFiles: true,
@@ -158,6 +160,7 @@ describe('ActivityPub', () => {
 		resolver = new MockResolver(await app.resolve<LoggerService>(LoggerService));
 
 		federatedInstanceService = app.get<FederatedInstanceService>(FederatedInstanceService);
+		cacheService = app.get<CacheService>(CacheService);
 	});
 
 	beforeEach(() => {
@@ -304,6 +307,23 @@ describe('ActivityPub', () => {
 			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), updatedActor.published);
 		});
 
+		test('updatePerson は文字列でない published を無視する', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			await personService.createPerson(actor.id, resolver);
+
+			const updatedActor = {
+				...actor,
+				published: { toString: null },
+			} as unknown as NonTransientIActor;
+			resolver.register(actor.id, updatedActor);
+
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt, null);
+		});
+
 		test('updatePerson で published が省略されても登録日を保持する', async () => {
 			const actor = {
 				...createRandomActor(),
@@ -320,6 +340,7 @@ describe('ActivityPub', () => {
 			resolver.register(actor.id, updatedActor);
 
 			const updateSpy = vi.spyOn(usersRepository, 'update');
+			const cacheDeleteSpy = vi.spyOn(cacheService.uriPersonCache, 'delete');
 			await personService.updatePerson(actor.id, resolver, updatedActor);
 
 			const userUpdates = updateSpy.mock.calls
@@ -327,6 +348,7 @@ describe('ActivityPub', () => {
 				.find(updates => updates.lastFetchedAt instanceof Date);
 			assert.ok(userUpdates);
 			assert.strictEqual('registeredAt' in userUpdates, false);
+			assert.ok(cacheDeleteSpy.mock.calls.some(([key]) => key === actor.id));
 
 			const updatedUser = await personService.fetchPerson(actor.id);
 			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), actor.published);

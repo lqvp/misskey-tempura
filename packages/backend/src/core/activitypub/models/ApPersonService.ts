@@ -63,8 +63,8 @@ function parseTotalItems(value: unknown): number | undefined {
 	return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
 }
 
-function parseActorPublishedAt(value: string | undefined): Date | null {
-	if (value == null) return null;
+function parseActorPublishedAt(value: unknown): Date | null {
+	if (typeof value !== 'string') return null;
 	const date = new Date(value);
 	if (Number.isNaN(date.getTime()) || date.getTime() > Date.now()) return null;
 	return date;
@@ -782,7 +782,7 @@ export class ApPersonService implements OnModuleInit {
 
 		const updated = { ...exist, ...updates };
 
-		this.cacheService.uriPersonCache.set(uri, updated);
+		this.cacheService.uriPersonCache.delete(uri);
 
 		// 移行処理を行う
 		if (updated.movedAt && (
