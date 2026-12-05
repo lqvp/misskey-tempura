@@ -48,7 +48,7 @@ describe('follow role policies', () => {
 		assert.strictEqual(denied.status, 403);
 		assert.strictEqual(castAsError(denied.body as Record<string, unknown>).error.code, 'ROLE_PERMISSION_DENIED');
 
-		const importDenied = await api('i/import-following', {}, user);
+		const importDenied = await api('i/import-following', { fileId: '000000000000000000000000' }, user);
 		assert.strictEqual(importDenied.status, 403);
 		assert.strictEqual(castAsError(importDenied.body as Record<string, unknown>).error.code, 'ROLE_PERMISSION_DENIED');
 
