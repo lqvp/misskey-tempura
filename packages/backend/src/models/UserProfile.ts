@@ -65,6 +65,13 @@ export class MiUserProfile {
 		value: string;
 	}[];
 
+	// 承認待ちで作成されたアカウントに、承認完了時に付与するロールのID一覧。
+	// 承認制でない登録や承認完了後は空。
+	@Column('varchar', {
+		length: 128, array: true, default: '{}',
+	})
+	public pendingApprovalRoleIds: string[];
+
 	@Column('varchar', {
 		array: true,
 		default: '{}',

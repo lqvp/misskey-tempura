@@ -13,6 +13,7 @@ import { EmailService } from '@/core/EmailService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { acquireDistributedLock } from '@/misc/distributed-lock.js';
+import { SignupRoleAssignmentService } from '@tempura/backend/features/security-signup/signup/SignupRoleAssignmentService.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -48,6 +49,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private moderationLogService: ModerationLogService,
 		private emailService: EmailService,
 		private loggerService: LoggerService,
+		private signupRoleAssignmentService: SignupRoleAssignmentService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// decline-user との競合(TOCTOU)を防ぐため、ユーザー単位の分散ロックで直列化する
@@ -81,6 +83,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 			} finally {
 				await unlock();
+			}
+
+			// 承認完了時に、招待コード紐付けの保留ロールを付与する
+			if (userId != null) {
+				try {
+					await this.signupRoleAssignmentService.assignPendingApprovalRoles(userId);
+				} catch (err) {
+					this.logger.warn(`Failed to assign pending approval roles for ${userId}`, { error: err });
+				}
 			}
 
 			// 承認自体はメール送信に依存させない(失敗時はログに残す)

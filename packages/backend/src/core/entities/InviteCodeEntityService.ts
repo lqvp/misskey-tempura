@@ -56,6 +56,7 @@ export class InviteCodeEntityService {
 			skipEmailAuth: target.skipEmailAuth,
 			skipApproval: target.skipApproval,
 			description: target.description,
+			roleIds: target.roleIds,
 		});
 	}
 

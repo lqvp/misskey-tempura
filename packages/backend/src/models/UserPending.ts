@@ -36,4 +36,10 @@ export class MiUserPending {
 		length: 1000,
 	})
 	public reason: string;
+
+	// 登録完了時に自動付与するロールのID一覧 (申込時点のスナップショット)
+	@Column('varchar', {
+		length: 128, array: true, default: '{}',
+	})
+	public roleIds: string[];
 }

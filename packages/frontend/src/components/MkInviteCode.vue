@@ -83,16 +83,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div :class="$style.label">{{ i18n.ts.description }}</div>
 				<div>{{ invite.description }}</div>
 			</div>
+			<div v-if="moderator && invite.roleIds.length > 0">
+				<div :class="$style.label">{{ i18n.ts.inviteAssignRoles }}</div>
+				<div class="_gaps_s">
+					<MkRolePreview v-for="role in assignedRoles" :key="role.id" :role="role" :forModeration="true" :detailed="false" style="pointer-events: none;"/>
+				</div>
+			</div>
 		</div>
 	</div>
 </MkFolder>
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkRolePreview from '@/components/MkRolePreview.vue';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import { copyInviteCode, copyInviteUrl } from '@tempura/frontend/utility/invite.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
@@ -106,6 +114,14 @@ const props = defineProps<{
 const emits = defineEmits<{
 	(event: 'deleted', value: string): void;
 }>();
+
+const assignedRoles = ref<Misskey.entities.Role[]>([]);
+
+watch(() => props.invite.roleIds, async (roleIds) => {
+	if (!props.moderator || roleIds.length === 0) return;
+	const all = await misskeyApi('admin/roles/list', {});
+	assignedRoles.value = all.filter(r => roleIds.includes(r.id));
+}, { immediate: true });
 
 const isExpired = computed(() => {
 	return props.invite.expiresAt && new Date(props.invite.expiresAt) < new Date();

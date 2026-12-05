@@ -75,4 +75,10 @@ export class MiRegistrationTicket {
 		default: false,
 	})
 	public skipApproval: boolean;
+
+	// 登録完了時に自動付与するロールのID一覧
+	@Column('varchar', {
+		length: 128, array: true, default: '{}',
+	})
+	public roleIds: string[];
 }

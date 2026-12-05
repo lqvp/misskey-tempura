@@ -6,6 +6,8 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
+import type { RolesRepository } from '@/models/_.js';
+import { In } from 'typeorm';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MetaService, MetaUpdateConflictError } from '@/core/MetaService.js';
@@ -22,6 +24,16 @@ export const meta = {
 	kind: 'write:admin:meta',
 
 	errors: {
+		noSuchRole: {
+			message: 'No such role.',
+			code: 'NO_SUCH_ROLE',
+			id: '5f6e7d8c-9b0a-4c1d-8e2f-3a4b5c6d7e03',
+		},
+		roleNotAssignable: {
+			message: 'Only manual roles can be assigned.',
+			code: 'ROLE_NOT_ASSIGNABLE',
+			id: '6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c04',
+		},
 		followedUserDuplicated: {
 			message: 'Some items in "defaultFollowedUsers" and "forciblyFollowedUsers" are duplicated.',
 			code: 'FOLLOWED_USER_DUPLICATED',
@@ -288,6 +300,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		@Inject(DI.meta)
 		private serverSettings: MiMeta,
+
+		@Inject(DI.rolesRepository)
+		private rolesRepository: RolesRepository,
 
 		private metaService: MetaService,
 		private moderationLogService: ModerationLogService,
@@ -864,6 +879,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.showRoleBadgesOfRemoteUsers !== undefined) {
 				set.showRoleBadgesOfRemoteUsers = ps.showRoleBadgesOfRemoteUsers;
+			}
+
+			if (ps.fixedInviteCodeRoleIds !== undefined) {
+				const roleIds = [...new Set(ps.fixedInviteCodeRoleIds)];
+				if (roleIds.length > 0) {
+					const roles = await this.rolesRepository.findBy({
+						id: In(roleIds),
+					});
+					if (roles.length !== roleIds.length) {
+						throw new ApiError(meta.errors.noSuchRole);
+					}
+					if (roles.some(role => role.target !== 'manual')) {
+						throw new ApiError(meta.errors.roleNotAssignable);
+					}
+				}
+				set.fixedInviteCodeRoleIds = roleIds;
 			}
 
 			applyTempuraServerSettingsUpdates(ps, set, this.serverSettings, meta.errors);

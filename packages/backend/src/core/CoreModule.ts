@@ -80,6 +80,7 @@ import { ChatService } from '@/core/ChatService.js';
 import { RegistryApiService } from '@/core/RegistryApiService.js';
 import { ReversiService } from '@/core/ReversiService.js';
 import { PageService } from '@/core/PageService.js';
+import { SignupRoleAssignmentService } from '@tempura/backend/features/security-signup/signup/SignupRoleAssignmentService.js';
 
 import { ChartLoggerService } from '@/core/chart/ChartLoggerService.js';
 import FederationChart from '@/core/chart/charts/federation.js';
@@ -356,6 +357,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
 		WebAuthnService,
@@ -661,6 +663,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
 		WebAuthnService,

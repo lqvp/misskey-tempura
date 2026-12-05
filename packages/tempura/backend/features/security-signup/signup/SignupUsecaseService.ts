@@ -22,6 +22,7 @@ import type { Packed } from '@/misc/json-schema.js';
 import { SignupInvitationService, invitationCodeMailTimeoutMs } from '@tempura/backend/features/security-signup/signup/SignupInvitationService.js';
 import { SignupNotificationService } from '@tempura/backend/features/security-signup/signup/SignupNotificationService.js';
 import { SignupSlotService } from '@tempura/backend/features/security-signup/signup/SignupSlotService.js';
+import { SignupRoleAssignmentService } from '@tempura/backend/features/security-signup/signup/SignupRoleAssignmentService.js';
 import type { SignupAccess, SignupFlowInput, SignupFlowResult, SignupPendingCompletionResult, SignupRoute } from '@tempura/backend/features/security-signup/signup/SignupFlowTypes.js';
 
 @Injectable()
@@ -52,7 +53,16 @@ export class SignupUsecaseService {
 		private signupInvitationService: SignupInvitationService,
 		private signupNotificationService: SignupNotificationService,
 		private signupSlotService: SignupSlotService,
+		private signupRoleAssignmentService: SignupRoleAssignmentService,
 	) {
+	}
+
+	private resolveSignupRoleIds(access: SignupAccess, ticket: MiRegistrationTicket | null): string[] {
+		if (ticket != null && ticket.roleIds.length > 0) return ticket.roleIds;
+		if (access.type === 'static' && access.codeKind === 'fixedInviteCode') {
+			return this.meta.fixedInviteCodeRoleIds;
+		}
+		return [];
 	}
 
 	@bindThis
@@ -95,13 +105,14 @@ export class SignupUsecaseService {
 		ticket = gate.ticket;
 
 		try {
+			const roleIds = this.resolveSignupRoleIds(access, ticket);
 			switch (this.resolveRoute(ticket)) {
 				case 'emailVerificationPending':
-					return await this.signupWithEmailVerification(input, ticket);
+					return await this.signupWithEmailVerification(input, ticket, roleIds);
 				case 'approvalPending':
-					return await this.signupWithApproval(input, ticket);
+					return await this.signupWithApproval(input, ticket, roleIds);
 				case 'immediate':
-					return await this.signupImmediately(input, ticket);
+					return await this.signupImmediately(input, ticket, roleIds);
 			}
 		} catch (err) {
 			// 後続処理が失敗した場合、予約した登録スロットを自分のトークンであることを
@@ -119,10 +130,16 @@ export class SignupUsecaseService {
 			throw new FastifyReplyError(400, 'EXPIRED');
 		}
 
+		// 承認制では承認完了までロールを付与しない。
+		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
+		const ticketForDeferral = await this.signupInvitationService.findByPendingUserId(pendingUser.id);
+		const deferRoleAssignment = this.requiresApprovalPending(ticketForDeferral) && pendingUser.roleIds.length > 0;
+
 		const { account } = await this.signupService.signup({
 			username: pendingUser.username,
 			passwordHash: pendingUser.password,
 			reason: pendingUser.reason,
+			pendingApprovalRoleIds: deferRoleAssignment ? pendingUser.roleIds : undefined,
 		});
 
 		this.userPendingsRepository.delete({
@@ -152,6 +169,8 @@ export class SignupUsecaseService {
 
 			return { type: 'approvalPending' };
 		}
+
+		await this.signupRoleAssignmentService.assignSignupRoles(account as MiLocalUser, pendingUser.roleIds, ticket);
 
 		await this.usersRepository.update({ id: account.id }, { approved: true });
 		return { type: 'approved', account: account as MiLocalUser };
@@ -226,7 +245,7 @@ export class SignupUsecaseService {
 		return { type: 'allowed', slotToken: null, ticket };
 	}
 
-	private async signupWithEmailVerification(input: SignupFlowInput, ticket: MiRegistrationTicket | null): Promise<SignupFlowResult> {
+	private async signupWithEmailVerification(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[]): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const emailAddress = input.emailAddress;
 		if (!emailAddress) {
@@ -264,6 +283,7 @@ export class SignupUsecaseService {
 				username,
 				password: hash,
 				reason: typeof reason === 'string' ? reason : '',
+				roleIds,
 			});
 
 			const link = `${this.config.url}/signup-complete/${code}`;
@@ -284,7 +304,7 @@ export class SignupUsecaseService {
 		return { type: 'emailVerificationPending' };
 	}
 
-	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null): Promise<SignupFlowResult> {
+	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[]): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
@@ -295,8 +315,11 @@ export class SignupUsecaseService {
 		}
 
 		// 承認待ちフロー
+		// 承認制では承認完了までロールを付与しない。
+		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
 		const { account } = await this.signupService.signup({
 			username, password, host, reason,
+			pendingApprovalRoleIds: roleIds.length > 0 ? roleIds : undefined,
 		}).catch(async err => {
 			// 確保したコードが無駄に消費されたままになるのを防ぐ
 			// (release を await してから元のエラーを送出する。他の release フローと同じ)
@@ -318,7 +341,7 @@ export class SignupUsecaseService {
 		return { type: 'approvalPending' };
 	}
 
-	private async signupImmediately(input: SignupFlowInput, ticket: MiRegistrationTicket | null): Promise<SignupFlowResult> {
+	private async signupImmediately(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[]): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
@@ -339,6 +362,8 @@ export class SignupUsecaseService {
 			if (ticket) {
 				await this.signupInvitationService.consumeRegistrationTicket(ticket, account);
 			}
+
+			await this.signupRoleAssignmentService.assignSignupRoles(account as MiLocalUser, roleIds, ticket);
 
 			const res = await this.userEntityService.pack(account, account, {
 				schema: 'MeDetailed',

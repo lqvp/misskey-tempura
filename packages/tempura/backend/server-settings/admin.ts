@@ -229,6 +229,14 @@ export const tempuraAdminMetaResponseSchemas = {
 		type: 'string',
 		optional: false, nullable: true,
 	},
+	fixedInviteCodeRoleIds: {
+		type: 'array',
+		optional: false, nullable: false,
+		items: {
+			type: 'string',
+			optional: false, nullable: false,
+		},
+	},
 	signupPassphrase: {
 		type: 'string',
 		optional: false, nullable: true,
@@ -485,6 +493,11 @@ export const tempuraAdminMetaParamSchemas = {
 	customFsTotal: { type: 'integer', nullable: true },
 	secondsPerSignup: { type: 'integer' },
 	fixedInviteCode: { type: 'string', nullable: true, maxLength: 128 },
+	fixedInviteCodeRoleIds: {
+		type: 'array',
+		items: { type: 'string', format: 'misskey:id' },
+		maxItems: 32,
+	},
 	signupPassphrase: { type: 'string', nullable: true, maxLength: 256 },
 	entranceShowTimeLine: { type: 'boolean' },
 	entranceShowFeatured: { type: 'boolean' },
@@ -596,6 +609,7 @@ export function buildTempuraAdminMetaResponse(
 	customFsTotal: instance.customFsTotal,
 	secondsPerSignup: instance.secondsPerSignup,
 	fixedInviteCode: instance.fixedInviteCode,
+	fixedInviteCodeRoleIds: instance.fixedInviteCodeRoleIds,
 	signupPassphrase: instance.signupPassphrase,
 	entranceShowTimeLine: instance.entranceShowTimeLine,
 	entranceShowFeatured: instance.entranceShowFeatured,
