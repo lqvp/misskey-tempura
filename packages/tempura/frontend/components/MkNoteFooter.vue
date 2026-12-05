@@ -104,7 +104,7 @@ const visibleActions = computed(() => actions.value.filter(action => {
 		canUseTranslator: $i?.policies.canUseTranslator ?? false,
 		translatorAvailable: instance.translatorAvailable,
 		canUseLlm: Boolean(($i?.policies.canUseGeminiLLMAPI ?? false) || prefer.r.openaiToken.value),
-		canUseMakePrivate: $i?.policies.canUseMakePrivate ?? false,
+		canUseMakePrivate: ($i?.policies.canUseMakePrivate ?? false) || ($i?.isAdmin ?? false),
 	});
 }));
 

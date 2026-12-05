@@ -34,6 +34,7 @@ export * as 'i/truncate-account' from './i/truncate-account.js';
 export * as 'notes/make-private' from './notes/make-private.js';
 export * as 'notes/make-private-many' from './notes/make-private-many.js';
 export * as 'notes/make-private-many-count' from './notes/make-private-many-count.js';
+export * as 'notes/make-private-many-preview' from './notes/make-private-many-preview.js';
 export * as 'notes/quotes' from './notes/quotes.js';
 export * as 'roles/add' from './roles/add.js';
 export * as 'roles/assign' from './roles/assign.js';

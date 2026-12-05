@@ -4,13 +4,9 @@
  */
 
 import ms from 'ms';
-import { Inject, Injectable } from '@nestjs/common';
-import type { UsersRepository } from '@/models/_.js';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { NoteDeleteService } from '@/core/NoteDeleteService.js';
-import { DI } from '@/di-symbols.js';
-import { GetterService } from '@/server/api/GetterService.js';
-import { RoleService } from '@/core/RoleService.js';
+import { MakePrivateInvalidRangeError, NoteMakePrivateService } from '@tempura/backend/core/NoteMakePrivateService.js';
 import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
@@ -28,10 +24,10 @@ export const meta = {
 	},
 
 	errors: {
-		accessDenied: {
-			message: 'Access denied.',
-			code: 'ACCESS_DENIED',
-			id: 'fe8d7103-0ea8-4ec3-814d-f8b401dc69e9',
+		invalidRange: {
+			message: 'sinceDate must be before untilDate.',
+			code: 'INVALID_RANGE',
+			id: 'cdcfa2f2-c77b-4ff5-8c8c-f37bf782dedf',
 		},
 	},
 
@@ -53,18 +49,15 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.usersRepository)
-		private usersRepository: UsersRepository,
-
-		// private getterService: GetterService,
-		// private roleService: RoleService,
-		private noteDeleteService: NoteDeleteService,
+		private noteMakePrivateService: NoteMakePrivateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const sinceDate = ps.sinceDate || 0;
-			const untilDate = ps.untilDate || Date.now();
-			if (sinceDate > untilDate) { return 0; }
-			return await this.noteDeleteService.makePrivateMany(me, sinceDate, untilDate, true);
+			try {
+				return await this.noteMakePrivateService.countTargets(me, ps.sinceDate, ps.untilDate);
+			} catch (err) {
+				if (err instanceof MakePrivateInvalidRangeError) throw new ApiError(meta.errors.invalidRange);
+				throw err;
+			}
 		});
 	}
 }

@@ -590,6 +590,8 @@ import type {
 	NotesMakePrivateManyRequest,
 	NotesMakePrivateManyCountRequest,
 	NotesMakePrivateManyCountResponse,
+	NotesMakePrivateManyPreviewRequest,
+	NotesMakePrivateManyPreviewResponse,
 	NotesMentionsRequest,
 	NotesMentionsResponse,
 	NotesPollsRecommendationRequest,
@@ -1140,6 +1142,7 @@ export type Endpoints = {
 	'notes/make-private': { req: NotesMakePrivateRequest; res: EmptyResponse };
 	'notes/make-private-many': { req: NotesMakePrivateManyRequest; res: EmptyResponse };
 	'notes/make-private-many-count': { req: NotesMakePrivateManyCountRequest; res: NotesMakePrivateManyCountResponse };
+	'notes/make-private-many-preview': { req: NotesMakePrivateManyPreviewRequest; res: NotesMakePrivateManyPreviewResponse };
 	'notes/mentions': { req: NotesMentionsRequest; res: NotesMentionsResponse };
 	'notes/polls/recommendation': { req: NotesPollsRecommendationRequest; res: NotesPollsRecommendationResponse };
 	'notes/polls/vote': { req: NotesPollsVoteRequest; res: EmptyResponse };

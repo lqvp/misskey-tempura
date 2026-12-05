@@ -614,7 +614,7 @@ export function getNoteMenu(props: {
 					text: i18n.ts.deleteAndEdit,
 					action: delEdit,
 				});
-				if ($i && $i.policies.canUseMakePrivate) {
+				if ($i && (($i.policies.canUseMakePrivate ?? false) || $i.isAdmin)) {
 					menuItems.push({
 						noteFooterAction: 'makePrivate',
 						icon: 'ti ti-eye-off',
