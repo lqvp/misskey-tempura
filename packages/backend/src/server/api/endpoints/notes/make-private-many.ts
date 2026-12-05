@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { randomUUID } from 'node:crypto';
 import ms from 'ms';
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -71,7 +72,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (plan.count === 0) return;
 
-			if (!await this.noteMakePrivateService.acquireCooldown(me.id)) {
+			const cooldownToken = randomUUID();
+			if (!await this.noteMakePrivateService.acquireCooldown(me.id, cooldownToken)) {
 				throw new ApiError(meta.errors.cooldown);
 			}
 
@@ -80,9 +82,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					sinceDate: ps.sinceDate,
 					untilDate: ps.untilDate,
 					targetNoteIds: plan.targetNoteIds,
+					cooldownToken,
 				});
 			} catch (err) {
-				await this.noteMakePrivateService.releaseCooldown(me.id);
+				await this.noteMakePrivateService.releaseCooldown(me.id, cooldownToken);
 				throw err;
 			}
 		});

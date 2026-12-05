@@ -41,10 +41,11 @@ function createService(notes: MiNote[] = []) {
 	};
 	const redis = {
 		set: vi.fn(async () => 'OK'),
-		del: vi.fn(async () => 1),
+		eval: vi.fn(async () => 1),
 	};
 	const idService = {
 		gen: vi.fn((time: number) => `id-${time}`),
+		genMinimum: vi.fn((time: number) => `minimum-${time}`),
 	};
 	const noteWithdrawalService = {
 		withdrawForMakePrivate: vi.fn(async (_user: unknown, _note: MiNote) => true),
@@ -92,6 +93,7 @@ describe('NoteMakePrivateService', () => {
 			count: 2,
 			targetNoteIds: ['note-1', 'note-2'],
 		});
+		expect(fixture.queryBuilder.andWhere).toHaveBeenCalledWith('note.id > :sinceId', { sinceId: 'minimum-0' });
 	});
 
 	test('executeMany isolates per-note failures and reports successful, skipped, and failed notes', async () => {
@@ -130,9 +132,9 @@ describe('NoteMakePrivateService', () => {
 	test('cooldown uses redis NX lock and can be released', async () => {
 		const fixture = createService();
 
-		await expect(fixture.service.acquireCooldown('user-1')).resolves.toBe(true);
-		expect(fixture.redis.set).toHaveBeenCalledWith('make-private-many:cooldown:user-1', expect.any(String), 'PX', 3600000, 'NX');
-		await fixture.service.releaseCooldown('user-1');
-		expect(fixture.redis.del).toHaveBeenCalledWith('make-private-many:cooldown:user-1');
+		await expect(fixture.service.acquireCooldown('user-1', 'cooldown-token')).resolves.toBe(true);
+		expect(fixture.redis.set).toHaveBeenCalledWith('make-private-many:cooldown:user-1', 'cooldown-token', 'PX', 3600000, 'NX');
+		await fixture.service.releaseCooldown('user-1', 'cooldown-token');
+		expect(fixture.redis.eval).toHaveBeenCalledWith(expect.stringContaining('redis.call("get", KEYS[1])'), 1, 'make-private-many:cooldown:user-1', 'cooldown-token');
 	});
 });

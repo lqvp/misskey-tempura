@@ -36,6 +36,12 @@ export class MakePrivateManyProcessorService {
 		return job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 	}
 
+	private async releaseCooldown(job: Bull.Job<DbUserMakePrivateManyJobData>, userId: string): Promise<void> {
+		if (job.data.cooldownToken != null) {
+			await this.noteMakePrivateService.releaseCooldown(userId, job.data.cooldownToken);
+		}
+	}
+
 	private async notify(user: MiUser, result: MakePrivateManyExecutionResult | null, failed: boolean): Promise<void> {
 		const body = result == null
 			? 'ノートの一括非公開化処理がエラーで中断されました。時間をおいて再度お試しください。'
@@ -70,8 +76,17 @@ export class MakePrivateManyProcessorService {
 
 	@bindThis
 	public async process(job: Bull.Job<DbUserMakePrivateManyJobData>): Promise<string | void> {
-		const user = await this.usersRepository.findOneBy({ id: job.data.user.id });
+		let user: MiUser | null;
+		try {
+			user = await this.usersRepository.findOneBy({ id: job.data.user.id });
+		} catch (err) {
+			if (this.isFinalAttempt(job)) {
+				await this.releaseCooldown(job, job.data.user.id);
+			}
+			throw err;
+		}
 		if (user == null) {
+			await this.releaseCooldown(job, job.data.user.id);
 			return;
 		}
 
@@ -84,7 +99,7 @@ export class MakePrivateManyProcessorService {
 			} catch (err) {
 				if (this.isFinalAttempt(job)) {
 					await this.notify(user, null, true);
-					await this.noteMakePrivateService.releaseCooldown(user.id);
+					await this.releaseCooldown(job, user.id);
 				}
 				throw err;
 			}
@@ -96,7 +111,7 @@ export class MakePrivateManyProcessorService {
 		} catch (err) {
 			if (this.isFinalAttempt(job)) {
 				await this.notify(user, null, true);
-				await this.noteMakePrivateService.releaseCooldown(user.id);
+				await this.releaseCooldown(job, user.id);
 			}
 			throw err;
 		}
@@ -105,7 +120,7 @@ export class MakePrivateManyProcessorService {
 			this.logger.warn(`Failed to make ${result.failed.length}/${result.total} notes private for user ${user.id}: ${result.failed.join(',')}`);
 			if (this.isFinalAttempt(job)) {
 				await this.notify(user, result, true);
-				await this.noteMakePrivateService.releaseCooldown(user.id);
+				await this.releaseCooldown(job, user.id);
 			}
 			throw new Error(`failed to make ${result.failed.length}/${result.total} notes private`);
 		}

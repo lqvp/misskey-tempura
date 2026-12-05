@@ -69,7 +69,7 @@ export class NoteMakePrivateService {
 			.where('note.userId = :userId', { userId: user.id })
 			.andWhere('note.visibility != :specifiedVisibility', { specifiedVisibility: 'specified' })
 			.andWhere('note.id < :untilId', { untilId: this.idService.gen(untilDate) })
-			.andWhere('note.id > :sinceId', { sinceId: this.idService.gen(sinceDate) });
+			.andWhere('note.id > :sinceId', { sinceId: this.idService.genMinimum(sinceDate) });
 	}
 
 	@bindThis
@@ -172,12 +172,17 @@ export class NoteMakePrivateService {
 	}
 
 	@bindThis
-	public async acquireCooldown(userId: string): Promise<boolean> {
-		return await this.redis.set(this.getCooldownKey(userId), Date.now().toString(), 'PX', MAKE_PRIVATE_MANY_COOLDOWN_MS, 'NX') === 'OK';
+	public async acquireCooldown(userId: string, token: string): Promise<boolean> {
+		return await this.redis.set(this.getCooldownKey(userId), token, 'PX', MAKE_PRIVATE_MANY_COOLDOWN_MS, 'NX') === 'OK';
 	}
 
 	@bindThis
-	public async releaseCooldown(userId: string): Promise<void> {
-		await this.redis.del(this.getCooldownKey(userId));
+	public async releaseCooldown(userId: string, token: string): Promise<void> {
+		await this.redis.eval(
+			'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) end return 0',
+			1,
+			this.getCooldownKey(userId),
+			token,
+		);
 	}
 }

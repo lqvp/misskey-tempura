@@ -8,7 +8,7 @@ import { MakePrivateManyProcessorService } from '@/queue/processors/MakePrivateM
 
 function createService() {
 	const usersRepository = {
-		findOneBy: vi.fn(async () => ({ id: 'user-1' })),
+		findOneBy: vi.fn(async (): Promise<any> => ({ id: 'user-1' })),
 	};
 	const noteMakePrivateService = {
 		createExecutionPlan: vi.fn(async () => ({ count: 2, targetNoteIds: ['note-1', 'note-2'] })),
@@ -40,6 +40,7 @@ function createService() {
 
 	return {
 		service,
+		usersRepository,
 		noteMakePrivateService,
 		notificationService,
 	};
@@ -92,6 +93,7 @@ describe('MakePrivateManyProcessorService', () => {
 			sinceDate: 0,
 			untilDate: 100,
 			targetNoteIds: ['note-1', 'note-2'],
+			cooldownToken: 'cooldown-token',
 		};
 
 		await expect(fixture.service.process(createJob(jobData, 0, 2))).rejects.toThrow('failed to make 1/2 notes private');
@@ -101,6 +103,22 @@ describe('MakePrivateManyProcessorService', () => {
 		expect(fixture.notificationService.createNotification).toHaveBeenCalledWith('user-1', 'app', expect.objectContaining({
 			customHeader: '[システム通知] ノートの一括非公開化で一部失敗',
 		}));
-		expect(fixture.noteMakePrivateService.releaseCooldown).toHaveBeenCalledWith('user-1');
+		expect(fixture.noteMakePrivateService.releaseCooldown).toHaveBeenCalledWith('user-1', 'cooldown-token');
+	});
+
+	test('missing users release the job cooldown ownership token', async () => {
+		const fixture = createService();
+		fixture.usersRepository.findOneBy.mockResolvedValue(null);
+
+		await fixture.service.process(createJob({
+			user: { id: 'user-1' },
+			sinceDate: 0,
+			untilDate: 100,
+			targetNoteIds: ['note-1'],
+			cooldownToken: 'cooldown-token',
+		}));
+
+		expect(fixture.noteMakePrivateService.executeMany).not.toHaveBeenCalled();
+		expect(fixture.noteMakePrivateService.releaseCooldown).toHaveBeenCalledWith('user-1', 'cooldown-token');
 	});
 });
