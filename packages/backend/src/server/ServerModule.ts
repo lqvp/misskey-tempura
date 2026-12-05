@@ -4,6 +4,7 @@
  */
 
 import { Module } from '@nestjs/common';
+import { tempuraServerProviders } from '@tempura/backend/server/index.js';
 import { EndpointsModule } from '@/server/api/EndpointsModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { ApiCallService } from '@/server/api/ApiCallService.js';
@@ -17,15 +18,10 @@ import { ActivityPubServerService } from '@/server/ActivityPubServerService.js';
 import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
 import { ApiServerService } from '@/server/api/ApiServerService.js';
 import { AuthenticateService } from '@/server/api/AuthenticateService.js';
-import { LoginChallengeService } from '@tempura/backend/server/api/LoginChallengeService.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { SigninApiService } from '@/server/api/SigninApiService.js';
 import { SigninService } from '@/server/api/SigninService.js';
 import { SignupApiService } from '@/server/api/SignupApiService.js';
-import { SignupInvitationService } from '@tempura/backend/features/security-signup/signup/SignupInvitationService.js';
-import { SignupNotificationService } from '@tempura/backend/features/security-signup/signup/SignupNotificationService.js';
-import { SignupSlotService } from '@tempura/backend/features/security-signup/signup/SignupSlotService.js';
-import { SignupUsecaseService } from '@tempura/backend/features/security-signup/signup/SignupUsecaseService.js';
 import { StreamingApiServerService } from '@/server/api/StreamingApiServerService.js';
 import { OpenApiServerService } from '@/server/api/openapi/OpenApiServerService.js';
 import { ClientServerService } from '@/server/web/ClientServerService.js';
@@ -64,6 +60,7 @@ import { SigninWithPasskeyApiService } from '@/server/api/SigninWithPasskeyApiSe
 		CoreModule,
 	],
 	providers: [
+		...tempuraServerProviders,
 		ClientServerService,
 		ClientLoggerService,
 		HtmlTemplateService,
@@ -81,16 +78,11 @@ import { SigninWithPasskeyApiService } from '@/server/api/SigninWithPasskeyApiSe
 		ApiLoggerService,
 		ApiServerService,
 		AuthenticateService,
-		LoginChallengeService,
 		RateLimiterService,
 		SigninApiService,
 		SigninWithPasskeyApiService,
 		SigninService,
 		SignupApiService,
-		SignupInvitationService,
-		SignupNotificationService,
-		SignupSlotService,
-		SignupUsecaseService,
 		StreamingApiServerService,
 		MainChannel,
 		AdminChannel,
