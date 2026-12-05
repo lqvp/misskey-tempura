@@ -886,6 +886,15 @@ export class ApPersonService implements OnModuleInit {
 		});
 	}
 
+	private async findUserFromMaster(where: { id: MiUser['id'] } | { uri: string }): Promise<MiUser | null> {
+		const queryRunner = this.db.createQueryRunner('master');
+		try {
+			return await queryRunner.manager.findOneBy(MiUser, where);
+		} finally {
+			await queryRunner.release();
+		}
+	}
+
 	/**
 	 * リモート由来のアカウント移行処理を行います
 	 * @param src 移行元アカウント（リモートかつupdatePerson後である必要がある、というかこれ自体がupdatePersonで呼ばれる前提）
@@ -902,13 +911,15 @@ export class ApPersonService implements OnModuleInit {
 
 		if (dst && this.userEntityService.isLocalUser(dst)) {
 			// ローカルユーザーの uri は null なので、ID で最新の移行設定を取得する
-			dst = await this.usersRepository.findOneByOrFail({ id: dst.id }) as MiLocalUser;
+			const localDst = await this.findUserFromMaster({ id: dst.id });
+			if (localDst == null) throw new Error('user not found');
+			dst = localDst as MiLocalUser;
 		} else if (dst) {
 			if (movePreventUris.includes(src.movedToUri)) return 'skip: circular move';
 
 			// targetを見つけたことがあるならtargetをupdatePersonする
 			await this.updatePerson(src.movedToUri, undefined, undefined, [...movePreventUris, src.uri]);
-			dst = await this.fetchPerson(src.movedToUri) ?? dst;
+			dst = await this.findUserFromMaster({ uri: src.movedToUri }) as MiRemoteUser | null ?? dst;
 		} else {
 			if (this.utilityService.isUriLocal(src.movedToUri)) {
 				// ローカルユーザーっぽいのにfetchPersonで見つからないということはmovedToUriが間違っている
