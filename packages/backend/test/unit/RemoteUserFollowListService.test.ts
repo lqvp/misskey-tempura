@@ -31,6 +31,10 @@ function apiResponse(body: unknown) {
 	} as never;
 }
 
+function apiCursor(rowId: string) {
+	return Buffer.from(JSON.stringify({ v: 1, t: 'api', r: rowId }), 'utf8').toString('hex');
+}
+
 describe('RemoteUserFollowListService', () => {
 	let service: RemoteUserFollowListService;
 	const httpRequestService = mockDeep<HttpRequestService>();
@@ -153,7 +157,7 @@ describe('RemoteUserFollowListService', () => {
 
 		const result = await service.fetch(targetUser, 'following', {
 			limit: 20,
-			untilId: 'cursorid',
+			untilId: apiCursor('cursorid'),
 		}, null);
 
 		expect(httpRequestService.send).toHaveBeenCalledExactlyOnceWith(
@@ -173,7 +177,7 @@ describe('RemoteUserFollowListService', () => {
 		expect(remoteUserResolveService.resolveUser).toHaveBeenCalledExactlyOnceWith('remoteLocal', 'misskey.example');
 		expect(result).toHaveLength(1);
 		expect(result?.[0]).toMatchObject({
-			id: 'remotefollowingid',
+			id: apiCursor('remotefollowingid'),
 			followerId: targetUser.id,
 			followeeId: 'resolved-remoteLocal@misskey.example',
 		});
@@ -197,7 +201,7 @@ describe('RemoteUserFollowListService', () => {
 		const result = await service.fetch(targetUser, 'followers', { limit: 10 }, null);
 
 		expect(result?.[0]).toMatchObject({
-			id: 'remotefollowerrow',
+			id: apiCursor('remotefollowerrow'),
 			followerId: 'resolved-remoteLocal@misskey.example',
 			followeeId: targetUser.id,
 		});
@@ -274,6 +278,7 @@ describe('RemoteUserFollowListService', () => {
 			followeeId: 'resolved-ffee10',
 		});
 		expect(secondPage![0].id < cursor!).toBe(true);
+		expect(httpRequestService.send).toHaveBeenCalledTimes(1);
 	});
 
 	test('管理者が連合を拒否したサーバーへはリモート一覧を取得しにいかない', async () => {
@@ -339,6 +344,56 @@ describe('RemoteUserFollowListService', () => {
 				id: collectionUrl,
 				totalItems: items.length,
 				orderedItems: items,
+			})),
+		}) as never);
+
+		const firstPage = await service.fetch(targetUser, 'following', { limit: 10 }, null);
+		expect(firstPage).toHaveLength(10);
+		expect(firstPage?.[0].followeeId).toBe('resolved-ffee0');
+
+		const secondPage = await service.fetch(targetUser, 'following', { limit: 10, untilId: firstPage?.at(-1)?.id }, null);
+		expect(secondPage).toHaveLength(2);
+		expect(secondPage?.map(entry => entry.followeeId)).toEqual(['resolved-ffee10', 'resolved-ffee11']);
+	});
+
+	test('ローカルfallbackのIDはremote cursorとして扱わずローカル検索へ戻す', async () => {
+		await expect(service.fetch(targetUser, 'following', { limit: 10, untilId: 'localrowid' }, null)).resolves.toBeNull();
+		expect(httpRequestService.send).not.toHaveBeenCalled();
+		expect(apResolverService.createResolver).not.toHaveBeenCalled();
+	});
+
+	test('remote API cursorの継続に失敗したらlocal fallbackへ混ぜずに打ち切る', async () => {
+		httpRequestService.send.mockRejectedValue(new Error('network error'));
+
+		await expect(service.fetch(targetUser, 'following', { limit: 10, untilId: apiCursor('remotecursor') }, null)).resolves.toEqual([]);
+		expect(apResolverService.createResolver).not.toHaveBeenCalled();
+	});
+
+	test('firstがIDを持たない埋め込みページでもActivityPub collectionを取得できる', async () => {
+		httpRequestService.send.mockResolvedValue(apiResponse({
+			error: { code: 'CREDENTIAL_REQUIRED' },
+		}));
+		const collectionUrl = `${targetUser.uri}/following`;
+		const items = Array.from({ length: 12 }, (_, i) => `https://misskey.example/users/ffee${i}`);
+		apResolverService.createResolver.mockImplementation(async () => ({
+			resolve: vi.fn(async (value: unknown) => {
+				if (value === targetUser.uri) {
+					return {
+						type: 'Person',
+						id: targetUser.uri,
+						following: collectionUrl,
+					};
+				}
+				throw new Error(`unexpected AP fetch: ${String(value)}`);
+			}),
+			resolveCollection: vi.fn(async () => ({
+				type: 'OrderedCollection',
+				id: collectionUrl,
+				totalItems: items.length,
+				first: {
+					type: 'OrderedCollectionPage',
+					orderedItems: items,
+				},
 			})),
 		}) as never);
 

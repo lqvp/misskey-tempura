@@ -100,10 +100,30 @@ export class RemoteUserFollowListService {
 	): Promise<Packed<'Following'>[] | null> {
 		if (!this.utilityService.isFederationAllowedHost(user.host)) return null;
 
-		const apiResult = await this.fetchViaMisskeyApi(user, kind, pagination, me);
-		if (apiResult != null) return apiResult;
+		const sinceApiRowId = pagination.sinceId != null ? this.decodeApiCursor(pagination.sinceId) : null;
+		const untilApiRowId = pagination.untilId != null ? this.decodeApiCursor(pagination.untilId) : null;
+		const isApCursor = pagination.untilId != null && this.decodeApCursor(pagination.untilId) != null;
 
-		return await this.fetchViaActivityPub(user, kind, pagination, me);
+		// ローカルfallbackのIDはremote cursorと区別できないため、remote側へ送らずローカル検索へ戻す。
+		if ((pagination.sinceId != null && sinceApiRowId == null) || (pagination.untilId != null && untilApiRowId == null && !isApCursor)) return null;
+
+		if (sinceApiRowId != null || untilApiRowId != null) {
+			const apiResult = await this.fetchViaMisskeyApi(user, kind, {
+				...pagination,
+				sinceId: sinceApiRowId ?? pagination.sinceId,
+				untilId: untilApiRowId ?? pagination.untilId,
+			}, me);
+			// 取得元が分かっているcursorをローカルIDとして解釈すると重複や逆流が起きるため、混ぜずに打ち切る。
+			return apiResult ?? [];
+		}
+
+		if (!isApCursor) {
+			const apiResult = await this.fetchViaMisskeyApi(user, kind, pagination, me);
+			if (apiResult != null) return apiResult;
+		}
+
+		const apResult = await this.fetchViaActivityPub(user, kind, pagination, me);
+		return isApCursor ? apResult ?? [] : apResult;
 	}
 
 	/**
@@ -151,7 +171,7 @@ export class RemoteUserFollowListService {
 			if (resolvedEntries.length === 0) return null;
 
 			return await this.packResolvedEntries(user, kind, resolvedEntries.map(({ entry, user: resolvedUser }) => ({
-				id: entry.id,
+				id: this.encodeApiCursor(entry.id),
 				createdAt: entry.createdAt,
 				user: resolvedUser,
 			})), me);
@@ -191,11 +211,15 @@ export class RemoteUserFollowListService {
 			const collectionUrl = this.extractApUrl(collectionRef);
 			const collectionRecord = collection as unknown as Record<string, unknown>;
 			const inlineItems = collectionRecord.orderedItems ?? collectionRecord.items;
-			const firstPageUrl = this.extractApUrl(collection.first) ?? (inlineItems != null ? collectionUrl : null);
+			const embeddedFirstPage = isObjectRecord(collection.first) && this.extractApUrl(collection.first) == null && (collection.first.orderedItems != null || collection.first.items != null)
+				? collection.first
+				: null;
+			const inlineFirstPage = (embeddedFirstPage ?? (embeddedFirstPage == null && inlineItems != null ? collection : null)) as IObject | null;
+			const firstPageUrl = this.extractApUrl(collection.first) ?? (inlineFirstPage != null ? collectionUrl : null);
 			if (firstPageUrl == null || collectionUrl == null || !this.isSameOrigin(firstPageUrl, collectionUrl)) return null;
 			if (cursor != null && (cursor.collectionUrl !== collectionUrl || !this.isSameOrigin(cursor.pageUrl, collectionUrl))) return null;
 
-			const entries = await this.collectApEntries(resolver, firstPageUrl, collectionUrl, pagination.limit, cursor, collection);
+			const entries = await this.collectApEntries(resolver, firstPageUrl, collectionUrl, pagination.limit, cursor, inlineFirstPage ?? undefined);
 			if (entries == null) return null;
 			if (entries.length === 0) return [];
 
@@ -390,6 +414,28 @@ export class RemoteUserFollowListService {
 		}
 	}
 
+	private encodeApiCursor(rowId: string): string {
+		return Buffer.from(JSON.stringify({
+			v: 1,
+			t: 'api',
+			r: rowId,
+		}), 'utf8').toString('hex');
+	}
+
+	private decodeApiCursor(id: string): string | null {
+		if (!/^[0-9a-f]{20,1000}$/.test(id)) return null;
+
+		try {
+			const payload = JSON.parse(Buffer.from(id, 'hex').toString('utf8')) as unknown;
+			if (!isObjectRecord(payload)) return null;
+			if (payload.v !== 1 || payload.t !== 'api' || typeof payload.r !== 'string') return null;
+			if (!/^[a-zA-Z0-9]+$/.test(payload.r)) return null;
+			return payload.r;
+		} catch (_) {
+			return null;
+		}
+	}
+
 	private encodeApCursor(cursor: ApCursor): string {
 		const index = Math.min(cursor.index, 0xfffffffe);
 		const orderKey = (0xffffffff - index).toString(16).padStart(8, '0');
@@ -409,7 +455,7 @@ export class RemoteUserFollowListService {
 			const payload = JSON.parse(Buffer.from(id.slice(8), 'hex').toString('utf8')) as unknown;
 			if (!isObjectRecord(payload)) return null;
 			if (typeof payload.c !== 'string' || typeof payload.u !== 'string' || typeof payload.o !== 'number' || typeof payload.i !== 'number') return null;
-			if (!Number.isInteger(payload.o) || payload.o < 0 || payload.o > 10000) return null;
+			if (!Number.isSafeInteger(payload.o) || payload.o < 0) return null;
 			if (!Number.isInteger(payload.i) || payload.i < 0 || payload.i > 0xfffffffe) return null;
 
 			const collectionUrl = this.extractApUrl(payload.c);
