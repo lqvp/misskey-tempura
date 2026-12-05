@@ -1407,6 +1407,10 @@ export interface Locale extends ILocale {
      */
     "registeredDate": string;
     /**
+     * 観測日
+     */
+    "observedDate": string;
+    /**
      * 場所
      */
     "location": string;

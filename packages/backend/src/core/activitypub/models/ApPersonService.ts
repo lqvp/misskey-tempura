@@ -63,6 +63,13 @@ function parseTotalItems(value: unknown): number | undefined {
 	return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
 }
 
+function parseActorPublishedAt(value: string | undefined): Date | null {
+	if (value == null) return null;
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime()) || date.getTime() > Date.now()) return null;
+	return date;
+}
+
 type CollectionInfo = {
 	isPublic: boolean;
 	totalItems: number | undefined;
@@ -429,6 +436,7 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
+		const registeredAt = parseActorPublishedAt(person.published);
 
 		// Create user
 		let user: MiRemoteUser | null = null;
@@ -450,6 +458,7 @@ export class ApPersonService implements OnModuleInit {
 					avatarId: null,
 					bannerId: null,
 					lastFetchedAt: new Date(),
+					registeredAt,
 					name: truncate(person.name, nameLength),
 					isLocked: person.manuallyApprovesFollowers,
 					movedToUri: person.movedTo,
@@ -660,6 +669,7 @@ export class ApPersonService implements OnModuleInit {
 
 		const updates = {
 			lastFetchedAt: new Date(),
+			registeredAt: parseActorPublishedAt(person.published) ?? exist.registeredAt,
 			inbox: person.inbox,
 			sharedInbox: person.sharedInbox ?? person.endpoints?.sharedInbox ?? null,
 			followersUri: person.followers ? getApId(person.followers) : undefined,

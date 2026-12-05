@@ -271,6 +271,59 @@ describe('ActivityPub', () => {
 		});
 	});
 
+	describe('actor published', () => {
+		test('createPerson は actor.published を登録日として保存する', async () => {
+			const actor = {
+				...createRandomActor(),
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.registeredAt?.toISOString(), actor.published);
+		});
+
+		test('updatePerson は actor.published を登録日へ反映する', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			assert.strictEqual(user.registeredAt, null);
+
+			const updatedActor = {
+				...actor,
+				published: '2021-02-03T04:05:06.000Z',
+			};
+			resolver.register(actor.id, updatedActor);
+
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), updatedActor.published);
+		});
+
+		test('updatePerson で published が省略されても登録日を保持する', async () => {
+			const actor = {
+				...createRandomActor(),
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			resolver.register(actor.id, actor);
+			await personService.createPerson(actor.id, resolver);
+
+			const updatedActor = createRandomActor();
+			updatedActor.id = actor.id;
+			updatedActor.preferredUsername = actor.preferredUsername;
+			updatedActor.inbox = actor.inbox;
+			updatedActor.outbox = actor.outbox;
+			resolver.register(actor.id, updatedActor);
+
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), actor.published);
+		});
+	});
+
 	describe('person.url', () => {
 		test('同一ホストの url は更新できる', async () => {
 			const actor = createRandomActor();
