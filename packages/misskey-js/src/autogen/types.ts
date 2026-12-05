@@ -3900,9 +3900,9 @@ export type paths = {
     '/reaction-stats': {
         /**
          * reaction-stats
-         * @description No description provided.
+         * @description Get reaction statistics for the current user or the entire instance.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         *     **Credential required**: *Yes* / **Permission**: *read:reactions*
          */
         post: operations['reaction-stats'];
     };
@@ -38196,8 +38196,15 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
-                    /** @default false */
-                    site?: boolean;
+                    /**
+                     * @default user
+                     * @enum {string}
+                     */
+                    scope?: 'user' | 'site';
+                    /** @default 20 */
+                    limit?: number;
+                    /** @default 0 */
+                    offset?: number;
                 };
             };
         };
@@ -38209,9 +38216,19 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
-                        reaction: string;
-                        count: number;
-                    }[];
+                        /** @enum {string} */
+                        scope: 'user' | 'site';
+                        generatedAt: string;
+                        totalCount: number;
+                        uniqueCount: number;
+                        hiddenTypesCount: number;
+                        items: {
+                            rank: number;
+                            reaction: string;
+                            count: number;
+                            percentage: number;
+                        }[];
+                    };
                 };
             };
             /** @description Client error */

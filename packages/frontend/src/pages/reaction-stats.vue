@@ -4,103 +4,116 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkStickyContainer>
-	<template #header><MkPageHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs"/></template>
-	<div class="main-content-container">
-		<MkInfo>
-			{{ i18n.ts._reactionStats.reactionStatsDescription }}
-		</MkInfo>
+<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs">
+	<div class="_spacer" style="--MI_SPACER-w: 760px; --MI_SPACER-min: 20px;">
+		<div class="_gaps">
+			<MkInfo>
+				{{ i18n.ts._reactionStats.reactionStatsDescription }}
+			</MkInfo>
 
-		<div class="summary-container">
-			<div class="summary-item">
-				<div class="label">{{ i18n.ts._reactionStats.totalReactions }}</div>
-				<div class="value">{{ summary.total }}</div>
+			<div v-if="fetching && stats == null" class="_panel" :class="$style.statePanel">
+				<MkLoading/>
 			</div>
-			<div class="summary-item">
-				<div class="label">{{ i18n.ts._reactionStats.uniqueReactions }}</div>
-				<div class="value">{{ summary.unique }}</div>
-			</div>
-			<div v-if="summary.mostUsed" class="summary-item">
-				<div class="label">{{ i18n.ts._reactionStats.mostUsedReaction }}</div>
-				<div class="value most-used">
-					<MkReactionIcon :reaction="summary.mostUsed.reaction" :emojiUrl="getEmojiUrl(summary.mostUsed.reaction)" :noStyle="true"/>
-					<span>{{ summary.mostUsed.count }}</span>
-				</div>
-			</div>
-		</div>
 
-		<div v-if="chartData" class="chart-container _spacer">
-			<canvas ref="chartEl"></canvas>
-			<div class="chart-labels">
-				<div v-for="item in chartData" :key="item.reaction" class="label-item">
-					<MkReactionIcon :reaction="item.reaction" :emojiUrl="getEmojiUrl(item.reaction)" :noStyle="true"/>
-				</div>
-			</div>
-		</div>
-		<div v-else class="loading">
-			<MkLoading/>
+			<MkResult v-else-if="fetchError" type="error" :text="i18n.ts._reactionStats.failedToLoad">
+				<MkButton inline primary @click="fetchStats"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+			</MkResult>
+
+			<MkResult v-else-if="stats != null && stats.items.length === 0" type="empty" :text="i18n.ts._reactionStats.noReactions"/>
+
+			<template v-else-if="stats != null">
+				<section class="_panel" :class="$style.summaryPanel" :aria-label="i18n.ts._reactionStats.summary">
+					<div :class="$style.summaryHeader">
+						<h2 :class="$style.sectionTitle">{{ i18n.ts._reactionStats.summary }}</h2>
+						<div :class="$style.updatedAt">
+							{{ i18n.ts._reactionStats.lastUpdated }}: <MkTime :time="stats.generatedAt" mode="detail"/>
+						</div>
+					</div>
+					<dl :class="$style.summaryGrid">
+						<div :class="$style.metric">
+							<dt>{{ i18n.ts._reactionStats.totalReactions }}</dt>
+							<dd>{{ formatNumber(stats.totalCount) }}</dd>
+						</div>
+						<div :class="$style.metric">
+							<dt>{{ i18n.ts._reactionStats.uniqueReactions }}</dt>
+							<dd>{{ formatNumber(stats.uniqueCount) }}</dd>
+						</div>
+						<div v-if="stats.items[0]" :class="$style.metric">
+							<dt>{{ i18n.ts._reactionStats.mostUsedReaction }}</dt>
+							<dd :class="$style.mostUsed">
+								<MkReactionIcon :reaction="stats.items[0].reaction" :emojiUrl="getEmojiUrl(stats.items[0].reaction)" :noStyle="true" :withTooltip="true"/>
+								<span>{{ formatNumber(stats.items[0].count) }}</span>
+							</dd>
+						</div>
+					</dl>
+				</section>
+
+				<section class="_panel" :class="$style.rankingPanel" :aria-label="i18n.ts._reactionStats.topReactions">
+					<div :class="$style.rankingHeader">
+						<h2 :class="$style.sectionTitle">{{ i18n.ts._reactionStats.topReactions }}</h2>
+						<div v-if="stats.hiddenTypesCount > 0" :class="$style.hiddenTypes">
+							{{ i18n.tsx._reactionStats.hiddenTypes({ count: stats.hiddenTypesCount }) }}
+						</div>
+					</div>
+
+					<ol :class="$style.rankingList">
+						<li v-for="item in stats.items" :key="item.reaction" :class="$style.rankingItem">
+							<div :class="$style.rank">{{ item.rank }}</div>
+							<div :class="$style.reactionIcon">
+								<MkReactionIcon :reaction="item.reaction" :emojiUrl="getEmojiUrl(item.reaction)" :noStyle="true" :withTooltip="true"/>
+							</div>
+							<div :class="$style.reactionBody">
+								<div :class="$style.reactionMeta">
+									<span v-if="reactionLabel(item.reaction)" :class="$style.reactionName">{{ reactionLabel(item.reaction) }}</span>
+									<span :class="$style.reactionNumbers">
+										<b>{{ formatNumber(item.count) }}</b>
+										<span>{{ formatNumber(item.percentage) }}%</span>
+									</span>
+								</div>
+								<div :class="$style.bar" aria-hidden="true">
+									<div :class="$style.barFill" :style="{ width: `${Math.max(item.percentage, 1)}%` }"></div>
+								</div>
+							</div>
+						</li>
+					</ol>
+
+					<div v-if="stats.hiddenTypesCount > 0" :class="$style.loadMore">
+						<MkButton inline :wait="fetchingMore" @click="loadMore"><i class="ti ti-chevron-down"></i> {{ i18n.ts.showMore }}</MkButton>
+					</div>
+				</section>
+			</template>
 		</div>
 	</div>
-</MkStickyContainer>
+</PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch, nextTick } from 'vue';
-import { Chart } from 'chart.js';
-import { onMounted, useTemplateRef } from 'vue';
-import { misskeyApi } from '@/utility/misskey-api';
+import { computed, ref, watch } from 'vue';
+import * as Misskey from 'misskey-js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { ensureSignin } from '@/i.js';
+import { numberFormat } from '@@/js/intl-const.js';
 import MkInfo from '@/components/MkInfo.vue';
-import MkLoading from '@/components/global/MkLoading.vue';
+import MkButton from '@/components/MkButton.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
-import { initChart } from '@/utility/init-chart.js';
+import * as os from '@/os.js';
 import { customEmojisMap } from '@/custom-emojis.js';
 
 const $i = ensureSignin();
 
-type ReactionStat = {
-	reaction: string;
-	count: number;
-};
-
-const tab = ref('me');
-const chartData = ref<ReactionStat[] | null>(null);
-
-const summary = computed(() => {
-	if (!chartData.value || chartData.value.length === 0) {
-		return {
-			total: 0,
-			unique: 0,
-			mostUsed: null,
-		};
-	}
-
-	const total = chartData.value.reduce((acc, cur) => acc + cur.count, 0);
-	const unique = chartData.value.length;
-	const mostUsed = chartData.value[0]; // data is already sorted by count DESC
-
-	return { total, unique, mostUsed };
-});
-
-watch(tab, async () => {
-	chartData.value = null; // データをリセットしてローディング状態を示す
-	try {
-		const reactionsList = await misskeyApi('reaction-stats', { site: tab.value === 'site' });
-		chartData.value = reactionsList;
-	} catch (error) {
-		console.error('Failed to fetch reaction stats:', error);
-		chartData.value = [];
-	}
-}, {
-	immediate: true,
-});
+const tab = ref<'user' | 'site'>('user');
+const stats = ref<Misskey.entities.ReactionStatsResponse | null>(null);
+const fetching = ref(false);
+const fetchingMore = ref(false);
+const fetchError = ref(false);
+let fetchSequence = 0;
 
 const headerActions = computed(() => []);
 
 const headerTabs = computed(() => [{
-	key: 'me',
+	key: 'user',
 	title: $i.username,
 	icon: 'ti ti-user',
 }, {
@@ -114,212 +127,300 @@ definePage(() => ({
 	icon: 'ti ti-chart-bar',
 }));
 
-initChart();
-
-const chartEl = useTemplateRef('chartEl');
-let chartInstance: Chart | null = null;
-
-// Misskey-style color palette
-const colorPalette = [
-	'#008FFB', // blue
-	'#00E396', // green
-	'#FEB019', // yellow
-	'#FF4560', // red
-	'#e300db', // purple
-	'#fe6919', // orange
-	'#bde800', // lime
-	'#00e0e0', // cyan
-];
-
-function getColor(i: number) {
-	return colorPalette[i % colorPalette.length];
+function formatNumber(value: number): string {
+	return numberFormat.format(value);
 }
 
 function getEmojiUrl(reaction: string): string | undefined {
-	if (reaction[0] !== ':') return undefined;
-	const name = reaction.substring(1, reaction.length - 1).replace('@.', '');
-	const emoji = customEmojisMap.get(name);
-	return emoji?.url;
+	if (!reaction.startsWith(':')) return undefined;
+	const name = reaction.slice(1, -1).split('@')[0];
+	return customEmojisMap.get(name)?.url;
 }
 
-function renderChart() {
-	if (!chartData.value || chartData.value.length === 0 || !chartEl.value) return;
-	if (chartInstance) chartInstance.destroy();
-	chartInstance = new Chart(chartEl.value, {
-		type: 'bar',
-		data: {
-			labels: chartData.value.map((_, i) => ''), // 空のラベルを使用
-			datasets: [{
-				label: i18n.ts._reactionStats.totalReactions,
-				data: chartData.value.map(x => x.count),
-				backgroundColor: chartData.value.map((_, i) => getColor(i)),
-				borderRadius: 4,
-				barPercentage: 0.9,
-				categoryPercentage: 0.9,
-			}],
-		},
-		options: {
-			aspectRatio: 2.5,
-			plugins: {
-				legend: { display: false },
-				tooltip: {
-					enabled: true,
-					callbacks: {
-						label: (context) => {
-							const item = chartData.value?.[context.dataIndex];
-							if (!item) return '';
-							// Remove leading and trailing colons from reaction for display
-							const reactionName = item.reaction.startsWith(':') && item.reaction.endsWith(':')
-								? item.reaction.slice(1, -1)
-								: item.reaction;
-							return `${reactionName}: ${item.count}`;
-						},
-					},
-				},
-			},
-			scales: {
-				x: {
-					grid: { display: false },
-					ticks: {
-						display: false, // ラベルを非表示
-					},
-				},
-				y: {
-					beginAtZero: true,
-					grid: { display: true },
-					ticks: { font: { size: 14 } },
-				},
-			},
-			layout: {
-				padding: { left: 0, right: 8, top: 0, bottom: 0 },
-			},
-		},
+function reactionLabel(reaction: string): string | null {
+	if (!reaction.startsWith(':') || !reaction.endsWith(':')) return null;
+	const [name, host] = reaction.slice(1, -1).split('@');
+	return host == null || host === '.' ? `:${name}:` : `:${name}@${host}:`;
+}
+
+function fetchStatsPage(offset: number) {
+	return misskeyApi('reaction-stats', {
+		scope: tab.value,
+		limit: 30,
+		offset,
 	});
 }
 
-onMounted(() => {
-	if (chartData.value) renderChart();
-});
+async function fetchStats() {
+	const sequence = ++fetchSequence;
+	fetching.value = true;
+	fetchError.value = false;
+	stats.value = null;
 
-watch(chartData, async () => {
-	await nextTick();
-	renderChart();
+	try {
+		const res = await fetchStatsPage(0);
+		if (sequence !== fetchSequence) return;
+		stats.value = res;
+	} catch (error) {
+		if (sequence !== fetchSequence) return;
+		console.error('Failed to fetch reaction stats:', error);
+		fetchError.value = true;
+	} finally {
+		if (sequence === fetchSequence) fetching.value = false;
+	}
+}
+
+async function loadMore() {
+	const currentStats = stats.value;
+	if (currentStats == null || fetchingMore.value) return;
+
+	const sequence = fetchSequence;
+	fetchingMore.value = true;
+
+	try {
+		const res = await fetchStatsPage(currentStats.items.length);
+		if (sequence !== fetchSequence || stats.value == null) return;
+		stats.value = {
+			...res,
+			items: [...currentStats.items, ...res.items],
+		};
+	} catch (error) {
+		console.error('Failed to fetch additional reaction stats:', error);
+		await os.alert({
+			type: 'error',
+			text: i18n.ts.somethingHappened,
+		});
+	} finally {
+		if (sequence === fetchSequence) fetchingMore.value = false;
+	}
+}
+
+watch(tab, fetchStats, {
+	immediate: true,
 });
 </script>
 
-<style lang="scss" scoped>
-.main-content-container {
-	padding: 0 20px;
-}
-
-.summary-container {
-	display: flex;
-	justify-content: space-around;
-	text-align: center;
-	padding: 20px;
-	border-bottom: 1px solid var(--divider);
-
-	.summary-item {
-		.label {
-			font-size: 0.9em;
-			color: var(--fg-2);
-		}
-		.value {
-			font-size: 1.5em;
-			font-weight: bold;
-		}
-		.most-used {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			gap: 8px;
-			font-size: 1.2em;
-			line-height: 1.5;
-
-			:deep(.custom-emoji) {
-				height: 1.2em;
-				max-height: 1.2em;
-				width: auto;
-				max-width: 2em;
-				object-fit: contain;
-				vertical-align: middle;
-			}
-
-			:deep(img) {
-				height: 1.2em;
-				max-height: 1.2em;
-				width: auto;
-				max-width: 2em;
-				object-fit: contain;
-				vertical-align: middle;
-			}
-
-			:deep(.mfm) {
-				font-size: 1.2em;
-				vertical-align: middle;
-			}
-		}
-	}
-}
-
-.chart-container {
-	position: relative;
-	overflow-x: auto;
-	padding-bottom: 10px;
-
-	canvas {
-		min-width: 600px;
-		margin-bottom: 10px;
-	}
-
-	.chart-labels {
-		display: flex;
-		justify-content: space-evenly;
-		align-items: center;
-		padding: 12px 8px;
-		margin-top: 4px;
-		min-width: 600px;
-
-		.label-item {
-			flex: 0 1 auto;
-			display: flex;
-			justify-content: center;
-			align-items: center;
-			font-size: 20px;
-			height: 40px;
-			min-width: 40px;
-			padding: 0 4px;
-			overflow: visible;
-
-			:deep(.custom-emoji) {
-				height: 32px;
-				max-height: 32px;
-				width: auto;
-				max-width: 56px;
-				object-fit: contain;
-				vertical-align: middle;
-			}
-
-			:deep(.mfm) {
-				font-size: 20px;
-			}
-
-			:deep(img) {
-				height: 32px;
-				max-height: 32px;
-				width: auto;
-				max-width: 56px;
-				object-fit: contain;
-				vertical-align: middle;
-			}
-		}
-	}
-}
-
-.loading {
+<style lang="scss" module>
+.statePanel {
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	height: 200px;
+	min-height: 220px;
+}
+
+.summaryPanel,
+.rankingPanel {
+	padding: 20px;
+}
+
+.summaryHeader,
+.rankingHeader {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 16px;
+}
+
+.sectionTitle {
+	margin: 0;
+	font-size: 1em;
+	font-weight: bold;
+}
+
+.updatedAt,
+.hiddenTypes {
+	color: var(--MI_THEME-fg);
+	font-size: 0.85em;
+	opacity: 0.7;
+}
+
+.summaryGrid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 12px;
+	margin: 0;
+}
+
+.metric {
+	min-width: 0;
+	padding: 14px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panelHighlight);
+
+	> dt {
+		margin-bottom: 6px;
+		color: var(--MI_THEME-fg);
+		font-size: 0.85em;
+		opacity: 0.75;
+	}
+
+	> dd {
+		margin: 0;
+		font-size: 1.45em;
+		font-weight: bold;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.2;
+	}
+}
+
+.mostUsed {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+
+	:deep(.custom-emoji),
+	:deep(img) {
+		height: 1.2em;
+		max-height: 1.2em;
+		width: auto;
+		max-width: 2em;
+		object-fit: contain;
+	}
+}
+
+.rankingList {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.rankingItem {
+	display: grid;
+	grid-template-columns: 36px 44px minmax(0, 1fr);
+	align-items: center;
+	gap: 12px;
+	padding: 12px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panelHighlight);
+}
+
+.rank {
+	color: var(--MI_THEME-fg);
+	font-size: 0.95em;
+	font-weight: bold;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	opacity: 0.7;
+}
+
+.reactionIcon {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	width: 44px;
+	height: 44px;
+	font-size: 30px;
+
+	:deep(.custom-emoji),
+	:deep(img) {
+		height: 34px;
+		max-height: 34px;
+		width: auto;
+		max-width: 44px;
+		object-fit: contain;
+	}
+}
+
+.reactionBody {
+	min-width: 0;
+}
+
+.reactionMeta {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+
+.reactionName {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-weight: bold;
+}
+
+.reactionNumbers {
+	display: flex;
+	flex-shrink: 0;
+	align-items: baseline;
+	gap: 8px;
+	margin-left: auto;
+	font-variant-numeric: tabular-nums;
+
+	> span {
+		color: var(--MI_THEME-fg);
+		font-size: 0.9em;
+		opacity: 0.75;
+	}
+}
+
+.bar {
+	height: 8px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--MI_THEME-divider);
+}
+
+.barFill {
+	height: 100%;
+	border-radius: inherit;
+	background: var(--MI_THEME-accent);
+}
+
+.loadMore {
+	display: flex;
+	justify-content: center;
+	margin-top: 16px;
+}
+
+@media (max-width: 600px) {
+	.summaryPanel,
+	.rankingPanel {
+		padding: 14px;
+	}
+
+	.summaryHeader,
+	.rankingHeader {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.summaryGrid {
+		grid-template-columns: 1fr;
+	}
+
+	.rankingItem {
+		grid-template-columns: 28px 38px minmax(0, 1fr);
+		gap: 8px;
+		padding: 10px;
+	}
+
+	.reactionIcon {
+		width: 38px;
+		height: 38px;
+		font-size: 26px;
+
+		:deep(.custom-emoji),
+		:deep(img) {
+			height: 30px;
+			max-height: 30px;
+			max-width: 38px;
+		}
+	}
+
+	.reactionMeta {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.reactionNumbers {
+		margin-left: 0;
+	}
 }
 </style>

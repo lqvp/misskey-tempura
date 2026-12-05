@@ -1,0 +1,112 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+process.env.NODE_ENV = 'test';
+
+import * as assert from 'assert';
+import * as Redis from 'ioredis';
+import { beforeAll, describe, test } from 'vitest';
+import { loadConfig } from '@/config.js';
+import { api, initTestDb, post, signup, successfulApiCall } from '../utils.js';
+import type * as misskey from 'misskey-js';
+
+describe('reaction stats', () => {
+	let alice: misskey.entities.SignupResponse;
+	let bob: misskey.entities.SignupResponse;
+
+	beforeAll(async () => {
+		const db = await initTestDb(true);
+		alice = await signup({ username: 'reaction_stats_alice' });
+		bob = await signup({ username: 'reaction_stats_bob' });
+
+		const note1 = await post(bob, { text: 'reaction stats 1' });
+		const note2 = await post(bob, { text: 'reaction stats 2' });
+		const note3 = await post(bob, { text: 'reaction stats 3' });
+
+		await successfulApiCall({ endpoint: 'notes/reactions/create', parameters: { noteId: note1.id, reaction: '🎉' }, user: alice });
+		await successfulApiCall({ endpoint: 'notes/reactions/create', parameters: { noteId: note2.id, reaction: '🎉' }, user: alice });
+		await successfulApiCall({ endpoint: 'notes/reactions/create', parameters: { noteId: note3.id, reaction: '👍' }, user: alice });
+
+		const config = loadConfig();
+		const redis = new Redis.Redis(config.redis);
+		await redis.del('kvcache:reactionStatsV2:site');
+		redis.disconnect();
+		await db.destroy();
+	}, 1000 * 60 * 2);
+
+	test('ユーザー別統計を正確な集計付きで返す', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'reaction-stats',
+			parameters: { scope: 'user' },
+			user: alice,
+		});
+
+		assert.strictEqual(res.scope, 'user');
+		assert.strictEqual(res.totalCount, 3);
+		assert.strictEqual(res.uniqueCount, 2);
+		assert.strictEqual(res.hiddenTypesCount, 0);
+		assert.strictEqual(res.items.length, 2);
+		assert.deepStrictEqual(res.items[0], {
+			rank: 1,
+			reaction: '🎉',
+			count: 2,
+			percentage: 66.7,
+		});
+		assert.strictEqual(res.items[1].reaction, '👍');
+		assert.strictEqual(res.items[1].count, 1);
+		assert.strictEqual(res.items[1].percentage, 33.3);
+		assert.ok(!Number.isNaN(Date.parse(res.generatedAt)));
+	});
+
+	test('limit で上位件数を絞り込みつつ全体集計を維持する', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'reaction-stats',
+			parameters: { scope: 'user', limit: 1 },
+			user: alice,
+		});
+
+		assert.strictEqual(res.totalCount, 3);
+		assert.strictEqual(res.uniqueCount, 2);
+		assert.strictEqual(res.hiddenTypesCount, 1);
+		assert.strictEqual(res.items.length, 1);
+		assert.strictEqual(res.items[0].reaction, '🎉');
+	});
+
+	test('offset で次の順位から取得できる', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'reaction-stats',
+			parameters: { scope: 'user', limit: 1, offset: 1 },
+			user: alice,
+		});
+
+		assert.strictEqual(res.totalCount, 3);
+		assert.strictEqual(res.uniqueCount, 2);
+		assert.strictEqual(res.hiddenTypesCount, 0);
+		assert.deepStrictEqual(res.items[0], {
+			rank: 2,
+			reaction: '👍',
+			count: 1,
+			percentage: 33.3,
+		});
+	});
+
+	test('サーバー全体統計を返す', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'reaction-stats',
+			parameters: { scope: 'site' },
+			user: alice,
+		});
+
+		assert.strictEqual(res.scope, 'site');
+		assert.ok(res.totalCount >= 3);
+		assert.ok(res.uniqueCount >= 2);
+		assert.ok(res.items.some(item => item.reaction === '🎉'));
+	});
+
+	test('未認証では利用できない', async () => {
+		const res = await api('reaction-stats', { scope: 'user' });
+		assert.strictEqual(res.status, 401);
+	});
+});

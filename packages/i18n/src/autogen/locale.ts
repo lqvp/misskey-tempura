@@ -17250,9 +17250,17 @@ export interface Locale extends ILocale {
          */
         "reactionStats": string;
         /**
-         * あなたが付けたリアクション、またはサーバー全体のリアクションの統計を表示します。
+         * あなたが付けたリアクション、またはサーバー全体のリアクションの内訳を確認できます。集計はキャッシュされるため、最新のリアクションが反映されるまで時間がかかることがあります。
          */
         "reactionStatsDescription": string;
+        /**
+         * 概要
+         */
+        "summary": string;
+        /**
+         * 上位リアクション
+         */
+        "topReactions": string;
         /**
          * 総リアクション数
          */
@@ -17265,6 +17273,22 @@ export interface Locale extends ILocale {
          * 最多リアクション
          */
         "mostUsedReaction": string;
+        /**
+         * 最終更新
+         */
+        "lastUpdated": string;
+        /**
+         * まだリアクションがありません
+         */
+        "noReactions": string;
+        /**
+         * リアクション統計を読み込めませんでした
+         */
+        "failedToLoad": string;
+        /**
+         * ほか {count} 種類
+         */
+        "hiddenTypes": ParameterizedString<"count">;
     };
     /**
      * センシティブなファイルのみ

@@ -4751,9 +4751,9 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * No description provided.
+     * Get reaction statistics for the current user or the entire instance.
      * 
-     * **Credential required**: *Yes* / **Permission**: *read:account*
+     * **Credential required**: *Yes* / **Permission**: *read:reactions*
      */
     request<E extends 'reaction-stats', P extends Endpoints[E]['req']>(
       endpoint: E,
