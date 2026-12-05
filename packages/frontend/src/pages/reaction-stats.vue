@@ -248,6 +248,7 @@ function fetchStatsPage(offset: number) {
 async function fetchStats() {
 	const sequence = ++fetchSequence;
 	fetching.value = true;
+	fetchingMore.value = false;
 	fetchError.value = false;
 	stats.value = null;
 
@@ -274,11 +275,16 @@ async function loadMore() {
 	try {
 		const res = await fetchStatsPage(currentStats.items.length);
 		if (sequence !== fetchSequence || stats.value == null) return;
+		if (res.generatedAt !== currentStats.generatedAt) {
+			await fetchStats();
+			return;
+		}
 		stats.value = {
 			...res,
 			items: [...currentStats.items, ...res.items],
 		};
 	} catch (error) {
+		if (sequence !== fetchSequence) return;
 		console.error('Failed to fetch additional reaction stats:', error);
 		await os.alert({
 			type: 'error',
