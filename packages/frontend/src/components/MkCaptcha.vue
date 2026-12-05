@@ -61,7 +61,10 @@ type CaptchaContainer = {
 declare global {
 	// Window を拡張してるため、空ではない
 	// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-	interface Window extends CaptchaContainer { }
+	interface Window extends CaptchaContainer {
+		CAP_CUSTOM_WASM_URL?: string;
+		CAP_CUSTOM_HASHWX_URL?: string;
+	}
 }
 
 const props = defineProps<{
@@ -97,6 +100,26 @@ const testcaptchaInput = ref('');
 const testcaptchaPassed = ref(false);
 const capWidget = ref<CapWidgetElement | null>(null);
 
+function capUrl(path: string): string | null {
+	if (!props.instanceUrl) return null;
+	try {
+		const baseUrl = props.instanceUrl.endsWith('/') ? props.instanceUrl : `${props.instanceUrl}/`;
+		return new URL(path, baseUrl).toString();
+	} catch {
+		return null;
+	}
+}
+
+function setCapAssetUrls() {
+	if (props.provider !== 'cap') return;
+	const wasmUrl = capUrl('assets/cap_wasm_bg.wasm');
+	const hashwxUrl = capUrl('assets/hashwx.wasm');
+	if (wasmUrl) window.CAP_CUSTOM_WASM_URL = wasmUrl;
+	if (hashwxUrl) window.CAP_CUSTOM_HASHWX_URL = hashwxUrl;
+}
+
+setCapAssetUrls();
+
 const variable = computed(() => {
 	switch (props.provider) {
 		case 'hcaptcha': return 'hcaptcha';
@@ -118,14 +141,7 @@ const src = computed(() => {
 		case 'recaptcha': return 'https://www.recaptcha.net/recaptcha/api.js?render=explicit';
 		case 'turnstile': return 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 		case 'mcaptcha': return null;
-		case 'cap': {
-			if (!props.instanceUrl) return null;
-			try {
-				return new URL('/assets/widget.js', props.instanceUrl).toString();
-			} catch {
-				return null;
-			}
-		}
+		case 'cap': return capUrl('assets/widget.js');
 		case 'testcaptcha': return null;
 	}
 });
@@ -136,6 +152,7 @@ const captcha = computed<Captcha>(() => (window as any)[variable.value] ?? {} as
 
 watch(() => [props.instanceUrl, props.sitekey, props.secretKey], async () => {
 	// 変更があったときはリフレッシュと再レンダリングをしておかないと、変更後の値で再検証が出来ない
+	setCapAssetUrls();
 	if (available.value) {
 		callback(undefined);
 		clearWidget();
@@ -206,7 +223,9 @@ async function requestRender() {
 		});
 	} else if (props.provider === 'cap' && captchaEl.value instanceof Element && props.instanceUrl && props.sitekey && window.customElements.get('cap-widget') != null) {
 		const elem = window.document.createElement('cap-widget') as CapWidgetElement;
-		elem.setAttribute('data-cap-api-endpoint', new URL(`/${encodeURIComponent(props.sitekey)}/`, props.instanceUrl).toString());
+		const apiEndpoint = capUrl(`${encodeURIComponent(props.sitekey)}/`);
+		if (!apiEndpoint) return;
+		elem.setAttribute('data-cap-api-endpoint', apiEndpoint);
 		elem.addEventListener('solve', (event) => {
 			callback((event as CustomEvent<{ token?: string }>).detail?.token);
 		});
