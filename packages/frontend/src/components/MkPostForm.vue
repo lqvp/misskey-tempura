@@ -1186,8 +1186,9 @@ async function post(ev?: PointerEvent) {
 			}
 		}
 
-		await postAsScheduled();
-		clear();
+		if (await postAsScheduled()) {
+			clear();
+		}
 		return;
 	}
 
@@ -1354,16 +1355,17 @@ async function post(ev?: PointerEvent) {
 	emit('posting');
 }
 
-async function postAsScheduled() {
-	if (props.mock) return;
+async function postAsScheduled(): Promise<boolean> {
+	if (props.mock) return true;
 
 	const token = await getPostAccountToken();
-	if (token === null) return;
+	if (token === null) return false;
 
 	await saveServerDraft({
 		isActuallyScheduled: true,
 		token,
 	});
+	return true;
 }
 
 function cancel() {
