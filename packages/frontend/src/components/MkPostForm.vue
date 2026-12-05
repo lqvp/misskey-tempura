@@ -336,8 +336,11 @@ const cwTextLength = computed((): number => {
 
 const maxCwTextLength = 100;
 
+const postAccount = ref<Misskey.entities.MeDetailed | null>(null);
+
 const canCreateNote = computed((): boolean => {
-	return ($i.isAdmin ?? false) || $i.policies.canCreateNote;
+	const postingUser = postAccount.value ?? $i;
+	return (postingUser.isAdmin ?? false) || postingUser.policies.canCreateNote;
 });
 
 const hasPostableContent = computed((): boolean => {
@@ -1443,8 +1446,6 @@ function showActions(ev: MouseEvent) {
 		},
 	})), ev.currentTarget ?? ev.target);
 }
-
-const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
 
 async function openAccountMenu(ev: PointerEvent) {
 	if (props.mock) return;
