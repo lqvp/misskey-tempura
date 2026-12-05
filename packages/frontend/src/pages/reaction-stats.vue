@@ -473,6 +473,8 @@ onUnmounted(() => {
 	align-items: center;
 	width: 30px;
 	height: 30px;
+	flex-shrink: 0;
+	overflow: hidden;
 	font-size: 20px;
 
 	:deep(.custom-emoji),
@@ -584,6 +586,8 @@ onUnmounted(() => {
 	align-items: center;
 	width: 44px;
 	height: 44px;
+	flex-shrink: 0;
+	overflow: hidden;
 	font-size: 30px;
 
 	:deep(.custom-emoji),
