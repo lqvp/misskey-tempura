@@ -220,8 +220,9 @@ function formatNumber(value: number): string {
 }
 
 function getEmojiUrl(reaction: string): string | undefined {
-	if (!reaction.startsWith(':')) return undefined;
-	const name = reaction.slice(1, -1).split('@')[0];
+	if (!reaction.startsWith(':') || !reaction.endsWith(':')) return undefined;
+	const [name, host] = reaction.slice(1, -1).split('@');
+	if (host != null && host !== '.') return undefined;
 	return customEmojisMap.get(name)?.url;
 }
 
