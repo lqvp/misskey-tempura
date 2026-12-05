@@ -12,7 +12,7 @@ function createService() {
 	};
 	const noteMakePrivateService = {
 		createExecutionPlan: vi.fn(async () => ({ count: 2, targetNoteIds: ['note-1', 'note-2'] })),
-		executeMany: vi.fn(async () => ({ total: 2, succeeded: 2, skipped: 0, failed: [] })),
+		executeMany: vi.fn(async (): Promise<any> => ({ total: 2, succeeded: 2, skipped: 0, failed: [] })),
 		releaseCooldown: vi.fn(async () => {}),
 	};
 	const notificationService = {

@@ -28,6 +28,8 @@ function setup(options: {
 	};
 	const noteDeleteService = {
 		delete: vi.fn(async () => {}),
+	};
+	const noteMakePrivateService = {
 		makePrivate: vi.fn(async () => {}),
 	};
 	const driveService = {
@@ -39,6 +41,7 @@ function setup(options: {
 		usersRepository as any,
 		driveFilesRepository as any,
 		noteDeleteService as any,
+		noteMakePrivateService as any,
 		driveService as any,
 		{ logger: { createSubLogger: () => logger } } as any,
 	);
@@ -50,6 +53,7 @@ function setup(options: {
 		notesRepository,
 		driveFilesRepository,
 		noteDeleteService,
+		noteMakePrivateService,
 		driveService,
 	};
 }
@@ -68,7 +72,7 @@ describe('ScheduledNoteDeleteProcessorService', () => {
 			isScheduledForPrivate: true,
 		}));
 
-		expect(fixture.noteDeleteService.makePrivate).toHaveBeenCalledExactlyOnceWith(fixture.user, fixture.note);
+		expect(fixture.noteMakePrivateService.makePrivate).toHaveBeenCalledExactlyOnceWith(fixture.user, fixture.note);
 		expect(fixture.noteDeleteService.delete).not.toHaveBeenCalled();
 		expect(fixture.driveFilesRepository.findBy).not.toHaveBeenCalled();
 		expect(fixture.driveService.deleteFileImmediately).not.toHaveBeenCalled();
@@ -83,7 +87,7 @@ describe('ScheduledNoteDeleteProcessorService', () => {
 		}));
 
 		expect(fixture.noteDeleteService.delete).toHaveBeenCalledExactlyOnceWith(fixture.user, fixture.note);
-		expect(fixture.noteDeleteService.makePrivate).not.toHaveBeenCalled();
+		expect(fixture.noteMakePrivateService.makePrivate).not.toHaveBeenCalled();
 		expect(fixture.driveFilesRepository.findBy).toHaveBeenCalledExactlyOnceWith({
 			id: In(['file-1']),
 			userId: 'user-1',

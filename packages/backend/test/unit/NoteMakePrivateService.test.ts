@@ -47,7 +47,7 @@ function createService(notes: MiNote[] = []) {
 		gen: vi.fn((time: number) => `id-${time}`),
 	};
 	const noteWithdrawalService = {
-		withdrawForMakePrivate: vi.fn(async () => true),
+		withdrawForMakePrivate: vi.fn(async (_user: unknown, _note: MiNote) => true),
 	};
 	const service = new NoteMakePrivateService(
 		notesRepository as any,
