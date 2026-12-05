@@ -1397,9 +1397,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const after = await this.metaService.fetch(true);
 
-			// 接続先 ID 用の非公開鍵は監査ログにも残さない
-			const { serverOpenAIDestinationKey: _beforeKey, ...beforeForLog } = before;
-			const { serverOpenAIDestinationKey: _afterKey, ...afterForLog } = after;
+			// 接続先 ID 用の非公開鍵や CAPTCHA のシークレットキーは監査ログにも残さない
+			const { serverOpenAIDestinationKey: _beforeKey, capSecretKey: _beforeCapSecretKey, ...beforeForLog } = before;
+			const { serverOpenAIDestinationKey: _afterKey, capSecretKey: _afterCapSecretKey, ...afterForLog } = after;
 			this.moderationLogService.log(me, 'updateServerSettings', {
 				before: beforeForLog,
 				after: afterForLog,
