@@ -3,15 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { randomUUID } from 'node:crypto';
 import ms from 'ms';
-import { Inject, Injectable } from '@nestjs/common';
-import type { UsersRepository } from '@/models/_.js';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { NoteDeleteService } from '@/core/NoteDeleteService.js';
+import { MakePrivateInvalidRangeError, NoteMakePrivateService, TooManyMakePrivateTargetsError } from '@/core/NoteMakePrivateService.js';
 import { QueueService } from '@/core/QueueService.js';
-import { DI } from '@/di-symbols.js';
-import { GetterService } from '@/server/api/GetterService.js';
-import { RoleService } from '@/core/RoleService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -24,20 +21,26 @@ export const meta = {
 
 	limit: {
 		duration: ms('1hour'),
-		max: 1,
-		minInterval: ms('1hour'),
+		max: 10,
+		minInterval: ms('10sec'),
 	},
 
 	errors: {
-		accessDenied: {
-			message: 'Access denied.',
-			code: 'ACCESS_DENIED',
-			id: 'fe8d7103-0ea8-4ec3-814d-f8b401dc69e9',
+		invalidRange: {
+			message: 'sinceDate must be before untilDate.',
+			code: 'INVALID_RANGE',
+			id: 'bd644a1c-5d7c-4e0d-8fb9-67942e28a78f',
 		},
 		tooManyNotes: {
 			message: 'you can\'t make private > 500 notes',
 			code: 'TOO_MANY_NOTES',
 			id: 'c61acfd1-6efa-409e-a6d7-3424a3c8c150',
+		},
+		cooldown: {
+			message: 'Bulk make-private can be started once per hour.',
+			code: 'MAKE_PRIVATE_MANY_COOLDOWN',
+			id: '1bb2f3ea-5b8b-403c-865b-d83e6320274e',
+			httpStatusCode: 429,
 		},
 	},
 } as const;
@@ -54,29 +57,37 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.usersRepository)
-		private usersRepository: UsersRepository,
-
-		// private getterService: GetterService,
-		// private roleService: RoleService,
-		private noteDeleteService: NoteDeleteService,
+		private noteMakePrivateService: NoteMakePrivateService,
 		private queueService: QueueService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const sinceDate = ps.sinceDate || 0;
-			const untilDate = ps.untilDate || Date.now();
-			if (sinceDate > untilDate) { return 0; }
-			const count = await this.noteDeleteService.makePrivateMany(me, sinceDate, untilDate, true);
-			if (count > 500) {
-				throw new ApiError(meta.errors.tooManyNotes);
+			let plan;
+			try {
+				plan = await this.noteMakePrivateService.createExecutionPlan(me, ps.sinceDate, ps.untilDate);
+			} catch (err) {
+				if (err instanceof MakePrivateInvalidRangeError) throw new ApiError(meta.errors.invalidRange);
+				if (err instanceof TooManyMakePrivateTargetsError) throw new ApiError(meta.errors.tooManyNotes);
+				throw err;
 			}
-			if (count > 0) {
-				// 実際の非公開化はキュージョブで非同期に行う。
-				// リクエスト内で処理するとチャンク間の待機(1分/10件)で最大約50分
-				// レスポンスが返らないため。
-				await this.queueService.createMakePrivateManyJob(me, sinceDate, untilDate);
+
+			if (plan.count === 0) return;
+
+			const cooldownToken = randomUUID();
+			if (!await this.noteMakePrivateService.acquireCooldown(me.id, cooldownToken)) {
+				throw new ApiError(meta.errors.cooldown);
 			}
-			return count;
+
+			try {
+				await this.queueService.createMakePrivateManyJob(me, {
+					sinceDate: ps.sinceDate,
+					untilDate: ps.untilDate,
+					targetNoteIds: plan.targetNoteIds,
+					cooldownToken,
+				});
+			} catch (err) {
+				await this.noteMakePrivateService.releaseCooldown(me.id, cooldownToken);
+				throw err;
+			}
 		});
 	}
 }

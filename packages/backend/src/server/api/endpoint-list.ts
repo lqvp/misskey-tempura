@@ -481,6 +481,7 @@ export * as 'i/truncate-account' from './endpoints/i/truncate-account.js';
 export * as 'notes/make-private' from './endpoints/notes/make-private.js';
 export * as 'notes/make-private-many' from './endpoints/notes/make-private-many.js';
 export * as 'notes/make-private-many-count' from './endpoints/notes/make-private-many-count.js';
+export * as 'notes/make-private-many-preview' from './endpoints/notes/make-private-many-preview.js';
 export * as 'notes/quotes' from './endpoints/notes/quotes.js';
 export * as 'roles/add' from './endpoints/roles/add.js';
 export * as 'roles/assign' from './endpoints/roles/assign.js';
