@@ -105,6 +105,25 @@ export const paramDef = {
 				showActivitiesForVisitor: { type: 'boolean', nullable: false },
 			},
 		},
+		recommendedClientPreferences: {
+			type: 'array',
+			maxItems: 100,
+			items: {
+				type: 'object',
+				properties: {
+					key: { type: 'string', minLength: 1, maxLength: 128 },
+					value: {
+						anyOf: [
+							{ type: 'string', maxLength: 8192 },
+							{ type: 'number' },
+							{ type: 'boolean' },
+							{ type: 'null' },
+						],
+					},
+				},
+				required: ['key', 'value'],
+			},
+		},
 		cacheRemoteFiles: { type: 'boolean' },
 		cacheRemoteSensitiveFiles: { type: 'boolean' },
 		emailRequiredForSignup: { type: 'boolean' },
@@ -504,6 +523,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					...this.serverSettings.clientOptions,
 					...ps.clientOptions,
 				};
+			}
+
+			if (ps.recommendedClientPreferences !== undefined) {
+				const keys = ps.recommendedClientPreferences.map(x => x.key);
+				set.recommendedClientPreferences = ps.recommendedClientPreferences.filter((x, i) => keys.indexOf(x.key) === i);
 			}
 
 			if (ps.cacheRemoteFiles !== undefined) {

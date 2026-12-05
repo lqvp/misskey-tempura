@@ -74,6 +74,32 @@ export const packedMetaLiteSchema = {
 		clientOptions: {
 			ref: 'MetaClientOptions',
 		},
+		recommendedClientPreferences: {
+			type: 'array',
+			optional: false, nullable: false,
+			items: {
+				type: 'object',
+				optional: false, nullable: false,
+				properties: {
+					key: {
+						type: 'string',
+						optional: false, nullable: false,
+					},
+					value: {
+						optional: false, nullable: false,
+						anyOf: [{
+							type: 'string',
+						}, {
+							type: 'number',
+						}, {
+							type: 'boolean',
+						}, {
+							type: 'null',
+						}],
+					},
+				},
+			},
+		},
 		disableRegistration: {
 			type: 'boolean',
 			optional: false, nullable: false,

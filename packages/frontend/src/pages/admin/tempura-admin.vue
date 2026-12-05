@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				'tempuraAdminModeration',
 				'tempuraAdminIntegrations',
 				'tempuraAdminAppearance',
+				'tempuraAdminUserExperience',
 			]"
 		>
 			<MkSuspense :p="init">
@@ -26,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<ModerationCategory :meta="meta"/>
 					<IntegrationsCategory :meta="meta"/>
 					<AppearanceCategory :meta="meta"/>
+					<UserExperienceCategory :meta="meta"/>
 				</div>
 			</MkSuspense>
 		</SearchMarker>
@@ -40,6 +42,7 @@ import FederationCategory from './tempura/categories/FederationCategory.vue';
 import ModerationCategory from './tempura/categories/ModerationCategory.vue';
 import IntegrationsCategory from './tempura/categories/IntegrationsCategory.vue';
 import AppearanceCategory from './tempura/categories/AppearanceCategory.vue';
+import UserExperienceCategory from './tempura/categories/UserExperienceCategory.vue';
 import type * as Misskey from 'misskey-js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';

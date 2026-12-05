@@ -13,6 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<FormSection first>
 			<template #label>{{ i18n.ts._tempuraSettings.groupPrivacy }}</template>
 			<div class="_gaps_s">
+				<RecommendedSettings/>
 				<ProfileSettings/>
 				<PrivacySettings/>
 			</div>
@@ -53,6 +54,7 @@ import { definePage } from '@/page.js';
 import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import FormSection from '@/components/form/section.vue';
 
+const RecommendedSettings = defineAsyncComponent(() => import('./tempura-settings/tempura-recommended.vue'));
 const AppearanceSettings = defineAsyncComponent(() => import('./tempura-settings/tempura-appearance.vue'));
 const TimelineSettings = defineAsyncComponent(() => import('./tempura-settings/tempura-timeline.vue'));
 const BehaviorSettings = defineAsyncComponent(() => import('./tempura-settings/tempura-behavior.vue'));

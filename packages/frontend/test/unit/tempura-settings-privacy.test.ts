@@ -48,7 +48,7 @@ vi.mock('@/theme.js', async (importOriginal) => {
 
 // tempura-drive は中身が空のため設定ページに描画していない
 const SECTION_MODULES = [
-	'tempura-profile', 'tempura-privacy', 'tempura-appearance', 'tempura-timeline',
+	'tempura-recommended', 'tempura-profile', 'tempura-privacy', 'tempura-appearance', 'tempura-timeline',
 	'tempura-behavior', 'tempura-postform', 'tempura-notes',
 	'tempura-llm', 'tempura-earthquake',
 ] as const;
@@ -59,7 +59,7 @@ describe('Tempura設定 > プライバシーセクション', () => {
 		apiMock.mockClear();
 	});
 
-	test('プライバシーセクションがTempura設定ページの2番目に登録されている', async () => {
+	test('プライバシーセクションがTempura設定ページの3番目に登録されている', async () => {
 		// セクションの並び順はテンプレートに静的に書かれている。
 		// defineAsyncComponent の解決順に依存させると、フルスイート並列実行時の
 		// CPU 競合で描画が間に合わずフレークするため、テンプレートの宣言順を直接検証する。
@@ -75,7 +75,7 @@ describe('Tempura設定 > プライバシーセクション', () => {
 			});
 
 		assert.strictEqual(rendered.length, SECTION_MODULES.length, '全セクションが描画される');
-		assert.strictEqual(rendered[1], 'tempura-privacy', 'プライバシーがプロフィールの次(2番目)に配置されている');
+		assert.strictEqual(rendered[2], 'tempura-privacy', 'プライバシーがプロフィールの次(3番目)に配置されている');
 	});
 
 	test('復元したプライバシー設定が描画され、スイッチ切替が i/update に同じ設定値で保存される', async () => {

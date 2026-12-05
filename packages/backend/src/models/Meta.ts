@@ -12,6 +12,11 @@ const anonymousAccessFlagColumn = (): PropertyDecorator => Column('boolean', {
 	default: anonymousAccessSettingsRegistry.defaultValue,
 });
 
+export type RecommendedClientPreference = {
+	key: string;
+	value: string | number | boolean | null;
+};
+
 @Entity('meta')
 export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@PrimaryColumn({
@@ -760,6 +765,11 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		showTimelineForVisitor: boolean;
 		showActivitiesForVisitor: boolean;
 	};
+
+	@Column('jsonb', {
+		default: [],
+	})
+	public recommendedClientPreferences: RecommendedClientPreference[];
 
 	// Contact Form Settings
 

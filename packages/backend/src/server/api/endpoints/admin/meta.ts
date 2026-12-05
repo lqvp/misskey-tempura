@@ -460,6 +460,32 @@ export const meta = {
 			clientOptions: {
 				ref: 'MetaClientOptions',
 			},
+			recommendedClientPreferences: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'object',
+					optional: false, nullable: false,
+					properties: {
+						key: {
+							type: 'string',
+							optional: false, nullable: false,
+						},
+						value: {
+							optional: false, nullable: false,
+							anyOf: [{
+								type: 'string',
+							}, {
+								type: 'number',
+							}, {
+								type: 'boolean',
+							}, {
+								type: 'null',
+							}],
+						},
+					},
+				},
+			},
 			description: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -1101,6 +1127,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				defaultLightTheme: instance.defaultLightTheme,
 				defaultDarkTheme: instance.defaultDarkTheme,
 				clientOptions: instance.clientOptions,
+				recommendedClientPreferences: instance.recommendedClientPreferences,
 				enableEmail: instance.enableEmail,
 				enableServiceWorker: instance.enableServiceWorker,
 				translatorAvailable: instance.deeplAuthKey != null,
