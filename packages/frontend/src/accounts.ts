@@ -262,6 +262,12 @@ export async function getAccountMenu(opts: {
 				action: async () => {
 					if (callback) {
 						callback(account);
+						if (token != null) {
+							fetchAccount(token, id).then(freshAccount => {
+								store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + id]: freshAccount });
+								callback(freshAccount);
+							}).catch(() => {});
+						}
 					} else {
 						switchAccount(host, id);
 					}
@@ -314,20 +320,7 @@ export async function getAccountMenu(opts: {
 	const menuItems: MenuItem[] = [];
 
 	// TODO: $iのホストも比較したいけど通常null
-	const accounts = (await getAccounts()).filter(x => x.id !== me.id);
-	if (callback) {
-		for (const account of accounts) {
-			if (account.token == null) continue;
-			try {
-				const freshAccount = await fetchAccount(account.token, account.id);
-				store.set('accountInfos', { ...store.s.accountInfos, [account.host + '/' + account.id]: freshAccount });
-				account.user = freshAccount;
-			} catch {
-				// 取得に失敗した場合はキャッシュ済みの情報でメニューを開く
-			}
-		}
-	}
-	const accountItems = accounts.map(a => createItem(a.host, a.id, a.username, a.user, a.token));
+	const accountItems = (await getAccounts().then(accounts => accounts.filter(x => x.id !== me.id))).map(a => createItem(a.host, a.id, a.username, a.user, a.token));
 
 	if (opts.withExtraOperation) {
 		menuItems.push({
