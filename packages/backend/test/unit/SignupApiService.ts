@@ -21,7 +21,7 @@ import { SignupInvitationService } from '@/server/api/signup/SignupInvitationSer
 import { SignupNotificationService } from '@/server/api/signup/SignupNotificationService.js';
 import { SignupSlotService } from '@/server/api/signup/SignupSlotService.js';
 import { SignupUsecaseService } from '@/server/api/signup/SignupUsecaseService.js';
-import type { MiMeta, RegistrationTicketsRepository, RoleAssignmentsRepository, RolesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { MiMeta, ModerationLogsRepository, RegistrationTicketsRepository, RoleAssignmentsRepository, RolesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import type { MiUser } from '@/models/User.js';
 import type { TestingModule } from '@nestjs/testing';
@@ -81,6 +81,7 @@ describe('SignupApiService', () => {
 	let registrationTicketsRepository: RegistrationTicketsRepository;
 	let rolesRepository: RolesRepository;
 	let roleAssignmentsRepository: RoleAssignmentsRepository;
+	let moderationLogsRepository: ModerationLogsRepository;
 	let fakeEmail: FakeEmailService;
 	let adminUser: MiUser;
 	let usernameCounter = 0;
@@ -145,6 +146,19 @@ describe('SignupApiService', () => {
 		});
 	}
 
+	// RoleService.assign 内のモデレーションログ INSERT は fire-and-forget のため、
+	// テスト終了 (app.close での DB 切断) より先に完了させないと unhandled error になる。
+	// チケット由来のロール付与を検証したテストでは、INSERT 完了をここで待ち合わせる。
+	async function waitForAssignRoleLog(userId: string) {
+		await vi.waitFor(async () => {
+			const log = await moderationLogsRepository.createQueryBuilder('log')
+				.where('log.type = :type', { type: 'assignRole' })
+				.andWhere("log.info->>'userId' = :userId", { userId })
+				.getOne();
+			expect(log).not.toBeNull();
+		}, { timeout: 5000, interval: 50 });
+	}
+
 	async function findUser(username: string) {
 		return await usersRepository.findOneBy({ usernameLower: username.toLowerCase(), host: IsNull() });
 	}
@@ -181,6 +195,7 @@ describe('SignupApiService', () => {
 		registrationTicketsRepository = app.get(DI.registrationTicketsRepository);
 		rolesRepository = app.get(DI.rolesRepository);
 		roleAssignmentsRepository = app.get(DI.roleAssignmentsRepository);
+		moderationLogsRepository = app.get(DI.moderationLogsRepository);
 
 		vi.spyOn(signinService as never as { afterSignin: () => Promise<void> }, 'afterSignin').mockResolvedValue(undefined);
 
@@ -491,6 +506,7 @@ describe('SignupApiService', () => {
 		const account = await findUser(username);
 		const assignment = await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id });
 		expect(assignment).not.toBeNull();
+		await waitForAssignRoleLog(account!.id);
 	});
 
 	test('ロール紐付き固定招待コードで登録するとロールが付与される', async () => {
@@ -539,6 +555,7 @@ describe('SignupApiService', () => {
 		expect(completed.error).toBeUndefined();
 		const account = await findUser(username);
 		expect(await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id })).not.toBeNull();
+		await waitForAssignRoleLog(account!.id);
 	});
 
 	test('承認待ち経由でもロールがアカウント作成時に付与される', async () => {
@@ -559,5 +576,6 @@ describe('SignupApiService', () => {
 		const account = await findUser(username);
 		expect(account?.approved).toBe(false);
 		expect(await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id })).not.toBeNull();
+		await waitForAssignRoleLog(account!.id);
 	});
 });
