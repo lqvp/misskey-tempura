@@ -74,11 +74,15 @@ export class NoteMakePrivateService {
 
 	@bindThis
 	public async countTargets(user: NoteWithdrawalUser, sinceDate: number, untilDate: number): Promise<number> {
+		this.validateRange(sinceDate, untilDate);
+		if (sinceDate >= Date.now()) return 0;
 		return await this.createTargetQuery(user, sinceDate, untilDate).getCount();
 	}
 
 	@bindThis
 	public async listTargets(user: NoteWithdrawalUser, sinceDate: number, untilDate: number, order: 'ASC' | 'DESC', limit: number): Promise<MiNote[]> {
+		this.validateRange(sinceDate, untilDate);
+		if (sinceDate >= Date.now()) return [];
 		return await this.createTargetQuery(user, sinceDate, untilDate)
 			.orderBy('note.id', order)
 			.take(limit)
@@ -87,6 +91,11 @@ export class NoteMakePrivateService {
 
 	@bindThis
 	public async createExecutionPlan(user: NoteWithdrawalUser, sinceDate: number, untilDate: number): Promise<MakePrivateManyExecutionPlan> {
+		this.validateRange(sinceDate, untilDate);
+		if (sinceDate >= Date.now()) {
+			return { count: 0, targetNoteIds: [] };
+		}
+
 		const notes = await this.createTargetQuery(user, sinceDate, untilDate)
 			.select('note.id')
 			.orderBy('note.id', 'ASC')

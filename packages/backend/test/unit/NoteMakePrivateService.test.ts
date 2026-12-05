@@ -96,6 +96,20 @@ describe('NoteMakePrivateService', () => {
 		expect(fixture.queryBuilder.andWhere).toHaveBeenCalledWith('note.id > :sinceId', { sinceId: 'minimum-0' });
 	});
 
+	test('future ranges are empty without wrapping id boundaries into the past', async () => {
+		const fixture = createService([createNote('note-1')]);
+		const sinceDate = Date.now() + 60000;
+		const untilDate = sinceDate + 60000;
+
+		await expect(fixture.service.countTargets(user, sinceDate, untilDate)).resolves.toBe(0);
+		await expect(fixture.service.listTargets(user, sinceDate, untilDate, 'ASC', 5)).resolves.toEqual([]);
+		await expect(fixture.service.createExecutionPlan(user, sinceDate, untilDate)).resolves.toEqual({
+			count: 0,
+			targetNoteIds: [],
+		});
+		expect(fixture.notesRepository.createQueryBuilder).not.toHaveBeenCalled();
+	});
+
 	test('executeMany isolates per-note failures and reports successful, skipped, and failed notes', async () => {
 		const notes = [createNote('note-1'), createNote('note-2'), createNote('note-3')];
 		const fixture = createService(notes);
