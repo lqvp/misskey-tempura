@@ -388,7 +388,7 @@ export function applyServerRecommendedPreferences(entries: readonly ValidServerR
 	}
 }
 
-export function getServerRecommendedPreferencesHash(entries = getServerRecommendedPreferences()): string {
+export function getServerRecommendedPreferencesHash(entries = validateServerRecommendedPreferences(instance.recommendedClientPreferences)): string {
 	const canonical = JSON.stringify(entries.map(x => [x.key, x.value]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
 	let hash = 2166136261;
 	for (let i = 0; i < canonical.length; i++) {

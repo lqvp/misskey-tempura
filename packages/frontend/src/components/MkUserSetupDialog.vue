@@ -211,12 +211,12 @@ async function close(skip: boolean) {
 
 function applySelectedRecommended() {
 	applyServerRecommendedPreferences(recommendedEntries.filter(x => selectedRecommendedKeys.value.includes(x.key)));
-	dismissServerRecommendedPreferences(getServerRecommendedPreferencesHash(recommendedEntries));
+	dismissServerRecommendedPreferences(getServerRecommendedPreferencesHash());
 	os.toast(i18n.ts._serverRecommendedPreferences.applied);
 }
 
 function setupComplete() {
-	dismissServerRecommendedPreferences(getServerRecommendedPreferencesHash(recommendedEntries));
+	dismissServerRecommendedPreferences(getServerRecommendedPreferencesHash());
 	store.set('accountSetupWizard', -1);
 	dialog.value?.close();
 }

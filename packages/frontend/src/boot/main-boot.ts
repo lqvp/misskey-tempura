@@ -120,7 +120,7 @@ export async function mainBoot() {
 			}
 			const recommendedEntries = getServerRecommendedPreferences();
 			const differingEntries = getDifferingServerRecommendedPreferences(recommendedEntries);
-			const recommendedHash = getServerRecommendedPreferencesHash(recommendedEntries);
+			const recommendedHash = getServerRecommendedPreferencesHash();
 			if (
 				differingEntries.length > 0 &&
 				prefer.s.serverRecommendedPreferencesDismissedHash !== recommendedHash
