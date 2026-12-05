@@ -63,6 +63,7 @@ describe('ユーザー', () => {
 			movedTo: user.movedTo,
 			alsoKnownAs: user.alsoKnownAs,
 			createdAt: user.createdAt,
+			registeredAt: user.registeredAt,
 			updatedAt: user.updatedAt,
 			lastFetchedAt: user.lastFetchedAt,
 			bannerUrl: user.bannerUrl,
