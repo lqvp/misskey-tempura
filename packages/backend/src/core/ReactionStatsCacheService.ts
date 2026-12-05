@@ -48,14 +48,19 @@ export class ReactionStatsCacheService implements OnApplicationShutdown {
 		const [type, id] = key.split(':');
 		const userId = type === 'user' && id ? id : null;
 
+		const normalizedReaction = `CASE
+			WHEN nr.reaction ~ '^:[^:@]+(@[^:]*)?:$' THEN ':' || substring(nr.reaction from '^:([^:@]+)') || ':'
+			ELSE nr.reaction
+		END`;
+
 		const itemsQuery = this.noteReactionsRepository.createQueryBuilder('nr')
-			.select('nr.reaction', 'reaction')
+			.select(normalizedReaction, 'reaction')
 			.addSelect('COUNT(nr.id)', 'count')
 			.addSelect('SUM(COUNT(nr.id)) OVER ()', 'totalCount')
 			.addSelect('COUNT(*) OVER ()', 'uniqueCount')
-			.groupBy('nr.reaction')
+			.groupBy(normalizedReaction)
 			.orderBy('count', 'DESC')
-			.addOrderBy('nr.reaction', 'ASC');
+			.addOrderBy('reaction', 'ASC');
 
 		if (userId != null) {
 			itemsQuery.where('nr.userId = :userId', { userId });

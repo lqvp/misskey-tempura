@@ -29,6 +29,11 @@ describe('reaction stats', () => {
 		await successfulApiCall({ endpoint: 'notes/reactions/create', parameters: { noteId: note2.id, reaction: '🎉' }, user: alice });
 		await successfulApiCall({ endpoint: 'notes/reactions/create', parameters: { noteId: note3.id, reaction: '👍' }, user: alice });
 
+		await db.query('INSERT INTO note_reaction (id, "userId", "noteId", reaction) VALUES ($1, $2, $3, $4), ($5, $2, $6, $7)', [
+			'statsprobe0001', bob.id, note1.id, ':probe@remote.example:',
+			'statsprobe0002', note2.id, ':probe:',
+		]);
+
 		const config = loadConfig();
 		const redis = new Redis.Redis(config.redis);
 		await redis.del('kvcache:reactionStatsV2:site');
@@ -90,6 +95,22 @@ describe('reaction stats', () => {
 			count: 1,
 			percentage: 33.3,
 		});
+	});
+
+	test('同名カスタム絵文字はホスト違いでも合算する', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'reaction-stats',
+			parameters: { scope: 'user' },
+			user: bob,
+		});
+
+		assert.deepStrictEqual(res.items.find(item => item.reaction === ':probe:'), {
+			rank: 1,
+			reaction: ':probe:',
+			count: 2,
+			percentage: 100,
+		});
+		assert.strictEqual(res.items.some(item => item.reaction.includes('@remote.example')), false);
 	});
 
 	test('サーバー全体統計を返す', async () => {
