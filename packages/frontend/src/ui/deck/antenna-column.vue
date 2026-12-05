@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { onMounted, ref, useTemplateRef, watch, defineAsyncComponent, provide } from 'vue';
-import XColumn from './column.vue';
+import XColumn from '@/ui/deck/column.vue';
 import type * as Misskey from 'misskey-js';
 import type { entities as MisskeyEntities } from 'misskey-js';
 import type { Column } from '@/deck.js';

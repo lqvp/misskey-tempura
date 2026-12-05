@@ -57,7 +57,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkRolePreview from '@/components/MkRolePreview.vue';
-import XPolicyEditor from './roles.policy-editor.vue';
+import XPolicyEditor from '@/pages/admin/roles.policy-editor.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';

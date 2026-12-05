@@ -32,8 +32,8 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { Paginator } from '@/utility/paginator.js';
-import { generateNotificationDigest } from '@/utility/tempura-script/notification-digest.js';
-import { displayLlmError } from '@/utils/errorHandler.js';
+import { generateNotificationDigest } from '@tempura/frontend/utility/tempura-script/notification-digest.js';
+import { displayLlmError } from '@tempura/frontend/utils/errorHandler.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 
@@ -88,7 +88,7 @@ async function openNotificationDigest() {
 
 	waitingState.done?.({ success: true });
 	// 読込失敗は popupAsyncWithDialog が通知するため、ここでは重複表示しない
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkNotificationDigestDialog.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(import('@tempura/frontend/components/MkNotificationDigestDialog.vue').then(x => x.default), {
 		digest,
 	}, {
 		closed: () => dispose(),

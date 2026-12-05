@@ -5,8 +5,8 @@
 
 import { describe, expect, it, beforeEach } from 'vitest';
 import { prefer } from '@/preferences.js';
-import { getRegionFromCoordinates, passesRegionFilter } from '@/utility/tempura-script/earthquake/region-filter.js';
-import type { EarthquakeAlertData } from '@/utility/tempura-script/earthquake/types.js';
+import { getRegionFromCoordinates, passesRegionFilter } from '@tempura/frontend/utility/tempura-script/earthquake/region-filter.js';
+import type { EarthquakeAlertData } from '@tempura/frontend/utility/tempura-script/earthquake/types.js';
 
 function setPref(key: string, value: unknown): void {
 	(prefer.s as unknown as Record<string, unknown>)[key] = value;

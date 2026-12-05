@@ -12,8 +12,8 @@ import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
-import type { AntennaMatchInfo } from '@/misc/antenna-match.js';
-import { findAntennaRegexMatches, testAntennaRegex, type AntennaKeywordMode } from '@/misc/antenna-regex.js';
+import type { AntennaMatchInfo } from '@tempura/backend/misc/antenna-match.js';
+import { findAntennaRegexMatches, testAntennaRegex, type AntennaKeywordMode } from '@tempura/backend/misc/antenna-regex.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { AntennasRepository, UserListMembershipsRepository } from '@/models/_.js';
 import type { MiAntenna } from '@/models/Antenna.js';
@@ -21,7 +21,7 @@ import type { MiNote } from '@/models/Note.js';
 import type { MiUser } from '@/models/User.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
-import { CacheService } from './CacheService.js';
+import { CacheService } from '@/core/CacheService.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 export interface Match {

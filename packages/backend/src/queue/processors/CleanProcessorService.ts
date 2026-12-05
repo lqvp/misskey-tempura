@@ -13,9 +13,9 @@ import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import type { Config } from '@/config.js';
 import { ReversiService } from '@/core/ReversiService.js';
-import { LlmUsageService } from '@/core/LlmUsageService.js';
+import { LlmUsageService } from '@tempura/backend/core/LlmUsageService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 
 @Injectable()

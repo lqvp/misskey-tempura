@@ -11,7 +11,7 @@ import { QueueLoggerService } from '../../src/queue/QueueLoggerService.js';
 import { ReversiService } from '../../src/core/ReversiService.js';
 import { GlobalEventService } from '../../src/core/GlobalEventService.js';
 import { IdService } from '../../src/core/IdService.js';
-import { LlmUsageService } from '../../src/core/LlmUsageService.js';
+import { LlmUsageService } from '@tempura/backend/core/LlmUsageService.js';
 import { DI } from '../../src/di-symbols.js';
 
 // 使われていないアンテナの停止が、実際に無効化された行だけ通知するかのテスト。

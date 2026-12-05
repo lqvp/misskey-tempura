@@ -5,7 +5,7 @@
 
 import type { StoryObj } from '@storybook/vue3';
 import { HttpResponse, http } from 'msw';
-import search_ from './search.vue';
+import search_ from '@/pages/search.vue';
 import { userDetailed } from '@/../.storybook/fakes.js';
 import { commonHandlers } from '@/../.storybook/mocks.js';
 

@@ -5,8 +5,8 @@
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
-import { userDetailed } from '../../../.storybook/fakes.js';
-import MkAvatar from './MkAvatar.vue';
+import { userDetailed } from '@/../.storybook/fakes.js';
+import MkAvatar from '@/components/global/MkAvatar.vue';
 const common = {
 	render(args) {
 		return {

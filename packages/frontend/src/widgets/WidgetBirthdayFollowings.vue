@@ -33,12 +33,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, markRaw, ref, watch } from 'vue';
 import { useLowresTime } from '@@/js/use-lowres-time.js';
 import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
-import { useWidgetPropsManager } from './widget.js';
-import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from './widget.js';
+import { useWidgetPropsManager } from '@/widgets/widget.js';
+import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps } from '@/widgets/widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
 import MkPagination from '@/components/MkPagination.vue';
-import XUser from './WidgetBirthdayFollowings.user.vue';
+import XUser from '@/widgets/WidgetBirthdayFollowings.user.vue';
 import { i18n } from '@/i18n.js';
 import { Paginator } from '@/utility/paginator.js';
 

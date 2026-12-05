@@ -11,7 +11,7 @@ import type { MiUser } from '@/models/User.js';
 import type { MiFollowRequest } from '@/models/FollowRequest.js';
 import { bindThis } from '@/decorators.js';
 import type { Packed } from '@/misc/json-schema.js';
-import { UserEntityService } from './UserEntityService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
 @Injectable()
 export class FollowRequestEntityService {

@@ -119,7 +119,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import XPalette from './emoji-palette.palette.vue';
+import XPalette from '@/pages/settings/emoji-palette.palette.vue';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { MkRadiosOption } from '@/components/MkRadios.vue';
 import { genId } from '@/utility/id.js';

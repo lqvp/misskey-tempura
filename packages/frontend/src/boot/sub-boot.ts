@@ -4,7 +4,7 @@
  */
 
 import { createApp, defineAsyncComponent } from 'vue';
-import { common } from './common.js';
+import { common } from '@/boot/common.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import UiMinimum from '@/ui/minimum.vue';
 

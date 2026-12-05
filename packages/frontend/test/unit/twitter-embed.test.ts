@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing
 import * as Misskey from 'misskey-js';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
-import MkTwitterEmbed from '@/components/MkTwitterEmbed.vue';
+import MkTwitterEmbed from '@tempura/frontend/components/MkTwitterEmbed.vue';
 import MkMediaImage from '@/components/MkMediaImage.vue';
 import MkMediaVideo from '@/components/MkMediaVideo.vue';
 import { preferState } from '../setup.unit.js';

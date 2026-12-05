@@ -4,5 +4,5 @@
  */
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-import RouterView from './RouterView.vue';
+import RouterView from '@/components/global/RouterView.vue';
 void RouterView;

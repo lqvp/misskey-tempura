@@ -13,8 +13,8 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { escapeHtml } from '@/misc/escape-html.js';
-import { normalizeEmailForComparison, normalizedEmailSql } from '@/misc/normalize-email.js';
-import { loadJuice, loadNodemailer, loadSanitizeHtml } from '@/misc/heavy-dependencies.js';
+import { normalizeEmailForComparison, normalizedEmailSql } from '@tempura/backend/misc/normalize-email.js';
+import { loadJuice, loadNodemailer, loadSanitizeHtml } from '@tempura/backend/misc/heavy-dependencies.js';
 
 @Injectable()
 export class EmailService {

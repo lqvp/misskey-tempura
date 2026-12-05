@@ -29,8 +29,8 @@ import { CollapsedQueue } from '@/misc/collapsed-queue.js';
 import { MiNote } from '@/models/Note.js';
 import { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
-import type { InboxJobData } from '../types.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
+import type { InboxJobData } from '@/queue/types.js';
 
 type UpdateInstanceJob = {
 	latestRequestReceivedAt: Date,

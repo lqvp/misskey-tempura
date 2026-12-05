@@ -5,7 +5,7 @@
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
-import MkCondensedLine from './MkCondensedLine.vue';
+import MkCondensedLine from '@/components/global/MkCondensedLine.vue';
 export const Default = {
 	render(args) {
 		return {

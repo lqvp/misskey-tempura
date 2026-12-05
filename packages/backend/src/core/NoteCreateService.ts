@@ -24,8 +24,8 @@ import { MiPoll } from '@/models/Poll.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import type { MiChannel } from '@/models/Channel.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
-import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
-import type { DeliveryTargets } from '@/misc/delivery-targets.js';
+import { normalizeDeliveryTargets } from '@tempura/shared/delivery-targets.js';
+import type { DeliveryTargets } from '@tempura/shared/delivery-targets.js';
 import { RelayService } from '@/core/RelayService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { DI } from '@/di-symbols.js';
@@ -58,13 +58,13 @@ import { trackPromise } from '@/misc/promise-tracker.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { CollapsedQueue } from '@/misc/collapsed-queue.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { OpenLlmModerationService } from '@/core/OpenLlmModerationService.js';
+import { OpenLlmModerationService } from '@tempura/backend/core/OpenLlmModerationService.js';
 import type Logger from '@/logger.js';
 import { CacheService } from '@/core/CacheService.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { extractUrlsForKeyWordCheck } from '@/misc/extract-urls-for-keyword-check.js';
-import { resolveNoteVisibilityForCreate, isVisibilityPolicyTarget, type RenoteTargetVisibility } from '@/core/note-visibility-policy.js';
-import { toCanonicalNoteVisibility, type NoteVisibility } from '@/misc/note-visibility.js';
+import { resolveNoteVisibilityForCreate, isVisibilityPolicyTarget, type RenoteTargetVisibility } from '@tempura/backend/core/note-visibility-policy.js';
+import { toCanonicalNoteVisibility, type NoteVisibility } from '@tempura/backend/misc/note-visibility.js';
 
 type NotificationType = 'reply' | 'renote' | 'quote' | 'mention';
 

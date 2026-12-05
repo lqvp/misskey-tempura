@@ -25,7 +25,7 @@ import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { RoleService } from '@/core/RoleService.js';
-import { HistoryService } from '@/core/HistoryService.js';
+import { HistoryService } from '@tempura/backend/core/HistoryService.js';
 import { UserListService } from '@/core/UserListService.js';
 
 @Injectable()

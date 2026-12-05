@@ -7,7 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { GetterService } from '@/server/api/GetterService.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 import { UserRenoteMutingService } from "@/core/UserRenoteMutingService.js";
 import type { RenoteMutingsRepository } from '@/models/_.js';
 

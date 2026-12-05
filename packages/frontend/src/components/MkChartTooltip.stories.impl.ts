@@ -3,5 +3,5 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import MkChartTooltip from './MkChartTooltip.vue';
+import MkChartTooltip from '@/components/MkChartTooltip.vue';
 void MkChartTooltip;

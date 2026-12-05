@@ -7,8 +7,8 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
-import UploadPartEndpoint from '@/server/api/endpoints/drive/files/upload-multipart-part.js';
-import { getStagedBytesOfUpload, MULTIPART_STAGING_QUOTA_BYTES } from '@/misc/multipart-staging.js';
+import UploadPartEndpoint from '@tempura/backend/endpoints/drive/files/upload-multipart-part.js';
+import { getStagedBytesOfUpload, MULTIPART_STAGING_QUOTA_BYTES } from '@tempura/backend/misc/multipart-staging.js';
 
 test('a part created while waiting for the lock is replaced without consuming quota or incrementing completedParts', async () => {
 	const dir = fs.mkdtempSync(join(tmpdir(), 'multipart-replacement-'));

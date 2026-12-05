@@ -680,13 +680,13 @@ export function useUploader(options: {
 
 		const needsWatermark = item.watermarkLayers != null && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && $i.policies.watermarkAvailable;
 		if (needsWatermark && item.watermarkLayers != null) {
-			const { renderWatermarkImage } = await import('@/utility/image-editing.js');
+			const { renderWatermarkImage } = await import('@tempura/frontend/utility/image-editing.js');
 			preprocessedFile = await renderWatermarkImage(preprocessedFile, item.watermarkLayers);
 		}
 
 		const needsImageFrame = item.imageFrameParams != null && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type);
 		if (needsImageFrame && item.imageFrameParams != null) {
-			const { renderImageFrame } = await import('@/utility/image-editing.js');
+			const { renderImageFrame } = await import('@tempura/frontend/utility/image-editing.js');
 			preprocessedFile = await renderImageFrame(preprocessedFile, item.imageFrameParams, {
 				caption: item.caption ?? null,
 				filename: item.name,

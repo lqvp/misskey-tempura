@@ -14,9 +14,9 @@ import { DownloadService } from '@/core/DownloadService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { QueueService } from '@/core/QueueService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
-import type { DbUserImportJobData, DbUserImportToDbJobData } from '../types.js';
+import type { DbUserImportJobData, DbUserImportToDbJobData } from '@/queue/types.js';
 
 @Injectable()
 export class ImportFollowingProcessorService {

@@ -21,9 +21,9 @@ import { WebAuthnService } from '@/core/WebAuthnService.js';
 import Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type { IdentifiableError } from '@/misc/identifiable-error.js';
-import { LoginRiskService } from '@/core/LoginRiskService.js';
-import { RateLimiterService } from './RateLimiterService.js';
-import { SigninService, sanitizeSigninHeaders } from './SigninService.js';
+import { LoginRiskService } from '@tempura/backend/core/LoginRiskService.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
+import { SigninService, sanitizeSigninHeaders } from '@/server/api/SigninService.js';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 

@@ -16,7 +16,7 @@ import {
 	normalizeTlDigestVisibilities,
 	parseTlDigestResponse,
 	prepareNotesForDigest,
-} from '@/utility/tempura-script/tl-digest/core.js';
+} from '@tempura/frontend/utility/tempura-script/tl-digest/core.js';
 import {
 	dismissTlDigestPending,
 	evaluateTlDigestActivity,
@@ -30,14 +30,14 @@ import {
 	pendingSinceRef,
 	pendingUntilRef,
 	touchTlDigestLastSeen,
-} from '@/utility/tempura-script/tl-digest/activity.js';
+} from '@tempura/frontend/utility/tempura-script/tl-digest/activity.js';
 import {
 	claimTlDigestAutoGenerate,
 	createTlDigestController,
 	createTlDigestControllerStore,
 	MAX_SCAN_NOTES,
-} from '@/utility/tempura-script/tl-digest/digest.js';
-import type { TlDigestDeps, TlDigestTimelineParams } from '@/utility/tempura-script/tl-digest/digest.js';
+} from '@tempura/frontend/utility/tempura-script/tl-digest/digest.js';
+import type { TlDigestDeps, TlDigestTimelineParams } from '@tempura/frontend/utility/tempura-script/tl-digest/digest.js';
 import { i18n } from '@/i18n.js';
 import * as checkWordMuteModule from '@/utility/check-word-mute.js';
 

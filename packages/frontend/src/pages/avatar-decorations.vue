@@ -180,7 +180,7 @@ onUnmounted(() => {
 });
 
 async function add(ev: PointerEvent) {
-	const { dispose } = await os.popupAsyncWithDialog(import('./avatar-decoration-edit-dialog.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/pages/avatar-decoration-edit-dialog.vue').then(x => x.default), {
 		categories: await fetchCategories(),
 	}, {
 		done: result => {
@@ -203,7 +203,7 @@ type AvatarDecorationEditable = Pick<
 };
 
 async function edit(decoration: AvatarDecorationEditable) {
-	const { dispose } = await os.popupAsyncWithDialog(import('./avatar-decoration-edit-dialog.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/pages/avatar-decoration-edit-dialog.vue').then(x => x.default), {
 		avatarDecoration: decoration,
 		categories: await fetchCategories(),
 	}, {

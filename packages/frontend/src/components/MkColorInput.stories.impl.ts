@@ -5,7 +5,7 @@
  
 import { action } from 'storybook/actions';
 import { ref } from 'vue';
-import MkColorInput from './MkColorInput.vue';
+import MkColorInput from '@/components/MkColorInput.vue';
 import type { StoryObj } from '@storybook/vue3';
 export const Default = {
 	render(args) {

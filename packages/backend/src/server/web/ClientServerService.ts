@@ -41,12 +41,12 @@ import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
 import { escapeValue } from '@/misc/prelude/xml.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isNoteVisibleToAnonymousVisitor } from '@tempura/backend/misc/visitor-note-visibility.js';
 import { IdService } from '@/core/IdService.js';
-import { FeedService } from './FeedService.js';
-import { UrlPreviewService } from './UrlPreviewService.js';
-import { ClientLoggerService } from './ClientLoggerService.js';
-import { HtmlTemplateService } from './HtmlTemplateService.js';
+import { FeedService } from '@/server/web/FeedService.js';
+import { UrlPreviewService } from '@/server/web/UrlPreviewService.js';
+import { ClientLoggerService } from '@/server/web/ClientLoggerService.js';
+import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 
 import { BasePage } from './views/base.js';
 import { htmlToPlainText } from '@/misc/html-to-plain-text.js';

@@ -3,5 +3,5 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import MkContainer from './MkContainer.vue';
+import MkContainer from '@/components/MkContainer.vue';
 void MkContainer;

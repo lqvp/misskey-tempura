@@ -12,8 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, watch, ref, onMounted, shallowRef, onUnmounted } from 'vue';
 import * as Misskey from 'misskey-js';
-import GameSetting from './game.setting.vue';
-import GameBoard from './game.board.vue';
+import GameSetting from '@/pages/reversi/game.setting.vue';
+import GameBoard from '@/pages/reversi/game.board.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { useStream } from '@/stream.js';

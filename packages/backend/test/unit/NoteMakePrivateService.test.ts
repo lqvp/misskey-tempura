@@ -9,7 +9,7 @@ import {
 	MakePrivateInvalidRangeError,
 	NoteMakePrivateService,
 	TooManyMakePrivateTargetsError,
-} from '@/core/NoteMakePrivateService.js';
+} from '@tempura/backend/core/NoteMakePrivateService.js';
 
 function createNote(id: string, overrides: Record<string, unknown> = {}): MiNote {
 	return {

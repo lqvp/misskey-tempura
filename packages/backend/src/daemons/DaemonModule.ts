@@ -6,8 +6,8 @@
 import { Module } from '@nestjs/common';
 import { CoreModule } from '@/core/CoreModule.js';
 import { GlobalModule } from '@/GlobalModule.js';
-import { QueueStatsService } from './QueueStatsService.js';
-import { ServerStatsService } from './ServerStatsService.js';
+import { QueueStatsService } from '@/daemons/QueueStatsService.js';
+import { ServerStatsService } from '@/daemons/ServerStatsService.js';
 
 @Module({
 	imports: [

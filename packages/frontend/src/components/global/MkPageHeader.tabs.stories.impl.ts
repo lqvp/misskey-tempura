@@ -4,5 +4,5 @@
  */
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-import MkPageHeader_tabs from './MkPageHeader.tabs.vue';
+import MkPageHeader_tabs from '@/components/global/MkPageHeader.tabs.vue';
 void MkPageHeader_tabs;

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { MakePrivateManyProcessorService } from '@/queue/processors/MakePrivateManyProcessorService.js';
+import { MakePrivateManyProcessorService } from '@tempura/backend/queue/processors/MakePrivateManyProcessorService.js';
 
 function createService() {
 	const usersRepository = {

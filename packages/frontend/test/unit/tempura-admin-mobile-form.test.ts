@@ -9,7 +9,7 @@ import { directives } from '@/directives/index.js';
 import { components } from '@/components/index.js';
 import { i18n } from '@/i18n.js';
 import { updateDeviceKind } from '@/utility/device-kind.js';
-import ModerationCategory from '@/pages/admin/tempura/categories/ModerationCategory.vue';
+import ModerationCategory from '@tempura/frontend/pages/admin/tempura/categories/ModerationCategory.vue';
 import { preferState } from '../setup.unit.js';
 
 type PopupRecord = {

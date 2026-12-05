@@ -9,7 +9,7 @@ import type { HashtagsRepository } from '@/models/_.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { HashtagEntityService } from '@/core/entities/HashtagEntityService.js';
 import { DI } from '@/di-symbols.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['hashtags'],

@@ -8,10 +8,10 @@ import promiseLimit from 'promise-limit';
 import type { MiUser } from '@/models/_.js';
 import { toArray, unique } from '@/misc/prelude/array.js';
 import { bindThis } from '@/decorators.js';
-import { isMention } from '../type.js';
-import { Resolver } from '../ApResolverService.js';
-import { ApPersonService } from './ApPersonService.js';
-import type { IObject, IApMention } from '../type.js';
+import { isMention } from '@/core/activitypub/type.js';
+import { Resolver } from '@/core/activitypub/ApResolverService.js';
+import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
+import type { IObject, IApMention } from '@/core/activitypub/type.js';
 
 @Injectable()
 export class ApMentionService {

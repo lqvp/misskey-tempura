@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 /* eslint-disable import/no-default-export */
 import type { StoryObj } from '@storybook/vue3';
-import MkCodeInline from './MkCodeInline.vue';
+import MkCodeInline from '@/components/MkCodeInline.vue';
 export const Default = {
 	render(args) {
 		return {

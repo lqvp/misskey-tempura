@@ -13,7 +13,7 @@ import { bindThis } from '@/decorators.js';
 import { MemorySingleCache } from '@/misc/cache.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
+import { SystemDriveFileService } from '@tempura/backend/core/SystemDriveFileService.js';
 
 /**
  * リモートユーザーから取り込んだデコレーションかどうか。

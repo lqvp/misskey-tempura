@@ -7,7 +7,7 @@ import { createApp, defineAsyncComponent, markRaw } from 'vue';
 import { ui } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
 import { compareVersions } from 'compare-versions';
-import { common } from './common.js';
+import { common } from '@/boot/common.js';
 import type { Component } from 'vue';
 import type { Keymap } from '@/utility/hotkey.js';
 import { i18n } from '@/i18n.js';
@@ -29,11 +29,12 @@ import { prefer } from '@/preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
+import { initTempuraMainBootHooks } from '@tempura/frontend/boot.js';
 import {
 	getDifferingServerRecommendedPreferences,
 	getServerRecommendedPreferences,
 	getServerRecommendedPreferencesHash,
-} from '@/utility/server-recommended-preferences.js';
+} from '@tempura/frontend/utility/server-recommended-preferences.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, updatedComponent, lastVersion } = await common(async () => {
@@ -125,7 +126,7 @@ export async function mainBoot() {
 				differingEntries.length > 0 &&
 				prefer.s.serverRecommendedPreferencesDismissedHash !== recommendedHash
 			) {
-				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkServerRecommendedPreferencesDialog.vue')), {
+				const { dispose } = popup(defineAsyncComponent(() => import('@tempura/frontend/components/MkServerRecommendedPreferencesDialog.vue')), {
 					hash: recommendedHash,
 				}, {
 					closed: () => dispose(),
@@ -457,21 +458,8 @@ export async function mainBoot() {
 
 	initializeSw();
 
-	if ($i) {
-		const meId = $i.id;
-		void import('@/utility/tempura-script/tl-digest/activity.js')
-			.then(({ initTlDigestActivity }) => initTlDigestActivity(meId))
-			.catch((error: unknown) => {
-				console.error('Failed to load the TL digest activity tracker', error);
-			});
-	}
-
-	// 地震情報警告は機能が有効な場合のみ必要なので、遅延ロードして初期バンドルのサイズを削減する
-	if (prefer.s.enableEarthquakeWarning) {
-		void import('@/utility/tempura-script/earthquake-warning.js')
-			.then(({ initEarthquakeWarning }) => initEarthquakeWarning())
-			.catch((error: unknown) => {
-				console.error('Failed to load the earthquake warning module', error);
-			});
-	}
+	initTempuraMainBootHooks({
+		userId: $i?.id ?? null,
+		enableEarthquakeWarning: prefer.s.enableEarthquakeWarning,
+	});
 }

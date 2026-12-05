@@ -32,7 +32,7 @@ import { FeaturedService } from '@/core/FeaturedService.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
 import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
-import { createDeliveryTargetPolicy } from '@/misc/delivery-targets.js';
+import { createDeliveryTargetPolicy } from '@tempura/shared/delivery-targets.js';
 import { PER_NOTE_REACTION_USER_PAIR_CACHE_MAX } from '@/const.js';
 import type { Config } from '@/config.js';
 import type { MiEmoji } from '@/models/Emoji.js';

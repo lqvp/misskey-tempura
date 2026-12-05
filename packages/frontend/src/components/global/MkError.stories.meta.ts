@@ -4,7 +4,7 @@
  */
 
 import type { Meta } from '@storybook/vue3';
-import MkError from './MkError.vue';
+import MkError from '@/components/global/MkError.vue';
 
 export const argTypes = {
 	onRetry: {

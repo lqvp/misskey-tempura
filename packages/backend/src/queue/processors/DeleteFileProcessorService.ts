@@ -7,9 +7,9 @@ import { Injectable } from '@nestjs/common';
 import type Logger from '@/logger.js';
 import { DriveService } from '@/core/DriveService.js';
 import { bindThis } from '@/decorators.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
-import type { ObjectStorageFileJobData } from '../types.js';
+import type { ObjectStorageFileJobData } from '@/queue/types.js';
 
 @Injectable()
 export class DeleteFileProcessorService {

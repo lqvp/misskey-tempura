@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: dakkar and sharkey-project
  * SPDX-License-Identifier: AGPL-3.0-only
  */
-import type { IObject } from '../type.js';
+import type { IObject } from '@/core/activitypub/type.js';
 
 export enum FetchAllowSoftFailMask {
 	// Allow no softfail flags

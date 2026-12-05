@@ -207,9 +207,9 @@ export function calculateSourceTransform({
 <script lang="ts" setup>
 import { computed, nextTick, ref, useTemplateRef, markRaw, watch, provide, onBeforeUnmount, defineAsyncComponent } from 'vue';
 import MkBlurhash from '@/components/MkBlurhash.vue';
-import XControl from './MkLightbox.item.controls.vue';
-import type XAudioVisualizer__TypeReferenceOnly from './MkLightbox.item.audio-visualizer.vue';
-import XFileInfo from './MkLightbox.item.fileinfo.vue';
+import XControl from '@/components/MkLightbox.item.controls.vue';
+import type XAudioVisualizer__TypeReferenceOnly from '@/components/MkLightbox.item.audio-visualizer.vue';
+import XFileInfo from '@/components/MkLightbox.item.fileinfo.vue';
 import type { MenuItem } from '@/types/menu.js';
 import { DI } from '@/di.js';
 import * as os from '@/os.js';
@@ -238,7 +238,7 @@ const emit = defineEmits<{
 	(ev: 'cancelHorizontalSwipe'): void;
 }>();
 
-const XAudioVisualizer = defineAsyncComponent(() => import('./MkLightbox.item.audio-visualizer.vue'));
+const XAudioVisualizer = defineAsyncComponent(() => import('@/components/MkLightbox.item.audio-visualizer.vue'));
 
 // 一回のビューワー操作内では状態を維持するためにmodelで親に伝えて親で状態を保持する
 // TODO: drivefileのproperties側にピクセルアートかどうかのフラグを立ててそちらを元にデフォルトの挙動を決めるようにする

@@ -40,7 +40,7 @@ import {
 	satisfiesModerationRequirement,
 	type ModerationTargetAction,
 	type ModerationTier,
-} from '@/core/RoleAuthorizationPolicy.js';
+} from '@tempura/backend/core/RoleAuthorizationPolicy.js';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 // misskey-js の rolePolicies と同期すべし

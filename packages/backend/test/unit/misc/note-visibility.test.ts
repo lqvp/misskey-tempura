@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { composeNoteVisibility, decomposeNoteVisibility, toCanonicalNoteVisibility } from '@/misc/note-visibility.js';
-import type { CanonicalNoteVisibility, NoteVisibility } from '@/misc/note-visibility.js';
+import { composeNoteVisibility, decomposeNoteVisibility, toCanonicalNoteVisibility } from '@tempura/backend/misc/note-visibility.js';
+import type { CanonicalNoteVisibility, NoteVisibility } from '@tempura/backend/misc/note-visibility.js';
 
 describe('note visibility semantics', () => {
 	test.each([

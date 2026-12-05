@@ -93,11 +93,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, useTemplateRef, computed, onMounted, onBeforeUnmount, onDeactivated, onActivated } from 'vue';
 import * as Misskey from 'misskey-js';
 import { getScrollContainer } from '@@/js/scroll.js';
-import XMessage from './XMessage.vue';
-import XForm from './room.form.vue';
-import XSearch from './room.search.vue';
-import XMembers from './room.members.vue';
-import XInfo from './room.info.vue';
+import XMessage from '@/pages/chat/XMessage.vue';
+import XForm from '@/pages/chat/room.form.vue';
+import XSearch from '@/pages/chat/room.search.vue';
+import XMembers from '@/pages/chat/room.members.vue';
+import XInfo from '@/pages/chat/room.info.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
 import * as os from '@/os.js';

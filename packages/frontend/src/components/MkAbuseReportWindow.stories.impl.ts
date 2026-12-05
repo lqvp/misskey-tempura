@@ -5,9 +5,9 @@
  
 import { action } from 'storybook/actions';
 import { HttpResponse, http } from 'msw';
-import { userDetailed } from '../../.storybook/fakes.js';
-import { commonHandlers } from '../../.storybook/mocks.js';
-import MkAbuseReportWindow from './MkAbuseReportWindow.vue';
+import { userDetailed } from '@/../.storybook/fakes.js';
+import { commonHandlers } from '@/../.storybook/mocks.js';
+import MkAbuseReportWindow from '@/components/MkAbuseReportWindow.vue';
 import type { StoryObj } from '@storybook/vue3';
 export const Default = {
 	render(args) {

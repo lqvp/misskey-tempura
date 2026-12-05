@@ -5,12 +5,12 @@
 
 import { describe, expect, it } from 'vitest';
 import * as Misskey from 'misskey-js';
-import { prepareNotesForDigest } from '@/utility/tempura-script/tl-digest/core.js';
+import { prepareNotesForDigest } from '@tempura/frontend/utility/tempura-script/tl-digest/core.js';
 import {
 	clearTlDigestMetrics,
 	getTlDigestMetrics,
 	measureTlDigestSync,
-} from '@/utility/tempura-script/tl-digest/metrics.js';
+} from '@tempura/frontend/utility/tempura-script/tl-digest/metrics.js';
 
 /**
  * TL ダイジェストのフィルタ処理スループットを計測するベンチマーク。

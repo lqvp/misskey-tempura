@@ -4,59 +4,55 @@
  */
 
 import { Module } from '@nestjs/common';
+import { tempuraServerProviders } from '@tempura/backend/server/index.js';
 import { EndpointsModule } from '@/server/api/EndpointsModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
-import { ApiCallService } from './api/ApiCallService.js';
-import { FileServerService } from './FileServerService.js';
-import { HealthServerService } from './HealthServerService.js';
-import { NodeinfoServerService } from './NodeinfoServerService.js';
-import { ServerService } from './ServerService.js';
-import { WellKnownServerService } from './WellKnownServerService.js';
-import { GetterService } from './api/GetterService.js';
-import { ActivityPubServerService } from './ActivityPubServerService.js';
-import { ApiLoggerService } from './api/ApiLoggerService.js';
-import { ApiServerService } from './api/ApiServerService.js';
-import { AuthenticateService } from './api/AuthenticateService.js';
-import { LoginChallengeService } from './api/LoginChallengeService.js';
-import { RateLimiterService } from './api/RateLimiterService.js';
-import { SigninApiService } from './api/SigninApiService.js';
-import { SigninService } from './api/SigninService.js';
-import { SignupApiService } from './api/SignupApiService.js';
-import { SignupInvitationService } from './api/signup/SignupInvitationService.js';
-import { SignupNotificationService } from './api/signup/SignupNotificationService.js';
-import { SignupSlotService } from './api/signup/SignupSlotService.js';
-import { SignupUsecaseService } from './api/signup/SignupUsecaseService.js';
-import { StreamingApiServerService } from './api/StreamingApiServerService.js';
-import { OpenApiServerService } from './api/openapi/OpenApiServerService.js';
-import { ClientServerService } from './web/ClientServerService.js';
-import { HtmlTemplateService } from './web/HtmlTemplateService.js';
-import { FeedService } from './web/FeedService.js';
-import { UrlPreviewService } from './web/UrlPreviewService.js';
-import { ClientLoggerService } from './web/ClientLoggerService.js';
-import { OAuth2ProviderService } from './oauth/OAuth2ProviderService.js';
+import { ApiCallService } from '@/server/api/ApiCallService.js';
+import { FileServerService } from '@/server/FileServerService.js';
+import { HealthServerService } from '@/server/HealthServerService.js';
+import { NodeinfoServerService } from '@/server/NodeinfoServerService.js';
+import { ServerService } from '@/server/ServerService.js';
+import { WellKnownServerService } from '@/server/WellKnownServerService.js';
+import { GetterService } from '@/server/api/GetterService.js';
+import { ActivityPubServerService } from '@/server/ActivityPubServerService.js';
+import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
+import { ApiServerService } from '@/server/api/ApiServerService.js';
+import { AuthenticateService } from '@/server/api/AuthenticateService.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
+import { SigninApiService } from '@/server/api/SigninApiService.js';
+import { SigninService } from '@/server/api/SigninService.js';
+import { SignupApiService } from '@/server/api/SignupApiService.js';
+import { StreamingApiServerService } from '@/server/api/StreamingApiServerService.js';
+import { OpenApiServerService } from '@/server/api/openapi/OpenApiServerService.js';
+import { ClientServerService } from '@/server/web/ClientServerService.js';
+import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
+import { FeedService } from '@/server/web/FeedService.js';
+import { UrlPreviewService } from '@/server/web/UrlPreviewService.js';
+import { ClientLoggerService } from '@/server/web/ClientLoggerService.js';
+import { OAuth2ProviderService } from '@/server/oauth/OAuth2ProviderService.js';
 
 import MainStreamConnection from '@/server/api/stream/Connection.js';
-import { MainChannel } from './api/stream/channels/main.js';
-import { AdminChannel } from './api/stream/channels/admin.js';
-import { AntennaChannel } from './api/stream/channels/antenna.js';
-import { ChannelChannel } from './api/stream/channels/channel.js';
-import { ClipChannel } from './api/stream/channels/clip.js';
-import { DriveChannel } from './api/stream/channels/drive.js';
-import { GlobalTimelineChannel } from './api/stream/channels/global-timeline.js';
-import { HashtagChannel } from './api/stream/channels/hashtag.js';
-import { HomeTimelineChannel } from './api/stream/channels/home-timeline.js';
-import { HybridTimelineChannel } from './api/stream/channels/hybrid-timeline.js';
-import { LocalTimelineChannel } from './api/stream/channels/local-timeline.js';
-import { QueueStatsChannel } from './api/stream/channels/queue-stats.js';
-import { ServerStatsChannel } from './api/stream/channels/server-stats.js';
-import { UserListChannel } from './api/stream/channels/user-list.js';
-import { RoleTimelineChannel } from './api/stream/channels/role-timeline.js';
-import { ChatUserChannel } from './api/stream/channels/chat-user.js';
-import { ChatRoomChannel } from './api/stream/channels/chat-room.js';
-import { ReversiChannel } from './api/stream/channels/reversi.js';
-import { ReversiGameChannel } from './api/stream/channels/reversi-game.js';
-import { NoteStreamingHidingService } from './api/stream/NoteStreamingHidingService.js';
-import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.js';
+import { MainChannel } from '@/server/api/stream/channels/main.js';
+import { AdminChannel } from '@/server/api/stream/channels/admin.js';
+import { AntennaChannel } from '@/server/api/stream/channels/antenna.js';
+import { ChannelChannel } from '@/server/api/stream/channels/channel.js';
+import { ClipChannel } from '@/server/api/stream/channels/clip.js';
+import { DriveChannel } from '@/server/api/stream/channels/drive.js';
+import { GlobalTimelineChannel } from '@/server/api/stream/channels/global-timeline.js';
+import { HashtagChannel } from '@/server/api/stream/channels/hashtag.js';
+import { HomeTimelineChannel } from '@/server/api/stream/channels/home-timeline.js';
+import { HybridTimelineChannel } from '@/server/api/stream/channels/hybrid-timeline.js';
+import { LocalTimelineChannel } from '@/server/api/stream/channels/local-timeline.js';
+import { QueueStatsChannel } from '@/server/api/stream/channels/queue-stats.js';
+import { ServerStatsChannel } from '@/server/api/stream/channels/server-stats.js';
+import { UserListChannel } from '@/server/api/stream/channels/user-list.js';
+import { RoleTimelineChannel } from '@/server/api/stream/channels/role-timeline.js';
+import { ChatUserChannel } from '@/server/api/stream/channels/chat-user.js';
+import { ChatRoomChannel } from '@/server/api/stream/channels/chat-room.js';
+import { ReversiChannel } from '@/server/api/stream/channels/reversi.js';
+import { ReversiGameChannel } from '@/server/api/stream/channels/reversi-game.js';
+import { NoteStreamingHidingService } from '@/server/api/stream/NoteStreamingHidingService.js';
+import { SigninWithPasskeyApiService } from '@/server/api/SigninWithPasskeyApiService.js';
 
 @Module({
 	imports: [
@@ -64,6 +60,7 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		CoreModule,
 	],
 	providers: [
+		...tempuraServerProviders,
 		ClientServerService,
 		ClientLoggerService,
 		HtmlTemplateService,
@@ -81,16 +78,11 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		ApiLoggerService,
 		ApiServerService,
 		AuthenticateService,
-		LoginChallengeService,
 		RateLimiterService,
 		SigninApiService,
 		SigninWithPasskeyApiService,
 		SigninService,
 		SignupApiService,
-		SignupInvitationService,
-		SignupNotificationService,
-		SignupSlotService,
-		SignupUsecaseService,
 		StreamingApiServerService,
 		MainChannel,
 		AdminChannel,

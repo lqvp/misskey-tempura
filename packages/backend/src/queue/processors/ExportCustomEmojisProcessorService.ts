@@ -18,7 +18,7 @@ import { ZipArchive } from '@/misc/zip.js';
 import { DownloadService } from '@/core/DownloadService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { bindThis } from '@/decorators.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 
 @Injectable()

@@ -18,11 +18,11 @@ import { bindThis } from '@/decorators.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { IdService } from '@/core/IdService.js';
 import { uniqueByKey } from '@/misc/unique-by-key.js';
-import { UtilityService } from '../UtilityService.js';
-import { VideoProcessingService } from '../VideoProcessingService.js';
-import { GlobalEventService } from '../GlobalEventService.js';
-import { UserEntityService } from './UserEntityService.js';
-import { DriveFolderEntityService } from './DriveFolderEntityService.js';
+import { UtilityService } from '@/core/UtilityService.js';
+import { VideoProcessingService } from '@/core/VideoProcessingService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { DriveFolderEntityService } from '@/core/entities/DriveFolderEntityService.js';
 
 type PackOptions = {
 	detail?: boolean,

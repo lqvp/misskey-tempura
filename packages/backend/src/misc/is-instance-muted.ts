@@ -4,7 +4,7 @@
  */
 
 import { MiNote } from '@/models/Note.js';
-import type { Packed } from './json-schema.js';
+import type { Packed } from '@/misc/json-schema.js';
 
 export function isInstanceMuted(note: Packed<'Note'> | MiNote, mutedInstances: Set<string>): boolean {
 	if (mutedInstances.has(note.user?.host ?? '')) return true;

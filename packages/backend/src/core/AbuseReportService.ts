@@ -13,7 +13,7 @@ import { QueueService } from '@/core/QueueService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
-import { IdService } from './IdService.js';
+import { IdService } from '@/core/IdService.js';
 
 @Injectable()
 export class AbuseReportService {

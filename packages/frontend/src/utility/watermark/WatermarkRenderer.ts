@@ -5,8 +5,8 @@
 
 import { url, host } from '@@/js/config.js';
 import { tryParseUrl } from '@@/js/url.js';
-import { getProxiedImageUrl } from '../media-proxy.js';
-import { fn as fn_watermark } from './watermark.js';
+import { getProxiedImageUrl } from '@/utility/media-proxy.js';
+import { fn as fn_watermark } from '@/utility/watermark/watermark.js';
 import { fn as fn_stripe } from '@/utility/image-compositor-functions/stripe.js';
 import { fn as fn_poladot } from '@/utility/image-compositor-functions/polkadot.js';
 import { fn as fn_checker } from '@/utility/image-compositor-functions/checker.js';

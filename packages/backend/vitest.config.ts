@@ -26,6 +26,7 @@ export const baseConfig = defineConfig({
 	resolve: {
 		alias: {
 			'@': resolve(__dirname, './src'),
+			'@tempura': resolve(__dirname, '../tempura'),
 		},
 	},
 });

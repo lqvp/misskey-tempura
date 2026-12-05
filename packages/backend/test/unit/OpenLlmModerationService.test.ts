@@ -7,8 +7,8 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import type { MiMeta, MiNote } from '@/models/_.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { LoggerService } from '@/core/LoggerService.js';
-import type { LlmModerationQueueService } from '@/core/LlmModerationQueueService.js';
-import { OpenLlmModerationService } from '@/core/OpenLlmModerationService.js';
+import type { LlmModerationQueueService } from '@tempura/backend/core/LlmModerationQueueService.js';
+import { OpenLlmModerationService } from '@tempura/backend/core/OpenLlmModerationService.js';
 
 const sendMock = vi.fn();
 const enqueueMock = vi.fn();

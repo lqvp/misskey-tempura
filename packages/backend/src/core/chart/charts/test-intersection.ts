@@ -10,9 +10,9 @@ import { DI } from '@/di-symbols.js';
 import Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { acquireChartInsertLock } from '@/misc/distributed-lock.js';
-import Chart from '../core.js';
-import { name, schema } from './entities/test-intersection.js';
-import type { KVs } from '../core.js';
+import Chart from '@/core/chart/core.js';
+import { name, schema } from '@/core/chart/charts/entities/test-intersection.js';
+import type { KVs } from '@/core/chart/core.js';
 
 /**
  * For testing

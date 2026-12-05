@@ -22,17 +22,17 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
 import { envOption } from '@/env.js';
-import { ActivityPubServerService } from './ActivityPubServerService.js';
-import { NodeinfoServerService } from './NodeinfoServerService.js';
-import { ApiServerService } from './api/ApiServerService.js';
-import { StreamingApiServerService } from './api/StreamingApiServerService.js';
-import { WellKnownServerService } from './WellKnownServerService.js';
-import { FileServerService } from './FileServerService.js';
-import { HealthServerService } from './HealthServerService.js';
-import { ClientServerService } from './web/ClientServerService.js';
-import { OpenApiServerService } from './api/openapi/OpenApiServerService.js';
-import { OAuth2ProviderService } from './oauth/OAuth2ProviderService.js';
-import { registerHttpAccessLog } from './http-access-log.js';
+import { ActivityPubServerService } from '@/server/ActivityPubServerService.js';
+import { NodeinfoServerService } from '@/server/NodeinfoServerService.js';
+import { ApiServerService } from '@/server/api/ApiServerService.js';
+import { StreamingApiServerService } from '@/server/api/StreamingApiServerService.js';
+import { WellKnownServerService } from '@/server/WellKnownServerService.js';
+import { FileServerService } from '@/server/FileServerService.js';
+import { HealthServerService } from '@/server/HealthServerService.js';
+import { ClientServerService } from '@/server/web/ClientServerService.js';
+import { OpenApiServerService } from '@/server/api/openapi/OpenApiServerService.js';
+import { OAuth2ProviderService } from '@/server/oauth/OAuth2ProviderService.js';
+import { registerHttpAccessLog } from '@/server/http-access-log.js';
 
 const _dirname = fileURLToPath(new URL('.', import.meta.url));
 

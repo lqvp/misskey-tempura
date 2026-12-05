@@ -11,7 +11,7 @@ import PerUserDriveChart from '@/core/chart/charts/per-user-drive.js';
 import { schema } from '@/core/chart/charts/entities/per-user-drive.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
-import { ApiError } from '../../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['charts', 'drive', 'users'],

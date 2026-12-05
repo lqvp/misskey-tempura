@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { BaselineCoordinator, SnapshotDiffTracker } from '@/utility/tempura-script/earthquake/snapshot-diff-tracker.js';
-import type { SnapshotDiffTrackerOptions } from '@/utility/tempura-script/earthquake/snapshot-diff-tracker.js';
+import { BaselineCoordinator, SnapshotDiffTracker } from '@tempura/frontend/utility/tempura-script/earthquake/snapshot-diff-tracker.js';
+import type { SnapshotDiffTrackerOptions } from '@tempura/frontend/utility/tempura-script/earthquake/snapshot-diff-tracker.js';
 
 type TestState = {
 	value: string;

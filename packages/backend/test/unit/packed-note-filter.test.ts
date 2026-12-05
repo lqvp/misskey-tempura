@@ -8,8 +8,8 @@ import {
 	createPackedNotePredicate,
 	isPurePackedRenote,
 	matchesTriStateFilter,
-} from '@/misc/packed-note-filter.js';
-import type { PackedNotePredicateOptions } from '@/misc/packed-note-filter.js';
+} from '@tempura/backend/misc/packed-note-filter.js';
+import type { PackedNotePredicateOptions } from '@tempura/backend/misc/packed-note-filter.js';
 import type { Packed } from '@/misc/json-schema.js';
 
 function packedNote(overrides: Record<string, unknown> = {}): Packed<'Note'> {

@@ -12,8 +12,8 @@ import {
 	normalizeLogValue,
 	serializeLogError,
 	type LogNormalizationProfile,
-} from './LogNormalizer.js';
-import type { LogBackend } from './LogBackend.js';
+} from '@/logging/LogNormalizer.js';
+import type { LogBackend } from '@/logging/LogBackend.js';
 import type {
 	AccessLogConfiguration,
 	AccessLogRecord,
@@ -25,7 +25,7 @@ import type {
 	LogRecordInput,
 	LogTraceContext,
 	LogTraceContextProvider,
-} from './types.js';
+} from '@/logging/types.js';
 
 /** ログを出力したプロセスを識別するための情報です。 */
 export type LogProcessInfo = {

@@ -34,8 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, useTemplateRef } from 'vue';
-import MkModal from './MkModal.vue';
-import MkMenu from './MkMenu.vue';
+import MkModal from '@/components/MkModal.vue';
+import MkMenu from '@/components/MkMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 
 defineProps<{

@@ -18,7 +18,7 @@ import { excludeSearchIndexById, excludeSearchIndexByPath, genSearchIndexes } fr
 import { preferState } from '../setup.unit.js';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const sectionsDir = path.join(frontendRoot, 'src/pages/admin/tempura/sections');
+const sectionsDir = path.join(frontendRoot, '../tempura/frontend/pages/admin/tempura/sections');
 
 const { apiMock, definePageMock, receivedMetaBySection, mountCountBySection, savedPayloadMock, metaFixture } = vi.hoisted(() => ({
 	apiMock: vi.fn((_endpoint: string) => Promise.resolve({})),
@@ -177,10 +177,10 @@ async function loadTempuraAdminWithStubbedSections(): Promise<Component> {
 		.map((file) => file.replace(/\.vue$/, ''));
 
 	for (const name of diskSections) {
-		vi.doMock(`@/pages/admin/tempura/sections/${name}.vue`, () => stubSectionModule(name));
+		vi.doMock(`@tempura/frontend/pages/admin/tempura/sections/${name}.vue`, () => stubSectionModule(name));
 	}
 
-	const mod = await import('@/pages/admin/tempura-admin.vue');
+	const mod = await import('@tempura/frontend/pages/admin/tempura-admin.vue');
 	cachedTempuraAdmin = mod.default as Component;
 	return cachedTempuraAdmin;
 }

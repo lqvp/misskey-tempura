@@ -4,5 +4,5 @@
  */
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-import MkStickyContainer from './MkStickyContainer.vue';
+import MkStickyContainer from '@/components/global/MkStickyContainer.vue';
 void MkStickyContainer;

@@ -31,8 +31,8 @@ const props = defineProps<{
 	fileId: string;
 }>();
 
-const XFileInfo = defineAsyncComponent(() => import('./drive.file.info.vue'));
-const XNotes = defineAsyncComponent(() => import('./drive.file.notes.vue'));
+const XFileInfo = defineAsyncComponent(() => import('@/pages/drive.file.info.vue'));
+const XNotes = defineAsyncComponent(() => import('@/pages/drive.file.notes.vue'));
 
 const tab = ref('info');
 

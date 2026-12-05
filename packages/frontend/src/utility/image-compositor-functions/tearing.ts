@@ -5,7 +5,7 @@
 
 import seedrandom from 'seedrandom';
 import shader from './tearing.glsl';
-import type { ImageEffectorUiDefinition } from '../image-effector/ImageEffector.js';
+import type { ImageEffectorUiDefinition } from '@/utility/image-effector/ImageEffector.js';
 import { defineImageCompositorFunction } from '@/lib/ImageCompositor.js';
 import { i18n } from '@/i18n.js';
 

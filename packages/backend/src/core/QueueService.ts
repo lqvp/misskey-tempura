@@ -18,7 +18,7 @@ import type { Antenna } from '@/server/api/endpoints/i/import-antennas.js';
 import { ApRequestCreator } from '@/core/activitypub/ApRequestService.js';
 import { type SystemWebhookPayload } from '@/core/SystemWebhookService.js';
 import type { Packed } from '@/misc/json-schema.js';
-import { type UserWebhookPayload } from './UserWebhookService.js';
+import { type UserWebhookPayload } from '@/core/UserWebhookService.js';
 import type {
 	DbJobData,
 	ArchiveAnnouncementJobData,
@@ -27,7 +27,7 @@ import type {
 	SystemWebhookDeliverJobData,
 	ThinUser,
 	UserWebhookDeliverJobData,
-} from '../queue/types.js';
+} from '@/queue/types.js';
 import type {
 	DbQueue,
 	DeliverQueue,
@@ -40,7 +40,7 @@ import type {
 	SystemWebhookDeliverQueue,
 	UserWebhookDeliverQueue,
 	ScheduledNoteDeleteQueue,
-} from './QueueModule.js';
+} from '@/core/QueueModule.js';
 import type httpSignature from '@peertube/http-signature';
 import type * as Bull from 'bullmq';
 

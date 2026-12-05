@@ -14,8 +14,8 @@ import { bindThis } from '@/decorators.js';
 import type { IActivity } from '@/core/activitypub/type.js';
 import { ThinUser } from '@/queue/types.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
-import type { DeliveryTargets } from '@/misc/delivery-targets.js';
+import { normalizeDeliveryTargets } from '@tempura/shared/delivery-targets.js';
+import type { DeliveryTargets } from '@tempura/shared/delivery-targets.js';
 import type Logger from '@/logger.js';
 
 interface IRecipe {

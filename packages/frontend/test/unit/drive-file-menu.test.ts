@@ -50,7 +50,7 @@ const mocks = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock('@/utility/drive-image-editing.js', () => ({
+vi.mock('@tempura/frontend/utility/drive-image-editing.js', () => ({
 	editDriveImageFile: mocks.editDriveImageFile,
 	isDriveImageEditingSupported: (file: Misskey.entities.DriveFile) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type),
 }));

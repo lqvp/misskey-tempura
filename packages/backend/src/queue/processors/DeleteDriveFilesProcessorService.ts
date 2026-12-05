@@ -10,9 +10,9 @@ import type { UsersRepository, DriveFilesRepository, MiDriveFile } from '@/model
 import type Logger from '@/logger.js';
 import { DriveService } from '@/core/DriveService.js';
 import { bindThis } from '@/decorators.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
-import type { DbJobDataWithUser } from '../types.js';
+import type { DbJobDataWithUser } from '@/queue/types.js';
 
 @Injectable()
 export class DeleteDriveFilesProcessorService {

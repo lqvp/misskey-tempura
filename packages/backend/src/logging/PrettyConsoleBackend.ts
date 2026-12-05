@@ -7,8 +7,8 @@ import chalk from 'chalk';
 import { default as convertColor } from 'color-convert';
 import { format as dateFormat } from 'date-fns';
 import { envOption } from '@/env.js';
-import type { LogBackend } from './LogBackend.js';
-import type { AccessLogRecord, LogAttributeValue, LogRecord } from './types.js';
+import type { LogBackend } from '@/logging/LogBackend.js';
+import type { AccessLogRecord, LogAttributeValue, LogRecord } from '@/logging/types.js';
 
 /** 見やすい形式の出力処理が外部から受け取る依存関係です。 */
 export type PrettyConsoleBackendDependencies = {

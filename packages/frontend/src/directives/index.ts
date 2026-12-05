@@ -5,18 +5,18 @@
 
 import type { App, Directive } from 'vue';
 
-import { userPreviewDirective } from './user-preview.js';
-import { getSizeDirective } from './get-size.js';
-import { rippleDirective } from './ripple.js';
-import { tooltipDirective } from './tooltip.js';
-import { hotkeyDirective } from './hotkey.js';
-import { appearDirective } from './appear.js';
-import { animDirective } from './anim.js';
-import { clickAnimeDirective } from './click-anime.js';
-import { panelDirective } from './panel.js';
-import { adaptiveBorderDirective } from './adaptive-border.js';
-import { adaptiveBgDirective } from './adaptive-bg.js';
-import { autosizeDirective } from './autosize.js';
+import { userPreviewDirective } from '@/directives/user-preview.js';
+import { getSizeDirective } from '@/directives/get-size.js';
+import { rippleDirective } from '@/directives/ripple.js';
+import { tooltipDirective } from '@/directives/tooltip.js';
+import { hotkeyDirective } from '@/directives/hotkey.js';
+import { appearDirective } from '@/directives/appear.js';
+import { animDirective } from '@/directives/anim.js';
+import { clickAnimeDirective } from '@/directives/click-anime.js';
+import { panelDirective } from '@/directives/panel.js';
+import { adaptiveBorderDirective } from '@/directives/adaptive-border.js';
+import { adaptiveBgDirective } from '@/directives/adaptive-bg.js';
+import { autosizeDirective } from '@tempura/frontend/directives/autosize.js';
 
 export default function(app: App) {
 	for (const [key, value] of Object.entries(directives)) {

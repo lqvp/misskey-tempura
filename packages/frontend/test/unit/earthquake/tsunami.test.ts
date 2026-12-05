@@ -7,12 +7,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prefer } from '@/preferences.js';
 
 const { deliverMock } = vi.hoisted(() => ({ deliverMock: vi.fn() }));
-vi.mock('@/utility/tempura-script/earthquake/delivery.js', () => ({
+vi.mock('@tempura/frontend/utility/tempura-script/earthquake/delivery.js', () => ({
 	deliverEarthquakeNotification: deliverMock,
 }));
 
-import { formatTsunamiMessage, processWolfxTsunamiData, resetTsunamiEventState, validateWolfxTsunamiData } from '@/utility/tempura-script/earthquake/tsunami.js';
-import type { WolfxTsunamiData } from '@/utility/tempura-script/earthquake/types.js';
+import { formatTsunamiMessage, processWolfxTsunamiData, resetTsunamiEventState, validateWolfxTsunamiData } from '@tempura/frontend/utility/tempura-script/earthquake/tsunami.js';
+import type { WolfxTsunamiData } from '@tempura/frontend/utility/tempura-script/earthquake/types.js';
 
 const NOW = Date.parse('2026-01-01T03:00:00.000Z');
 

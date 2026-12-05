@@ -16,11 +16,11 @@ import { bindThis } from '@/decorators.js';
 import { FilterUnionByProperty, groupedNotificationTypes } from '@/types.js';
 import { CacheService } from '@/core/CacheService.js';
 import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
-import { RoleEntityService } from './RoleEntityService.js';
-import { ChatEntityService } from './ChatEntityService.js';
+import { RoleEntityService } from '@/core/entities/RoleEntityService.js';
+import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
 import type { OnModuleInit } from '@nestjs/common';
-import type { UserEntityService } from './UserEntityService.js';
-import type { NoteEntityService } from './NoteEntityService.js';
+import type { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 
 const NOTE_REQUIRED_NOTIFICATION_TYPES = new Set([
 	'note',

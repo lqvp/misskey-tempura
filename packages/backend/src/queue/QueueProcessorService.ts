@@ -4,6 +4,7 @@
  */
 
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
+import { TempuraQueueProcessorService } from '@tempura/backend/queue/index.js';
 import * as Bull from 'bullmq';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
@@ -11,53 +12,45 @@ import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import { CheckModeratorsActivityProcessorService } from '@/queue/processors/CheckModeratorsActivityProcessorService.js';
-import { runQueueJob } from './queue-job-runner.js';
-import { UserWebhookDeliverProcessorService } from './processors/UserWebhookDeliverProcessorService.js';
-import { SystemWebhookDeliverProcessorService } from './processors/SystemWebhookDeliverProcessorService.js';
-import { EndedPollNotificationProcessorService } from './processors/EndedPollNotificationProcessorService.js';
-import { PostScheduledNoteProcessorService } from './processors/PostScheduledNoteProcessorService.js';
-import { DeliverProcessorService } from './processors/DeliverProcessorService.js';
-import { InboxProcessorService } from './processors/InboxProcessorService.js';
-import { DeleteDriveFilesProcessorService } from './processors/DeleteDriveFilesProcessorService.js';
-import { ExportCustomEmojisProcessorService } from './processors/ExportCustomEmojisProcessorService.js';
-import { ExportNotesProcessorService } from './processors/ExportNotesProcessorService.js';
-import { ExportClipsProcessorService } from './processors/ExportClipsProcessorService.js';
-import { ExportFollowingProcessorService } from './processors/ExportFollowingProcessorService.js';
-import { ExportMutingProcessorService } from './processors/ExportMutingProcessorService.js';
-import { ExportBlockingProcessorService } from './processors/ExportBlockingProcessorService.js';
-import { ExportUserListsProcessorService } from './processors/ExportUserListsProcessorService.js';
-import { ExportAntennasProcessorService } from './processors/ExportAntennasProcessorService.js';
-import { ImportFollowingProcessorService } from './processors/ImportFollowingProcessorService.js';
-import { ImportMutingProcessorService } from './processors/ImportMutingProcessorService.js';
-import { ImportBlockingProcessorService } from './processors/ImportBlockingProcessorService.js';
-import { ImportUserListsProcessorService } from './processors/ImportUserListsProcessorService.js';
-import { ImportCustomEmojisProcessorService } from './processors/ImportCustomEmojisProcessorService.js';
-import { ImportAntennasProcessorService } from './processors/ImportAntennasProcessorService.js';
-import { DeleteAccountProcessorService } from './processors/DeleteAccountProcessorService.js';
-import { TruncateAccountProcessorService } from './processors/TruncateAccountProcessorService.js';
-import { MakePrivateManyProcessorService } from './processors/MakePrivateManyProcessorService.js';
-import { ExportFavoritesProcessorService } from './processors/ExportFavoritesProcessorService.js';
-import { CleanRemoteFilesProcessorService } from './processors/CleanRemoteFilesProcessorService.js';
-import { DeleteFileProcessorService } from './processors/DeleteFileProcessorService.js';
-import { RelationshipProcessorService } from './processors/RelationshipProcessorService.js';
-import { TickChartsProcessorService } from './processors/TickChartsProcessorService.js';
-import { ResyncChartsProcessorService } from './processors/ResyncChartsProcessorService.js';
-import { CleanChartsProcessorService } from './processors/CleanChartsProcessorService.js';
-import { CheckExpiredMutingsProcessorService } from './processors/CheckExpiredMutingsProcessorService.js';
-import { ArchiveAnnouncementProcessorService } from './processors/ArchiveAnnouncementProcessorService.js';
-import type { ArchiveAnnouncementJobData } from './types.js';
-import { BakeBufferedReactionsProcessorService } from './processors/BakeBufferedReactionsProcessorService.js';
-import { CleanProcessorService } from './processors/CleanProcessorService.js';
-import { AggregateRetentionProcessorService } from './processors/AggregateRetentionProcessorService.js';
-import { CleanRemoteNotesProcessorService } from './processors/CleanRemoteNotesProcessorService.js';
-import { QueueLoggerService } from './QueueLoggerService.js';
-import { QUEUE, baseWorkerOptions } from './const.js';
-import { CleanExpiredRemoteFilesProcessorService } from './processors/CleanExpiredRemoteFilesProcessorService.js';
-import { ReDownloadRemoteFileProcessorService } from './processors/ReDownloadRemoteFileProcessorService.js';
-import { ScheduledNoteDeleteProcessorService } from './processors/ScheduledNoteDeleteProcessorService.js';
-import { CleanExpiredMultipartUploadsProcessorService } from './processors/CleanExpiredMultipartUploadsProcessorService.js';
-import { CleanFollowHistoryProcessorService } from './processors/CleanFollowHistoryProcessorService.js';
-import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntelligenceProcessorService.js';
+import { runQueueJob } from '@/queue/queue-job-runner.js';
+import { UserWebhookDeliverProcessorService } from '@/queue/processors/UserWebhookDeliverProcessorService.js';
+import { SystemWebhookDeliverProcessorService } from '@/queue/processors/SystemWebhookDeliverProcessorService.js';
+import { EndedPollNotificationProcessorService } from '@/queue/processors/EndedPollNotificationProcessorService.js';
+import { PostScheduledNoteProcessorService } from '@/queue/processors/PostScheduledNoteProcessorService.js';
+import { DeliverProcessorService } from '@/queue/processors/DeliverProcessorService.js';
+import { InboxProcessorService } from '@/queue/processors/InboxProcessorService.js';
+import { DeleteDriveFilesProcessorService } from '@/queue/processors/DeleteDriveFilesProcessorService.js';
+import { ExportCustomEmojisProcessorService } from '@/queue/processors/ExportCustomEmojisProcessorService.js';
+import { ExportNotesProcessorService } from '@/queue/processors/ExportNotesProcessorService.js';
+import { ExportClipsProcessorService } from '@/queue/processors/ExportClipsProcessorService.js';
+import { ExportFollowingProcessorService } from '@/queue/processors/ExportFollowingProcessorService.js';
+import { ExportMutingProcessorService } from '@/queue/processors/ExportMutingProcessorService.js';
+import { ExportBlockingProcessorService } from '@/queue/processors/ExportBlockingProcessorService.js';
+import { ExportUserListsProcessorService } from '@/queue/processors/ExportUserListsProcessorService.js';
+import { ExportAntennasProcessorService } from '@/queue/processors/ExportAntennasProcessorService.js';
+import { ImportFollowingProcessorService } from '@/queue/processors/ImportFollowingProcessorService.js';
+import { ImportMutingProcessorService } from '@/queue/processors/ImportMutingProcessorService.js';
+import { ImportBlockingProcessorService } from '@/queue/processors/ImportBlockingProcessorService.js';
+import { ImportUserListsProcessorService } from '@/queue/processors/ImportUserListsProcessorService.js';
+import { ImportCustomEmojisProcessorService } from '@/queue/processors/ImportCustomEmojisProcessorService.js';
+import { ImportAntennasProcessorService } from '@/queue/processors/ImportAntennasProcessorService.js';
+import { DeleteAccountProcessorService } from '@/queue/processors/DeleteAccountProcessorService.js';
+import { ExportFavoritesProcessorService } from '@/queue/processors/ExportFavoritesProcessorService.js';
+import { CleanRemoteFilesProcessorService } from '@/queue/processors/CleanRemoteFilesProcessorService.js';
+import { DeleteFileProcessorService } from '@/queue/processors/DeleteFileProcessorService.js';
+import { RelationshipProcessorService } from '@/queue/processors/RelationshipProcessorService.js';
+import { TickChartsProcessorService } from '@/queue/processors/TickChartsProcessorService.js';
+import { ResyncChartsProcessorService } from '@/queue/processors/ResyncChartsProcessorService.js';
+import { CleanChartsProcessorService } from '@/queue/processors/CleanChartsProcessorService.js';
+import { CheckExpiredMutingsProcessorService } from '@/queue/processors/CheckExpiredMutingsProcessorService.js';
+import { ArchiveAnnouncementProcessorService } from '@/queue/processors/ArchiveAnnouncementProcessorService.js';
+import type { ArchiveAnnouncementJobData } from '@/queue/types.js';
+import { BakeBufferedReactionsProcessorService } from '@/queue/processors/BakeBufferedReactionsProcessorService.js';
+import { CleanProcessorService } from '@/queue/processors/CleanProcessorService.js';
+import { AggregateRetentionProcessorService } from '@/queue/processors/AggregateRetentionProcessorService.js';
+import { CleanRemoteNotesProcessorService } from '@/queue/processors/CleanRemoteNotesProcessorService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
+import { QUEUE, baseWorkerOptions } from '@/queue/const.js';
 
 // ref. https://github.com/misskey-dev/misskey/pull/7635#issue-971097019
 function httpRelatedBackoff(attemptsMade: number) {
@@ -106,6 +99,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 
 		private queueLoggerService: QueueLoggerService,
 		private telemetryService: TelemetryService,
+		private tempuraQueueProcessorService: TempuraQueueProcessorService,
 		private userWebhookDeliverProcessorService: UserWebhookDeliverProcessorService,
 		private systemWebhookDeliverProcessorService: SystemWebhookDeliverProcessorService,
 		private endedPollNotificationProcessorService: EndedPollNotificationProcessorService,
@@ -129,8 +123,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private importCustomEmojisProcessorService: ImportCustomEmojisProcessorService,
 		private importAntennasProcessorService: ImportAntennasProcessorService,
 		private deleteAccountProcessorService: DeleteAccountProcessorService,
-		private truncateAccountProcessorService: TruncateAccountProcessorService,
-		private makePrivateManyProcessorService: MakePrivateManyProcessorService,
 		private deleteFileProcessorService: DeleteFileProcessorService,
 		private cleanRemoteFilesProcessorService: CleanRemoteFilesProcessorService,
 		private relationshipProcessorService: RelationshipProcessorService,
@@ -144,12 +136,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private checkModeratorsActivityProcessorService: CheckModeratorsActivityProcessorService,
 		private cleanProcessorService: CleanProcessorService,
 		private cleanRemoteNotesProcessorService: CleanRemoteNotesProcessorService,
-		private cleanExpiredRemoteFilesProcessorService: CleanExpiredRemoteFilesProcessorService,
-		private reDownloadRemoteFileProcessorService: ReDownloadRemoteFileProcessorService,
-		private scheduledNoteDeleteProcessorService: ScheduledNoteDeleteProcessorService,
-		private cleanExpiredMultipartUploadsProcessorService: CleanExpiredMultipartUploadsProcessorService,
-		private updateIpIntelligenceProcessorService: UpdateIpIntelligenceProcessorService,
-		private cleanFollowHistoryProcessorService: CleanFollowHistoryProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
 
@@ -194,11 +180,11 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'checkModeratorsActivity': return this.checkModeratorsActivityProcessorService.process();
 					case 'clean': return this.cleanProcessorService.process();
 					case 'cleanRemoteNotes': return this.cleanRemoteNotesProcessorService.process(job);
-					case 'CleanExpiredRemoteFiles': return this.cleanExpiredRemoteFilesProcessorService.process();
-					case 'cleanExpiredMultipartUploads': return this.cleanExpiredMultipartUploadsProcessorService.process();
-					case 'updateIpIntelligence': return this.updateIpIntelligenceProcessorService.process();
-					case 'cleanFollowHistory': return this.cleanFollowHistoryProcessorService.process();
-					default: throw new Error(`unrecognized job type ${job.name} for system`);
+					default: {
+						const result = this.tempuraQueueProcessorService.processSystemJob(job);
+						if (result != null) return result;
+						throw new Error(`unrecognized job type ${job.name} for system`);
+					}
 				}
 			};
 			const logger = this.logger.createSubLogger('system');
@@ -252,9 +238,11 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'importCustomEmojis': return this.importCustomEmojisProcessorService.process(job);
 					case 'importAntennas': return this.importAntennasProcessorService.process(job);
 					case 'deleteAccount': return this.deleteAccountProcessorService.process(job);
-					case 'truncateAccount': return this.truncateAccountProcessorService.process(job);
-					case 'makePrivateMany': return this.makePrivateManyProcessorService.process(job);
-					default: throw new Error(`unrecognized job type ${job.name} for db`);
+					default: {
+						const result = this.tempuraQueueProcessorService.processDbJob(job);
+						if (result != null) return result;
+						throw new Error(`unrecognized job type ${job.name} for db`);
+					}
 				}
 			};
 			const logger = this.logger.createSubLogger('db');
@@ -488,9 +476,11 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				switch (job.name) {
 					case 'deleteFile': return this.deleteFileProcessorService.process(job);
 					case 'cleanRemoteFiles': return this.cleanRemoteFilesProcessorService.process(job);
-					case 'CleanExpiredRemoteFiles': return this.cleanExpiredRemoteFilesProcessorService.process();
-					case 'ReDownloadRemoteFile': return this.reDownloadRemoteFileProcessorService.process(job);
-					default: throw new Error(`unrecognized job type ${job.name} for objectStorage`);
+					default: {
+						const result = this.tempuraQueueProcessorService.processObjectStorageJob(job);
+						if (result != null) return result;
+						throw new Error(`unrecognized job type ${job.name} for objectStorage`);
+					}
 				}
 			};
 			const logger = this.logger.createSubLogger('objectStorage');
@@ -571,7 +561,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		//#endregion
 
 		//#region scheduled note delete
-		this.scheduledNoteDeleteQueueWorker = new Bull.Worker(QUEUE.SCHEDULED_NOTE_DELETE, (job) => this.scheduledNoteDeleteProcessorService.process(job), {
+		this.scheduledNoteDeleteQueueWorker = new Bull.Worker(QUEUE.SCHEDULED_NOTE_DELETE, (job) => this.tempuraQueueProcessorService.processScheduledNoteDeleteJob(job), {
 			...baseWorkerOptions(this.config, QUEUE.SCHEDULED_NOTE_DELETE),
 			autorun: false,
 		});

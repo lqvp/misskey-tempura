@@ -17,9 +17,9 @@ import { DownloadService } from '@/core/DownloadService.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { MetaService } from '@/core/MetaService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
-import type { DbUserImportJobData } from '../types.js';
+import type { DbUserImportJobData } from '@/queue/types.js';
 
 // 展開後のサイズ上限
 const MAX_META_JSON_SIZE = 64 * 1024 * 1024; // 64MB

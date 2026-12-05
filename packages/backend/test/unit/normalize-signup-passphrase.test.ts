@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { normalizeSignupPassphrase, isSignupPassphraseMatch, resolveStaticSignupCode } from '@/misc/normalize-signup-passphrase.js';
+import { normalizeSignupPassphrase, isSignupPassphraseMatch, resolveStaticSignupCode } from '@tempura/backend/misc/normalize-signup-passphrase.js';
 
 describe('normalizeSignupPassphrase', () => {
 	test('collapses whitespace and trims', () => {

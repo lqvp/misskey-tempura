@@ -18,7 +18,7 @@ import MkGoogle from '@/components/MkGoogle.vue';
 import MkSparkle from '@/components/MkSparkle.vue';
 import MkA from '@/components/global/MkA.vue';
 import { prefer } from '@/preferences.js';
-import { parseMfmRjNumber } from '@/utility/tms/rj-number.js';
+import { parseMfmRjNumber } from '@tempura/frontend/utility/tms/rj-number.js';
 
 type MfmProps = MfmBaseProps & {
 	enableEmojiMenu?: boolean;

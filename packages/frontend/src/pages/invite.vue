@@ -52,7 +52,7 @@ import { definePage } from '@/page.js';
 import { instance } from '@/instance.js';
 import { $i } from '@/i.js';
 import { Paginator } from '@/utility/paginator.js';
-import { copyInviteCode, copyInviteUrl } from '@/utility/invite.js';
+import { copyInviteCode, copyInviteUrl } from '@tempura/frontend/utility/invite.js';
 
 const currentInviteLimit = ref<null | number>(null);
 const inviteLimit = (($i != null && $i.policies.inviteLimit) || (($i == null && instance.policies.inviteLimit))) as number;

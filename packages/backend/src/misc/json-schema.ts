@@ -21,8 +21,8 @@ import { packedDriveFolderSchema } from '@/models/json-schema/drive-folder.js';
 import { packedFollowingSchema } from '@/models/json-schema/following.js';
 import { packedMutingSchema } from '@/models/json-schema/muting.js';
 import { packedRenoteMutingSchema } from '@/models/json-schema/renote-muting.js';
-import { packedQuoteMutingSchema } from '@/models/json-schema/quote-muting.js';
-import { packedAvatarDecorationMutingSchema } from '@/models/json-schema/avatar-decoration-muting.js';
+import { packedQuoteMutingSchema } from '@tempura/backend/models/json-schema/quote-muting.js';
+import { packedAvatarDecorationMutingSchema } from '@tempura/backend/models/json-schema/avatar-decoration-muting.js';
 import { packedBlockingSchema } from '@/models/json-schema/blocking.js';
 import { packedNoteReactionSchema, packedNoteReactionWithNoteSchema } from '@/models/json-schema/note-reaction.js';
 import { packedHashtagSchema } from '@/models/json-schema/hashtag.js';
@@ -71,14 +71,14 @@ import {
 import { packedUserWebhookSchema } from '@/models/json-schema/user-webhook.js';
 import { packedSystemWebhookSchema } from '@/models/json-schema/system-webhook.js';
 import { packedAbuseReportNotificationRecipientSchema } from '@/models/json-schema/abuse-report-notification-recipient.js';
-import { packedLlmModerationQueueSchema } from '@/models/json-schema/llm-moderation-queue.js';
+import { packedLlmModerationQueueSchema } from '@tempura/backend/models/json-schema/llm-moderation-queue.js';
 import { packedChatMessageSchema, packedChatMessageLiteSchema, packedChatMessageLiteForRoomSchema, packedChatMessageLiteFor1on1Schema } from '@/models/json-schema/chat-message.js';
 import { packedChatRoomSchema } from '@/models/json-schema/chat-room.js';
 import { packedChatRoomInvitationSchema } from '@/models/json-schema/chat-room-invitation.js';
 import { packedChatRoomMembershipSchema } from '@/models/json-schema/chat-room-membership.js';
 import { packedAchievementNameSchema, packedAchievementSchema } from '@/models/json-schema/achievement.js';
 import { packedNoteDraftSchema } from '@/models/json-schema/note-draft.js';
-import { packedContactFormSchema } from '@/models/json-schema/contact-form.js';
+import { packedContactFormSchema } from '@tempura/backend/models/json-schema/contact-form.js';
 
 export const refs = {
 	UserLite: packedUserLiteSchema,

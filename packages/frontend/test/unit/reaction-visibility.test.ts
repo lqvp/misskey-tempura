@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { ReactionVisibilityCache } from '@/utility/reaction-visibility.js';
+import { ReactionVisibilityCache } from '@tempura/frontend/utility/reaction-visibility.js';
 
 describe('reaction visibility', () => {
 	test('retains visible types on increases and rechecks decreases', async () => {

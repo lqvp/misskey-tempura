@@ -4,9 +4,9 @@
  */
 
 import { PrimaryColumn, Entity, Index, JoinColumn, Column, OneToOne } from 'typeorm';
-import { id } from './util/id.js';
-import { MiNote } from './Note.js';
-import type { MiUser } from './User.js';
+import { id } from '@/models/util/id.js';
+import { MiNote } from '@/models/Note.js';
+import type { MiUser } from '@/models/User.js';
 
 @Entity('promo_note')
 export class MiPromoNote {

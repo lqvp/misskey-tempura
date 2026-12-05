@@ -53,17 +53,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script setup lang="ts">
 import { useTemplateRef, ref, computed, onBeforeUnmount, onMounted, provide, shallowRef } from 'vue';
-import MkPreviewWithControls from './MkPreviewWithControls.vue';
+import MkPreviewWithControls from '@/components/MkPreviewWithControls.vue';
 import type { Form } from '@/utility/form.js';
 import type { WidgetName } from '@/widgets/index.js';
-import type { NestedWidget } from '@/widgets/nested-widget.js';
+import type { NestedWidget } from '@tempura/frontend/widgets/nested-widget.js';
 import { deepClone } from '@/utility/clone.js';
 import { i18n } from '@/i18n.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkForm from '@/components/MkForm.vue';
 import MkButton from '@/components/MkButton.vue';
-import MkNestedWidgetEditor from '@/components/MkNestedWidgetEditor.vue';
-import { widgetPreviewContext } from '@/widgets/widget-preview.js';
+import MkNestedWidgetEditor from '@tempura/frontend/components/MkNestedWidgetEditor.vue';
+import { widgetPreviewContext } from '@tempura/frontend/widgets/widget-preview.js';
 
 const props = defineProps<{
 	widgetName: WidgetName;

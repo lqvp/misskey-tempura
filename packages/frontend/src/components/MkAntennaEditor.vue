@@ -83,7 +83,7 @@ import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkNote from '@/components/MkNote.vue';
-import MkKeywordGroupsInput from '@/components/MkKeywordGroupsInput.vue';
+import MkKeywordGroupsInput from '@tempura/frontend/components/MkKeywordGroupsInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';

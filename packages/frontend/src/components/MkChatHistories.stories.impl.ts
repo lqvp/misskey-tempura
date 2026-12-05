@@ -5,8 +5,8 @@
 
 import { http, HttpResponse } from 'msw';
 import { action } from 'storybook/actions';
-import { chatMessage } from '../../.storybook/fakes';
-import MkChatHistories from './MkChatHistories.vue';
+import { chatMessage } from '@/../.storybook/fakes.js';
+import MkChatHistories from '@/components/MkChatHistories.vue';
 import type { StoryObj } from '@storybook/vue3';
 import type * as Misskey from 'misskey-js';
 export const Default = {

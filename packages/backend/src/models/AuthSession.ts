@@ -4,9 +4,9 @@
  */
 
 import { Entity, PrimaryColumn, Index, Column, ManyToOne, JoinColumn } from 'typeorm';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
-import { MiApp } from './App.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
+import { MiApp } from '@/models/App.js';
 
 @Entity('auth_session')
 export class MiAuthSession {

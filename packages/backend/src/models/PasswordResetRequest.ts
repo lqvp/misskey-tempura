@@ -4,8 +4,8 @@
  */
 
 import { PrimaryColumn, Entity, Index, Column, ManyToOne, JoinColumn } from 'typeorm';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
 
 @Entity('password_reset_request')
 export class MiPasswordResetRequest {

@@ -13,11 +13,11 @@ import type { InstancesRepository, AccessTokensRepository } from '@/models/_.js'
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
-import endpoints from './endpoints.js';
-import { ApiCallService } from './ApiCallService.js';
-import { SignupApiService } from './SignupApiService.js';
-import { SigninApiService } from './SigninApiService.js';
-import { SigninWithPasskeyApiService } from './SigninWithPasskeyApiService.js';
+import endpoints from '@/server/api/endpoints.js';
+import { ApiCallService } from '@/server/api/ApiCallService.js';
+import { SignupApiService } from '@/server/api/SignupApiService.js';
+import { SigninApiService } from '@/server/api/SigninApiService.js';
+import { SigninWithPasskeyApiService } from '@/server/api/SigninWithPasskeyApiService.js';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 
 @Injectable()

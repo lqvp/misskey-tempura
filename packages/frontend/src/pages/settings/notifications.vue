@@ -92,8 +92,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { useTemplateRef, computed, ref, markRaw } from 'vue';
 import { notificationTypes } from 'misskey-js';
 import * as Misskey from 'misskey-js';
-import XNotificationConfig from './notifications.notification-config.vue';
-import type { NotificationConfig } from './notifications.notification-config.vue';
+import XNotificationConfig from '@/pages/settings/notifications.notification-config.vue';
+import type { NotificationConfig } from '@/pages/settings/notifications.notification-config.vue';
 import FormLink from '@/components/form/link.vue';
 import FormSection from '@/components/form/section.vue';
 import MkFolder from '@/components/MkFolder.vue';

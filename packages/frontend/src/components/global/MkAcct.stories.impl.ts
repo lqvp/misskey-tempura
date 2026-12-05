@@ -5,8 +5,8 @@
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
-import { userDetailed } from '../../../.storybook/fakes.js';
-import MkAcct from './MkAcct.vue';
+import { userDetailed } from '@/../.storybook/fakes.js';
+import MkAcct from '@/components/global/MkAcct.vue';
 export const Default = {
 	render(args) {
 		return {

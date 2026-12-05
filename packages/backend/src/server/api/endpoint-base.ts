@@ -9,8 +9,8 @@ import type { ValidateFunction } from 'ajv';
 import type { Schema, SchemaType } from '@/misc/json-schema.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
-import { ApiError } from './error.js';
-import type { IEndpointMeta } from './endpoints.js';
+import { ApiError } from '@/server/api/error.js';
+import type { IEndpointMeta } from '@/server/api/endpoints.js';
 
 const Ajv = _Ajv.default;
 

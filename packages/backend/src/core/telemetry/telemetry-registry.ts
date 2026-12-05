@@ -5,9 +5,9 @@
 
 import Logger from '@/logger.js';
 import { setLogTraceContextProvider } from '@/logging/logging-runtime.js';
-import { SentryTelemetryAdapter } from './adapters/SentryTelemetryAdapter.js';
+import { SentryTelemetryAdapter } from '@/core/telemetry/adapters/SentryTelemetryAdapter.js';
 import type { Config } from '@/config.js';
-import type { TelemetryAdapter, TelemetryCaptureMessageOptions } from './adapters/TelemetryAdapter.js';
+import type { TelemetryAdapter, TelemetryCaptureMessageOptions } from '@/core/telemetry/adapters/TelemetryAdapter.js';
 
 const logger = new Logger('telemetry');
 

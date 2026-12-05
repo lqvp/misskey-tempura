@@ -9,7 +9,7 @@ import type { UserProfilesRepository } from '@/models/_.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { ApiError } from '../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	requireCredential: false,

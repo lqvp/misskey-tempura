@@ -10,7 +10,7 @@ import type { IdService } from '@/core/IdService.js';
 import type { RoleService } from '@/core/RoleService.js';
 import type { GlobalEventService } from '@/core/GlobalEventService.js';
 import type { NotificationService } from '@/core/NotificationService.js';
-import { LlmModerationQueueService } from '@/core/LlmModerationQueueService.js';
+import { LlmModerationQueueService } from '@tempura/backend/core/LlmModerationQueueService.js';
 
 function makeDuplicateKeyError(): QueryFailedError {
 	const driverError = Object.assign(new Error('duplicate key value'), { code: '23505' });

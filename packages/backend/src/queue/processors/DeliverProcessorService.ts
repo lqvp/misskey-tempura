@@ -22,8 +22,8 @@ import { StatusError } from '@/misc/status-error.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { GlobalEvents } from '@/core/GlobalEventService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
-import type { DeliverJobData } from '../types.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
+import type { DeliverJobData } from '@/queue/types.js';
 
 @Injectable()
 export class DeliverProcessorService {

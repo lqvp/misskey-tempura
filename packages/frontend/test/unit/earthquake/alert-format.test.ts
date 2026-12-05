@@ -5,8 +5,8 @@
 
 import { describe, expect, it, beforeEach } from 'vitest';
 import { prefer } from '@/preferences.js';
-import { formatAlertMessage } from '@/utility/tempura-script/earthquake/alert-format.js';
-import type { EarthquakeAlertData } from '@/utility/tempura-script/earthquake/types.js';
+import { formatAlertMessage } from '@tempura/frontend/utility/tempura-script/earthquake/alert-format.js';
+import type { EarthquakeAlertData } from '@tempura/frontend/utility/tempura-script/earthquake/types.js';
 
 function setPref(key: string, value: unknown): void {
 	(prefer.s as unknown as Record<string, unknown>)[key] = value;

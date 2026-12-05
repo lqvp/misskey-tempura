@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { EndoRelation, Predicate } from './relation.js';
+import { EndoRelation, Predicate } from '@/misc/prelude/relation.js';
 
 /**
  * Count the number of elements that satisfy the predicate

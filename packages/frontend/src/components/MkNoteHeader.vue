@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { inject, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
-import MkDeliveryTargetsDisplay from './MkDeliveryTargetsDisplay.vue';
+import MkDeliveryTargetsDisplay from '@tempura/frontend/components/MkDeliveryTargetsDisplay.vue';
 import { i18n } from '@/i18n.js';
 import { notePage } from '@@/js/note.js';
 import { userPage } from '@@/js/user.js';

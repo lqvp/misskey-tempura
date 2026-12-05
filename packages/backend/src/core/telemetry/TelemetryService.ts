@@ -5,9 +5,9 @@
 
 import { Injectable } from '@nestjs/common';
 import { bindThis } from '@/decorators.js';
-import { captureMessage, shutdownTelemetry, startSpan } from './telemetry-registry.js';
+import { captureMessage, shutdownTelemetry, startSpan } from '@/core/telemetry/telemetry-registry.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
-import type { TelemetryCaptureMessageOptions } from './adapters/TelemetryAdapter.js';
+import type { TelemetryCaptureMessageOptions } from '@/core/telemetry/adapters/TelemetryAdapter.js';
 
 @Injectable()
 export class TelemetryService implements OnApplicationShutdown {

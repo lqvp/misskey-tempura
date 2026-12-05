@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { calculateLoginRisk } from '@/misc/login-risk-score.js';
-import type { LoginRiskSignals } from '@/misc/login-risk-score.js';
+import { calculateLoginRisk } from '@tempura/backend/misc/login-risk-score.js';
+import type { LoginRiskSignals } from '@tempura/backend/misc/login-risk-score.js';
 
 const T = { notify: 30, stepUp: 60 };
 

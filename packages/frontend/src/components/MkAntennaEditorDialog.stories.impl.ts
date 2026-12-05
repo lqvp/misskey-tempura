@@ -7,8 +7,8 @@
 import { action } from 'storybook/actions';
 import type { StoryObj } from '@storybook/vue3';
 import { HttpResponse, http } from 'msw';
-import { commonHandlers } from '../../.storybook/mocks.js';
-import MkAntennaEditorDialog from './MkAntennaEditorDialog.vue';
+import { commonHandlers } from '@/../.storybook/mocks.js';
+import MkAntennaEditorDialog from '@/components/MkAntennaEditorDialog.vue';
 export const Default = {
 	render(args) {
 		return {

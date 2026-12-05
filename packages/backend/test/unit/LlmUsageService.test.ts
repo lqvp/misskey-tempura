@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { extractLlmUsageTokens, llmUsageMonthRange, llmUsageRetentionCutoff } from '@/core/LlmUsageService.js';
+import { extractLlmUsageTokens, llmUsageMonthRange, llmUsageRetentionCutoff } from '@tempura/backend/core/LlmUsageService.js';
 
 describe('LlmUsageService', () => {
 	describe('extractLlmUsageTokens', () => {

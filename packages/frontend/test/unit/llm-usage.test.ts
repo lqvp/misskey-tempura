@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { isLlmUsageRetentionShortening } from '@/utility/llm-usage.js';
+import { isLlmUsageRetentionShortening } from '@tempura/frontend/utility/llm-usage.js';
 
 describe('llm-usage', () => {
 	test('保存期間の短縮だけを判定する', () => {

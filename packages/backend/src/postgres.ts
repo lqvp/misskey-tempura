@@ -10,11 +10,10 @@ import { entities as charts } from '@/core/chart/entities.js';
 import { Config } from '@/config.js';
 import MisskeyLogger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
+import { tempuraEntities } from '@tempura/backend/entities/index.js';
 
 import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { MiAbuseReportNotificationRecipient } from '@/models/AbuseReportNotificationRecipient.js';
-import { MiLlmModerationQueue } from '@/models/LlmModerationQueue.js';
-import { MiLlmUsageDaily } from '@/models/LlmUsageDaily.js';
 import { MiAccessToken } from '@/models/AccessToken.js';
 import { MiAd } from '@/models/Ad.js';
 import { MiAnnouncement } from '@/models/Announcement.js';
@@ -35,8 +34,6 @@ import { MiDriveFolder } from '@/models/DriveFolder.js';
 import { MiEmoji } from '@/models/Emoji.js';
 import { MiFollowing } from '@/models/Following.js';
 import { MiFollowRequest } from '@/models/FollowRequest.js';
-import { MiFollowRequestHistory } from '@/models/FollowRequestHistory.js';
-import { MiFollowHistory } from '@/models/FollowHistory.js';
 import { MiGalleryLike } from '@/models/GalleryLike.js';
 import { MiGalleryPost } from '@/models/GalleryPost.js';
 import { MiHashtag } from '@/models/Hashtag.js';
@@ -45,8 +42,6 @@ import { MiMeta } from '@/models/Meta.js';
 import { MiModerationLog } from '@/models/ModerationLog.js';
 import { MiMuting } from '@/models/Muting.js';
 import { MiRenoteMuting } from '@/models/RenoteMuting.js';
-import { MiQuoteMuting } from '@/models/QuoteMuting.js';
-import { MiAvatarDecorationMuting } from '@/models/AvatarDecorationMuting.js';
 import { MiNote } from '@/models/Note.js';
 import { MiNoteFavorite } from '@/models/NoteFavorite.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
@@ -67,7 +62,6 @@ import { MiSwSubscription } from '@/models/SwSubscription.js';
 import { MiUsedUsername } from '@/models/UsedUsername.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserIp } from '@/models/UserIp.js';
-import { MiUserLoginContext } from '@/models/UserLoginContext.js';
 import { MiUserKeypair } from '@/models/UserKeypair.js';
 import { MiUserList } from '@/models/UserList.js';
 import { MiUserListFavorite } from '@/models/UserListFavorite.js';
@@ -94,9 +88,6 @@ import { MiBubbleGameRecord } from '@/models/BubbleGameRecord.js';
 import { MiReversiGame } from '@/models/ReversiGame.js';
 import { MiChatApproval } from '@/models/ChatApproval.js';
 import { MiSystemAccount } from '@/models/SystemAccount.js';
-import { MiAnnouncementRole } from './models/AnnouncementRole.js';
-import { MiMultipartUpload } from '@/models/MultipartUpload.js';
-import { MiContactForm } from '@/models/ContactForm.js';
 
 pg.types.setTypeParser(20, Number);
 
@@ -189,7 +180,6 @@ class MyCustomLogger implements Logger {
 
 export const entities = [
 	MiAnnouncement,
-	MiAnnouncementRole,
 	MiAnnouncementRead,
 	MiMeta,
 	MiInstance,
@@ -209,12 +199,8 @@ export const entities = [
 	MiUsedUsername,
 	MiFollowing,
 	MiFollowRequest,
-	MiFollowRequestHistory,
-	MiFollowHistory,
 	MiMuting,
 	MiRenoteMuting,
-	MiQuoteMuting,
-	MiAvatarDecorationMuting,
 	MiBlocking,
 	MiNote,
 	MiNoteFavorite,
@@ -235,8 +221,6 @@ export const entities = [
 	MiSystemAccount,
 	MiAbuseUserReport,
 	MiAbuseReportNotificationRecipient,
-	MiLlmModerationQueue,
-	MiLlmUsageDaily,
 	MiRegistrationTicket,
 	MiSignin,
 	MiModerationLog,
@@ -258,7 +242,6 @@ export const entities = [
 	MiWebhook,
 	MiSystemWebhook,
 	MiUserIp,
-	MiUserLoginContext,
 	MiRetentionAggregation,
 	MiRole,
 	MiRoleAssignment,
@@ -272,8 +255,7 @@ export const entities = [
 	MiChatApproval,
 	MiBubbleGameRecord,
 	MiReversiGame,
-	MiMultipartUpload,
-	MiContactForm,
+	...tempuraEntities,
 	...charts,
 ];
 

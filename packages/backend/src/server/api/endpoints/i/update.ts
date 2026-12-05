@@ -7,7 +7,7 @@ import RE2 from 're2';
 import * as mfm from 'mfm-js';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
-import { collectProfileEmojis } from '@/misc/collect-profile-emojis.js';
+import { collectProfileEmojis } from '@tempura/backend/misc/collect-profile-emojis.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import * as Acct from '@/misc/acct.js';
 import type { UsersRepository, DriveFilesRepository, MiMeta, UserProfilesRepository, PagesRepository } from '@/models/_.js';
@@ -34,8 +34,8 @@ import { AvatarDecorationService, isImportedAvatarDecoration } from '@/core/Avat
 import { notificationRecieveConfig } from '@/models/json-schema/user.js';
 import { receiveSpecifiedNotesFromVisibilities } from '@/types.js';
 import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
-import { ApiLoggerService } from '../../ApiLoggerService.js';
-import { ApiError } from '../../error.js';
+import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['account'],

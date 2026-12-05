@@ -13,12 +13,12 @@ import {
 	tempuraEarthquakePreferenceSearchIndexItems,
 	tempuraTimelinePreferenceFields,
 	tempuraTimelinePreferenceSearchIndexItems,
-} from '@/pages/settings/tempura-settings/preference-registry.js';
+} from '@tempura/frontend/pages/settings/tempura-settings/preference-registry.js';
 import type {
 	AnyTempuraPreferenceField,
 	TempuraPreferenceKey,
 	TempuraPreferenceValue,
-} from '@/pages/settings/tempura-settings/preference-registry.js';
+} from '@tempura/frontend/pages/settings/tempura-settings/preference-registry.js';
 
 function flattenFields(fields: readonly AnyTempuraPreferenceField[]): AnyTempuraPreferenceField[] {
 	return fields.flatMap((field) => [field, ...flattenFields(field.children ?? [])]);

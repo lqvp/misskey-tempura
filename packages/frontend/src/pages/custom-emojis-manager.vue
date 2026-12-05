@@ -129,7 +129,7 @@ const toggleSelect = (emoji: Misskey.entities.EmojiDetailed) => {
 };
 
 const add = async () => {
-	const { dispose } = await os.popupAsyncWithDialog(import('./emoji-edit-dialog.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/pages/emoji-edit-dialog.vue').then(x => x.default), {
 	}, {
 		done: result => {
 			if (result.created) {
@@ -145,7 +145,7 @@ const add = async () => {
 };
 
 const edit = async (emoji: Misskey.entities.EmojiDetailed) => {
-	const { dispose } = await os.popupAsyncWithDialog(import('./emoji-edit-dialog.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/pages/emoji-edit-dialog.vue').then(x => x.default), {
 		emoji: emoji,
 	}, {
 		done: result => {

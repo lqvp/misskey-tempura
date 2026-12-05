@@ -6,7 +6,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import httpSignature from '@peertube/http-signature';
-import { ActivityPubAccessControlService } from '@/core/ActivityPubAccessControlService.js';
+import { ActivityPubAccessControlService } from '@tempura/backend/core/ActivityPubAccessControlService.js';
 import { DI } from '@/di-symbols.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { LoggerService } from '@/core/LoggerService.js';

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { normalizeEmailForComparison } from '@/misc/normalize-email.js';
+import { normalizeEmailForComparison } from '@tempura/backend/misc/normalize-email.js';
 
 describe('normalizeEmailForComparison', () => {
 	test('大文字小文字を無視する', () => {

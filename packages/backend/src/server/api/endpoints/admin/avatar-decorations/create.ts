@@ -8,10 +8,10 @@ import type { Config } from '@/config.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
-import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
+import { SystemDriveFileService } from '@tempura/backend/core/SystemDriveFileService.js';
 import { IdService } from '@/core/IdService.js';
-import { validateRemoteUrl } from '@/misc/validate-remote-url.js';
-import { ApiError } from '../../../error.js';
+import { validateRemoteUrl } from '@tempura/backend/misc/validate-remote-url.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['admin'],

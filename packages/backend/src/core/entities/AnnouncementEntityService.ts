@@ -9,7 +9,7 @@ import type { AnnouncementsRepository, AnnouncementReadsRepository, Announcement
 import type { Packed } from '@/misc/json-schema.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
-import { RoleEntityService } from './RoleEntityService.js';
+import { RoleEntityService } from '@/core/entities/RoleEntityService.js';
 
 @Injectable()
 export class AnnouncementEntityService {

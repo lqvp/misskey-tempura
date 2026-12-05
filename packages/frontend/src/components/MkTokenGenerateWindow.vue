@@ -49,10 +49,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { useTemplateRef, ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import MkInput from './MkInput.vue';
-import MkSwitch from './MkSwitch.vue';
-import MkButton from './MkButton.vue';
-import MkInfo from './MkInfo.vue';
+import MkInput from '@/components/MkInput.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
+import MkButton from '@/components/MkButton.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
 import { iAmAdmin } from '@/i.js';

@@ -11,10 +11,10 @@ import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { acquireChartInsertLock } from '@/misc/distributed-lock.js';
-import Chart from '../core.js';
-import { ChartLoggerService } from '../ChartLoggerService.js';
-import { name, schema } from './entities/active-users.js';
-import type { KVs } from '../core.js';
+import Chart from '@/core/chart/core.js';
+import { ChartLoggerService } from '@/core/chart/ChartLoggerService.js';
+import { name, schema } from '@/core/chart/charts/entities/active-users.js';
+import type { KVs } from '@/core/chart/core.js';
 
 const week = 1000 * 60 * 60 * 24 * 7;
 const month = 1000 * 60 * 60 * 24 * 30;
