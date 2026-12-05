@@ -6,10 +6,10 @@
 import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
 import { noteVisibilities, noteReactionAcceptances } from '@/types.js';
 import type { DeliveryTargets } from '@tempura/shared/delivery-targets.js';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
-import { MiChannel } from './Channel.js';
-import type { MiDriveFile } from './DriveFile.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
+import { MiChannel } from '@/models/Channel.js';
+import type { MiDriveFile } from '@/models/DriveFile.js';
 
 // Note: When you create a new index for existing column of this table,
 // it might be better to index concurrently under isConcurrentIndexMigrationEnabled flag

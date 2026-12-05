@@ -6,7 +6,7 @@
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { ActivityPubAccessControlService } from '@/core/ActivityPubAccessControlService.js';
+import { ActivityPubAccessControlService } from '@tempura/backend/core/ActivityPubAccessControlService.js';
 import { DI } from '@/di-symbols.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { LoggerService } from '@/core/LoggerService.js';

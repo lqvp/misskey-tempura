@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { IpRangeSet } from '@/misc/ip-range-set.js';
-import { getIpPrefix, isPrivateOrLoopbackIp, normalizeIp } from '@/misc/ip-prefix.js';
+import { IpRangeSet } from '@tempura/backend/misc/ip-range-set.js';
+import { getIpPrefix, isPrivateOrLoopbackIp, normalizeIp } from '@tempura/backend/misc/ip-prefix.js';
 
 describe('IpRangeSet', () => {
 	const set = IpRangeSet.fromCidrs(['1.10.16.0/20', '# comment', '', 'garbage', '2001:db8::/32', '171.25.193.25']);

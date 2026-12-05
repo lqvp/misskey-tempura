@@ -4,8 +4,8 @@
  */
 
 import { Entity, Index, Column, PrimaryColumn, ManyToOne, JoinColumn } from 'typeorm';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
 
 @Entity('announcement')
 export class MiAnnouncement {

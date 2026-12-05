@@ -11,9 +11,9 @@ import { bindThis } from '@/decorators.js';
 import { getIpHash } from '@/misc/get-ip-hash.js';
 import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/_.js';
-import { SignupUsecaseService } from './signup/SignupUsecaseService.js';
-import { SigninService } from './SigninService.js';
-import { RateLimiterService } from './RateLimiterService.js';
+import { SignupUsecaseService } from '@tempura/backend/features/security-signup/signup/SignupUsecaseService.js';
+import { SigninService } from '@/server/api/SigninService.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 
 type SignupRequestBody = {

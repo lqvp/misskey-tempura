@@ -11,7 +11,7 @@ import { CacheService } from '@/core/CacheService.js';
 import { DI } from '@/di-symbols.js';
 import { MiMeta } from '@/models/Meta.js';
 import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['notes'],

@@ -19,9 +19,9 @@ import { SearchService } from '@/core/SearchService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 import { PageService } from '@/core/PageService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
-import type { DbUserDeleteJobData } from '../types.js';
+import type { DbUserDeleteJobData } from '@/queue/types.js';
 
 const UNFOLLOW_CONCURRENCY = 8;
 

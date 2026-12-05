@@ -12,7 +12,7 @@ import type { } from '@/models/Blocking.js';
 import type { MiReversiGame } from '@/models/ReversiGame.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
-import { UserEntityService } from './UserEntityService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
 function assertBw(bw: string): bw is Packed<'ReversiGameDetailed'>['bw'] {
 	return ['random', '1', '2'].includes(bw);

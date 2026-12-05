@@ -20,10 +20,10 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { bindThis } from '@/decorators.js';
 import { handleRequestRedirectToOmitSearch } from '@/misc/fastify-hook-handlers.js';
-import { FileServerDriveHandler } from './file/FileServerDriveHandler.js';
-import { FileServerFileResolver } from './file/FileServerFileResolver.js';
-import { FileServerProxyHandler } from './file/FileServerProxyHandler.js';
-import { FileServerTwitterMediaHandler } from './file/FileServerTwitterMediaHandler.js';
+import { FileServerDriveHandler } from '@/server/file/FileServerDriveHandler.js';
+import { FileServerFileResolver } from '@/server/file/FileServerFileResolver.js';
+import { FileServerProxyHandler } from '@/server/file/FileServerProxyHandler.js';
+import { FileServerTwitterMediaHandler } from '@tempura/backend/server/file/FileServerTwitterMediaHandler.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply, FastifyPluginOptions } from 'fastify';
 
 @Injectable()

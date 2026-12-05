@@ -9,7 +9,7 @@ import type { GalleryLikesRepository, GalleryPostsRepository } from '@/models/_.
 import { FeaturedService, GALLERY_POSTS_RANKING_WINDOW } from '@/core/FeaturedService.js';
 import { IdService } from '@/core/IdService.js';
 import { DI } from '@/di-symbols.js';
-import { ApiError } from '../../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['gallery'],

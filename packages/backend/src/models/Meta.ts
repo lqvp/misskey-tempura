@@ -4,9 +4,9 @@
  */
 
 import { Entity, Column, PrimaryColumn, ManyToOne } from 'typeorm';
-import { anonymousAccessSettingsRegistry, type AnonymousAccessFlagKey } from '@/misc/anonymous-access-settings.js';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
+import { anonymousAccessSettingsRegistry, type AnonymousAccessFlagKey } from '@tempura/backend/misc/anonymous-access-settings.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
 
 const anonymousAccessFlagColumn = (): PropertyDecorator => Column('boolean', {
 	default: anonymousAccessSettingsRegistry.defaultValue,

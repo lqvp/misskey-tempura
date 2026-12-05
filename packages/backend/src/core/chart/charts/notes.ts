@@ -11,10 +11,10 @@ import type { MiNote } from '@/models/Note.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { acquireChartInsertLock } from '@/misc/distributed-lock.js';
-import Chart from '../core.js';
-import { ChartLoggerService } from '../ChartLoggerService.js';
-import { name, schema } from './entities/notes.js';
-import type { KVs } from '../core.js';
+import Chart from '@/core/chart/core.js';
+import { ChartLoggerService } from '@/core/chart/ChartLoggerService.js';
+import { name, schema } from '@/core/chart/charts/entities/notes.js';
+import type { KVs } from '@/core/chart/core.js';
 
 /**
  * ノートに関するチャート

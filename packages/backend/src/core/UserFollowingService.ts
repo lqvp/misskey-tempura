@@ -32,8 +32,8 @@ import { AccountMoveService } from '@/core/AccountMoveService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { RoleService } from '@/core/RoleService.js';
 import type { ThinUser } from '@/queue/types.js';
-import { HistoryService } from '@/core/HistoryService.js';
-import Logger from '../logger.js';
+import { HistoryService } from '@tempura/backend/core/HistoryService.js';
+import Logger from '@/logger.js';
 
 const logger = new Logger('following/create');
 

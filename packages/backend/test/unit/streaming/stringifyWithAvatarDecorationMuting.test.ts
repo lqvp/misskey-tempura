@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { stringifyWithAvatarDecorationMuting } from '@/server/api/stream/stringifyWithAvatarDecorationMuting.js';
+import { stringifyWithAvatarDecorationMuting } from '@tempura/backend/server/api/stream/stringifyWithAvatarDecorationMuting.js';
 
 function user(id: string, decorationId: string) {
 	return {

@@ -8,8 +8,8 @@ import {
 	resolveGeneratedDateWindow,
 	resolveInclusiveDateWindow,
 	scanIdOrderedWindow,
-} from '@/misc/timeline-cursor.js';
-import type { TimelineScanBatchWindow } from '@/misc/timeline-cursor.js';
+} from '@tempura/backend/misc/timeline-cursor.js';
+import type { TimelineScanBatchWindow } from '@tempura/backend/misc/timeline-cursor.js';
 
 type Row = {
 	id: string;

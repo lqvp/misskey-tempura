@@ -8,7 +8,7 @@ import { Brackets } from 'typeorm';
 import type { AnnouncementsRepository, AnnouncementRolesRepository, AnnouncementReadsRepository } from '@/models/_.js';
 import type { MiRole } from '@/models/Role.js';
 import type { MiAnnouncement } from '@/models/Announcement.js';
-import type { MiAnnouncementRole } from '@/models/AnnouncementRole.js';
+import type { MiAnnouncementRole } from '@tempura/backend/models/AnnouncementRole.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { DI } from '@/di-symbols.js';

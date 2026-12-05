@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { AccessLogRecord, LogRecord } from './types.js';
+import type { AccessLogRecord, LogRecord } from '@/logging/types.js';
 
 /**
  * 整形済みのログを実際の出力先へ渡すための共通窓口です。

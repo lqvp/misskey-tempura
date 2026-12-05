@@ -8,8 +8,8 @@ import type * as Bull from 'bullmq';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { AnnouncementService } from '@/core/AnnouncementService.js';
-import type { ArchiveAnnouncementJobData } from '../types.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import type { ArchiveAnnouncementJobData } from '@/queue/types.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 
 @Injectable()
 export class ArchiveAnnouncementProcessorService {

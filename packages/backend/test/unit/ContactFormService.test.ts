@@ -10,7 +10,7 @@ import type { SystemWebhookService } from '@/core/SystemWebhookService.js';
 import type { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { IdService } from '@/core/IdService.js';
 import type { MetaService } from '@/core/MetaService.js';
-import { ContactFormService } from '@/core/ContactFormService.js';
+import { ContactFormService } from '@tempura/backend/core/ContactFormService.js';
 
 const enqueueSystemWebhookMock = vi.fn();
 

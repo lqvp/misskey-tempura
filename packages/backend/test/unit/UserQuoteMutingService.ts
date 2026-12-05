@@ -11,7 +11,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
-import { UserQuoteMutingService } from '@/core/UserQuoteMutingService.js';
+import { UserQuoteMutingService } from '@tempura/backend/core/UserQuoteMutingService.js';
 import {
 	QuoteMutingsRepository,
 	UsersRepository,

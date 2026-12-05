@@ -15,7 +15,7 @@ import InstanceChart from '@/core/chart/charts/instance.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { IdService } from '@/core/IdService.js';
-import { NoteWithdrawalService, type NoteWithdrawalUser } from '@/core/NoteWithdrawalService.js';
+import { NoteWithdrawalService, type NoteWithdrawalUser } from '@tempura/backend/core/NoteWithdrawalService.js';
 
 @Injectable()
 export class NoteDeleteService {

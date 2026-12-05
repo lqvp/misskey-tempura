@@ -12,8 +12,8 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { bindThis } from '@/decorators.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
-import { llmUsageRetentionLockKey } from '@/core/LlmUsageService.js';
-import { ensureServerOpenAIDestinationKey } from '@/misc/ensure-server-openai-destination-key.js';
+import { llmUsageRetentionLockKey } from '@tempura/backend/core/LlmUsageService.js';
+import { ensureServerOpenAIDestinationKey } from '@tempura/backend/misc/ensure-server-openai-destination-key.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 export class MetaUpdateConflictError extends Error {

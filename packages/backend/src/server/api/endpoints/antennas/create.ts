@@ -11,8 +11,8 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AntennaEntityService } from '@/core/entities/AntennaEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
-import { findAntennaKeywordLimitViolation, validateAntennaRegexKeywords } from '@/misc/antenna-regex.js';
-import { ApiError } from '../../error.js';
+import { findAntennaKeywordLimitViolation, validateAntennaRegexKeywords } from '@tempura/backend/misc/antenna-regex.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['antennas'],

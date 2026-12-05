@@ -12,7 +12,7 @@ import { PageEntityService } from '@/core/entities/PageEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { PageService } from '@/core/PageService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['pages'],

@@ -7,7 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import { genOpenapiSpec } from './gen-spec.js';
+import { genOpenapiSpec } from '@/server/api/openapi/gen-spec.js';
 import { ApiDocPage } from './api-doc.js';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 

@@ -10,7 +10,7 @@ import { DI } from '@/di-symbols.js';
 import type Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
-import type { IEndpointMeta } from './endpoints.js';
+import type { IEndpointMeta } from '@/server/api/endpoints.js';
 
 type RateLimitInfo = {
 	code: 'BRIEF_REQUEST_INTERVAL',

@@ -40,17 +40,17 @@ import type { AccountMoveService } from '@/core/AccountMoveService.js';
 import { checkHttps } from '@/misc/check-https.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
-import { MAX_REMOTE_AVATAR_DECORATIONS, sanitizeRemoteAvatarDecoration } from '@/misc/sanitize-remote-avatar-decoration.js';
-import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '../type.js';
-import { extractApHashtags } from './tag.js';
+import { MAX_REMOTE_AVATAR_DECORATIONS, sanitizeRemoteAvatarDecoration } from '@tempura/backend/misc/sanitize-remote-avatar-decoration.js';
+import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '@/core/activitypub/type.js';
+import { extractApHashtags } from '@/core/activitypub/models/tag.js';
 import type { OnModuleInit } from '@nestjs/common';
-import type { ApNoteService } from './ApNoteService.js';
-import type { ApMfmService } from '../ApMfmService.js';
-import type { ApResolverService, Resolver } from '../ApResolverService.js';
-import type { ApLoggerService } from '../ApLoggerService.js';
+import type { ApNoteService } from '@/core/activitypub/models/ApNoteService.js';
+import type { ApMfmService } from '@/core/activitypub/ApMfmService.js';
+import type { ApResolverService, Resolver } from '@/core/activitypub/ApResolverService.js';
+import type { ApLoggerService } from '@/core/activitypub/ApLoggerService.js';
 
-import type { ApImageService } from './ApImageService.js';
-import type { IActor, ICollection, IObject, IOrderedCollection } from '../type.js';
+import type { ApImageService } from '@/core/activitypub/models/ApImageService.js';
+import type { IActor, ICollection, IObject, IOrderedCollection } from '@/core/activitypub/type.js';
 
 const nameLength = 128;
 const summaryLength = 2048;

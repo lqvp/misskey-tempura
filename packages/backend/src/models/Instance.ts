@@ -4,7 +4,7 @@
  */
 
 import { Entity, PrimaryColumn, Index, Column } from 'typeorm';
-import { id } from './util/id.js';
+import { id } from '@/models/util/id.js';
 
 @Entity('instance')
 export class MiInstance {

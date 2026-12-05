@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { LogManager } from './LogManager.js';
-import { BootstrapConsoleBackend } from './BootstrapConsoleBackend.js';
-import { JsonConsoleBackend } from './JsonConsoleBackend.js';
-import { PrettyConsoleBackend } from './PrettyConsoleBackend.js';
-import type { LogManagerConfiguration } from './LogManager.js';
-import type { LogTraceContextProvider, LogFormat } from './types.js';
-import type { LogBackend } from './LogBackend.js';
+import { LogManager } from '@/logging/LogManager.js';
+import { BootstrapConsoleBackend } from '@/logging/BootstrapConsoleBackend.js';
+import { JsonConsoleBackend } from '@/logging/JsonConsoleBackend.js';
+import { PrettyConsoleBackend } from '@/logging/PrettyConsoleBackend.js';
+import type { LogManagerConfiguration } from '@/logging/LogManager.js';
+import type { LogTraceContextProvider, LogFormat } from '@/logging/types.js';
+import type { LogBackend } from '@/logging/LogBackend.js';
 
 /**
  * プロセス内のすべてのLoggerが共有するLogManagerです。

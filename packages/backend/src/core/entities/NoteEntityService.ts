@@ -24,10 +24,10 @@ import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { RoleService } from '@/core/RoleService.js';
 import type { OnModuleInit } from '@nestjs/common';
-import type { CustomEmojiService } from '../CustomEmojiService.js';
-import type { ReactionService } from '../ReactionService.js';
-import type { UserEntityService } from './UserEntityService.js';
-import type { DriveFileEntityService } from './DriveFileEntityService.js';
+import type { CustomEmojiService } from '@/core/CustomEmojiService.js';
+import type { ReactionService } from '@/core/ReactionService.js';
+import type { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 
 // is-renote.tsとよしなにリンク
 function isPureRenote(note: MiNote): note is MiNote & { renoteId: MiNote['id']; renote: MiNote } {

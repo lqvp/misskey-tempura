@@ -7,10 +7,10 @@ import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 
 // 循環参照を回避
-let endpointsPromise: Promise<typeof import('../endpoints.js').default> | undefined;
+let endpointsPromise: Promise<typeof import('@/server/api/endpoints.js').default> | undefined;
 
 function getEndpoints() {
-	return endpointsPromise ??= import('../endpoints.js').then(module => module.default);
+	return endpointsPromise ??= import('@/server/api/endpoints.js').then(module => module.default);
 }
 
 export const meta = {

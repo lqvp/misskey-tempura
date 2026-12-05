@@ -10,7 +10,7 @@ import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
-import { anonymousAccessFlagResponseSchemas, extractAnonymousAccessFlagValues } from '@/misc/anonymous-access-settings.js';
+import { anonymousAccessFlagResponseSchemas, extractAnonymousAccessFlagValues } from '@tempura/backend/misc/anonymous-access-settings.js';
 
 const DEFAULT_OPEN_LLM_MODERATION_VISIBILITIES = [
 	'public',

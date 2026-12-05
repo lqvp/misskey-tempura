@@ -30,12 +30,12 @@ import { escapeHtml } from '@/misc/escape-html.js';
 import { MetaService } from '@/core/MetaService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { EmailService } from '@/core/EmailService.js';
-import { LoginRiskService } from '@/core/LoginRiskService.js';
-import type { LoginRiskEvaluation } from '@/core/LoginRiskService.js';
+import { LoginRiskService } from '@tempura/backend/core/LoginRiskService.js';
+import type { LoginRiskEvaluation } from '@tempura/backend/core/LoginRiskService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { RateLimiterService } from './RateLimiterService.js';
-import { SigninService, describeLoginLocation, formatSigninHeaders, sanitizeSigninHeaders } from './SigninService.js';
-import { LoginChallengeService } from './LoginChallengeService.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
+import { SigninService, describeLoginLocation, formatSigninHeaders, sanitizeSigninHeaders } from '@/server/api/SigninService.js';
+import { LoginChallengeService } from '@tempura/backend/server/api/LoginChallengeService.js';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 

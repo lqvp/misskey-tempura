@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { Packed } from './json-schema.js';
+import type { Packed } from '@/misc/json-schema.js';
 
 /**
  * 投稿を表す文字列を取得します。

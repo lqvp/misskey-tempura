@@ -18,7 +18,7 @@ import {
 	SystemWebhookDeliverJobData,
 	PostScheduledNoteJobData,
 	ScheduledNoteDeleteJobData,
-} from '../queue/types.js';
+} from '@/queue/types.js';
 import type { Provider } from '@nestjs/common';
 
 export type SystemQueue = Bull.Queue<Record<string, unknown>>;

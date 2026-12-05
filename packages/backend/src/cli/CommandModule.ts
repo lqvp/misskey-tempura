@@ -6,7 +6,7 @@
 import { Module } from '@nestjs/common';
 import { CoreModule } from '@/core/CoreModule.js';
 import { GlobalModule } from '@/GlobalModule.js';
-import { CommandService } from './CommandService.js';
+import { CommandService } from '@/cli/CommandService.js';
 
 @Module({
 	imports: [

@@ -8,10 +8,10 @@ import promiseLimit from 'promise-limit';
 import type { MiRemoteUser, MiUser } from '@/models/User.js';
 import { concat, unique } from '@/misc/prelude/array.js';
 import { bindThis } from '@/decorators.js';
-import { getApIds } from './type.js';
-import { ApPersonService } from './models/ApPersonService.js';
-import type { ApObject } from './type.js';
-import type { Resolver } from './ApResolverService.js';
+import { getApIds } from '@/core/activitypub/type.js';
+import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
+import type { ApObject } from '@/core/activitypub/type.js';
+import type { Resolver } from '@/core/activitypub/ApResolverService.js';
 
 type Visibility = 'public' | 'home' | 'followers' | 'specified';
 

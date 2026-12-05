@@ -10,10 +10,10 @@ import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { UserMutingService } from '@/core/UserMutingService.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
-import { UserAvatarDecorationMutingService } from '@/core/UserAvatarDecorationMutingService.js';
+import { UserAvatarDecorationMutingService } from '@tempura/backend/core/UserAvatarDecorationMutingService.js';
 import { UserRenoteMutingService } from '@/core/UserRenoteMutingService.js';
-import { UserQuoteMutingService } from '@/core/UserQuoteMutingService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { UserQuoteMutingService } from '@tempura/backend/core/UserQuoteMutingService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 
 @Injectable()
 export class CheckExpiredMutingsProcessorService {

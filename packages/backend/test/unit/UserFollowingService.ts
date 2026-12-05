@@ -22,7 +22,7 @@ import { CacheService } from '@/core/CacheService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { UserWebhookService } from '@/core/UserWebhookService.js';
-import { HistoryService } from '@/core/HistoryService.js';
+import { HistoryService } from '@tempura/backend/core/HistoryService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import PerUserFollowingChart from '@/core/chart/charts/per-user-following.js';
 import type { UserBlockingService } from '@/core/UserBlockingService.js';

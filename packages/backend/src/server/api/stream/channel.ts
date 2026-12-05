@@ -11,7 +11,7 @@ import { isChannelRelated } from '@/misc/is-channel-related.js';
 import type { Awaitable } from '@/types.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { JsonObject, JsonValue } from '@/misc/json-value.js';
-import type Connection from './Connection.js';
+import type Connection from '@/server/api/stream/Connection.js';
 
 /**
  * Stream channel

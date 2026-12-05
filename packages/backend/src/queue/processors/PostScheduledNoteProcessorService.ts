@@ -10,9 +10,9 @@ import type Logger from '@/logger.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { bindThis } from '@/decorators.js';
 import { NoteCreateService } from '@/core/NoteCreateService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
-import type { PostScheduledNoteJobData } from '../types.js';
+import type { PostScheduledNoteJobData } from '@/queue/types.js';
 
 @Injectable()
 export class PostScheduledNoteProcessorService {

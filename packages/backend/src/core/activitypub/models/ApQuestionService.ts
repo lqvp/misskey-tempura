@@ -11,12 +11,12 @@ import type { IPoll } from '@/models/Poll.js';
 import type { MiRemoteUser } from '@/models/User.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
-import { getOneApId, isQuestion } from '../type.js';
+import { getOneApId, isQuestion } from '@/core/activitypub/type.js';
 import { UtilityService } from '@/core/UtilityService.js';
-import { ApLoggerService } from '../ApLoggerService.js';
-import { ApResolverService } from '../ApResolverService.js';
-import type { Resolver } from '../ApResolverService.js';
-import type { IObject } from '../type.js';
+import { ApLoggerService } from '@/core/activitypub/ApLoggerService.js';
+import { ApResolverService } from '@/core/activitypub/ApResolverService.js';
+import type { Resolver } from '@/core/activitypub/ApResolverService.js';
+import type { IObject } from '@/core/activitypub/type.js';
 
 @Injectable()
 export class ApQuestionService {

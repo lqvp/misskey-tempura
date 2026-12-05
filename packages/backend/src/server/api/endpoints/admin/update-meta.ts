@@ -10,11 +10,11 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MetaService, MetaUpdateConflictError } from '@/core/MetaService.js';
 import { QueueService } from '@/core/QueueService.js';
-import { parseOpenAiCompatibleLlmExtraParamsJson } from '@/core/OpenAiCompatibleLlmService.js';
-import { ApiLoggerService } from '../../ApiLoggerService.js';
-import { ApiError } from '../../error.js';
-import { normalizeSignupPassphrase } from '@/misc/normalize-signup-passphrase.js';
-import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from '@/misc/anonymous-access-settings.js';
+import { parseOpenAiCompatibleLlmExtraParamsJson } from '@tempura/backend/core/OpenAiCompatibleLlmService.js';
+import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
+import { ApiError } from '@/server/api/error.js';
+import { normalizeSignupPassphrase } from '@tempura/backend/misc/normalize-signup-passphrase.js';
+import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from '@tempura/backend/misc/anonymous-access-settings.js';
 
 export const meta = {
 	tags: ['admin'],

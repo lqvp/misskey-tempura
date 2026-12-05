@@ -13,9 +13,9 @@ import type { OnModuleInit } from '@nestjs/common';
 import type { } from '@/models/Blocking.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNoteReaction } from '@/models/NoteReaction.js';
-import type { ReactionService } from '../ReactionService.js';
-import type { UserEntityService } from './UserEntityService.js';
-import type { NoteEntityService } from './NoteEntityService.js';
+import type { ReactionService } from '@/core/ReactionService.js';
+import type { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { ModuleRef } from '@nestjs/core';
 
 @Injectable()

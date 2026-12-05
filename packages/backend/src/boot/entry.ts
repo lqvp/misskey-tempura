@@ -12,10 +12,10 @@ import { EventEmitter } from 'node:events';
 import { writeHeapSnapshot } from 'node:v8';
 import Xev from 'xev';
 import Logger from '@/logger.js';
-import { envOption } from '../env.js';
-import { installProcessErrorHandlers } from './process-error-handler.js';
-import { isShutdownInProgress } from './shutdown-handler.js';
-import { readyRef } from './ready.js';
+import { envOption } from '@/env.js';
+import { installProcessErrorHandlers } from '@/boot/process-error-handler.js';
+import { isShutdownInProgress } from '@/boot/shutdown-handler.js';
+import { readyRef } from '@/boot/ready.js';
 
 import 'reflect-metadata';
 
@@ -64,18 +64,18 @@ process.on('exit', code => {
 
 if (!envOption.disableClustering) {
 	if (cluster.isPrimary) {
-		const { masterMain } = await import('./master.js');
+		const { masterMain } = await import('@/boot/master.js');
 		await masterMain();
 		ev.mount();
 	} else if (cluster.isWorker) {
-		const { workerMain } = await import('./worker.js');
+		const { workerMain } = await import('@/boot/worker.js');
 		await workerMain();
 	} else {
 		throw new Error('Unknown process type');
 	}
 } else {
 	// 非clusterの場合はMasterのみが起動するため、Workerの処理は行わない(cluster.isWorker === trueの状態でこのブロックに来ることはない)
-	const { masterMain } = await import('./master.js');
+	const { masterMain } = await import('@/boot/master.js');
 	await masterMain();
 	ev.mount();
 }

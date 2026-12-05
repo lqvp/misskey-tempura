@@ -6,9 +6,9 @@
 import { Module } from '@nestjs/common';
 
 import { CoreModule } from '@/core/CoreModule.js';
-import * as endpointsObject from './endpoint-list.js';
-import { GetterService } from './GetterService.js';
-import { ApiLoggerService } from './ApiLoggerService.js';
+import * as endpointsObject from '@/server/api/endpoint-list.js';
+import { GetterService } from '@/server/api/GetterService.js';
+import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
 import type { Provider } from '@nestjs/common';
 
 const endpoints = Object.entries(endpointsObject);

@@ -5,7 +5,7 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import type { MiNote } from '@/models/Note.js';
-import { NoteWithdrawalService, type NoteWithdrawalUser } from '@/core/NoteWithdrawalService.js';
+import { NoteWithdrawalService, type NoteWithdrawalUser } from '@tempura/backend/core/NoteWithdrawalService.js';
 
 function createUser(overrides: Partial<NoteWithdrawalUser> = {}): NoteWithdrawalUser {
 	return {

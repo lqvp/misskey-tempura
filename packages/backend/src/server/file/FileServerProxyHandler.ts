@@ -13,8 +13,8 @@ import { contentDisposition } from '@/misc/content-disposition.js';
 import { correctFilename } from '@/misc/correct-filename.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { IImageStreamable, ImageProcessingService, webpDefault } from '@/core/ImageProcessingService.js';
-import { createRangeStream, attachStreamCleanup, needsCleanup } from './FileServerUtils.js';
-import type { DownloadedFileResult, FileResolveResult, FileServerFileResolver } from './FileServerFileResolver.js';
+import { createRangeStream, attachStreamCleanup, needsCleanup } from '@/server/file/FileServerUtils.js';
+import type { DownloadedFileResult, FileResolveResult, FileServerFileResolver } from '@/server/file/FileServerFileResolver.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 type ProxySource = DownloadedFileResult | FileResolveResult;

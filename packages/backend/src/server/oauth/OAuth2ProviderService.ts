@@ -19,7 +19,7 @@ import {
 	OAuthProviderError,
 	UnsupportedGrantTypeError,
 	UnsupportedResponseTypeError,
-} from './errors.js';
+} from '@/server/oauth/errors.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';

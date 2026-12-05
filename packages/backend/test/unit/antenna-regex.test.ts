@@ -14,7 +14,7 @@ import {
 	REGEX_GROUP_LIMIT,
 	REGEX_KEYWORDS_PER_GROUP_LIMIT,
 	REGEX_PATTERN_MAX_LENGTH,
-} from '@/misc/antenna-regex.js';
+} from '@tempura/backend/misc/antenna-regex.js';
 
 describe('validateAntennaRegexKeywords', () => {
 	it('accepts valid patterns', () => {

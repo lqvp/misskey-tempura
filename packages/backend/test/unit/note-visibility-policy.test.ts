@@ -4,9 +4,9 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { resolveNoteVisibilityForCreate } from '@/core/note-visibility-policy.js';
-import type { NoteVisibilityPolicyInput, NoteVisibilityRolePolicies } from '@/core/note-visibility-policy.js';
-import type { NoteVisibility } from '@/misc/note-visibility.js';
+import { resolveNoteVisibilityForCreate } from '@tempura/backend/core/note-visibility-policy.js';
+import type { NoteVisibilityPolicyInput, NoteVisibilityRolePolicies } from '@tempura/backend/core/note-visibility-policy.js';
+import type { NoteVisibility } from '@tempura/backend/misc/note-visibility.js';
 
 const visibilities = [
 	'public',

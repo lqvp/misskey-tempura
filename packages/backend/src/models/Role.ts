@@ -4,8 +4,8 @@
  */
 
 import { Entity, Column, PrimaryColumn } from 'typeorm';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
 
 /**
  * ～かつ～

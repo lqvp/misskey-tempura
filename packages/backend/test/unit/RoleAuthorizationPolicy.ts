@@ -18,7 +18,7 @@ import {
 	satisfiesModerationRequirement,
 	type ModerationRequirement,
 	type ModerationTier,
-} from '@/core/RoleAuthorizationPolicy.js';
+} from '@tempura/backend/core/RoleAuthorizationPolicy.js';
 import type { RolePermissionGroupValue } from '@/models/Role.js';
 
 function rolesOf(...groups: RolePermissionGroupValue[]) {

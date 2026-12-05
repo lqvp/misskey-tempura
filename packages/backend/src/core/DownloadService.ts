@@ -10,7 +10,7 @@ import chalk from 'chalk';
 import type { Progress, Response } from 'got';
 import { parse } from 'content-disposition';
 import { DI } from '@/di-symbols.js';
-import { loadGot } from '@/misc/heavy-dependencies.js';
+import { loadGot } from '@tempura/backend/misc/heavy-dependencies.js';
 import type { Config } from '@/config.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { createTemp } from '@/misc/create-temp.js';

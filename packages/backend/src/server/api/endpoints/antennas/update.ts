@@ -10,8 +10,8 @@ import { MiUserList } from '@/models/UserList.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AntennaEntityService } from '@/core/entities/AntennaEntityService.js';
 import { DI } from '@/di-symbols.js';
-import { findAntennaKeywordLimitViolation, isAntennaKeywordLimitExcessIncreased, validateAntennaRegexKeywords } from '@/misc/antenna-regex.js';
-import { ApiError } from '../../error.js';
+import { findAntennaKeywordLimitViolation, isAntennaKeywordLimitExcessIncreased, validateAntennaRegexKeywords } from '@tempura/backend/misc/antenna-regex.js';
+import { ApiError } from '@/server/api/error.js';
 import type { DataSource } from 'typeorm';
 
 export const meta = {

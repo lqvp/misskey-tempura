@@ -4,7 +4,7 @@
  */
 
 import { Buffer } from 'node:buffer';
-import type { LogAttributeValue, LogAttributes, SerializedError } from './types.js';
+import type { LogAttributeValue, LogAttributes, SerializedError } from '@/logging/types.js';
 
 /** 正規化の粒度を表します。詳細指定でも秘匿処理は常に有効です。 */
 export type LogNormalizationProfile = 'standard' | 'detailed';

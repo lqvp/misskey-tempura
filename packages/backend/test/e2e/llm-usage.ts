@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import { IdService } from '@/core/IdService.js';
-import { LlmUsageService, llmUsageRetentionLockKey } from '@/core/LlmUsageService.js';
+import { LlmUsageService, llmUsageRetentionLockKey } from '@tempura/backend/core/LlmUsageService.js';
 import { MiLlmUsageDaily } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type { LlmUsageDailyRepository, MiMeta } from '@/models/_.js';

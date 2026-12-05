@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
-import { OpenAiCompatibleLlmService, parseOpenAiCompatibleLlmExtraParamsJson, sanitizeOpenAiCompatibleLlmParams } from '@/core/OpenAiCompatibleLlmService.js';
+import { OpenAiCompatibleLlmService, parseOpenAiCompatibleLlmExtraParamsJson, sanitizeOpenAiCompatibleLlmParams } from '@tempura/backend/core/OpenAiCompatibleLlmService.js';
 
 const SERVER_SETTINGS = {
 	serverOpenAIBaseURL: ' https://server-llm.example.com/v1/ ',

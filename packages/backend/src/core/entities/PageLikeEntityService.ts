@@ -10,7 +10,7 @@ import type { } from '@/models/Blocking.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiPageLike } from '@/models/PageLike.js';
 import { bindThis } from '@/decorators.js';
-import { PageEntityService } from './PageEntityService.js';
+import { PageEntityService } from '@/core/entities/PageEntityService.js';
 
 @Injectable()
 export class PageLikeEntityService {

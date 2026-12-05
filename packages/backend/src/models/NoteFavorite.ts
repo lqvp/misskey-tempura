@@ -4,9 +4,9 @@
  */
 
 import { PrimaryColumn, Entity, Index, JoinColumn, Column, ManyToOne } from 'typeorm';
-import { id } from './util/id.js';
-import { MiNote } from './Note.js';
-import { MiUser } from './User.js';
+import { id } from '@/models/util/id.js';
+import { MiNote } from '@/models/Note.js';
+import { MiUser } from '@/models/User.js';
 
 @Entity('note_favorite')
 @Index(['userId', 'noteId'], { unique: true })

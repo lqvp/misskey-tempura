@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { UpdateIpIntelligenceProcessorService } from '@/queue/processors/UpdateIpIntelligenceProcessorService.js';
+import { UpdateIpIntelligenceProcessorService } from '@tempura/backend/queue/processors/UpdateIpIntelligenceProcessorService.js';
 
 function setup(opts: { enabled: boolean; autoUpdate?: boolean; loaded?: boolean }) {
 	const logger = { info: vi.fn(), succ: vi.fn(), warn: vi.fn() };

@@ -94,7 +94,7 @@ import {
 	MiChatRoomInvitation,
 	MiChatApproval,
 	MiContactForm,
-} from './_.js';
+} from '@/models/_.js';
 import type { Provider } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 
