@@ -122,20 +122,33 @@ const noteNumber = ref(0);
 const newestNotes = ref<Misskey.entities.Note[]>([]);
 const oldestNotes = ref<Misskey.entities.Note[]>([]);
 const previewError = ref<string | null>(null);
+const previewReady = ref(false);
 const submitting = ref(false);
+let previewRequestId = 0;
 
 const shouldInputText = computed(() => `これらの ${noteNumber.value} 件のノートを、${since.value} から ${until.value} まで非公開にします`);
 const didInputText = ref('');
-const canSubmit = computed(() => didInputText.value === shouldInputText.value && isValidRange.value && noteNumber.value > 0 && noteNumber.value <= 500 && !submitting.value);
+const canSubmit = computed(() => didInputText.value === shouldInputText.value && isValidRange.value && previewReady.value && previewError.value == null && noteNumber.value > 0 && noteNumber.value <= 500 && !submitting.value);
 
 const $i = ensureSignin();
 const canUseMakePrivate = computed(() => ($i.policies.canUseMakePrivate ?? false) || $i.isAdmin);
 
 watch([since, until], () => {
+	noteNumber.value = 0;
+	newestNotes.value = [];
+	oldestNotes.value = [];
+	previewError.value = null;
+	previewReady.value = false;
 	debouncedUpdatePreview();
 });
 
 async function updatePreview() {
+	const requestId = ++previewRequestId;
+	const requestSince = since.value;
+	const requestUntil = until.value;
+	const requestSinceNumber = sinceNumber.value;
+	const requestUntilNumber = untilNumber.value;
+
 	if (!isValidRange.value) {
 		noteNumber.value = 0;
 		newestNotes.value = [];
@@ -146,18 +159,22 @@ async function updatePreview() {
 
 	try {
 		const preview = await misskeyApi('notes/make-private-many-preview', {
-			untilDate: untilNumber.value,
-			sinceDate: sinceNumber.value,
+			untilDate: requestUntilNumber,
+			sinceDate: requestSinceNumber,
 		});
+		if (requestId !== previewRequestId || requestSince !== since.value || requestUntil !== until.value) return;
 		noteNumber.value = preview.count;
 		newestNotes.value = preview.newest;
 		oldestNotes.value = preview.oldest;
 		previewError.value = null;
+		previewReady.value = true;
 	} catch (err) {
+		if (requestId !== previewRequestId || requestSince !== since.value || requestUntil !== until.value) return;
 		noteNumber.value = 0;
 		newestNotes.value = [];
 		oldestNotes.value = [];
 		previewError.value = errorText(err);
+		previewReady.value = true;
 	}
 }
 
@@ -173,6 +190,8 @@ function errorText(err: unknown): string {
 }
 
 async function makePrivateMany() {
+	if (!canSubmit.value) return;
+
 	const { canceled } = await os.confirm({
 		type: 'warning',
 		title: i18n.ts._makePrivate.textmany,
