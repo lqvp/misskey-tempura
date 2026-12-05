@@ -5,6 +5,9 @@
 
 import { defineAsyncComponent } from 'vue';
 import type { App } from 'vue';
+import { registerTempuraWidgets, tempuraWidgets } from '@tempura/frontend/widgets/index.js';
+
+export { tempuraWidgets };
 
 export default function(app: App) {
 	app.component('WidgetProfile', defineAsyncComponent(() => import('@/widgets/WidgetProfile.vue')));
@@ -36,12 +39,7 @@ export default function(app: App) {
 	app.component('WidgetClicker', defineAsyncComponent(() => import('@/widgets/WidgetClicker.vue')));
 	app.component('WidgetBirthdayFollowings', defineAsyncComponent(() => import('@/widgets/WidgetBirthdayFollowings.vue')));
 	app.component('WidgetChat', defineAsyncComponent(() => import('@/widgets/WidgetChat.vue')));
-	app.component('WidgetListenBrainz', defineAsyncComponent(() => import('@tempura/frontend/widgets/WidgetListenBrainz.vue')));
-	app.component('WidgetWeather', defineAsyncComponent(() => import('@tempura/frontend/widgets/WidgetWeather.vue')));
-	app.component('WidgetNestedWidget', defineAsyncComponent(() => import('@tempura/frontend/widgets/WidgetNestedWidget.vue')));
-	app.component('WidgetEarthQuake', defineAsyncComponent(() => import('@tempura/frontend/widgets/WidgetEarthQuake.vue')));
-	app.component('WidgetFederationJobQueue', defineAsyncComponent(() => import('@tempura/frontend/widgets/WidgetFederationJobQueue.vue')));
-	app.component('WidgetTlDigest', defineAsyncComponent(() => import('@tempura/frontend/widgets/WidgetTlDigest.vue')));
+	registerTempuraWidgets(app);
 }
 
 // 連合関連のウィジェット（連合無効時に隠す）
@@ -50,15 +48,6 @@ export const federationWidgets = [
 	'instanceCloud',
 ] as const;
 
-// Misskey Tempura 独自のウィジェット
-export const tempuraWidgets = [
-	'listenBrainz',
-	'weather',
-	'nestedWidget',
-	'earthQuake',
-	'federationJobQueue',
-	'tlDigest',
-] as const;
 
 export const widgets = [
 	'profile',
