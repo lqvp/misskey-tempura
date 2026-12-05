@@ -140,6 +140,10 @@ export const paramDef = {
 		enableTurnstile: { type: 'boolean' },
 		turnstileSiteKey: { type: 'string', nullable: true },
 		turnstileSecretKey: { type: 'string', nullable: true },
+		enableCap: { type: 'boolean' },
+		capSiteKey: { type: 'string', nullable: true },
+		capSecretKey: { type: 'string', nullable: true },
+		capInstanceUrl: { type: 'string', nullable: true },
 		enableTestcaptcha: { type: 'boolean' },
 		googleAnalyticsMeasurementId: { type: 'string', nullable: true },
 		sensitiveMediaDetection: { type: 'string', enum: ['none', 'all', 'local', 'remote'] },
@@ -592,6 +596,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.turnstileSecretKey !== undefined) {
 				set.turnstileSecretKey = ps.turnstileSecretKey;
+			}
+
+			if (ps.enableCap !== undefined) {
+				set.enableCap = ps.enableCap;
+			}
+
+			if (ps.capSiteKey !== undefined) {
+				set.capSiteKey = ps.capSiteKey;
+			}
+
+			if (ps.capSecretKey !== undefined) {
+				set.capSecretKey = ps.capSecretKey;
+			}
+
+			if (ps.capInstanceUrl !== undefined) {
+				set.capInstanceUrl = ps.capInstanceUrl;
 			}
 
 			if (ps.enableTestcaptcha !== undefined) {
@@ -1377,9 +1397,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const after = await this.metaService.fetch(true);
 
-			// 接続先 ID 用の非公開鍵は監査ログにも残さない
-			const { serverOpenAIDestinationKey: _beforeKey, ...beforeForLog } = before;
-			const { serverOpenAIDestinationKey: _afterKey, ...afterForLog } = after;
+			// 接続先 ID 用の非公開鍵や CAPTCHA のシークレットキーは監査ログにも残さない
+			const { serverOpenAIDestinationKey: _beforeKey, capSecretKey: _beforeCapSecretKey, ...beforeForLog } = before;
+			const { serverOpenAIDestinationKey: _afterKey, capSecretKey: _afterCapSecretKey, ...afterForLog } = after;
 			this.moderationLogService.log(me, 'updateServerSettings', {
 				before: beforeForLog,
 				after: afterForLog,

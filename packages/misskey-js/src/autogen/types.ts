@@ -6270,6 +6270,9 @@ export type components = {
             recaptchaSiteKey: string | null;
             enableTurnstile: boolean;
             turnstileSiteKey: string | null;
+            enableCap: boolean;
+            capSiteKey: string | null;
+            capInstanceUrl: string | null;
             enableTestcaptcha: boolean;
             googleAnalyticsMeasurementId: string | null;
             swPublickey: string | null;
@@ -6414,6 +6417,7 @@ export type components = {
                 hcaptcha: boolean;
                 turnstile: boolean;
                 recaptcha: boolean;
+                cap: boolean;
                 objectStorage: boolean;
                 serviceWorker: boolean;
                 /** @default true */
@@ -8376,7 +8380,7 @@ export interface operations {
                 content: {
                     'application/json': {
                         /** @enum {string} */
-                        provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'testcaptcha';
+                        provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'cap' | 'testcaptcha';
                         hcaptcha: {
                             siteKey: string | null;
                             secretKey: string | null;
@@ -8393,6 +8397,11 @@ export interface operations {
                         turnstile: {
                             siteKey: string | null;
                             secretKey: string | null;
+                        };
+                        cap: {
+                            siteKey: string | null;
+                            secretKey: string | null;
+                            instanceUrl: string | null;
                         };
                     };
                 };
@@ -8449,7 +8458,7 @@ export interface operations {
             content: {
                 'application/json': {
                     /** @enum {string} */
-                    provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'testcaptcha';
+                    provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'cap' | 'testcaptcha';
                     captchaResult?: string | null;
                     sitekey?: string | null;
                     secret?: string | null;
@@ -11840,6 +11849,9 @@ export interface operations {
                         recaptchaSiteKey: string | null;
                         enableTurnstile: boolean;
                         turnstileSiteKey: string | null;
+                        enableCap: boolean;
+                        capSiteKey: string | null;
+                        capInstanceUrl: string | null;
                         enableTestcaptcha: boolean;
                         googleAnalyticsMeasurementId: string | null;
                         swPublickey: string | null;
@@ -11869,6 +11881,7 @@ export interface operations {
                         mcaptchaSecretKey: string | null;
                         recaptchaSecretKey: string | null;
                         turnstileSecretKey: string | null;
+                        capSecretKey: string | null;
                         /** @enum {string} */
                         sensitiveMediaDetection: 'none' | 'all' | 'local' | 'remote';
                         /** @enum {string} */
@@ -15781,6 +15794,10 @@ export interface operations {
                     enableTurnstile?: boolean;
                     turnstileSiteKey?: string | null;
                     turnstileSecretKey?: string | null;
+                    enableCap?: boolean;
+                    capSiteKey?: string | null;
+                    capSecretKey?: string | null;
+                    capInstanceUrl?: string | null;
                     enableTestcaptcha?: boolean;
                     googleAnalyticsMeasurementId?: string | null;
                     /** @enum {string} */
@@ -22819,6 +22836,7 @@ export interface operations {
                     'g-recaptcha-response'?: string | null;
                     'cf-turnstile-response'?: string | null;
                     'm-captcha-response'?: string | null;
+                    'cap-response'?: string | null;
                     'testcaptcha-response'?: string | null;
                 };
             };

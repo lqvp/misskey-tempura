@@ -3848,6 +3848,7 @@ type SigninFlowRequest = {
     'g-recaptcha-response'?: string | null;
     'turnstile-response'?: string | null;
     'm-captcha-response'?: string | null;
+    'cap-response'?: string | null;
     'testcaptcha-response'?: string | null;
 };
 
@@ -3914,6 +3915,7 @@ type SignupRequest = {
     'g-recaptcha-response'?: string | null;
     'turnstile-response'?: string | null;
     'm-captcha-response'?: string | null;
+    'cap-response'?: string | null;
     'testcaptcha-response'?: string | null;
 };
 

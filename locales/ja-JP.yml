@@ -450,6 +450,11 @@ turnstile: "Turnstile"
 enableTurnstile: "Turnstileを有効にする"
 turnstileSiteKey: "サイトキー"
 turnstileSecretKey: "シークレットキー"
+cap: "Cap"
+enableCap: "Capを有効にする"
+capSiteKey: "サイトキー"
+capSecretKey: "シークレットキー"
+capInstanceUrl: "CapサーバーのURL"
 avoidMultiCaptchaConfirm: "複数のCaptchaを使用すると干渉を起こす可能性があります。他のCaptchaを無効にしますか？キャンセルして複数のCaptchaを有効化したままにすることも可能です。"
 antennas: "アンテナ"
 manageAntennas: "アンテナの管理"
@@ -3763,6 +3768,7 @@ _remoteLookupErrors:
 _captcha:
   verify: "CAPTCHAを通過してください"
   testSiteKeyMessage: "サイトキーとシークレットキーにテスト用の値を入力することでプレビューを確認できます。\n詳細は下記ページをご確認ください。"
+  capAssetServerMessage: "Capサーバーで Widget files を有効にし、サイトキーとシークレットキーを入力してください。"
   _error:
     _requestFailed:
       title: "CAPTCHAのリクエストに失敗しました"
