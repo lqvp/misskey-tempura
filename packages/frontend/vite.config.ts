@@ -56,12 +56,12 @@ function getBundleVisualizerPlugin(): PluginOption[] {
  * 検索インデックスの生成設定
  */
 export const searchIndexes = [{
-	targetFilePaths: ['src/pages/settings/*.vue', 'src/pages/settings/tempura-settings/*.vue'],
+	targetFilePaths: ['src/pages/settings/*.vue', '../tempura/frontend/pages/settings/tempura-settings/*.vue'],
 	mainVirtualModule: 'search-index:settings',
 	modulesToHmrOnUpdate: ['src/pages/settings/index.vue'],
 	verbose: process.env.FRONTEND_SEARCH_INDEX_VERBOSE === 'true',
 }, {
-	targetFilePaths: ['src/pages/admin/*.vue', 'src/pages/admin/tempura/categories/*.vue'],
+	targetFilePaths: ['src/pages/admin/*.vue', '../tempura/frontend/pages/admin/*.vue', '../tempura/frontend/pages/admin/tempura/categories/*.vue'],
 	mainVirtualModule: 'search-index:admin',
 	modulesToHmrOnUpdate: ['src/pages/admin/index.vue'],
 	verbose: process.env.FRONTEND_SEARCH_INDEX_VERBOSE === 'true',
