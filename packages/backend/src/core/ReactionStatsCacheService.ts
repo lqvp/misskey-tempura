@@ -60,7 +60,7 @@ export class ReactionStatsCacheService implements OnApplicationShutdown {
 			.addSelect('COUNT(*) OVER ()', 'uniqueCount')
 			.groupBy(normalizedReaction)
 			.orderBy('count', 'DESC')
-			.addOrderBy('reaction', 'ASC');
+			.addOrderBy(normalizedReaction, 'ASC');
 
 		if (userId != null) {
 			itemsQuery.where('nr.userId = :userId', { userId });
