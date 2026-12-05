@@ -14506,6 +14506,24 @@ export interface Locale extends ILocale {
      * デフォルトのプリセット
      */
     "defaultPreset": string;
+    "_driveImageEditor": {
+        /**
+         * 編集結果は新しいファイルとして保存されます
+         */
+        "saveAsCopy": string;
+        /**
+         * 画像の読み込みに失敗しました
+         */
+        "failedToLoadImage": string;
+        /**
+         * 画像の編集に失敗しました
+         */
+        "failedToEditImage": string;
+        /**
+         * 編集した画像の保存に失敗しました
+         */
+        "failedToSaveImage": string;
+    };
     "_watermarkEditor": {
         /**
          * 画像にクレジット情報などのウォーターマークを追加できます。

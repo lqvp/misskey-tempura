@@ -11,7 +11,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { createTemp } from '@/misc/create-temp.js';
 import { acquireDistributedLock } from '@/misc/distributed-lock.js';
-import type { MultipartUploadsRepository } from '@/models/_.js';
+import { MiMeta, type MultipartUploadsRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import { DriveService } from '@/core/DriveService.js';
@@ -81,6 +81,9 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		@Inject(DI.multipartUploadsRepository)
 		private multipartUploadsRepository: MultipartUploadsRepository,
 
@@ -203,8 +206,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					folderId: multipartUpload.folderId,
 					force: multipartUpload.force,
 					sensitive: multipartUpload.isSensitive,
-					requestIp: ip,
-					requestHeaders: headers,
+					requestIp: this.serverSettings.enableIpLogging ? ip : null,
+					requestHeaders: this.serverSettings.enableIpLogging ? headers : null,
 				});
 
 				// Delete the multipart upload record

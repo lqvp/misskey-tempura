@@ -76,7 +76,7 @@ describe('uploader image preprocessing', () => {
 		expect(mocks.resize).toHaveBeenCalledWith(file, expect.objectContaining({ maxWidth: 2000, mimeType: 'image/webp' }));
 		expect(item.compressedSize).toBe(5);
 		expect(item.suffix).toBe('.webp');
-		expect(mocks.close).toHaveBeenCalled();
+		expect(mocks.close).not.toHaveBeenCalled();
 	});
 
 	test('skips animation detection and resizing when compression is disabled', async () => {
@@ -100,7 +100,7 @@ describe('uploader image preprocessing', () => {
 		const { file, item } = await addImage();
 		expect(log).toHaveBeenCalledWith('Failed to resize image', error);
 		expect(item.preprocessedFile).toBe(file);
-		expect(mocks.close).toHaveBeenCalled();
+		expect(mocks.close).not.toHaveBeenCalled();
 	});
 
 	test('waits for preprocessing before uploading the processed file', async () => {
