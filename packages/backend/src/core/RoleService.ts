@@ -493,10 +493,23 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 		const roles = await this.getUserRoles(userId);
 
-		function calc<T extends keyof RolePolicies>(name: T, aggregate: (values: RolePolicies[T][]) => RolePolicies[T]) {
+		function calc<T extends keyof RolePolicies>(name: T, aggregate: (values: RolePolicies[T][]) => RolePolicies[T], ignoreMissingPolicies = false) {
 			if (roles.length === 0) return aggregate([basePolicies[name]]);
 
-			const policies = roles.map(role => role.policies[name] ?? { priority: 0, useDefault: true });
+			type Policy = {
+				useDefault: boolean;
+				priority: number;
+				value: RolePolicies[T];
+			};
+			const policyEntries = roles.map(role => role.policies[name] as Policy | undefined);
+			let policies: Policy[];
+			if (ignoreMissingPolicies) {
+				const explicitPolicies = policyEntries.filter((policy): policy is Policy => policy != null);
+				if (explicitPolicies.length === 0) return aggregate([basePolicies[name]]);
+				policies = explicitPolicies;
+			} else {
+				policies = policyEntries.map(policy => policy ?? { priority: 0, useDefault: true, value: basePolicies[name] });
+			}
 
 			const p2 = policies.filter(policy => policy.priority === 2);
 			if (p2.length > 0) return aggregate(p2.map(policy => policy.useDefault ? basePolicies[name] : policy.value));
@@ -518,10 +531,10 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return {
 			gtlAvailable: calc('gtlAvailable', vs => vs.some(v => v === true)),
 			ltlAvailable: calc('ltlAvailable', vs => vs.some(v => v === true)),
-			canCreateNote: calc('canCreateNote', vs => vs.some(v => v === true)),
+			canCreateNote: calc('canCreateNote', vs => vs.some(v => v === true), true),
 			canPublicNote: calc('canPublicNote', vs => vs.some(v => v === true)),
 			canHomeNote: calc('canHomeNote', vs => vs.some(v => v === true)),
-			canFollow: calc('canFollow', vs => vs.some(v => v === true)),
+			canFollow: calc('canFollow', vs => vs.some(v => v === true), true),
 			mentionLimit: calc('mentionLimit', vs => Math.max(...vs)),
 			canInvite: calc('canInvite', vs => vs.some(v => v === true)),
 			inviteLimit: calc('inviteLimit', vs => Math.max(...vs)),

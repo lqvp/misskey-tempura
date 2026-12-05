@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { beforeAll, describe, test } from 'vitest';
-import { api, castAsError, role, signup } from '../utils.js';
+import { api, castAsError, randomString, role, signup } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('follow role policies', () => {
@@ -61,6 +61,47 @@ describe('follow role policies', () => {
 		assert.strictEqual(allowed.status, 200);
 
 		await api('admin/roles/delete', { roleId: createdRole.id }, root);
+	});
+
+	test('canFollow が無効な場合、コミュニティロールで制限を無効化できない', async () => {
+		const user = await signup();
+		const followee = await signup();
+		const restrictiveRole = await role(root, { name: `canFollowFalseCommunity${randomString()}` }, {
+			canFollow: { useDefault: false, priority: 0, value: false },
+		});
+		assert.ok(restrictiveRole.id);
+
+		const assign = await api('admin/roles/assign', { userId: user.id, roleId: restrictiveRole.id }, root);
+		assert.strictEqual(assign.status, 204);
+		await waitForPolicies(user, p => p.canFollow === false);
+
+		const community = await api('roles/add', {
+			name: 'community bypass test',
+			description: '',
+			color: null,
+			iconUrl: null,
+			isPublic: true,
+		}, user);
+		assert.strictEqual(community.status, 200);
+		const communityRole = community.body as { id: string };
+
+		let meAfterAssign: Record<string, any> | null = null;
+		for (let i = 0; i < 100; i++) {
+			const me = await api('i', {}, user);
+			if (me.status === 200 && (me.body as any).communityRoles?.some((role: { id: string }) => role.id === communityRole.id)) {
+				meAfterAssign = me.body as Record<string, any>;
+				break;
+			}
+			await new Promise(x => setTimeout(x, 10));
+		}
+		assert.ok(meAfterAssign, 'timed out waiting for community role assignment');
+		assert.strictEqual((meAfterAssign as any).policies.canFollow, false);
+
+		const denied = await api('following/create', { userId: followee.id }, user);
+		assert.strictEqual(denied.status, 403);
+
+		await api('admin/roles/delete', { roleId: communityRole.id }, root);
+		await api('admin/roles/delete', { roleId: restrictiveRole.id }, root);
 	});
 
 	test('root は canFollow を持たなくてもフォローできる', async () => {
