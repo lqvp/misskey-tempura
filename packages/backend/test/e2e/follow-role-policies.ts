@@ -104,6 +104,36 @@ describe('follow role policies', () => {
 		await api('admin/roles/delete', { roleId: restrictiveRole.id }, root);
 	});
 
+	test('自動フォローバックが権限で失敗しても元のフォローは成功する', async () => {
+		const follower = await signup();
+		const followee = await signup();
+
+		const update = await api('i/update', { autoFollowBack: true }, followee);
+		assert.strictEqual(update.status, 200);
+
+		const restrictiveRole = await role(root, { name: `autoFollowBackCanFollowFalse${randomString()}` }, {
+			canFollow: { useDefault: false, priority: 0, value: false },
+		});
+		assert.ok(restrictiveRole.id);
+
+		const assign = await api('admin/roles/assign', { userId: followee.id, roleId: restrictiveRole.id }, root);
+		assert.strictEqual(assign.status, 204);
+		await waitForPolicies(followee, p => p.canFollow === false);
+
+		const follow = await api('following/create', { userId: followee.id }, follower);
+		assert.strictEqual(follow.status, 200);
+
+		const relation = await api('users/relation', { userId: followee.id }, follower);
+		assert.strictEqual(relation.status, 200);
+		assert.strictEqual((relation.body as any)[0].isFollowing, true);
+
+		const reverseRelation = await api('users/relation', { userId: follower.id }, followee);
+		assert.strictEqual(reverseRelation.status, 200);
+		assert.strictEqual((reverseRelation.body as any)[0].isFollowing, false);
+
+		await api('admin/roles/delete', { roleId: restrictiveRole.id }, root);
+	});
+
 	test('root は canFollow を持たなくてもフォローできる', async () => {
 		const followee = await signup({ username: 'root_follow_target' });
 		const createdRole = await role(root, { name: 'rootCanFollowFalse' }, {

@@ -418,8 +418,12 @@ export class UserFollowingService implements OnModuleInit {
 				});
 
 				if (!alreadyFollowing) {
-					// フォローバックを実行
-					await this.follow(followee, follower, { silent: true });
+					// フォローバックは副次的な処理なので、失敗しても元のフォローは成功として扱う
+					try {
+						await this.follow(followee, follower, { silent: true });
+					} catch (err) {
+						logger.warn(`Auto follow back failed. ${followee.id} => ${follower.id}`, { err });
+					}
 				}
 			}
 		}
