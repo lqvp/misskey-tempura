@@ -3870,6 +3870,11 @@ _userLists:
 
 watermark: "ウォーターマーク"
 defaultPreset: "デフォルトのプリセット"
+_driveImageEditor:
+  saveAsCopy: "編集結果は新しいファイルとして保存されます"
+  failedToLoadImage: "画像の読み込みに失敗しました"
+  failedToEditImage: "画像の編集に失敗しました"
+  failedToSaveImage: "編集した画像の保存に失敗しました"
 _watermarkEditor:
   tip: "画像にクレジット情報などのウォーターマークを追加できます。"
   quitWithoutSaveConfirm: "保存せずに終了しますか？"
