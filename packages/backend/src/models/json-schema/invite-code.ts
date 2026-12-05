@@ -58,5 +58,13 @@ export const packedInviteCodeSchema = {
 			type: 'string',
 			optional: false, nullable: true,
 		},
+		roleIds: {
+			type: 'array',
+			optional: false, nullable: false,
+			items: {
+				type: 'string',
+				format: 'id',
+			},
+		},
 	},
 } as const;

@@ -30,6 +30,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInput v-model="createCount" type="number" :min="1">
 						<template #label>{{ i18n.ts.createCount }}</template>
 					</MkInput>
+					<div>
+						<div :class="$style.rolesLabel">{{ i18n.ts.inviteAssignRoles }}<span class="_beta">{{ i18n.ts.optional }}</span></div>
+						<MkSignupRolesSelect v-model="createRoleIds"/>
+						<div :class="$style.rolesCaption">{{ i18n.ts.inviteAssignRolesDescription }}</div>
+					</div>
 					<MkButton primary rounded @click="createWithOptions">{{ i18n.ts.create }}</MkButton>
 				</div>
 			</MkFolder>
@@ -67,6 +72,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkInviteCode from '@/components/MkInviteCode.vue';
+import MkSignupRolesSelect from '@/components/MkSignupRolesSelect.vue';
 import { definePage } from '@/page.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 import { Paginator } from '@/utility/paginator.js';
@@ -111,6 +117,7 @@ const createCount = ref(1);
 const skipEmailAuth = ref(false);
 const skipApproval = ref(false);
 const description = ref('');
+const createRoleIds = ref<string[]>([]);
 
 async function createWithOptions() {
 	const options = {
@@ -119,6 +126,7 @@ async function createWithOptions() {
 		skipEmailAuth: skipEmailAuth.value,
 		skipApproval: skipApproval.value,
 		description: description.value,
+		roleIds: createRoleIds.value,
 	};
 
 	const tickets = await misskeyApi('admin/invite/create', options);
@@ -153,5 +161,16 @@ definePage(() => ({
 
 .input {
 	flex: 1;
+}
+
+.rolesLabel {
+	font-size: 0.85em;
+	padding: 0 0 8px 0;
+}
+
+.rolesCaption {
+	font-size: 0.8em;
+	opacity: 0.7;
+	padding-top: 4px;
 }
 </style>

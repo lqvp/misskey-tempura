@@ -119,7 +119,7 @@ describe('SignupApiService', () => {
 		return { status, res, error };
 	}
 
-	async function createTicket(options: Partial<Pick<MiRegistrationTicket, 'code' | 'skipEmailAuth' | 'skipApproval' | 'expiresAt'>> = {}) {
+	async function createTicket(options: Partial<Pick<MiRegistrationTicket, 'code' | 'skipEmailAuth' | 'skipApproval' | 'expiresAt' | 'roleIds'>> = {}) {
 		ticketCounter += 1;
 		return await registrationTicketsRepository.insertOne({
 			id: idService.gen(),
@@ -129,6 +129,19 @@ describe('SignupApiService', () => {
 			skipEmailAuth: options.skipEmailAuth ?? false,
 			skipApproval: options.skipApproval ?? false,
 			description: null,
+			roleIds: options.roleIds ?? [],
+		});
+	}
+
+	async function createRole(name: string) {
+		return await rolesRepository.insertOne({
+			id: idService.gen(),
+			updatedAt: new Date(),
+			lastUsedAt: new Date(),
+			name,
+			description: '',
+			target: 'manual',
+			permissionGroup: 'Community',
 		});
 	}
 
@@ -213,6 +226,7 @@ describe('SignupApiService', () => {
 		meta.disableRegistration = false;
 		meta.secondsPerSignup = 0;
 		meta.fixedInviteCode = null;
+		meta.fixedInviteCodeRoleIds = [];
 		meta.signupPassphrase = null;
 		meta.enableLoginRiskDetection = false;
 		meta.preservedUsernames = [];
@@ -463,5 +477,87 @@ describe('SignupApiService', () => {
 
 		await signupSlotService.releaseIfMine(token!);
 		expect(await redis.get('signup:lastSignupAt')).toBeNull();
+	});
+
+	test('ロール紐付き招待コードで即時登録するとロールが付与される', async () => {
+		const role = await createRole('invite-role-immediate');
+		const ticket = await createTicket({ roleIds: [role.id] });
+		const username = nextUsername();
+
+		const result = await callSignup({ username, password: 'test', invitationCode: ticket.code });
+
+		expect(result.error).toBeUndefined();
+		expect(result.status).toBe(200);
+		const account = await findUser(username);
+		const assignment = await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id });
+		expect(assignment).not.toBeNull();
+	});
+
+	test('ロール紐付き固定招待コードで登録するとロールが付与される', async () => {
+		const role = await createRole('invite-role-fixed');
+		meta.fixedInviteCode = 'fixed-secret-role';
+		meta.fixedInviteCodeRoleIds = [role.id];
+		const username = nextUsername();
+
+		const result = await callSignup({ username, password: 'test', invitationCode: 'fixed-secret-role' });
+
+		expect(result.error).toBeUndefined();
+		expect(result.status).toBe(200);
+		const account = await findUser(username);
+		expect(await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id })).not.toBeNull();
+	});
+
+	test('合言葉での登録ではロールが付与されない', async () => {
+		const role = await createRole('invite-role-passphrase');
+		meta.signupPassphrase = 'Himitsu Kotoba';
+		meta.fixedInviteCodeRoleIds = [role.id];
+		const username = nextUsername();
+
+		const result = await callSignup({ username, password: 'test', invitationCode: 'himitsu kotoba' });
+
+		expect(result.error).toBeUndefined();
+		expect(result.status).toBe(200);
+		const account = await findUser(username);
+		expect(await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id })).toBeNull();
+	});
+
+	test('メール認証待ち経由でもロールが本登録時に付与される', async () => {
+		meta.emailRequiredForSignup = true;
+		const role = await createRole('invite-role-pending');
+		const ticket = await createTicket({ roleIds: [role.id] });
+		const username = nextUsername();
+		const emailAddress = `${username}@example.com`;
+
+		const pendingResult = await callSignup({ username, password: 'test', emailAddress, invitationCode: ticket.code });
+		expect(pendingResult.status).toBe(204);
+		expect(await findUser(username)).toBeNull();
+		const pending = await userPendingsRepository.findOneByOrFail({ username });
+		expect(pending.roleIds).toEqual([role.id]);
+
+		const completed = await callSignupPending({ code: pending.code });
+
+		expect(completed.error).toBeUndefined();
+		const account = await findUser(username);
+		expect(await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id })).not.toBeNull();
+	});
+
+	test('承認待ち経由でもロールがアカウント作成時に付与される', async () => {
+		meta.approvalRequiredForSignup = true;
+		const role = await createRole('invite-role-approval');
+		const ticket = await createTicket({ roleIds: [role.id] });
+		const username = nextUsername();
+
+		const result = await callSignup({
+			username,
+			password: 'test',
+			reason: 'please approve',
+			emailAddress: `${username}@example.com`,
+			invitationCode: ticket.code,
+		});
+
+		expect(result.error).toBeUndefined();
+		const account = await findUser(username);
+		expect(account?.approved).toBe(false);
+		expect(await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id })).not.toBeNull();
 	});
 });
