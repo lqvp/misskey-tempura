@@ -41,6 +41,7 @@ export type RelationshipJobData = {
 	silent?: boolean;
 	requestId?: string;
 	withReplies?: boolean;
+	skipRoleCheck?: boolean;
 };
 
 export type DbJobData<T extends keyof DbJobMap> = DbJobMap[T];

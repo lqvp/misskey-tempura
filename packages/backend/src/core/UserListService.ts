@@ -107,7 +107,7 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 		// このインスタンス内にこのリモートユーザーをフォローしているユーザーがいなくても投稿を受け取るためにダミーのユーザーがフォローしたということにする
 		if (this.userEntityService.isRemoteUser(target) && await this.systemAccountService.shouldProxyFollow(target)) {
 			const proxy = await this.systemAccountService.fetch('proxy');
-			this.queueService.createFollowJob([{ from: { id: proxy.id }, to: { id: target.id } }]);
+			this.queueService.createFollowJob([{ from: { id: proxy.id }, to: { id: target.id }, skipRoleCheck: true }]);
 		}
 	}
 
@@ -237,7 +237,7 @@ export class UserListService implements OnApplicationShutdown, OnModuleInit {
 				if (!this.userEntityService.isRemoteUser(dst)) return;
 				if (!await this.systemAccountService.shouldProxyFollow(dst)) return;
 				const proxy = await this.systemAccountService.fetch('proxy');
-				await this.queueService.createFollowJob([{ from: { id: proxy.id }, to: { id: dst.id } }]);
+				await this.queueService.createFollowJob([{ from: { id: proxy.id }, to: { id: dst.id }, skipRoleCheck: true }]);
 			})(),
 		]);
 		for (const result of results) {

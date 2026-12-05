@@ -65,6 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkInfo v-if="!store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
 		<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
 	</MkInfo>
+	<MkInfo v-if="!canCreateNote" warn>{{ i18n.ts.noteCreationNotAllowed }}</MkInfo>
 	<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
 		<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
 			<template #x>
@@ -335,7 +336,11 @@ const cwTextLength = computed((): number => {
 
 const maxCwTextLength = 100;
 
-const canPost = computed((): boolean => {
+const canCreateNote = computed((): boolean => {
+	return ($i.isAdmin ?? false) || $i.policies.canCreateNote;
+});
+
+const hasPostableContent = computed((): boolean => {
 	return !props.mock && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		isScheduledNoteDeleteValid.value &&
 		(
@@ -355,9 +360,13 @@ const canPost = computed((): boolean => {
 		(!poll.value || poll.value.choices.length >= 2);
 });
 
+const canPost = computed((): boolean => {
+	return canCreateNote.value && hasPostableContent.value;
+});
+
 // cannot save pure renote as draft
 const canSaveAsServerDraft = computed((): boolean => {
-	return canPost.value && (textLength.value > 0 || files.value.length > 0 || poll.value != null);
+	return hasPostableContent.value && (textLength.value > 0 || files.value.length > 0 || poll.value != null);
 });
 
 const withHashtags = store.model('postFormWithHashtags');

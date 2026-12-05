@@ -195,7 +195,7 @@ export class SignupService {
 			];
 
 			await Promise.allSettled(userIdsToFollow.map(async userId => {
-				await this.userFollowingService.follow(account, { id: userId });
+				await this.userFollowingService.follow(account, { id: userId }, { skipRoleCheck: true });
 			}));
 		}
 		//#endregion

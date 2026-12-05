@@ -155,6 +155,7 @@ export class AccountMoveService {
 			.map(following => ({
 				from: { id: following.followerId },
 				to: { id: dst.id },
+				skipRoleCheck: true,
 			})) as RelationshipJobData[];
 
 		// Decrease following count instead of unfollowing.

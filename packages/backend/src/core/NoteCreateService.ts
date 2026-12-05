@@ -501,13 +501,20 @@ export class NoteCreateService implements OnApplicationShutdown {
 		isBot: MiUser['isBot'];
 		isCat: MiUser['isCat'];
 	}, data: Option, silent = false): Promise<MiNote> {
-		let userPolicies: RolePolicies | null = null;
+		const userPolicies: RolePolicies = await this.roleService.getUserPolicies(user.id);
+		let administrator: boolean | null = null;
+		const isAdministrator = async () => administrator ??= await this.roleService.isAdministrator(user);
+
+		// ノート作成自体の制限はローカルユーザーにだけ適用する。
+		// リモートユーザーの inbound Create もこの service を通るため、host を見て除外する。
+		if (user.host == null && !userPolicies.canCreateNote && !(await isAdministrator())) {
+			throw new IdentifiableError('9a979520-c9df-4660-a82d-0945bd82e542', 'You are not allowed to create notes.');
+		}
 
 		// isScheduledForPrivate は make-private 系エンドポイントと同じく canUseMakePrivate で制限する
 		// (requiredRolePolicy と同様に root / Admin は許可する)
 		if (data.isScheduledForPrivate) {
-			userPolicies = await this.roleService.getUserPolicies(user.id);
-			if (!userPolicies.canUseMakePrivate && !(await this.roleService.isAdministrator(user))) {
+			if (!userPolicies.canUseMakePrivate && !(await isAdministrator())) {
 				throw new IdentifiableError('7b1e4c9a-3f6d-4a2b-8c5e-9d0f1a2b3c4d', 'You are not allowed to make notes private.');
 			}
 		}
@@ -541,7 +548,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 		const containsSensitiveWords = isVisibilityPolicyTarget(data.visibility, data.channel != null)
 			&& sensitiveWords.length > 0
 			&& this.utilityService.isKeyWordIncluded([sensitiveWordsTarget, ...extractUrlsForKeyWordCheck(sensitiveWordsTarget)].join('\n'), sensitiveWords);
-		const policies = userPolicies ?? await this.roleService.getUserPolicies(user.id);
+		const policies = userPolicies;
 
 		const hasProhibitedWords = this.checkProhibitedWordsContain({
 			cw: data.cw,
