@@ -261,7 +261,14 @@ export async function getAccountMenu(opts: {
 				active: opts.active != null ? opts.active === id : false,
 				action: async () => {
 					if (callback) {
-						callback(account);
+						if (token != null) {
+							fetchAccount(token, id).then(freshAccount => {
+								store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + id]: freshAccount });
+								callback(freshAccount);
+							});
+						} else {
+							callback(account);
+						}
 					} else {
 						switchAccount(host, id);
 					}
