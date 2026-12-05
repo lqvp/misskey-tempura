@@ -36,6 +36,7 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { RateLimiterService } from './RateLimiterService.js';
 import { SigninService, describeLoginLocation, formatSigninHeaders, sanitizeSigninHeaders } from './SigninService.js';
 import { LoginChallengeService } from './LoginChallengeService.js';
+import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.js';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -79,6 +80,8 @@ export class SigninApiService {
 		private metaService: MetaService,
 		private notificationService: NotificationService,
 		private loginRiskService: LoginRiskService,
+
+		private signupRoleAssignmentService: SignupRoleAssignmentService,
 		private loginChallengeService: LoginChallengeService,
 		private globalEventService: GlobalEventService,
 	) {
@@ -366,7 +369,11 @@ export class SigninApiService {
 			}
 
 			if (same) {
-				if (!instance.approvalRequiredForSignup && !user.approved) this.usersRepository.update(user.id, { approved: true });
+				if (!instance.approvalRequiredForSignup && !user.approved) {
+					this.usersRepository.update(user.id, { approved: true });
+					// 承認制が後から無効化された場合の自動承認でも、保留ロールを付与する
+					this.signupRoleAssignmentService.assignPendingApprovalRoles(user.id).catch(() => {});
+				}
 				return await finishSignin(false);
 			} else {
 				return await fail(403, {
@@ -390,7 +397,11 @@ export class SigninApiService {
 				});
 			}
 
-			if (!instance.approvalRequiredForSignup && !user.approved) this.usersRepository.update(user.id, { approved: true });
+			if (!instance.approvalRequiredForSignup && !user.approved) {
+					this.usersRepository.update(user.id, { approved: true });
+					// 承認制が後から無効化された場合の自動承認でも、保留ロールを付与する
+					this.signupRoleAssignmentService.assignPendingApprovalRoles(user.id).catch(() => {});
+				}
 
 			return await finishSignin(true);
 		} else if (body.credential) {
@@ -403,7 +414,11 @@ export class SigninApiService {
 			const authorized = await this.webAuthnService.verifyAuthentication(user.id, body.credential);
 
 			if (authorized) {
-				if (!instance.approvalRequiredForSignup && !user.approved) this.usersRepository.update(user.id, { approved: true });
+				if (!instance.approvalRequiredForSignup && !user.approved) {
+					this.usersRepository.update(user.id, { approved: true });
+					// 承認制が後から無効化された場合の自動承認でも、保留ロールを付与する
+					this.signupRoleAssignmentService.assignPendingApprovalRoles(user.id).catch(() => {});
+				}
 				return await finishSignin(true);
 			} else {
 				return await fail(403, {

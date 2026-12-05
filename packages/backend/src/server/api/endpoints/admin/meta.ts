@@ -875,6 +875,14 @@ export const meta = {
 				type: 'string',
 				optional: false, nullable: true,
 			},
+			fixedInviteCodeRoleIds: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'string',
+					optional: false, nullable: false,
+				},
+			},
 			signupPassphrase: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -1297,6 +1305,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				customFsTotal: instance.customFsTotal,
 				secondsPerSignup: instance.secondsPerSignup,
 				fixedInviteCode: instance.fixedInviteCode,
+				fixedInviteCodeRoleIds: instance.fixedInviteCodeRoleIds,
 				signupPassphrase: instance.signupPassphrase,
 				entranceShowTimeLine: instance.entranceShowTimeLine,
 				entranceShowFeatured: instance.entranceShowFeatured,

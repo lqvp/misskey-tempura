@@ -5682,6 +5682,7 @@ export type components = {
             skipEmailAuth: boolean;
             skipApproval: boolean;
             description: string | null;
+            roleIds: string[];
         };
         Page: {
             /**
@@ -11027,6 +11028,8 @@ export interface operations {
                     /** @default false */
                     skipApproval?: boolean;
                     description?: string | null;
+                    /** @default [] */
+                    roleIds?: string[];
                 };
             };
         };
@@ -12039,6 +12042,7 @@ export interface operations {
                         customFsTotal: number | null;
                         secondsPerSignup: number;
                         fixedInviteCode: string | null;
+                        fixedInviteCodeRoleIds: string[];
                         signupPassphrase: string | null;
                         entranceShowTimeLine: boolean;
                         entranceShowFeatured: boolean;
@@ -15966,6 +15970,7 @@ export interface operations {
                     customFsTotal?: number | null;
                     secondsPerSignup?: number;
                     fixedInviteCode?: string | null;
+                    fixedInviteCodeRoleIds?: string[];
                     signupPassphrase?: string | null;
                     entranceShowTimeLine?: boolean;
                     entranceShowFeatured?: boolean;

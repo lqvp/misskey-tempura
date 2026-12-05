@@ -931,6 +931,10 @@ export interface Locale extends ILocale {
      */
     "selectUser": string;
     /**
+     * ロールを選択
+     */
+    "selectRoles": string;
+    /**
      * 宛先
      */
     "recipient": string;
@@ -5122,6 +5126,18 @@ export interface Locale extends ILocale {
      * 有効期限を設けない
      */
     "noExpirationDate": string;
+    /**
+     * 登録時に付与するロール
+     */
+    "inviteAssignRoles": string;
+    /**
+     * この招待コードで登録したユーザーに、選択したロールを登録完了時に自動で付与します。
+     */
+    "inviteAssignRolesDescription": string;
+    /**
+     * 固定招待コードで登録したユーザーに、選択したロールを登録完了時に自動で付与します。
+     */
+    "fixedInviteCodeAssignRolesDescription": string;
     /**
      * 招待コードが使用された日時
      */

@@ -1147,6 +1147,16 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	public fixedInviteCode: string | null;
 
 	/**
+	 * 固定招待コードで登録したユーザーに自動付与するロールのID一覧。
+	 */
+	@Column('varchar', {
+		length: 128,
+		array: true,
+		default: '{}',
+	})
+	public fixedInviteCodeRoleIds: string[];
+
+	/**
 	 * 登録用の合言葉。利用規約等を読んだかどうかを確認する用途の
 	 * 固定パスフレーズ。NULL のときは無効。
 	 * 比較は normalizeSignupPassphrase() による正規化付き。
