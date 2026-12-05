@@ -16,9 +16,11 @@ export const meta = {
 	tags: ['contact'],
 	requireCredential: false,
 
+	rateLimitMetaKey: 'contactFormLimit',
+
 	limit: {
 		duration: 60 * 60 * 1000, // 1時間
-		max: 3, // この値はApiCallServiceで`contactFormLimit`によって動的に上書きされる
+		max: 3, // rateLimitMetaKey で指定したサーバー設定値によって動的に上書きされる
 	},
 
 	res: {

@@ -5,6 +5,7 @@
 
 import { permissions } from 'misskey-js';
 import type { KeyOf, Schema } from '@/misc/json-schema.js';
+import type { MiMeta } from '@/models/Meta.js';
 
 import * as endpointsObject from '@/server/api/endpoint-list.js';
 
@@ -57,6 +58,8 @@ interface IEndpointMetaBase {
 	 * エンドポイントのリミテーションに関するやつ
 	 * 省略した場合はリミテーションは無いものとして解釈されます。
 	 */
+	readonly rateLimitMetaKey?: keyof MiMeta & string;
+
 	readonly limit?: {
 
 		/**

@@ -450,10 +450,12 @@ export class ApiCallService implements OnApplicationShutdown {
 
 			const limit = Object.assign({}, ep.meta.limit);
 
-			// Contact form dynamic limit support
-			if (ep.name === 'contact-form/submit') {
+			if (ep.meta.rateLimitMetaKey != null) {
 				const meta = await this.metaService.fetch();
-				Object.assign(limit, { max: meta.contactFormLimit });
+				const max = meta[ep.meta.rateLimitMetaKey];
+				if (typeof max === 'number') {
+					Object.assign(limit, { max });
+				}
 			}
 
 			if (limit.key == null) {
