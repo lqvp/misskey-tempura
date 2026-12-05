@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
@@ -31,6 +32,8 @@ export type ServerRecommendedPreferenceCatalogItem = {
 		label: () => string;
 	}[];
 	presetValue?: ServerRecommendedPreferenceValue;
+	validate?: (value: ServerRecommendedPreferenceValue) => boolean;
+	isApplicable?: (value: ServerRecommendedPreferenceValue) => boolean;
 };
 
 type RawServerRecommendedPreference = {
@@ -150,6 +153,7 @@ export const serverRecommendedPreferenceCatalog = [
 		label: () => i18n.ts._llm.useGeminiLLMAPI,
 		caption: () => i18n.ts._llm.useGeminiLLMAPIDescription,
 		presetValue: true,
+		isApplicable: value => value !== true || (instance.serverOpenAIEnabled === true && $i?.policies.canUseGeminiLLMAPI === true),
 	}),
 	defineCatalogItem({
 		key: 'useGeminiWithMedia',
@@ -267,6 +271,7 @@ export const serverRecommendedPreferenceCatalog = [
 			{ value: 'specified', label: () => i18n.ts._visibility.specified },
 			{ value: 'public_non_ltl', label: () => i18n.ts._visibility.public_non_ltl },
 		],
+		isApplicable: value => value !== 'public_non_ltl' || $i?.policies.canPublicNonLtlNote === true,
 	}),
 	defineCatalogItem({
 		key: 'defaultNoteLocalOnly',
@@ -317,6 +322,7 @@ export const serverRecommendedPreferenceCatalog = [
 		key: 'defaultScheduledNoteDeleteTime',
 		control: 'number',
 		label: () => i18n.ts.defaultScheduledNoteDeleteTime,
+		validate: value => typeof value === 'number' && Number.isInteger(value) && value >= 1,
 	}),
 	defineCatalogItem({
 		key: 'disableNoteNyaize',
@@ -348,6 +354,7 @@ export function validateServerRecommendedPreferences(input: unknown): ValidServe
 		if (catalogItem.control === 'number' && typeof item.value !== 'number') continue;
 		if ((catalogItem.control === 'text' || catalogItem.control === 'textarea') && item.value !== null && typeof item.value !== 'string') continue;
 		if (catalogItem.control === 'select' && catalogItem.options != null && !catalogItem.options.some(x => Object.is(x.value, item.value))) continue;
+		if (catalogItem.validate != null && !catalogItem.validate(item.value)) continue;
 		seen.add(item.key);
 		result.push({
 			key: item.key as ServerRecommendedPreferenceKey,
@@ -358,7 +365,8 @@ export function validateServerRecommendedPreferences(input: unknown): ValidServe
 }
 
 export function getServerRecommendedPreferences(): ValidServerRecommendedPreference[] {
-	return validateServerRecommendedPreferences(instance.recommendedClientPreferences);
+	return validateServerRecommendedPreferences(instance.recommendedClientPreferences)
+		.filter(entry => getServerRecommendedPreferenceCatalogItem(entry.key)?.isApplicable?.(entry.value) !== false);
 }
 
 export function getDifferingServerRecommendedPreferences(entries = getServerRecommendedPreferences()): ValidServerRecommendedPreference[] {
@@ -367,7 +375,16 @@ export function getDifferingServerRecommendedPreferences(entries = getServerReco
 
 export function applyServerRecommendedPreferences(entries: readonly ValidServerRecommendedPreference[]): void {
 	for (const entry of entries) {
+		if (getServerRecommendedPreferenceCatalogItem(entry.key)?.isApplicable?.(entry.value) === false) continue;
+		const wasEnabled = entry.key === 'enableEarthquakeWarning' ? prefer.s.enableEarthquakeWarning : null;
 		(prefer.commit as (key: string, value: unknown) => void)(entry.key, deepClone(entry.value));
+		if (entry.key === 'enableEarthquakeWarning' && entry.value === true && wasEnabled !== true) {
+			void import('@/utility/tempura-script/earthquake-warning.js')
+				.then(({ initEarthquakeWarning }) => initEarthquakeWarning())
+				.catch((error: unknown) => {
+					console.error('Failed to load the earthquake warning module', error);
+				});
+		}
 	}
 }
 

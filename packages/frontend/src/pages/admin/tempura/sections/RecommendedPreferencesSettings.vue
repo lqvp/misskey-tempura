@@ -51,6 +51,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:modelValue="typeof entry.value === 'number' ? entry.value : null"
 				type="number"
 				:nullableNumber="true"
+				:min="1"
+				:step="1"
 				@update:modelValue="entry.value = $event"
 			/>
 			<MkTextarea
