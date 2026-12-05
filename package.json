@@ -20,6 +20,7 @@
 		"packages/misskey-js/generator",
 		"packages/misskey-reversi",
 		"packages/misskey-bubble-game",
+		"packages/tempura",
 		"packages-private/*"
 	],
 	"private": true,

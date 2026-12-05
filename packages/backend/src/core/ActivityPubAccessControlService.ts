@@ -18,7 +18,7 @@ import type { MiUserPublickey } from '@/models/UserPublickey.js';
 import { bindThis } from '@/decorators.js';
 import type Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { createDeliveryTargetPolicy, normalizeDeliveryTargetHost, normalizeDeliveryTargetHostname, normalizeDeliveryTargetHostFromUrl } from '@/misc/delivery-targets.js';
+import { createDeliveryTargetPolicy, normalizeDeliveryTargetHost, normalizeDeliveryTargetHostname, normalizeDeliveryTargetHostFromUrl } from '@tempura/shared/delivery-targets.js';
 import type { MiNote } from '@/models/Note.js';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 

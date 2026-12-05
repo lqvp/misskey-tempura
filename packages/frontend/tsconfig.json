@@ -25,7 +25,8 @@
 		"skipLibCheck": true,
 		"paths": {
 			"@/*": ["./src/*"],
-			"@@/*": ["../frontend-shared/*"]
+			"@@/*": ["../frontend-shared/*"],
+			"@tempura/*": ["../tempura/*"]
 		},
 		"typeRoots": [
 			"./@types",
@@ -49,6 +50,9 @@
 	"include": [
 		"./src/**/*.ts",
 		"./src/**/*.vue",
+		"../tempura/frontend/**/*.ts",
+		"../tempura/frontend/**/*.vue",
+		"../tempura/shared/**/*.ts",
 		"./test/**/*.ts",
 		"./test/**/*.vue",
 		"./@types/**/*.ts"

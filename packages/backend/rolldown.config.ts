@@ -9,8 +9,8 @@ export default defineConfig((args) => {
 	const isWatchMode = args.watch != null && args.watch !== 'false';
 	const isE2E = args.e2e != null && args.e2e !== 'false';
 
-	// 外部モジュールの判定に使う正規表現。`@/` で始まるものは内部モジュールとみなす
-	const allExternalModulesRegex = /^(?!@\/|\0)[^.\/](?!:[\/\\])/;
+	// 外部モジュールの判定に使う正規表現。`@/` / `@tempura/` で始まるものは内部モジュールとみなす
+	const allExternalModulesRegex = /^(?!@\/|@tempura\/|\0)[^.\/](?!:[\/\\])/;
 
 	// 通常のビルド時にexternalとするモジュール
 	const externalModules: ExternalOption = [
@@ -103,7 +103,7 @@ export default defineConfig((args) => {
 				format: 'esm',
 			},
 			watch: {
-				include: ['src/**/*.{ts,js,mjs,cjs,tsx,json}'],
+				include: ['src/**/*.{ts,js,mjs,cjs,tsx,json}', '../tempura/**/*.{ts,js,mjs,cjs,tsx,json}'],
 				clearScreen: false,
 			},
 			experimental: {

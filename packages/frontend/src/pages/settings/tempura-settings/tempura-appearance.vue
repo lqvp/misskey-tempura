@@ -122,7 +122,7 @@ import MkInput from '@/components/MkInput.vue';
 import { prefer } from '@/preferences.js';
 import { PREF_DEF } from '@/preferences/def.js';
 import { i18n } from '@/i18n.js';
-import { fontList } from '@/utility/font';
+import { fontList } from '@tempura/frontend/features/appearance/font.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
 import MkColorInput from '@/components/MkColorInput.vue';
 import MkButton from '@/components/MkButton.vue';

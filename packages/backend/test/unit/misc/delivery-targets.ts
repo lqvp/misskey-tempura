@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { createDeliveryTargetPolicy, normalizeDeliveryTargetHost, normalizeDeliveryTargetHostFromUrl, normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
+import { createDeliveryTargetPolicy, normalizeDeliveryTargetHost, normalizeDeliveryTargetHostFromUrl, normalizeDeliveryTargets } from '@tempura/shared/delivery-targets.js';
 
 describe('normalizeDeliveryTargetHost', () => {
 	test('空白を取り除き大文字小文字をそろえる', () => {

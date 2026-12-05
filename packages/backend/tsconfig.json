@@ -25,9 +25,10 @@
 		"isolatedModules": true,
 		"jsx": "react-jsx",
 		"jsxImportSource": "@kitajs/html",
-		"rootDir": "./src",
+		"rootDir": "..",
 		"paths": {
-			"@/*": ["./src/*"]
+			"@/*": ["./src/*"],
+			"@tempura/*": ["../tempura/*"]
 		},
 		"outDir": "./built",
 		"plugins": [
@@ -48,7 +49,9 @@
 	"compileOnSave": false,
 	"include": [
 		"./src/**/*.ts",
-		"./src/**/*.tsx"
+		"./src/**/*.tsx",
+		"../tempura/backend/**/*.ts",
+		"../tempura/shared/**/*.ts"
 	],
 	"exclude": [
 		"./src/**/*.test.ts"

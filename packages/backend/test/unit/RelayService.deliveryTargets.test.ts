@@ -5,7 +5,7 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import { RelayService } from '@/core/RelayService.js';
-import type { DeliveryTargets } from '@/misc/delivery-targets.js';
+import type { DeliveryTargets } from '@tempura/shared/delivery-targets.js';
 
 async function deliveredRelayInboxes(relayInboxes: string[], deliveryTargets: DeliveryTargets): Promise<string[]> {
 	const relaysRepository = {

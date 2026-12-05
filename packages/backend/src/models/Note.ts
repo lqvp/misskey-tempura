@@ -5,7 +5,7 @@
 
 import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
 import { noteVisibilities, noteReactionAcceptances } from '@/types.js';
-import type { DeliveryTargets } from '@/misc/delivery-targets.js';
+import type { DeliveryTargets } from '@tempura/shared/delivery-targets.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import { MiChannel } from './Channel.js';

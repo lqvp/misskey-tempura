@@ -14,8 +14,8 @@ import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { DI } from '@/di-symbols.js';
 import { deepClone } from '@/misc/clone.js';
 import { bindThis } from '@/decorators.js';
-import { createDeliveryTargetPolicy, normalizeDeliveryTargetHostFromUrl } from '@/misc/delivery-targets.js';
-import type { DeliveryTargets } from '@/misc/delivery-targets.js';
+import { createDeliveryTargetPolicy, normalizeDeliveryTargetHostFromUrl } from '@tempura/shared/delivery-targets.js';
+import type { DeliveryTargets } from '@tempura/shared/delivery-targets.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 
 @Injectable()
