@@ -130,10 +130,16 @@ export class SignupUsecaseService {
 			throw new FastifyReplyError(400, 'EXPIRED');
 		}
 
+		// 承認制では承認完了までロールを付与しない。
+		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
+		const ticketForDeferral = await this.signupInvitationService.findByPendingUserId(pendingUser.id);
+		const deferRoleAssignment = this.requiresApprovalPending(ticketForDeferral) && pendingUser.roleIds.length > 0;
+
 		const { account } = await this.signupService.signup({
 			username: pendingUser.username,
 			passwordHash: pendingUser.password,
 			reason: pendingUser.reason,
+			pendingApprovalRoleIds: deferRoleAssignment ? pendingUser.roleIds : undefined,
 		});
 
 		this.userPendingsRepository.delete({
@@ -154,14 +160,6 @@ export class SignupUsecaseService {
 		}
 
 		if (this.requiresApprovalPending(ticket)) {
-			// 承認制では承認完了までロールを付与しない。
-			// 承認時に assignPendingApprovalRoles が付与するまで profile に保持する
-			if (pendingUser.roleIds.length > 0) {
-				await this.userProfilesRepository.update({ userId: account.id }, {
-					pendingApprovalRoleIds: pendingUser.roleIds,
-				});
-			}
-
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
 				reason: pendingUser.reason,
@@ -317,8 +315,11 @@ export class SignupUsecaseService {
 		}
 
 		// 承認待ちフロー
+		// 承認制では承認完了までロールを付与しない。
+		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
 		const { account } = await this.signupService.signup({
 			username, password, host, reason,
+			pendingApprovalRoleIds: roleIds.length > 0 ? roleIds : undefined,
 		}).catch(async err => {
 			// 確保したコードが無駄に消費されたままになるのを防ぐ
 			// (release を await してから元のエラーを送出する。他の release フローと同じ)
@@ -329,14 +330,6 @@ export class SignupUsecaseService {
 		// 招待コードを消費する（承認待ちでもコードの再利用をさせない）
 		if (ticket) {
 			await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { refreshUsedAt: true });
-		}
-
-		// 承認制では承認完了までロールを付与しない。
-		// 承認時に assignPendingApprovalRoles が付与するまで profile に保持する
-		if (roleIds.length > 0) {
-			await this.userProfilesRepository.update({ userId: account.id }, {
-				pendingApprovalRoleIds: roleIds,
-			});
 		}
 
 		await this.signupNotificationService.sendApprovalPendingNotifications({

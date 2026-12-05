@@ -77,7 +77,8 @@ export class SignupRoleAssignmentService {
 		// 招待チケット経由なら発行者をモデレーションログの actor とする
 		const ticket = await this.registrationTicketsRepository.findOneBy({ usedById: userId });
 
-		await this.userProfilesRepository.update({ userId }, { pendingApprovalRoleIds: [] });
+		// 付与後にクリアする。先に消すと中断時に未付与のロールが失われる
 		await this.assignSignupRoles(account as MiLocalUser, profile.pendingApprovalRoleIds, ticket);
+		await this.userProfilesRepository.update({ userId }, { pendingApprovalRoleIds: [] });
 	}
 }
