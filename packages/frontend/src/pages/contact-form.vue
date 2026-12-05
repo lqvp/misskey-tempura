@@ -121,22 +121,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</FormSection>
 
 				<FormSection v-if="instance.enableHcaptcha">
-					<MkCaptcha v-model="captchaToken" provider="hcaptcha" :sitekey="instance.hcaptchaSiteKey"/>
+					<MkCaptcha ref="captcha" v-model="captchaToken" provider="hcaptcha" :sitekey="instance.hcaptchaSiteKey"/>
 				</FormSection>
 				<FormSection v-else-if="instance.enableRecaptcha">
-					<MkCaptcha v-model="captchaToken" provider="recaptcha" :sitekey="instance.recaptchaSiteKey"/>
+					<MkCaptcha ref="captcha" v-model="captchaToken" provider="recaptcha" :sitekey="instance.recaptchaSiteKey"/>
 				</FormSection>
 				<FormSection v-else-if="instance.enableTurnstile">
-					<MkCaptcha v-model="captchaToken" provider="turnstile" :sitekey="instance.turnstileSiteKey"/>
+					<MkCaptcha ref="captcha" v-model="captchaToken" provider="turnstile" :sitekey="instance.turnstileSiteKey"/>
 				</FormSection>
 				<FormSection v-else-if="instance.enableMcaptcha">
-					<MkCaptcha v-model="captchaToken" provider="mcaptcha" :sitekey="instance.mcaptchaSiteKey" :instanceUrl="instance.mcaptchaInstanceUrl"/>
+					<MkCaptcha ref="captcha" v-model="captchaToken" provider="mcaptcha" :sitekey="instance.mcaptchaSiteKey" :instanceUrl="instance.mcaptchaInstanceUrl"/>
 				</FormSection>
 				<FormSection v-else-if="instance.enableCap">
-					<MkCaptcha v-model="captchaToken" provider="cap" :sitekey="instance.capSiteKey" :instanceUrl="instance.capInstanceUrl"/>
+					<MkCaptcha ref="captcha" v-model="captchaToken" provider="cap" :sitekey="instance.capSiteKey" :instanceUrl="instance.capInstanceUrl"/>
 				</FormSection>
 				<FormSection v-else-if="instance.enableTestcaptcha">
-					<MkCaptcha v-model="captchaToken" provider="testcaptcha" :sitekey="null"/>
+					<MkCaptcha ref="captcha" v-model="captchaToken" provider="testcaptcha" :sitekey="null"/>
 				</FormSection>
 
 				<div class="_buttons">
@@ -229,6 +229,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkRadios from '@/components/MkRadios.vue';
+import type { Captcha } from '@/components/MkCaptcha.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
 import FormSection from '@/components/form/section.vue';
 import * as os from '@/os.js';
@@ -266,6 +267,7 @@ const submittedAt = ref('');
 
 // CAPTCHA state
 const captchaToken = ref<string | null>(null);
+const captcha = ref<Captcha | undefined>();
 
 // Initialize categories and set default
 onMounted(async () => {
@@ -443,6 +445,8 @@ async function submit() {
 
 		isSubmitted.value = true;
 	} catch (error: any) {
+		captchaToken.value = null;
+		captcha.value?.reset?.();
 		console.error('Contact form submission failed:', error);
 		os.alert({
 			type: 'error',
