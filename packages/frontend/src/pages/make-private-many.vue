@@ -51,11 +51,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<FormSplit>
 							<div class="_gaps_s">
 								<div :class="$style.previewLabel">新しい順</div>
-								<MkNote v-for="note in newestNotes" :key="note.id" :note="note" :withHardMute="true"/>
+								<MkNoteSimple v-for="note in newestNotes" :key="note.id" class="_panel" :note="note"/>
 							</div>
 							<div class="_gaps_s">
 								<div :class="$style.previewLabel">古い順</div>
-								<MkNote v-for="note in oldestNotes" :key="note.id" :note="note" :withHardMute="true"/>
+								<MkNoteSimple v-for="note in oldestNotes" :key="note.id" class="_panel" :note="note"/>
 							</div>
 						</FormSplit>
 					</div>
@@ -96,7 +96,7 @@ import MkInput from '@/components/MkInput.vue';
 import FormSplit from '@/components/form/split.vue';
 import FormSection from '@/components/form/section.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import MkNote from '@/components/MkNote.vue';
+import MkNoteSimple from '@/components/MkNoteSimple.vue';
 import MkButton from '@/components/MkButton.vue';
 import XNotFound from '@/pages/not-found.vue';
 
