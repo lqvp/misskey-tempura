@@ -39,12 +39,19 @@ const selectedRoles = computed(() => roles.value.filter(r => props.modelValue.in
 
 onMounted(async () => {
 	roles.value = await misskeyApi('admin/roles/list', {});
+	// 削除済みロールのIDが残っていると保存時にバックエンドが拒否するため取り除く
+	const existingIds = roles.value.map(r => r.id);
+	const pruned = props.modelValue.filter(id => existingIds.includes(id));
+	if (pruned.length !== props.modelValue.length) {
+		emit('update:modelValue', pruned);
+	}
 });
 
 async function selectRoles() {
 	const result = await os.selectRole({
 		initialRoleIds: props.modelValue,
 		publicOnly: false,
+		manualOnly: true,
 		title: i18n.ts.inviteAssignRoles,
 	});
 	if (result.canceled) return;
