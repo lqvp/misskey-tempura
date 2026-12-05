@@ -8,6 +8,12 @@
 		"emitDecoratorMetadata": true,
 		"resolveJsonModule": true,
 		"isolatedModules": true,
-		"skipLibCheck": true
+		"skipLibCheck": true,
+		"baseUrl": ".",
+		"paths": {
+			"@/*": ["../frontend/src/*"],
+			"@@/*": ["../frontend-shared/*"],
+			"@tempura/*": ["./*"]
+		}
 	}
 }
