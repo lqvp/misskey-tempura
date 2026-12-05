@@ -65,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkButton primary :class="$style.button" inline @click="exportFollowing()"><i class="ti ti-download"></i> {{ i18n.ts.export }}</MkButton>
 							</div>
 						</MkFolder>
-						<MkFolder v-if="$i && !$i.movedTo && $i.policies.canImportFollowing" :defaultOpen="true">
+						<MkFolder v-if="$i && !$i.movedTo && $i.policies.canImportFollowing && (($i.isAdmin ?? false) || $i.policies.canFollow)" :defaultOpen="true">
 							<template #label>{{ i18n.ts.import }}</template>
 							<template #icon><i class="ti ti-upload"></i></template>
 							<MkSwitch v-model="withReplies">

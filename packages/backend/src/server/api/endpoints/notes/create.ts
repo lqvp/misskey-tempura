@@ -18,6 +18,7 @@ export const meta = {
 	tags: ['notes'],
 
 	requireCredential: true,
+	requiredRolePolicy: 'canCreateNote',
 
 	prohibitMoved: true,
 

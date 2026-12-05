@@ -5,31 +5,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div class="_gaps">
-	<div style="text-align: center;">{{ i18n.ts._initialAccountSetting.followUsers }}</div>
+	<MkInfo v-if="$i && !($i.isAdmin ?? false) && !$i.policies.canFollow">{{ i18n.ts.followNotAllowed }}</MkInfo>
+	<template v-else>
+		<div style="text-align: center;">{{ i18n.ts._initialAccountSetting.followUsers }}</div>
 
-	<MkFolder :defaultOpen="true">
-		<template #label>{{ i18n.ts.recommended }}</template>
+		<MkFolder :defaultOpen="true">
+			<template #label>{{ i18n.ts.recommended }}</template>
 
-		<MkPagination :paginator="pinnedUsersPaginator">
-			<template #default="{ items }">
-				<div :class="$style.users">
-					<XUser v-for="item in items" :key="item.id" :user="item"/>
-				</div>
-			</template>
-		</MkPagination>
-	</MkFolder>
+			<MkPagination :paginator="pinnedUsersPaginator">
+				<template #default="{ items }">
+					<div :class="$style.users">
+						<XUser v-for="item in items" :key="item.id" :user="item"/>
+					</div>
+				</template>
+			</MkPagination>
+		</MkFolder>
 
-	<MkFolder :defaultOpen="true">
-		<template #label>{{ i18n.ts.popularUsers }}</template>
+		<MkFolder :defaultOpen="true">
+			<template #label>{{ i18n.ts.popularUsers }}</template>
 
-		<MkPagination :paginator="popularUsersPaginator">
-			<template #default="{ items }">
-				<div :class="$style.users">
-					<XUser v-for="item in items" :key="item.id" :user="item"/>
-				</div>
-			</template>
-		</MkPagination>
-	</MkFolder>
+			<MkPagination :paginator="popularUsersPaginator">
+				<template #default="{ items }">
+					<div :class="$style.users">
+						<XUser v-for="item in items" :key="item.id" :user="item"/>
+					</div>
+				</template>
+			</MkPagination>
+		</MkFolder>
+	</template>
 </div>
 </template>
 
@@ -39,7 +42,9 @@ import { i18n } from '@/i18n.js';
 import MkFolder from '@/components/MkFolder.vue';
 import XUser from '@/components/MkUserSetupDialog.User.vue';
 import MkPagination from '@/components/MkPagination.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import { Paginator } from '@/utility/paginator.js';
+import { $i } from '@/i.js';
 
 const pinnedUsersPaginator = markRaw(new Paginator('pinned-users', {
 	noPaging: true,

@@ -236,8 +236,10 @@ export const moderationLogTypes = [
 export const rolePolicies = [
 	'gtlAvailable',
 	'ltlAvailable',
+	'canCreateNote',
 	'canPublicNote',
 	'canHomeNote',
+	'canFollow',
 	'mentionLimit',
 	'canInvite',
 	'inviteLimit',

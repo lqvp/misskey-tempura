@@ -8,7 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-if="($i != null && $i.id != user.id) && (!user.isBlocked && !user.isBlocking)"
 	class="_button"
 	:class="[$style.root, { [$style.wait]: wait, [$style.active]: userDetailed.isFollowing || userDetailed.hasPendingFollowRequestFromYou, [$style.full]: full, [$style.large]: large }]"
-	:disabled="wait"
+	:disabled="wait || followCreationDenied"
+	:title="followCreationDenied ? i18n.ts.followNotAllowed : undefined"
 	@click="onClick"
 >
 	<template v-if="!wait">
@@ -36,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { host } from '@@/js/config.js';
 import * as os from '@/os.js';
@@ -67,6 +68,8 @@ const userDetailed = ref<{ id: string } & Partial<Misskey.entities.UserDetailed>
 const hasPendingFollowRequestFromYou = ref(!!props.user.hasPendingFollowRequestFromYou);
 const wait = ref(props.user.isLocked === undefined);
 const connection = useStream().useChannel('main');
+const canFollow = computed(() => ($i?.isAdmin ?? false) || ($i?.policies.canFollow ?? true));
+const followCreationDenied = computed(() => !canFollow.value && !userDetailed.value.isFollowing && !hasPendingFollowRequestFromYou.value);
 
 if (userDetailed.value.isLocked === undefined && $i) {
 	misskeyApi('users/show', {
@@ -137,6 +140,7 @@ async function onClick() {
 				userId: props.user.id,
 			});
 			hasPendingFollowRequestFromYou.value = false;
+			userDetailed.value = { ...userDetailed.value, hasPendingFollowRequestFromYou: false };
 		} else {
 			if (prefer.s.alwaysConfirmFollow) {
 				const { canceled } = await os.confirm({
@@ -155,6 +159,7 @@ async function onClick() {
 					userId: props.user.id,
 				});
 				hasPendingFollowRequestFromYou.value = false;
+				userDetailed.value = { ...userDetailed.value, hasPendingFollowRequestFromYou: false };
 			} else {
 				await misskeyApi('following/create', {
 					userId: props.user.id,
@@ -169,6 +174,7 @@ async function onClick() {
 					host: props.user.host ?? null,
 				});
 			hasPendingFollowRequestFromYou.value = true;
+			userDetailed.value = { ...userDetailed.value, hasPendingFollowRequestFromYou: true };
 
 			if ($i == null) {
 				wait.value = false;
