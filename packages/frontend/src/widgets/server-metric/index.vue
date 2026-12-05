@@ -22,13 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { onUnmounted, ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import { useWidgetPropsManager } from '../widget.js';
-import type { WidgetComponentProps, WidgetComponentEmits, WidgetComponentExpose } from '../widget.js';
-import XCpuMemory from './cpu-mem.vue';
-import XNet from './net.vue';
-import XCpu from './cpu.vue';
-import XMemory from './mem.vue';
-import XDisk from './disk.vue';
+import { useWidgetPropsManager } from '@/widgets/widget.js';
+import type { WidgetComponentProps, WidgetComponentEmits, WidgetComponentExpose } from '@/widgets/widget.js';
+import XCpuMemory from '@/widgets/server-metric/cpu-mem.vue';
+import XNet from '@/widgets/server-metric/net.vue';
+import XCpu from '@/widgets/server-metric/cpu.vue';
+import XMemory from '@/widgets/server-metric/mem.vue';
+import XDisk from '@/widgets/server-metric/disk.vue';
 import MkContainer from '@/components/MkContainer.vue';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import { misskeyApiGet } from '@/utility/misskey-api.js';

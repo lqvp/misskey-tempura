@@ -4,7 +4,7 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { selectDriveFolder } from './drive.js';
+import { selectDriveFolder } from '@/utility/drive.js';
 import type { MenuItem } from '@/types/menu.js';
 import { i18n } from '@/i18n.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -13,7 +13,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
 import { $i } from '@/i.js';
-import { editDriveImageFile, isDriveImageEditingSupported } from '@/utility/drive-image-editing.js';
+import { editDriveImageFile, isDriveImageEditingSupported } from '@tempura/frontend/utility/drive-image-editing.js';
 
 function rename(file: Misskey.entities.DriveFile) {
 	os.inputText({

@@ -4,9 +4,9 @@
  */
 
 import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
-import { MiChannel } from './Channel.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
+import { MiChannel } from '@/models/Channel.js';
 
 @Entity('channel_muting')
 @Index(['userId', 'channelId'], {})

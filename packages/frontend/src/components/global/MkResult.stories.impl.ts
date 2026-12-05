@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import MkResult from './MkResult.vue';
+import MkResult from '@/components/global/MkResult.vue';
 import type { StoryObj } from '@storybook/vue3';
 export const Default = {
 	render(args) {

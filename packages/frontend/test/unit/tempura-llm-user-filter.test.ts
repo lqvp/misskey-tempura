@@ -10,7 +10,7 @@ import { directives } from '@/directives/index.js';
 import { components } from '@/components/index.js';
 import { i18n } from '@/i18n.js';
 import { PreferencesManager } from '@/preferences/manager.js';
-import XTempuraLlmSettings from '@/pages/settings/tempura-settings/tempura-llm.vue';
+import XTempuraLlmSettings from '@tempura/frontend/pages/settings/tempura-settings/tempura-llm.vue';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 
 const { apiMock, selectUserMock } = vi.hoisted(() => ({
@@ -31,7 +31,7 @@ vi.mock('@/utility/misskey-api.js', async (importOriginal) => ({
 	...(await importOriginal() as Record<string, unknown>),
 	misskeyApi: apiMock,
 }));
-vi.mock('@/utility/tempura-script/llm.js', async (importOriginal) => ({
+vi.mock('@tempura/frontend/utility/tempura-script/llm.js', async (importOriginal) => ({
 	...(await importOriginal() as Record<string, unknown>),
 	// 設定ページの読み込みで外部 API を叩かないようにする
 	fetchAvailableModels: vi.fn(async () => []),

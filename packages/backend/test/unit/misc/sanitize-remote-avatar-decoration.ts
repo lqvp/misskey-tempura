@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { sanitizeRemoteAvatarDecoration } from '@/misc/sanitize-remote-avatar-decoration.js';
+import { sanitizeRemoteAvatarDecoration } from '@tempura/backend/misc/sanitize-remote-avatar-decoration.js';
 
 describe('sanitizeRemoteAvatarDecoration', () => {
 	test('keeps only known fields with defaults', () => {

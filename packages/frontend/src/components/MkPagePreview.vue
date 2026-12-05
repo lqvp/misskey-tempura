@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { } from 'vue';
 import * as Misskey from 'misskey-js';
-import { userName } from '@/filters/user.js';
+import { userName } from '@tempura/frontend/filters/user.js';
 import MediaImage from '@/components/MkMediaImage.vue';
 import { rewriteProxiedImageUrl } from '@/utility/media-proxy.js';
 

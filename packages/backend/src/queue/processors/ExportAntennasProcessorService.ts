@@ -16,8 +16,8 @@ import { createTemp } from '@/misc/create-temp.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { ExportedAntenna } from '@/queue/processors/ImportAntennasProcessorService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
-import type { DBExportAntennasData } from '../types.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
+import type { DBExportAntennasData } from '@/queue/types.js';
 import type * as Bull from 'bullmq';
 
 @Injectable()

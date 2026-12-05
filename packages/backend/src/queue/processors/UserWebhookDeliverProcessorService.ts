@@ -12,8 +12,8 @@ import type Logger from '@/logger.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { StatusError } from '@/misc/status-error.js';
 import { bindThis } from '@/decorators.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
-import { UserWebhookDeliverJobData } from '../types.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
+import { UserWebhookDeliverJobData } from '@/queue/types.js';
 
 @Injectable()
 export class UserWebhookDeliverProcessorService {

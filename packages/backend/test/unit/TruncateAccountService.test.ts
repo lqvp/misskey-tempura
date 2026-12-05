@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { TruncateAccountService } from '@/core/TruncateAccountService.js';
+import { TruncateAccountService } from '@tempura/backend/core/TruncateAccountService.js';
 
 function createService(options: {
 	userExists?: boolean;

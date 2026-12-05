@@ -16,7 +16,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
 import { UtilityService } from '@/core/UtilityService.js';
-import Logger from '../logger.js';
+import Logger from '@/logger.js';
 
 const logger = new Logger('hashtag/create');
 

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { h, nextTick, provide, ref } from 'vue';
 import { render, type RenderResult } from '@testing-library/vue';
-import type { TlDigestController, TlDigestWindow } from '@/utility/tempura-script/tl-digest/digest.js';
+import type { TlDigestController, TlDigestWindow } from '@tempura/frontend/utility/tempura-script/tl-digest/digest.js';
 import { PreferencesManager } from '@/preferences/manager.js';
 
 // 件数確認の再計算はコントローラへの呼び出しとして観測する
@@ -26,9 +26,9 @@ vi.mock('@/i.js', async (importOriginal) => ({
 	},
 }));
 
-const { default: XTlDigestWidget } = await import('@/widgets/WidgetTlDigest.vue');
-const { TL_DIGEST_CONTROLLER_KEY, TL_DIGEST_CONTROLLER_STORE_KEY, claimTlDigestAutoGenerate } = await import('@/utility/tempura-script/tl-digest/digest.js');
-const { hasTlDigestAutoGenerateSent } = await import('@/utility/tempura-script/tl-digest/activity.js');
+const { default: XTlDigestWidget } = await import('@tempura/frontend/widgets/WidgetTlDigest.vue');
+const { TL_DIGEST_CONTROLLER_KEY, TL_DIGEST_CONTROLLER_STORE_KEY, claimTlDigestAutoGenerate } = await import('@tempura/frontend/utility/tempura-script/tl-digest/digest.js');
+const { hasTlDigestAutoGenerateSent } = await import('@tempura/frontend/utility/tempura-script/tl-digest/activity.js');
 
 const WINDOW: TlDigestWindow = { since: 1_000, until: 2_000_000 };
 

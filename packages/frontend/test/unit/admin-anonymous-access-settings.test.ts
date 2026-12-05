@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, type RenderResult } from '@testing-library/
 import { directives } from '@/directives/index.js';
 import { components } from '@/components/index.js';
 import { i18n } from '@/i18n.js';
-import XAnonymousAccessSettings from '@/pages/admin/tempura/sections/AnonymousAccessSettings.vue';
+import XAnonymousAccessSettings from '@tempura/frontend/pages/admin/tempura/sections/AnonymousAccessSettings.vue';
 
 const { apiWithDialogMock, fetchInstanceMock } = vi.hoisted(() => ({
 	apiWithDialogMock: vi.fn(),

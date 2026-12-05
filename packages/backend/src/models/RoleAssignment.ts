@@ -4,9 +4,9 @@
  */
 
 import { PrimaryColumn, Entity, Index, JoinColumn, Column, ManyToOne } from 'typeorm';
-import { id } from './util/id.js';
-import { MiRole } from './Role.js';
-import { MiUser } from './User.js';
+import { id } from '@/models/util/id.js';
+import { MiRole } from '@/models/Role.js';
+import { MiUser } from '@/models/User.js';
 
 @Entity('role_assignment')
 @Index(['userId', 'roleId'], { unique: true })

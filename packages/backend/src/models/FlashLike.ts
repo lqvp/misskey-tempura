@@ -4,9 +4,9 @@
  */
 
 import { PrimaryColumn, Entity, Index, JoinColumn, Column, ManyToOne } from 'typeorm';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
-import { MiFlash } from './Flash.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
+import { MiFlash } from '@/models/Flash.js';
 
 @Entity('flash_like')
 @Index(['userId', 'flashId'], { unique: true })

@@ -36,7 +36,7 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkRange from '@/components/MkRange.vue';
 import { i18n } from '@/i18n.js';
-import type { PolicyMeta } from './roles.policy-editor.vue';
+import type { PolicyMeta } from '@/pages/admin/roles.policy-editor.vue';
 
 const props = defineProps<{
 	isBaseRole: boolean;

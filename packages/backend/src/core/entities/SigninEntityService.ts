@@ -8,7 +8,7 @@ import type { } from '@/models/Blocking.js';
 import type { MiSignin } from '@/models/Signin.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
-import { LoginRiskService } from '@/core/LoginRiskService.js';
+import { LoginRiskService } from '@tempura/backend/core/LoginRiskService.js';
 
 @Injectable()
 export class SigninEntityService {

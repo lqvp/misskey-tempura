@@ -5,7 +5,7 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import { In } from 'typeorm';
-import { ScheduledNoteDeleteProcessorService } from '@/queue/processors/ScheduledNoteDeleteProcessorService.js';
+import { ScheduledNoteDeleteProcessorService } from '@tempura/backend/queue/processors/ScheduledNoteDeleteProcessorService.js';
 
 function setup(options: {
 	referencedCount?: number;

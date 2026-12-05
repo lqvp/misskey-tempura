@@ -5,7 +5,7 @@
 
 import Ajv from 'ajv';
 import { describe, expect, test, vi } from 'vitest';
-import { Endpoint } from './endpoint-base.js';
+import { Endpoint } from '@/server/api/endpoint-base.js';
 
 describe('Endpoint parameters', () => {
 	const paramDef = {
@@ -36,7 +36,7 @@ describe('Endpoint parameters', () => {
 
 	test('all registered parameter schemas compile', async () => {
 		await import('reflect-metadata');
-		const { default: endpoints } = await import('./endpoints.js');
+		const { default: endpoints } = await import('@/server/api/endpoints.js');
 		const ajv = new Ajv.default({ useDefaults: true });
 		ajv.addFormat('misskey:id', /^[a-zA-Z0-9]+$/);
 

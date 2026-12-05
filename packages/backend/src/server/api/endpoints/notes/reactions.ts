@@ -14,9 +14,9 @@ import { CacheService } from '@/core/CacheService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { IdService } from '@/core/IdService.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isNoteVisibleToAnonymousVisitor } from '@tempura/backend/misc/visitor-note-visibility.js';
 import { GetterService } from '@/server/api/GetterService.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['notes', 'reactions'],

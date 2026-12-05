@@ -47,7 +47,7 @@ import { i18n } from '@/i18n.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { $i } from '@/i.js';
-import { userName } from "@/filters/user.js";
+import { userName } from "@tempura/frontend/filters/user.js";
 import { prefer } from '@/preferences.js';
 import { haptic } from '@/utility/haptic.js';
 

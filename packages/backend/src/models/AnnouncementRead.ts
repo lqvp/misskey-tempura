@@ -4,9 +4,9 @@
  */
 
 import { PrimaryColumn, Entity, Index, JoinColumn, Column, ManyToOne } from 'typeorm';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
-import { MiAnnouncement } from './Announcement.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
+import { MiAnnouncement } from '@/models/Announcement.js';
 
 @Entity('announcement_read')
 @Index(['userId', 'announcementId'], { unique: true })

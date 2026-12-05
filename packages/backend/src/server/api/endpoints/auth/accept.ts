@@ -10,7 +10,7 @@ import type { AuthSessionsRepository, AppsRepository, AccessTokensRepository } f
 import { IdService } from '@/core/IdService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DI } from '@/di-symbols.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['auth'],

@@ -11,7 +11,7 @@ import type { AntennasRepository, DriveFilesRepository, UsersRepository, MiAnten
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
 import { DownloadService } from '@/core/DownloadService.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	secure: true,

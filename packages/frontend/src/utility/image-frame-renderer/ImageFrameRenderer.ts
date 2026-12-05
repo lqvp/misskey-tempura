@@ -5,7 +5,7 @@
 
 import { url } from '@@/js/config.js';
 import ExifReader from 'exifreader';
-import { FN_frame } from './frame.js';
+import { FN_frame } from '@/utility/image-frame-renderer/frame.js';
 import { ImageCompositor } from '@/lib/ImageCompositor.js';
 import { qrOptions, qrcodeImageBitmap } from '@/utility/qr-code.js';
 import { ensureSignin } from '@/i.js';

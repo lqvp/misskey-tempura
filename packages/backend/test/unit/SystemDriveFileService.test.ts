@@ -13,7 +13,7 @@ import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { DriveService } from '@/core/DriveService.js';
 import { IdService } from '@/core/IdService.js';
 import { InternalStorageService } from '@/core/InternalStorageService.js';
-import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
+import { SystemDriveFileService } from '@tempura/backend/core/SystemDriveFileService.js';
 import { DI } from '@/di-symbols.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import type { DriveFilesRepository, EmojisRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';

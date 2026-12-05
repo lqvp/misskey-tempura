@@ -3,5 +3,5 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import MkDriveWindow from './MkDriveWindow.vue';
+import MkDriveWindow from '@/components/MkDriveWindow.vue';
 void MkDriveWindow;

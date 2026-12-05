@@ -6,9 +6,9 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
 import { HttpResponse, http } from 'msw';
-import { userDetailed, inviteCode } from '../../.storybook/fakes.js';
-import { commonHandlers } from '../../.storybook/mocks.js';
-import MkInviteCode from './MkInviteCode.vue';
+import { userDetailed, inviteCode } from '@/../.storybook/fakes.js';
+import { commonHandlers } from '@/../.storybook/mocks.js';
+import MkInviteCode from '@/components/MkInviteCode.vue';
 
 export const Default = {
 	render(args) {

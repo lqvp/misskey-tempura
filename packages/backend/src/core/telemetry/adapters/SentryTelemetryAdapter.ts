@@ -6,7 +6,7 @@
 import type { LogTraceContext } from '@/logging/types.js';
 import type * as SentryNode from '@sentry/node';
 import type { NodeOptions } from '@sentry/node';
-import type { SentryBackendConfig, TelemetryAdapter, TelemetryCaptureMessageOptions } from './TelemetryAdapter.js';
+import type { SentryBackendConfig, TelemetryAdapter, TelemetryCaptureMessageOptions } from '@/core/telemetry/adapters/TelemetryAdapter.js';
 
 // Sentryのtransportが詰まってもプロセス終了を妨げないようにする。
 const DEFAULT_SHUTDOWN_TIMEOUT = 5000;

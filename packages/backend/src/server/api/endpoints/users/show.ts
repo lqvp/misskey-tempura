@@ -15,8 +15,8 @@ import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
 import PerUserPvChart from '@/core/chart/charts/per-user-pv.js';
 import { RoleService } from '@/core/RoleService.js';
-import { ApiError } from '../../error.js';
-import { ApiLoggerService } from '../../ApiLoggerService.js';
+import { ApiError } from '@/server/api/error.js';
+import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
 import type { FindOptionsWhere } from 'typeorm';
 
 export const meta = {

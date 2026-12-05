@@ -13,7 +13,7 @@ import * as Redis from 'ioredis';
 import type { Mocked } from 'vitest';
 import { GlobalModule } from '@/GlobalModule.js';
 import { DI } from '@/di-symbols.js';
-import { IpIntelligenceService, IP_INTEL_SOURCES } from '@/core/IpIntelligenceService.js';
+import { IpIntelligenceService, IP_INTEL_SOURCES } from '@tempura/backend/core/IpIntelligenceService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';

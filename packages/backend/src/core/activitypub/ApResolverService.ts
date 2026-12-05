@@ -23,12 +23,12 @@ import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
-import type { ICollection, IObject, IOrderedCollection } from './type.js';
-import { isCollectionOrOrderedCollection } from './type.js';
-import { ApDbResolverService } from './ApDbResolverService.js';
-import { ApRendererService } from './ApRendererService.js';
-import { ApRequestService } from './ApRequestService.js';
-import { FetchAllowSoftFailMask } from './misc/check-against-url.js';
+import type { ICollection, IObject, IOrderedCollection } from '@/core/activitypub/type.js';
+import { isCollectionOrOrderedCollection } from '@/core/activitypub/type.js';
+import { ApDbResolverService } from '@/core/activitypub/ApDbResolverService.js';
+import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
+import { ApRequestService } from '@/core/activitypub/ApRequestService.js';
+import { FetchAllowSoftFailMask } from '@/core/activitypub/misc/check-against-url.js';
 import { ModuleRef } from '@nestjs/core';
 
 @Injectable({ scope: Scope.TRANSIENT })

@@ -6,8 +6,8 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { StoryObj } from '@storybook/vue3';
-import { galleryPost } from '../../.storybook/fakes.js';
-import MkGalleryPostPreview from './MkGalleryPostPreview.vue';
+import { galleryPost } from '@/../.storybook/fakes.js';
+import MkGalleryPostPreview from '@/components/MkGalleryPostPreview.vue';
 export const Default = {
 	render(args) {
 		return {

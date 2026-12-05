@@ -10,7 +10,7 @@ import {
 	getIntensityThreshold,
 	intensityExceedsThreshold,
 	shindoMap,
-} from '@/utility/tempura-script/earthquake/intensity.js';
+} from '@tempura/frontend/utility/tempura-script/earthquake/intensity.js';
 
 function setPref(key: string, value: unknown): void {
 	(prefer.s as unknown as Record<string, unknown>)[key] = value;

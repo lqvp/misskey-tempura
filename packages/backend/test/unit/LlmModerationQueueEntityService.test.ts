@@ -5,7 +5,7 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import { EntityNotFoundError } from 'typeorm';
-import { LlmModerationQueueEntityService } from '@/core/entities/LlmModerationQueueEntityService.js';
+import { LlmModerationQueueEntityService } from '@tempura/backend/core/entities/LlmModerationQueueEntityService.js';
 import { MiLlmModerationQueue } from '@/models/_.js';
 
 function createQueue(overrides: Partial<MiLlmModerationQueue> = {}): MiLlmModerationQueue {

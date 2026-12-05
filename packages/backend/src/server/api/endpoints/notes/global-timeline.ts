@@ -13,7 +13,7 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import ActiveUsersChart from '@/core/chart/charts/active-users.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 function hideEmbeddedLocalNotes(note: Packed<'Note'>, noteEntityService: NoteEntityService): void {
 	const seen = new Set<Packed<'Note'>>();

@@ -26,9 +26,14 @@
 		"jsx": "react-jsx",
 		"jsxImportSource": "@kitajs/html",
 		"paths": {
-			"@/*": ["../src/*"]
+			"@/*": [
+				"../src/*"
+			],
+			"@tempura/*": [
+				"../../tempura/*"
+			]
 		},
-		"rootDir": "../",
+		"rootDir": "../../",
 		"outDir": "../built-test",
 		"types": [
 			"node"
@@ -45,7 +50,9 @@
 	"compileOnSave": false,
 	"include": [
 		"./**/*.ts",
-		"../src/**/*.ts"
+		"../src/**/*.ts",
+		"../tempura/backend/**/*.ts",
+		"../tempura/shared/**/*.ts"
 	],
 	"exclude": [
 		"../src/**/*.test.ts"

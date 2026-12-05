@@ -24,7 +24,7 @@ import {
 import gradient from 'chartjs-plugin-gradient';
 import { themeManager } from '@/theme.js';
 import { store } from '@/store.js';
-import '@/utility/chart-date-adapter.js';
+import '@tempura/frontend/utility/chart-date-adapter.js';
 
 export function initChart() {
 	Chart.register(

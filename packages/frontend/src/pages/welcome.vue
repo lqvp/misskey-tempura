@@ -16,10 +16,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { instanceName } from '@@/js/config.js';
-import XEntranceHana from './welcome.entrance.hana.vue';
-import XSetup from './welcome.setup.vue';
-import XEntranceClassic from './welcome.entrance.classic.vue';
-import XEntranceSimple from './welcome.entrance.simple.vue';
+import XEntranceHana from '@tempura/frontend/pages/welcome.entrance.hana.vue';
+import XSetup from '@/pages/welcome.setup.vue';
+import XEntranceClassic from '@/pages/welcome.entrance.classic.vue';
+import XEntranceSimple from '@/pages/welcome.entrance.simple.vue';
 import { definePage } from '@/page.js';
 import { fetchInstance } from '@/instance.js';
 

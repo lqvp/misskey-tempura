@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
 import type { SortOrder } from '@/components/MkSortOrderEditor.define.js';
-import type { GridSortOrderKey } from './custom-emojis-manager.impl.js';
+import type { GridSortOrderKey } from '@/pages/admin/custom-emojis-manager.impl.js';
 import type { PageHeaderItem } from '@/types/page-header.js';
 
 export type EmojiSearchQuery = {
@@ -530,7 +530,7 @@ const headerActions = computed<PageHeaderItem[]>(() => [{
 	handler: async () => {
 		if (searchWindowOpening) return;
 		searchWindowOpening = true;
-		const { dispose } = await os.popupAsyncWithDialog(import('./custom-emojis-manager.local.list.search.vue').then(x => x.default), {
+		const { dispose } = await os.popupAsyncWithDialog(import('@/pages/admin/custom-emojis-manager.local.list.search.vue').then(x => x.default), {
 			query: searchQuery.value,
 		}, {
 			queryUpdated: (query: EmojiSearchQuery) => {
@@ -587,7 +587,7 @@ const headerActions = computed<PageHeaderItem[]>(() => [{
 	icon: 'ti ti-notes',
 	text: i18n.ts._customEmojisManager._gridCommon.registrationLogs,
 	handler: async () => {
-		const { dispose } = await os.popupAsyncWithDialog(import('./custom-emojis-manager.local.list.logs.vue').then(x => x.default), {
+		const { dispose } = await os.popupAsyncWithDialog(import('@/pages/admin/custom-emojis-manager.local.list.logs.vue').then(x => x.default), {
 			logs: requestLogs.value,
 		}, {
 			closed: () => {

@@ -3,5 +3,5 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import MkCaptcha from './MkCaptcha.vue';
+import MkCaptcha from '@/components/MkCaptcha.vue';
 void MkCaptcha;

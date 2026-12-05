@@ -547,7 +547,10 @@ export class MarkerIdAssigner {
 			} else {
 				// ファイルパスと行番号からハッシュ値を生成
 				// この際実行環境で差が出ないようにファイルパスを正規化
-				const idKey = id.replace(/\\/g, '/').split('packages/frontend/')[1]
+				const normalizedId = id.replace(/\\/g, '/');
+				const frontendKey = normalizedId.split('packages/frontend/')[1];
+				const tempuraKey = normalizedId.split('packages/tempura/')[1];
+				const idKey = frontendKey ?? (tempuraKey != null ? `tempura/${tempuraKey}` : normalizedId);
 				const generatedMarkerId = toBase62(hash(`${idKey}:${node.loc.start.line}`));
 
 				// markerId attribute を追加

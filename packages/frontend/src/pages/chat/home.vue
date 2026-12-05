@@ -17,10 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import XHome from './home.home.vue';
-import XInvitations from './home.invitations.vue';
-import XJoiningRooms from './home.joiningRooms.vue';
-import XOwnedRooms from './home.ownedRooms.vue';
+import XHome from '@/pages/chat/home.home.vue';
+import XInvitations from '@/pages/chat/home.invitations.vue';
+import XJoiningRooms from '@/pages/chat/home.joiningRooms.vue';
+import XOwnedRooms from '@/pages/chat/home.ownedRooms.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkPolkadots from '@/components/MkPolkadots.vue';

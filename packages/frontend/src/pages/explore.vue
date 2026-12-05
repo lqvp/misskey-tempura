@@ -19,9 +19,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, watch, ref, useTemplateRef } from 'vue';
-import XFeatured from './explore.featured.vue';
-import XUsers from './explore.users.vue';
-import XRoles from './explore.roles.vue';
+import XFeatured from '@/pages/explore.featured.vue';
+import XUsers from '@/pages/explore.users.vue';
+import XRoles from '@/pages/explore.roles.vue';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 

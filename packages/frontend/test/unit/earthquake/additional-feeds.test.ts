@@ -7,14 +7,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prefer } from '@/preferences.js';
 
 const { deliverMock } = vi.hoisted(() => ({ deliverMock: vi.fn() }));
-vi.mock('@/utility/tempura-script/earthquake/delivery.js', () => ({
+vi.mock('@tempura/frontend/utility/tempura-script/earthquake/delivery.js', () => ({
 	deliverEarthquakeNotification: deliverMock,
 }));
 
-import { formatEarthquakeInfoMessage, processWolfxEarthquakeInfoData, resetEarthquakeInfoState } from '@/utility/tempura-script/earthquake/earthquake-info.js';
-import { formatSpecialEqMessage, initializeSpecialEqBaseline, processWolfxSpecialEqData, resetSpecialEqState } from '@/utility/tempura-script/earthquake/special-eq.js';
-import { getConnectionLogs } from '@/utility/tempura-script/earthquake/logs.js';
-import type { EarthquakeListEntry } from '@/utility/tempura-script/earthquake/types.js';
+import { formatEarthquakeInfoMessage, processWolfxEarthquakeInfoData, resetEarthquakeInfoState } from '@tempura/frontend/utility/tempura-script/earthquake/earthquake-info.js';
+import { formatSpecialEqMessage, initializeSpecialEqBaseline, processWolfxSpecialEqData, resetSpecialEqState } from '@tempura/frontend/utility/tempura-script/earthquake/special-eq.js';
+import { getConnectionLogs } from '@tempura/frontend/utility/tempura-script/earthquake/logs.js';
+import type { EarthquakeListEntry } from '@tempura/frontend/utility/tempura-script/earthquake/types.js';
 
 function setPref(key: string, value: unknown): void {
 	(prefer.s as unknown as Record<string, unknown>)[key] = value;

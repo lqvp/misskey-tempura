@@ -17,7 +17,7 @@
 		"build": "rolldown -c",
 		"build:unit": "rolldown -c --sourcemap",
 		"build:e2e": "rolldown -c --e2e",
-		"build:tsc": "tsc -p tsconfig.json && tsc-alias -p tsconfig.json",
+		"build:tsc": "rolldown -c",
 		"watch": "node ./scripts/watch.mjs",
 		"restart": "pnpm build && pnpm start",
 		"dev": "rolldown -c --watch",

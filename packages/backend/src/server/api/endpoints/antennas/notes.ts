@@ -13,7 +13,7 @@ import { DI } from '@/di-symbols.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { IdService } from '@/core/IdService.js';
 import { FanoutTimelineService, ANTENNA_REMOVED_IDS_TTL_MS } from '@/core/FanoutTimelineService.js';
-import { TIMELINE_SCAN_BUDGET, resolveGeneratedDateWindow, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
+import { TIMELINE_SCAN_BUDGET, resolveGeneratedDateWindow, scanIdOrderedWindow } from '@tempura/backend/misc/timeline-cursor.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AntennaService } from '@/core/AntennaService.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
@@ -22,8 +22,8 @@ import type { MiAntenna } from '@/models/Antenna.js';
 import type { MiChannel } from '@/models/Channel.js';
 import type { MiNote } from '@/models/Note.js';
 import type { MiUser } from '@/models/User.js';
-import { ApiLoggerService } from '../../ApiLoggerService.js';
-import { ApiError } from '../../error.js';
+import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
+import { ApiError } from '@/server/api/error.js';
 
 // 補完で一度に読むノート数。一致ノートが足りなければこの単位で古い方へ進む
 const BACKFILL_BATCH_SIZE = 200;

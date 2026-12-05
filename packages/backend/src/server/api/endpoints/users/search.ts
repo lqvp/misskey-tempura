@@ -11,7 +11,7 @@ import { DI } from '@/di-symbols.js';
 import { UserSearchService } from '@/core/UserSearchService.js';
 import type { MiMeta } from '@/models/_.js';
 import { type Config } from '@/config.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['users'],

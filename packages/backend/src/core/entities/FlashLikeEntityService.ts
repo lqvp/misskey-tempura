@@ -10,7 +10,7 @@ import type { } from '@/models/Blocking.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiFlashLike } from '@/models/FlashLike.js';
 import { bindThis } from '@/decorators.js';
-import { FlashEntityService } from './FlashEntityService.js';
+import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 
 @Injectable()
 export class FlashLikeEntityService {

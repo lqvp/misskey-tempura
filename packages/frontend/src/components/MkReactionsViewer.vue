@@ -42,7 +42,7 @@ import { prefer } from '@/preferences.js';
 import { customEmojisMap } from '@/custom-emojis.js';
 import { DI } from '@/di.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { ReactionVisibilityCache } from '@/utility/reaction-visibility.js';
+import { ReactionVisibilityCache } from '@tempura/frontend/utility/reaction-visibility.js';
 import { useGlobalEvent } from '@/events.js';
 
 const props = withDefaults(defineProps<{

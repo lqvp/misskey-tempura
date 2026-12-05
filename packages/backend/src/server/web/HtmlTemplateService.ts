@@ -15,7 +15,7 @@ import type { FastifyReply } from 'fastify';
 import type { Manifest } from 'vite';
 import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/Meta.js';
-import type { CommonData, ViteFiles } from './views/_.js';
+import type { CommonData, ViteFiles } from '@/server/web/views/_.js';
 
 @Injectable()
 export class HtmlTemplateService {

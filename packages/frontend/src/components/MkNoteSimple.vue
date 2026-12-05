@@ -32,8 +32,8 @@ import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import MkSubNoteContent from '@/components/MkSubNoteContent.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import { prefer } from '@/preferences.js';
-import type { NormalizedNote } from '@/utility/normalize-note.js';
-import { normalizeNote } from '@/utility/normalize-note.js';
+import type { NormalizedNote } from '@tempura/frontend/utility/normalize-note.js';
+import { normalizeNote } from '@tempura/frontend/utility/normalize-note.js';
 
 const props = defineProps<{
 	note: Misskey.entities.Note & {

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { FXS } from './fxs.js';
+import { FXS } from '@/utility/image-effector/fxs.js';
 import type { ImageCompositorFunction } from '@/lib/ImageCompositor.js';
 import { ImageCompositor } from '@/lib/ImageCompositor.js';
 

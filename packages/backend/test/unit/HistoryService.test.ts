@@ -11,7 +11,7 @@ import type { QueryService } from '@/core/QueryService.js';
 import type { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { RoleService } from '@/core/RoleService.js';
 import type { IdService } from '@/core/IdService.js';
-import { HistoryService } from '@/core/HistoryService.js';
+import { HistoryService } from '@tempura/backend/core/HistoryService.js';
 
 type WhereCall = {
 	method: 'where' | 'andWhere' | 'orWhere';

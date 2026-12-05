@@ -15,9 +15,9 @@ import { bindThis } from '@/decorators.js';
 import { DebounceLoader } from '@/misc/loader.js';
 import { IdService } from '@/core/IdService.js';
 import type { OnModuleInit } from '@nestjs/common';
-import type { UserEntityService } from './UserEntityService.js';
-import type { DriveFileEntityService } from './DriveFileEntityService.js';
-import type { NoteEntityService } from './NoteEntityService.js';
+import type { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
+import type { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 
 @Injectable()
 export class NoteDraftEntityService implements OnModuleInit {

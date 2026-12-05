@@ -596,7 +596,7 @@ type PolicyMetaRecord = {
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { i18n } from '@/i18n.js';
-import XFolder from './roles.policy-editor.folder.vue';
+import XFolder from '@/pages/admin/roles.policy-editor.folder.vue';
 
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';

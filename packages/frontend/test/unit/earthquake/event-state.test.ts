@@ -5,9 +5,9 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prefer } from '@/preferences.js';
-import { consumeEarthquakeReport, resetEarthquakeEventState } from '@/utility/tempura-script/earthquake/event-state.js';
-import { resetThrottleState } from '@/utility/tempura-script/earthquake/throttle.js';
-import type { EarthquakeAlertData } from '@/utility/tempura-script/earthquake/types.js';
+import { consumeEarthquakeReport, resetEarthquakeEventState } from '@tempura/frontend/utility/tempura-script/earthquake/event-state.js';
+import { resetThrottleState } from '@tempura/frontend/utility/tempura-script/earthquake/throttle.js';
+import type { EarthquakeAlertData } from '@tempura/frontend/utility/tempura-script/earthquake/types.js';
 
 function setPref(key: string, value: unknown): void {
 	(prefer.s as unknown as Record<string, unknown>)[key] = value;

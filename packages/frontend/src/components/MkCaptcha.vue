@@ -33,6 +33,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, useTemplateRef, computed, onMounted, onBeforeUnmount, watch, onUnmounted, nextTick } from 'vue';
 import type Reciever_typeReferenceOnly from '@mcaptcha/core-glue';
 import { store } from '@/store.js';
+import { getCapWidgetScriptUrl, isCapWidgetLoaded, renderCapWidget, setCapAssetUrls as setTempuraCapAssetUrls } from '@tempura/frontend/features/captcha/cap.js';
+import type { CapWidgetElement } from '@tempura/frontend/features/captcha/cap.js';
 
 // APIs provided by Captcha services
 // see: https://docs.hcaptcha.com/configuration/#javascript-api
@@ -50,10 +52,6 @@ export type Captcha = {
 
 export type CaptchaProvider = 'hcaptcha' | 'recaptcha' | 'turnstile' | 'mcaptcha' | 'cap' | 'testcaptcha';
 
-type CapWidgetElement = HTMLElement & {
-	reset?: () => void;
-};
-
 type CaptchaContainer = {
 	readonly [_ in CaptchaProvider]?: Captcha;
 };
@@ -62,8 +60,6 @@ declare global {
 	// Window を拡張してるため、空ではない
 	// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 	interface Window extends CaptchaContainer {
-		CAP_CUSTOM_WASM_URL?: string;
-		CAP_CUSTOM_HASHWX_URL?: string;
 	}
 }
 
@@ -100,23 +96,9 @@ const testcaptchaInput = ref('');
 const testcaptchaPassed = ref(false);
 const capWidget = ref<CapWidgetElement | null>(null);
 
-function capUrl(path: string): string | null {
-	if (!props.instanceUrl) return null;
-	try {
-		const instanceUrl = props.instanceUrl.trim();
-		const baseUrl = instanceUrl.endsWith('/') ? instanceUrl : `${instanceUrl}/`;
-		return new URL(path, baseUrl).toString();
-	} catch {
-		return null;
-	}
-}
-
 function setCapAssetUrls() {
 	if (props.provider !== 'cap') return;
-	const wasmUrl = capUrl('assets/cap_wasm_bg.wasm');
-	const hashwxUrl = capUrl('assets/hashwx.wasm');
-	if (wasmUrl) window.CAP_CUSTOM_WASM_URL = wasmUrl;
-	if (hashwxUrl) window.CAP_CUSTOM_HASHWX_URL = hashwxUrl;
+	setTempuraCapAssetUrls(props.instanceUrl);
 }
 
 setCapAssetUrls();
@@ -133,7 +115,7 @@ const variable = computed(() => {
 });
 
 const loaded = props.provider === 'cap'
-	? window.customElements.get('cap-widget') != null
+	? isCapWidgetLoaded()
 	: !!(window as any)[variable.value];
 
 const src = computed(() => {
@@ -142,7 +124,7 @@ const src = computed(() => {
 		case 'recaptcha': return 'https://www.recaptcha.net/recaptcha/api.js?render=explicit';
 		case 'turnstile': return 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 		case 'mcaptcha': return null;
-		case 'cap': return capUrl('assets/widget.js');
+		case 'cap': return getCapWidgetScriptUrl(props.instanceUrl);
 		case 'testcaptcha': return null;
 	}
 });
@@ -222,18 +204,12 @@ async function requestRender() {
 			'expired-callback': () => callback(undefined),
 			'error-callback': () => callback(undefined),
 		});
-	} else if (props.provider === 'cap' && captchaEl.value instanceof Element && props.instanceUrl && props.sitekey && window.customElements.get('cap-widget') != null) {
-		const elem = window.document.createElement('cap-widget') as CapWidgetElement;
-		const apiEndpoint = capUrl(`${encodeURIComponent(props.sitekey)}/`);
-		if (!apiEndpoint) return;
-		elem.setAttribute('data-cap-api-endpoint', apiEndpoint);
-		elem.addEventListener('solve', (event) => {
-			callback((event as CustomEvent<{ token?: string }>).detail?.token);
+	} else if (props.provider === 'cap' && captchaEl.value instanceof Element && props.instanceUrl && props.sitekey && isCapWidgetLoaded()) {
+		capWidget.value = renderCapWidget(captchaEl.value, {
+			sitekey: props.sitekey,
+			instanceUrl: props.instanceUrl,
+			onToken: callback,
 		});
-		elem.addEventListener('error', () => callback(undefined));
-		elem.addEventListener('reset', () => callback(undefined));
-		captchaEl.value.appendChild(elem);
-		capWidget.value = elem;
 	} else if (props.provider === 'mcaptcha' && props.instanceUrl && props.sitekey) {
 		const { default: Reciever } = await import('@mcaptcha/core-glue');
 		mCaptchaReciever = new Reciever({

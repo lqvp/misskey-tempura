@@ -73,7 +73,7 @@ describe('widget settings synchronization', () => {
 describe('widget editor previews', () => {
 	test('provides the real form and default values without persisting preview changes', async () => {
 		const { createApp, defineComponent, h, provide } = await import('vue');
-		const { widgetPreviewContext } = await import('@/widgets/widget-preview.js');
+		const { widgetPreviewContext } = await import('@tempura/frontend/widgets/widget-preview.js');
 		let registration: any;
 		const persisted = vi.fn();
 		const child = defineComponent({ setup() {

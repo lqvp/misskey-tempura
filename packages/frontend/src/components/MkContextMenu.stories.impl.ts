@@ -4,7 +4,7 @@
  */
 
 import { userEvent, within } from 'storybook/test';
-import MkContextMenu from './MkContextMenu.vue';
+import MkContextMenu from '@/components/MkContextMenu.vue';
 import type { StoryObj } from '@storybook/vue3';
 import * as os from '@/os.js';
 export const Empty = {

@@ -265,7 +265,7 @@ import { useMkSelect } from '@/composables/use-mkselect.js';
 import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import MkRolePreview from '@/components/MkRolePreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
-import MkSigninRiskItem from '@/components/MkSigninRiskItem.vue';
+import MkSigninRiskItem from '@tempura/frontend/components/MkSigninRiskItem.vue';
 import { Paginator } from '@/utility/paginator.js';
 
 const $i = ensureSignin();

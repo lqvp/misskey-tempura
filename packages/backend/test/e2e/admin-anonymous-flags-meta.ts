@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import { api, signup } from '../utils.js';
-import { anonymousAccessSettingsRegistry } from '@/misc/anonymous-access-settings.js';
+import { anonymousAccessSettingsRegistry } from '@tempura/backend/misc/anonymous-access-settings.js';
 import type * as misskey from 'misskey-js';
 
 // 設定 UI が前提とする匿名公開フラグについて、実サーバーで

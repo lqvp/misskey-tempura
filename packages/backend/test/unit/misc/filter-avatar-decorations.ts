@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
+import { filterAvatarDecorations } from '@tempura/backend/misc/filter-avatar-decorations.js';
 
 const deco = (name: string, description = '', category: string | null = null) => ({ name, description, category });
 

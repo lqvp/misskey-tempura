@@ -4,9 +4,9 @@
  */
 
 import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
-import { id } from './util/id.js';
-import { MiUser } from './User.js';
-import type { MiDriveFile } from './DriveFile.js';
+import { id } from '@/models/util/id.js';
+import { MiUser } from '@/models/User.js';
+import type { MiDriveFile } from '@/models/DriveFile.js';
 
 @Entity('gallery_post')
 export class MiGalleryPost {

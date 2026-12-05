@@ -6,10 +6,10 @@
 import { delay, http, HttpResponse } from 'msw';
 import type { StoryObj } from '@storybook/vue3';
 import { entities } from 'misskey-js';
-import { commonHandlers } from '../../../.storybook/mocks.js';
-import { emoji } from '../../../.storybook/fakes.js';
-import { fakeId } from '../../../.storybook/fake-utils.js';
-import custom_emojis_manager2 from './custom-emojis-manager2.vue';
+import { commonHandlers } from '@/../.storybook/mocks.js';
+import { emoji } from '@/../.storybook/fakes.js';
+import { fakeId } from '@/../.storybook/fake-utils.js';
+import custom_emojis_manager2 from '@/pages/admin/custom-emojis-manager2.vue';
 
 function createRender(params: {
 	emojis: entities.EmojiDetailedAdmin[];

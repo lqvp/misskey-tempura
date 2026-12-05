@@ -4,11 +4,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { classifyFetchResponse, computeLLMDestination, computeLLMRetryDelay, detectImageInputSupport, fetchAvailableModels, generateLLMResponse, parseRetryAfterMs, requestWithRetry, resolveLLMDestination, shouldRetryLLMStatus, toModelInfos, wrapUserData } from '@/utility/tempura-script/llm.js';
-import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
+import { classifyFetchResponse, computeLLMDestination, computeLLMRetryDelay, detectImageInputSupport, fetchAvailableModels, generateLLMResponse, parseRetryAfterMs, requestWithRetry, resolveLLMDestination, shouldRetryLLMStatus, toModelInfos, wrapUserData } from '@tempura/frontend/utility/tempura-script/llm.js';
+import { extractLLMText } from '@tempura/frontend/utility/tempura-script/llm-response.js';
 import { i18n } from '@/i18n.js';
 import { preferState } from '../../setup.unit.js';
-import type { LLMResponse } from '@/utility/tempura-script/llm-response.js';
+import type { LLMResponse } from '@tempura/frontend/utility/tempura-script/llm-response.js';
 import type { RequestInput } from 'vitest-fetch-mock';
 
 /**

@@ -52,8 +52,8 @@ import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
 import { ChatService } from '@/core/ChatService.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { CacheService } from '@/core/CacheService.js';
-import type { NoteEntityService } from './NoteEntityService.js';
-import type { PageEntityService } from './PageEntityService.js';
+import type { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import type { PageEntityService } from '@/core/entities/PageEntityService.js';
 import { toArray } from '@/misc/prelude/array.js';
 
 const Ajv = _Ajv.default;

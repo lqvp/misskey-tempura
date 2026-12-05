@@ -25,19 +25,19 @@ import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { checkHttps } from '@/misc/check-https.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
-import { getOneApId, getApId, getOneApHrefNullable, validPost, isEmoji, getApType } from '../type.js';
-import { ApLoggerService } from '../ApLoggerService.js';
-import { ApMfmService } from '../ApMfmService.js';
-import { ApDbResolverService } from '../ApDbResolverService.js';
-import { ApResolverService } from '../ApResolverService.js';
-import { ApAudienceService } from '../ApAudienceService.js';
-import { ApPersonService } from './ApPersonService.js';
-import { extractApHashtags } from './tag.js';
-import { ApMentionService } from './ApMentionService.js';
-import { ApQuestionService } from './ApQuestionService.js';
-import { ApImageService } from './ApImageService.js';
-import type { Resolver } from '../ApResolverService.js';
-import type { IObject, IPost } from '../type.js';
+import { getOneApId, getApId, getOneApHrefNullable, validPost, isEmoji, getApType } from '@/core/activitypub/type.js';
+import { ApLoggerService } from '@/core/activitypub/ApLoggerService.js';
+import { ApMfmService } from '@/core/activitypub/ApMfmService.js';
+import { ApDbResolverService } from '@/core/activitypub/ApDbResolverService.js';
+import { ApResolverService } from '@/core/activitypub/ApResolverService.js';
+import { ApAudienceService } from '@/core/activitypub/ApAudienceService.js';
+import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
+import { extractApHashtags } from '@/core/activitypub/models/tag.js';
+import { ApMentionService } from '@/core/activitypub/models/ApMentionService.js';
+import { ApQuestionService } from '@/core/activitypub/models/ApQuestionService.js';
+import { ApImageService } from '@/core/activitypub/models/ApImageService.js';
+import type { Resolver } from '@/core/activitypub/ApResolverService.js';
+import type { IObject, IPost } from '@/core/activitypub/type.js';
 
 @Injectable()
 export class ApNoteService {

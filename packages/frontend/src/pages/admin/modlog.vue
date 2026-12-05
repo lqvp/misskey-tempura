@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref, markRaw, onMounted } from 'vue';
 import * as Misskey from 'misskey-js';
-import XModLog from './modlog.ModLog.vue';
+import XModLog from '@/pages/admin/modlog.ModLog.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTl from '@/components/MkTl.vue';

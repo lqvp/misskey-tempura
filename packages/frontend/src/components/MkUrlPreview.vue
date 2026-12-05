@@ -78,7 +78,7 @@ import { computed, defineAsyncComponent, onActivated, onDeactivated, ref } from 
 import { url as local } from '@@/js/config.js';
 import { versatileLang } from '@@/js/intl-const.js';
 import { maybeMakeRelative } from '@@/js/url.js';
-import MkTwitterEmbed from './MkTwitterEmbed.vue';
+import MkTwitterEmbed from '@tempura/frontend/components/MkTwitterEmbed.vue';
 import type { SummalyResult } from '@misskey-dev/summaly';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';

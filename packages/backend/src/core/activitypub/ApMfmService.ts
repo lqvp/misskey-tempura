@@ -8,8 +8,8 @@ import * as mfm from 'mfm-js';
 import { MfmService } from '@/core/MfmService.js';
 import type { MiNote } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
-import { extractApHashtagObjects } from './models/tag.js';
-import type { IObject } from './type.js';
+import { extractApHashtagObjects } from '@/core/activitypub/models/tag.js';
+import type { IObject } from '@/core/activitypub/type.js';
 
 @Injectable()
 export class ApMfmService {

@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref } from 'vue';
-import XColumn from './column.vue';
+import XColumn from '@/ui/deck/column.vue';
 import type { Column } from '@/deck.js';
 import type { Widget } from '@/components/MkWidgets.vue';
 import { addColumnWidget, removeColumnWidget, setColumnWidgets, updateColumnWidget } from '@/deck.js';

@@ -11,7 +11,7 @@ import { DeleteObjectCommand, ListObjectsCommand, S3Client } from '@aws-sdk/clie
 import { NodeHttpHandler, NodeHttpHandlerOptions } from '@smithy/node-http-handler';
 import type { MiMeta } from '@/models/Meta.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
-import { loadLibStorage } from '@/misc/heavy-dependencies.js';
+import { loadLibStorage } from '@tempura/backend/misc/heavy-dependencies.js';
 import { bindThis } from '@/decorators.js';
 import type { DeleteObjectCommandInput, ListObjectsCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
 

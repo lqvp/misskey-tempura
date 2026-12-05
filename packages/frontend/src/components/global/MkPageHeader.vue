@@ -43,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts">
 import type { PageHeaderItem } from '@/types/page-header.js';
 import type { PageMetadata } from '@/page.js';
-import type { Tab } from './MkPageHeader.tabs.vue';
+import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 
 export type PageHeaderProps = {
 	overridePageMetadata?: PageMetadata;
@@ -61,7 +61,7 @@ export type PageHeaderProps = {
 <script lang="ts" setup>
 import { onMounted, onUnmounted, ref, inject, useTemplateRef, computed } from 'vue';
 import { scrollToTop } from '@@/js/scroll.js';
-import XTabs from './MkPageHeader.tabs.vue';
+import XTabs from '@/components/global/MkPageHeader.tabs.vue';
 import { getAccountMenu } from '@/accounts.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { $i } from '@/i.js';

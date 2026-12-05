@@ -12,9 +12,9 @@ import type { AntennasRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { Schema, SchemaType } from '@/misc/json-schema.js';
-import { findAntennaKeywordLimitViolation, validateAntennaRegexKeywords } from '@/misc/antenna-regex.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
-import { DBAntennaImportJobData } from '../types.js';
+import { findAntennaKeywordLimitViolation, validateAntennaRegexKeywords } from '@tempura/backend/misc/antenna-regex.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
+import { DBAntennaImportJobData } from '@/queue/types.js';
 import type * as Bull from 'bullmq';
 
 const Ajv = _Ajv.default;

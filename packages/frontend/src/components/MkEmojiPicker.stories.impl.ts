@@ -7,7 +7,7 @@ import { action } from 'storybook/actions';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { StoryObj } from '@storybook/vue3';
 import { i18n } from '@/i18n.js';
-import MkEmojiPicker from './MkEmojiPicker.vue';
+import MkEmojiPicker from '@/components/MkEmojiPicker.vue';
 export const Default = {
 	render(args) {
 		return {

@@ -13,8 +13,8 @@ import { store } from '@/store.js';
 import { $i } from '@/i.js';
 import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { normalizePostFormActions } from '@/utility/post-form.js';
-import { normalizeNoteFooterActions } from '@/utility/note-footer.js';
+import { normalizePostFormActions } from '@tempura/frontend/utility/post-form.js';
+import { normalizeNoteFooterActions } from '@tempura/frontend/utility/note-footer.js';
 import { TAB_ID } from '@/tab-id.js';
 
 // クラウド同期用グループ名

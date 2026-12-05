@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isNoteVisibleToAnonymousVisitor } from '@tempura/backend/misc/visitor-note-visibility.js';
 
 const CREATED_AT = new Date('2026-01-01T00:00:00.000Z');
 // CREATED_AT より後のタイムスタンプ(秒): この値より前に作られたノートは非表示

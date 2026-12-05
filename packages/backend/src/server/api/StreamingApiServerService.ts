@@ -12,8 +12,8 @@ import type { MiAccessToken } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { UserService } from '@/core/UserService.js';
-import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
-import MainStreamConnection, { ConnectionRequest } from './stream/Connection.js';
+import { AuthenticateService, AuthenticationError } from '@/server/api/AuthenticateService.js';
+import MainStreamConnection, { ConnectionRequest } from '@/server/api/stream/Connection.js';
 import type * as http from 'node:http';
 import { ContextIdFactory, ModuleRef } from '@nestjs/core';
 

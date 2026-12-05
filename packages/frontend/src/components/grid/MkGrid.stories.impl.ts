@@ -7,9 +7,9 @@
 import { action } from 'storybook/actions';
 import type { StoryObj } from '@storybook/vue3';
 import { ref } from 'vue';
-import { commonHandlers } from '../../../.storybook/mocks.js';
-import { boolean, choose, country, date, firstName, integer, lastName, text } from '../../../.storybook/fake-utils.js';
-import MkGrid from './MkGrid.vue';
+import { commonHandlers } from '@/../.storybook/mocks.js';
+import { boolean, choose, country, date, firstName, integer, lastName, text } from '@/../.storybook/fake-utils.js';
+import MkGrid from '@/components/grid/MkGrid.vue';
 import type { GridContext, GridEvent } from '@/components/grid/grid-event.js';
 import type { DataSource, GridSetting } from '@/components/grid/grid.js';
 import type { GridColumnSetting } from '@/components/grid/column.js';

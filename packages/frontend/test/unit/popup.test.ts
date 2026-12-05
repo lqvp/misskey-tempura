@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { defineComponent, h, markRaw, nextTick, reactive, ref } from 'vue';
-import Popup from '@/ui/_common_/popup.vue';
+import Popup from '@tempura/frontend/ui/_common_/popup.vue';
 
 afterEach(cleanup);
 

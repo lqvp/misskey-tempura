@@ -7,7 +7,7 @@ import { Inject, Injectable, Scope } from '@nestjs/common';
 import { bindThis } from '@/decorators.js';
 import type { JsonObject } from '@/misc/json-value.js';
 import type { EventTypesToEventPayload, DriveEventTypes } from '@/core/GlobalEventService.js';
-import Channel, { type ChannelRequest } from '../channel.js';
+import Channel, { type ChannelRequest } from '@/server/api/stream/channel.js';
 import { REQUEST } from '@nestjs/core';
 
 @Injectable({ scope: Scope.TRANSIENT })

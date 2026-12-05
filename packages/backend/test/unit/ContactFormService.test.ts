@@ -5,12 +5,13 @@
 
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import type { ContactFormsRepository, MiContactForm } from '@/models/_.js';
-import type { MiMeta, ContactFormCategory } from '@/models/Meta.js';
+import type { MiMeta } from '@/models/Meta.js';
+import type { ContactFormCategory } from '@tempura/backend/models/TempuraMetaColumns.js';
 import type { SystemWebhookService } from '@/core/SystemWebhookService.js';
 import type { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { IdService } from '@/core/IdService.js';
 import type { MetaService } from '@/core/MetaService.js';
-import { ContactFormService } from '@/core/ContactFormService.js';
+import { ContactFormService } from '@tempura/backend/core/ContactFormService.js';
 
 const enqueueSystemWebhookMock = vi.fn();
 

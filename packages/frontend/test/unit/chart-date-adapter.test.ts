@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { _adapters } from 'chart.js';
-import '@/utility/chart-date-adapter.js';
+import '@tempura/frontend/utility/chart-date-adapter.js';
 
 const adapter = new _adapters._date({});
 const t = new Date(2026, 0, 15, 13, 45, 30, 123).getTime();

@@ -89,8 +89,8 @@ import XInput from '@/components/MkSignin.input.vue';
 import XPassword from '@/components/MkSignin.password.vue';
 import XTotp from '@/components/MkSignin.totp.vue';
 import XPasskey from '@/components/MkSignin.passkey.vue';
-import XEmailCode from '@/components/MkSignin.emailCode.vue';
-import { getLoginDeviceToken, saveLoginDeviceToken } from '@/utility/login-device-token.js';
+import XEmailCode from '@tempura/frontend/components/MkSignin.emailCode.vue';
+import { getLoginDeviceToken, saveLoginDeviceToken } from '@tempura/frontend/utility/login-device-token.js';
 import { login } from '@/accounts.js';
 
 const emit = defineEmits<{

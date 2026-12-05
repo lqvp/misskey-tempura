@@ -4,13 +4,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { parseJSTDateTime } from '@/utility/tempura-script/earthquake/datetime.js';
+import { parseJSTDateTime } from '@tempura/frontend/utility/tempura-script/earthquake/datetime.js';
 import {
 	extractEarthquakeListEntries,
 	isWolfxHeartbeat,
 	isWolfxPong,
 	normalizeWolfxEarthquakeData,
-} from '@/utility/tempura-script/earthquake/validation.js';
+} from '@tempura/frontend/utility/tempura-script/earthquake/validation.js';
 
 function makePayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 	return {

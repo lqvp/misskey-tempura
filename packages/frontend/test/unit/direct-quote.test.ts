@@ -21,7 +21,7 @@ vi.mock('@/i18n.js', () => ({
 	},
 }));
 
-import { directQuote } from '@/utility/direct-quote.js';
+import { directQuote } from '@tempura/frontend/utility/direct-quote.js';
 
 function createChannelNote(allowRenoteToExternal: boolean) {
 	return {

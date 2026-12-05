@@ -4,12 +4,12 @@
  */
 
 import { userExportableEntities } from '@/types.js';
-import { MiUser } from './User.js';
-import { MiNote } from './Note.js';
-import { MiAccessToken } from './AccessToken.js';
-import { MiRole } from './Role.js';
-import { MiDriveFile } from './DriveFile.js';
-import { MiNoteDraft } from './NoteDraft.js';
+import { MiUser } from '@/models/User.js';
+import { MiNote } from '@/models/Note.js';
+import { MiAccessToken } from '@/models/AccessToken.js';
+import { MiRole } from '@/models/Role.js';
+import { MiDriveFile } from '@/models/DriveFile.js';
+import { MiNoteDraft } from '@/models/NoteDraft.js';
 
 // misskey-js の notificationTypes と同期すべし
 export type MiNotification = {

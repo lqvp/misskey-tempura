@@ -247,7 +247,7 @@ const childrenCache = new WeakMap<MenuParent, MenuItem[]>();
 </script>
 
 <script lang="ts" setup>
-const XChild = defineAsyncComponent(() => import('./MkMenu.child.vue'));
+const XChild = defineAsyncComponent(() => import('@/components/MkMenu.child.vue'));
 
 const props = defineProps<{
 	items: MenuItem[];

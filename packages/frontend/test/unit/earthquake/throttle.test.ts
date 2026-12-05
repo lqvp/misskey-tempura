@@ -5,7 +5,7 @@
 
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { prefer } from '@/preferences.js';
-import { isThrottled, resetThrottleState } from '@/utility/tempura-script/earthquake/throttle.js';
+import { isThrottled, resetThrottleState } from '@tempura/frontend/utility/tempura-script/earthquake/throttle.js';
 
 function setPref(key: string, value: unknown): void {
 	(prefer.s as unknown as Record<string, unknown>)[key] = value;

@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { nextTick } from 'vue';
-import XTempuraChangelog from '@/pages/tempura-changelog.vue';
+import XTempuraChangelog from '@tempura/frontend/pages/tempura-changelog.vue';
 import { i18n } from '@/i18n.js';
 
 const { popupMenu } = vi.hoisted(() => ({ popupMenu: vi.fn() }));

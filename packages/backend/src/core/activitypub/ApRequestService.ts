@@ -22,7 +22,7 @@ import { StatusError } from '@/misc/status-error.js';
 import type { Response } from 'node-fetch';
 import { assertActivityMatchesUrl, FetchAllowSoftFailMask as FetchAllowSoftFailMask } from '@/core/activitypub/misc/check-against-url.js';
 import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
-import type { IObject } from './type.js';
+import type { IObject } from '@/core/activitypub/type.js';
 
 type Request = {
 	url: string;

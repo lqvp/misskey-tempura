@@ -36,7 +36,7 @@ describe('heavy dependency loaders', () => {
 	});
 
 	test('importing the loader module leaves all libraries unloaded', async () => {
-		await import('@/misc/heavy-dependencies.js');
+		await import('@tempura/backend/misc/heavy-dependencies.js');
 		for (const factory of imports) expect(factory).not.toHaveBeenCalled();
 	});
 
@@ -46,7 +46,7 @@ describe('heavy dependency loaders', () => {
 		['loadGot', importGot, { default: got }],
 		['loadLibStorage', importLibStorage, { Upload }],
 	] as const)('%s memoizes its module without loading other libraries', async (name, factory, exports) => {
-		const loaders = await import('@/misc/heavy-dependencies.js');
+		const loaders = await import('@tempura/backend/misc/heavy-dependencies.js');
 		const load = loaders[name];
 		const promise = load();
 		expect(load()).toBe(promise);
@@ -56,7 +56,7 @@ describe('heavy dependency loaders', () => {
 	});
 
 	test('memoizes Juice without loading WebAuthn', async () => {
-		const { loadJuice } = await import('@/misc/heavy-dependencies.js');
+		const { loadJuice } = await import('@tempura/backend/misc/heavy-dependencies.js');
 		const promise = loadJuice();
 		expect(loadJuice()).toBe(promise);
 		await expect(promise).resolves.toMatchObject({ default: juice });
@@ -66,7 +66,7 @@ describe('heavy dependency loaders', () => {
 	});
 
 	test('memoizes WebAuthn and its helpers without loading Juice', async () => {
-		const { loadWebAuthn } = await import('@/misc/heavy-dependencies.js');
+		const { loadWebAuthn } = await import('@tempura/backend/misc/heavy-dependencies.js');
 		const promise = loadWebAuthn();
 		expect(loadWebAuthn()).toBe(promise);
 		await expect(promise).resolves.toMatchObject({ generateRegistrationOptions, isoCBOR, isoUint8Array });
@@ -85,7 +85,7 @@ describe('heavy dependency loaders', () => {
 		['@simplewebauthn/server/helpers', 'loadWebAuthn'],
 	] as const)('preserves a %s import rejection in the memoized promise', async (pkg, name) => {
 		vi.doMock(pkg, () => { throw new Error('dependency unavailable'); });
-		const loaders = await import('@/misc/heavy-dependencies.js');
+		const loaders = await import('@tempura/backend/misc/heavy-dependencies.js');
 		const load = loaders[name];
 		const promise = load();
 		expect(load()).toBe(promise);

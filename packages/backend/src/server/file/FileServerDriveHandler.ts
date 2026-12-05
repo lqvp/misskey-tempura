@@ -11,8 +11,8 @@ import { contentDisposition } from '@/misc/content-disposition.js';
 import { correctFilename } from '@/misc/correct-filename.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { VideoProcessingService } from '@/core/VideoProcessingService.js';
-import { attachStreamCleanup, handleRangeRequest, setFileResponseHeaders, getSafeContentType, needsCleanup } from './FileServerUtils.js';
-import type { FileServerFileResolver } from './FileServerFileResolver.js';
+import { attachStreamCleanup, handleRangeRequest, setFileResponseHeaders, getSafeContentType, needsCleanup } from '@/server/file/FileServerUtils.js';
+import type { FileServerFileResolver } from '@/server/file/FileServerFileResolver.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 export class FileServerDriveHandler {

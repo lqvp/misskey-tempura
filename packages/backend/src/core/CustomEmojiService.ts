@@ -18,10 +18,10 @@ import type { EmojisRepository, MiRole, MiUser } from '@/models/_.js';
 import type { MiEmoji } from '@/models/Emoji.js';
 import type { Serialized } from '@/types.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
-import type { EnsureSystemDriveFileResult } from '@/core/SystemDriveFileService.js';
+import { SystemDriveFileService } from '@tempura/backend/core/SystemDriveFileService.js';
+import type { EnsureSystemDriveFileResult } from '@tempura/backend/core/SystemDriveFileService.js';
 import Logger from '@/logger.js';
-import { LoggerService } from './LoggerService.js';
+import { LoggerService } from '@/core/LoggerService.js';
 
 const parseEmojiStrRegexp = /^([-\w]+)(?:@([\w.-]+))?$/;
 

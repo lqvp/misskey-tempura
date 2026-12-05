@@ -16,18 +16,18 @@ import type { MiMeta, UserIpsRepository } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
 import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
-import { canUseRolePolicy, satisfiesModerationRequirement } from '@/core/RoleAuthorizationPolicy.js';
+import { canUseRolePolicy, satisfiesModerationRequirement } from '@tempura/backend/core/RoleAuthorizationPolicy.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import { MetaService } from '@/core/MetaService.js';
 import type { Config } from '@/config.js';
-import { ApiError } from './error.js';
-import { RateLimiterService } from './RateLimiterService.js';
-import { ApiLoggerService } from './ApiLoggerService.js';
-import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
+import { ApiError } from '@/server/api/error.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
+import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
+import { AuthenticateService, AuthenticationError } from '@/server/api/AuthenticateService.js';
 import type { Readable } from 'node:stream';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { OnApplicationShutdown } from '@nestjs/common';
-import type { IEndpointMeta, IEndpoint } from './endpoints.js';
+import type { IEndpointMeta, IEndpoint } from '@/server/api/endpoints.js';
 
 const accessDenied = {
 	message: 'Access denied.',
@@ -450,10 +450,12 @@ export class ApiCallService implements OnApplicationShutdown {
 
 			const limit = Object.assign({}, ep.meta.limit);
 
-			// Contact form dynamic limit support
-			if (ep.name === 'contact-form/submit') {
+			if (ep.meta.rateLimitMetaKey != null) {
 				const meta = await this.metaService.fetch();
-				Object.assign(limit, { max: meta.contactFormLimit });
+				const max = meta[ep.meta.rateLimitMetaKey];
+				if (typeof max === 'number') {
+					Object.assign(limit, { max });
+				}
 			}
 
 			if (limit.key == null) {

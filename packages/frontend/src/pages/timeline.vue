@@ -204,7 +204,7 @@ function deleteCustomTimeline(timeline: CustomTimeline) {
 }
 
 async function openCustomTimelineEditor(timeline?: CustomTimeline) {
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkCustomTimelineEditorDialog.vue').then(x => x.default), { timeline }, {
+	const { dispose } = await os.popupAsyncWithDialog(import('@tempura/frontend/components/MkCustomTimelineEditorDialog.vue').then(x => x.default), { timeline }, {
 		saved: saveCustomTimeline,
 		deleted: deleteCustomTimeline,
 		closed: () => dispose(),

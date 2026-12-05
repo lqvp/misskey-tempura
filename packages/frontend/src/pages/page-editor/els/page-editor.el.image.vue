@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 import { onMounted, ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import XContainer from '../page-editor.container.vue';
+import XContainer from '@/pages/page-editor/page-editor.container.vue';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';

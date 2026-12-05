@@ -12,7 +12,7 @@ import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import { MiUser } from '@/models/_.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
-import { loadWebAuthn } from '@/misc/heavy-dependencies.js';
+import { loadWebAuthn } from '@tempura/backend/misc/heavy-dependencies.js';
 import type {
 	AuthenticationResponseJSON,
 	CredentialDeviceType,

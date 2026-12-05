@@ -6,8 +6,8 @@
 import type { StoryObj } from '@storybook/vue3';
 import { http, HttpResponse } from 'msw';
 import { action } from 'storybook/actions';
-import { commonHandlers } from '../../../.storybook/mocks.js';
-import overview_ap_requests from './overview.ap-requests.vue';
+import { commonHandlers } from '@/../.storybook/mocks.js';
+import overview_ap_requests from '@/pages/admin/overview.ap-requests.vue';
 export const Default = {
 	render(args) {
 		return {

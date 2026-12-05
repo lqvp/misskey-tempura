@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { LogBackend } from './LogBackend.js';
-import type { AccessLogRecord, LogRecord } from './types.js';
+import type { LogBackend } from '@/logging/LogBackend.js';
+import type { AccessLogRecord, LogRecord } from '@/logging/types.js';
 
 /** 設定読込前の最小出力処理が外部から受け取る依存関係です。 */
 export type BootstrapConsoleBackendDependencies = {

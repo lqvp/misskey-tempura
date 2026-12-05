@@ -9,7 +9,7 @@ import { mockDeep, mockReset } from 'vitest-mock-extended';
 import type { MiRemoteUser } from '@/models/User.js';
 import type { UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
-import { RemoteUserFollowListService } from '@/core/RemoteUserFollowListService.js';
+import { RemoteUserFollowListService } from '@tempura/backend/core/RemoteUserFollowListService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';

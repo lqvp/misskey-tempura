@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import locales from 'i18n';
 import { updateI18n } from '@/i18n.js';
-import Widget from '@/widgets/WidgetNestedWidget.vue';
+import Widget from '@tempura/frontend/widgets/WidgetNestedWidget.vue';
 
 const { start, stop } = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock('@@/js/interval.js', () => ({ createVisibilityAwareInterval: start }));

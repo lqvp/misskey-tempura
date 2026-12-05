@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
-import XBlock from './page.block.vue';
+import XBlock from '@/components/page/page.block.vue';
 
 defineProps<{
 	page: Misskey.entities.Page,

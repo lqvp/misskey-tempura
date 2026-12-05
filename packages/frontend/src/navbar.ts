@@ -5,7 +5,7 @@
 
 import { computed, reactive, defineAsyncComponent } from 'vue';
 import { ui } from '@@/js/config.js';
-import { clearCache } from './utility/clear-cache.js';
+import { clearCache } from '@/utility/clear-cache.js';
 import type { ComputedRef } from 'vue';
 import { $i } from '@/i.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -18,7 +18,7 @@ import { unisonReload } from '@/utility/unison-reload.js';
 const roleManager = async () => {
 	try {
 		await os.popup(
-			defineAsyncComponent(() => import('@/pages/role-add-dialog.vue')),
+			defineAsyncComponent(() => import('@tempura/frontend/pages/role-add-dialog.vue')),
 			{},
 		);
 	} catch (error) {

@@ -18,7 +18,7 @@ import { appendQuery, query } from '@/misc/prelude/url.js';
 import type { Config } from '@/config.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { RoleService } from '@/core/RoleService.js';
-import { QueueLoggerService } from '../QueueLoggerService.js';
+import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 
 @Injectable()

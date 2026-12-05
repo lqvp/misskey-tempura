@@ -11,7 +11,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
-import { UserAvatarDecorationMutingService } from '@/core/UserAvatarDecorationMutingService.js';
+import { UserAvatarDecorationMutingService } from '@tempura/backend/core/UserAvatarDecorationMutingService.js';
 import {
 	AvatarDecorationMutingsRepository,
 	UsersRepository,

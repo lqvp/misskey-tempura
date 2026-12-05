@@ -6,7 +6,7 @@
 import { errors, utils, values } from '@syuilo/aiscript';
 import { reactive } from 'vue';
 import * as Misskey from 'misskey-js';
-import { assertStringAndIsIn } from './common.js';
+import { assertStringAndIsIn } from '@/aiscript/common.js';
 import { genId } from '@/utility/id.js';
 
 const ROOT_ID = '___root___';

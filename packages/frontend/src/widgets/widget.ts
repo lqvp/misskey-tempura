@@ -10,8 +10,8 @@ import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import { getDefaultFormValues } from '@/utility/form.js';
 import * as os from '@/os.js';
 import { deepClone } from '@/utility/clone.js';
-import type { WidgetName } from './index.js';
-import { widgetPreviewContext } from './widget-preview.js';
+import type { WidgetName } from '@/widgets/index.js';
+import { widgetPreviewContext } from '@tempura/frontend/widgets/widget-preview.js';
 
 export type Widget<P extends Record<string, unknown>> = {
 	id: string;

@@ -4,11 +4,9 @@
  */
 
 import { Module } from '@nestjs/common';
+import { tempuraCoreProviders } from '@tempura/backend/core/index.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
-import { LlmModerationQueueService } from '@/core/LlmModerationQueueService.js';
-import { LlmUsageService } from '@/core/LlmUsageService.js';
-import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
 import { SystemWebhookEntityService } from '@/core/entities/SystemWebhookEntityService.js';
 import {
 	AbuseReportNotificationRecipientEntityService,
@@ -19,163 +17,147 @@ import { UserSearchService } from '@/core/UserSearchService.js';
 import { WebhookTestService } from '@/core/WebhookTestService.js';
 import { FlashService } from '@/core/FlashService.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
-import { AccountMoveService } from './AccountMoveService.js';
-import { AccountUpdateService } from './AccountUpdateService.js';
-import { SensitiveMediaDetectionService } from './SensitiveMediaDetectionService.js';
-import { AnnouncementService } from './AnnouncementService.js';
-import { AntennaService } from './AntennaService.js';
-import { AchievementService } from './AchievementService.js';
-import { AvatarDecorationService } from './AvatarDecorationService.js';
-import { CaptchaService } from './CaptchaService.js';
-import { IpIntelligenceService } from './IpIntelligenceService.js';
-import { LoginRiskService } from './LoginRiskService.js';
-import { CustomEmojiService } from './CustomEmojiService.js';
-import { SystemDriveFileService } from './SystemDriveFileService.js';
-import { DeleteAccountService } from './DeleteAccountService.js';
-import { TruncateAccountService } from './TruncateAccountService.js';
-import { DownloadService } from './DownloadService.js';
-import { DriveService } from './DriveService.js';
-import { EmailService } from './EmailService.js';
-import { FederatedInstanceService } from './FederatedInstanceService.js';
-import { FetchInstanceMetadataService } from './FetchInstanceMetadataService.js';
-import { GlobalEventService } from './GlobalEventService.js';
-import { HashtagService } from './HashtagService.js';
-import { HttpRequestService } from './HttpRequestService.js';
-import { OpenLlmModerationService } from './OpenLlmModerationService.js';
-import { IdService } from './IdService.js';
-import { ImageProcessingService } from './ImageProcessingService.js';
-import { SystemAccountService } from './SystemAccountService.js';
-import { InternalStorageService } from './InternalStorageService.js';
-import { MetaService } from './MetaService.js';
-import { MfmService } from './MfmService.js';
-import { ModerationLogService } from './ModerationLogService.js';
-import { NoteCreateService } from './NoteCreateService.js';
-import { NoteDeleteService } from './NoteDeleteService.js';
-import { NoteWithdrawalService } from './NoteWithdrawalService.js';
-import { NotePiningService } from './NotePiningService.js';
-import { NoteDraftService } from './NoteDraftService.js';
-import { NotificationService } from './NotificationService.js';
-import { PollService } from './PollService.js';
-import { PushNotificationService } from './PushNotificationService.js';
-import { QueryService } from './QueryService.js';
-import { ReactionService } from './ReactionService.js';
-import { ReactionStatsCacheService } from './ReactionStatsCacheService.js';
-import { ReactionsBufferingService } from './ReactionsBufferingService.js';
-import { RelayService } from './RelayService.js';
-import { RoleService } from './RoleService.js';
-import { SignupRoleAssignmentService } from './SignupRoleAssignmentService.js';
-import { S3Service } from './S3Service.js';
-import { SignupService } from './SignupService.js';
-import { WebAuthnService } from './WebAuthnService.js';
-import { UserBlockingService } from './UserBlockingService.js';
-import { CacheService } from './CacheService.js';
-import { UserService } from './UserService.js';
-import { UserFollowingService } from './UserFollowingService.js';
-import { UserKeypairService } from './UserKeypairService.js';
-import { UserListService } from './UserListService.js';
-import { UserMutingService } from './UserMutingService.js';
-import { UserRenoteMutingService } from './UserRenoteMutingService.js';
-import { UserQuoteMutingService } from './UserQuoteMutingService.js';
-import { UserAvatarDecorationMutingService } from './UserAvatarDecorationMutingService.js';
-import { UserSuspendService } from './UserSuspendService.js';
-import { UserAuthService } from './UserAuthService.js';
-import { VideoProcessingService } from './VideoProcessingService.js';
-import { UserWebhookService } from './UserWebhookService.js';
-import { UtilityService } from './UtilityService.js';
-import { FileInfoService } from './FileInfoService.js';
-import { SearchService } from './SearchService.js';
-import { ClipService } from './ClipService.js';
-import { FeaturedService } from './FeaturedService.js';
-import { FanoutTimelineService } from './FanoutTimelineService.js';
-import { ChannelFollowingService } from './ChannelFollowingService.js';
-import { ChatService } from './ChatService.js';
-import { RegistryApiService } from './RegistryApiService.js';
-import { ReversiService } from './ReversiService.js';
-import { PageService } from './PageService.js';
-import { ActivityPubAccessControlService } from './ActivityPubAccessControlService.js';
-import { ContactFormService } from './ContactFormService.js';
-import { HistoryService } from './HistoryService.js';
+import { AccountMoveService } from '@/core/AccountMoveService.js';
+import { AccountUpdateService } from '@/core/AccountUpdateService.js';
+import { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
+import { AnnouncementService } from '@/core/AnnouncementService.js';
+import { AntennaService } from '@/core/AntennaService.js';
+import { AchievementService } from '@/core/AchievementService.js';
+import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
+import { CaptchaService } from '@/core/CaptchaService.js';
+import { CustomEmojiService } from '@/core/CustomEmojiService.js';
+import { DeleteAccountService } from '@/core/DeleteAccountService.js';
+import { DownloadService } from '@/core/DownloadService.js';
+import { DriveService } from '@/core/DriveService.js';
+import { EmailService } from '@/core/EmailService.js';
+import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
+import { FetchInstanceMetadataService } from '@/core/FetchInstanceMetadataService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { HashtagService } from '@/core/HashtagService.js';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { IdService } from '@/core/IdService.js';
+import { ImageProcessingService } from '@/core/ImageProcessingService.js';
+import { SystemAccountService } from '@/core/SystemAccountService.js';
+import { InternalStorageService } from '@/core/InternalStorageService.js';
+import { MetaService } from '@/core/MetaService.js';
+import { MfmService } from '@/core/MfmService.js';
+import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { NoteCreateService } from '@/core/NoteCreateService.js';
+import { NoteDeleteService } from '@/core/NoteDeleteService.js';
+import { NotePiningService } from '@/core/NotePiningService.js';
+import { NoteDraftService } from '@/core/NoteDraftService.js';
+import { NotificationService } from '@/core/NotificationService.js';
+import { PollService } from '@/core/PollService.js';
+import { PushNotificationService } from '@/core/PushNotificationService.js';
+import { QueryService } from '@/core/QueryService.js';
+import { ReactionService } from '@/core/ReactionService.js';
+import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
+import { RelayService } from '@/core/RelayService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { S3Service } from '@/core/S3Service.js';
+import { SignupService } from '@/core/SignupService.js';
+import { WebAuthnService } from '@/core/WebAuthnService.js';
+import { UserBlockingService } from '@/core/UserBlockingService.js';
+import { CacheService } from '@/core/CacheService.js';
+import { UserService } from '@/core/UserService.js';
+import { UserFollowingService } from '@/core/UserFollowingService.js';
+import { UserKeypairService } from '@/core/UserKeypairService.js';
+import { UserListService } from '@/core/UserListService.js';
+import { UserMutingService } from '@/core/UserMutingService.js';
+import { UserRenoteMutingService } from '@/core/UserRenoteMutingService.js';
+import { UserSuspendService } from '@/core/UserSuspendService.js';
+import { UserAuthService } from '@/core/UserAuthService.js';
+import { VideoProcessingService } from '@/core/VideoProcessingService.js';
+import { UserWebhookService } from '@/core/UserWebhookService.js';
+import { UtilityService } from '@/core/UtilityService.js';
+import { FileInfoService } from '@/core/FileInfoService.js';
+import { SearchService } from '@/core/SearchService.js';
+import { ClipService } from '@/core/ClipService.js';
+import { FeaturedService } from '@/core/FeaturedService.js';
+import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
+import { ChannelFollowingService } from '@/core/ChannelFollowingService.js';
+import { ChatService } from '@/core/ChatService.js';
+import { RegistryApiService } from '@/core/RegistryApiService.js';
+import { ReversiService } from '@/core/ReversiService.js';
+import { PageService } from '@/core/PageService.js';
+import { SignupRoleAssignmentService } from '@tempura/backend/features/security-signup/signup/SignupRoleAssignmentService.js';
 
-import { ChartLoggerService } from './chart/ChartLoggerService.js';
-import FederationChart from './chart/charts/federation.js';
-import NotesChart from './chart/charts/notes.js';
-import UsersChart from './chart/charts/users.js';
-import ActiveUsersChart from './chart/charts/active-users.js';
-import InstanceChart from './chart/charts/instance.js';
-import PerUserNotesChart from './chart/charts/per-user-notes.js';
-import PerUserPvChart from './chart/charts/per-user-pv.js';
-import DriveChart from './chart/charts/drive.js';
-import PerUserReactionsChart from './chart/charts/per-user-reactions.js';
-import PerUserFollowingChart from './chart/charts/per-user-following.js';
-import PerUserDriveChart from './chart/charts/per-user-drive.js';
-import ApRequestChart from './chart/charts/ap-request.js';
-import { ChartManagementService } from './chart/ChartManagementService.js';
+import { ChartLoggerService } from '@/core/chart/ChartLoggerService.js';
+import FederationChart from '@/core/chart/charts/federation.js';
+import NotesChart from '@/core/chart/charts/notes.js';
+import UsersChart from '@/core/chart/charts/users.js';
+import ActiveUsersChart from '@/core/chart/charts/active-users.js';
+import InstanceChart from '@/core/chart/charts/instance.js';
+import PerUserNotesChart from '@/core/chart/charts/per-user-notes.js';
+import PerUserPvChart from '@/core/chart/charts/per-user-pv.js';
+import DriveChart from '@/core/chart/charts/drive.js';
+import PerUserReactionsChart from '@/core/chart/charts/per-user-reactions.js';
+import PerUserFollowingChart from '@/core/chart/charts/per-user-following.js';
+import PerUserDriveChart from '@/core/chart/charts/per-user-drive.js';
+import ApRequestChart from '@/core/chart/charts/ap-request.js';
+import { ChartManagementService } from '@/core/chart/ChartManagementService.js';
 
-import { AbuseUserReportEntityService } from './entities/AbuseUserReportEntityService.js';
-import { AnnouncementEntityService } from './entities/AnnouncementEntityService.js';
-import { AntennaEntityService } from './entities/AntennaEntityService.js';
-import { AppEntityService } from './entities/AppEntityService.js';
-import { AuthSessionEntityService } from './entities/AuthSessionEntityService.js';
-import { BlockingEntityService } from './entities/BlockingEntityService.js';
-import { ChannelEntityService } from './entities/ChannelEntityService.js';
-import { ChatEntityService } from './entities/ChatEntityService.js';
-import { ClipEntityService } from './entities/ClipEntityService.js';
-import { DriveFileEntityService } from './entities/DriveFileEntityService.js';
-import { DriveFolderEntityService } from './entities/DriveFolderEntityService.js';
-import { EmojiEntityService } from './entities/EmojiEntityService.js';
-import { FollowingEntityService } from './entities/FollowingEntityService.js';
-import { FollowRequestEntityService } from './entities/FollowRequestEntityService.js';
-import { GalleryLikeEntityService } from './entities/GalleryLikeEntityService.js';
-import { GalleryPostEntityService } from './entities/GalleryPostEntityService.js';
-import { HashtagEntityService } from './entities/HashtagEntityService.js';
-import { InstanceEntityService } from './entities/InstanceEntityService.js';
-import { InviteCodeEntityService } from './entities/InviteCodeEntityService.js';
-import { ModerationLogEntityService } from './entities/ModerationLogEntityService.js';
-import { MutingEntityService } from './entities/MutingEntityService.js';
-import { RenoteMutingEntityService } from './entities/RenoteMutingEntityService.js';
-import { QuoteMutingEntityService } from './entities/QuoteMutingEntityService.js';
-import { AvatarDecorationMutingEntityService } from './entities/AvatarDecorationMutingEntityService.js';
-import { NoteEntityService } from './entities/NoteEntityService.js';
-import { NoteFavoriteEntityService } from './entities/NoteFavoriteEntityService.js';
-import { NoteReactionEntityService } from './entities/NoteReactionEntityService.js';
-import { NoteDraftEntityService } from './entities/NoteDraftEntityService.js';
-import { NotificationEntityService } from './entities/NotificationEntityService.js';
-import { PageEntityService } from './entities/PageEntityService.js';
-import { PageLikeEntityService } from './entities/PageLikeEntityService.js';
-import { SigninEntityService } from './entities/SigninEntityService.js';
-import { UserEntityService } from './entities/UserEntityService.js';
-import { UserListEntityService } from './entities/UserListEntityService.js';
-import { FlashEntityService } from './entities/FlashEntityService.js';
-import { FlashLikeEntityService } from './entities/FlashLikeEntityService.js';
-import { RoleEntityService } from './entities/RoleEntityService.js';
-import { ReversiGameEntityService } from './entities/ReversiGameEntityService.js';
-import { MetaEntityService } from './entities/MetaEntityService.js';
-import { ContactFormEntityService } from './entities/ContactFormEntityService.js';
-import { LlmModerationQueueEntityService } from './entities/LlmModerationQueueEntityService.js';
+import { AbuseUserReportEntityService } from '@/core/entities/AbuseUserReportEntityService.js';
+import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
+import { AntennaEntityService } from '@/core/entities/AntennaEntityService.js';
+import { AppEntityService } from '@/core/entities/AppEntityService.js';
+import { AuthSessionEntityService } from '@/core/entities/AuthSessionEntityService.js';
+import { BlockingEntityService } from '@/core/entities/BlockingEntityService.js';
+import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
+import { ChatEntityService } from '@/core/entities/ChatEntityService.js';
+import { ClipEntityService } from '@/core/entities/ClipEntityService.js';
+import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
+import { DriveFolderEntityService } from '@/core/entities/DriveFolderEntityService.js';
+import { EmojiEntityService } from '@/core/entities/EmojiEntityService.js';
+import { FollowingEntityService } from '@/core/entities/FollowingEntityService.js';
+import { FollowRequestEntityService } from '@/core/entities/FollowRequestEntityService.js';
+import { GalleryLikeEntityService } from '@/core/entities/GalleryLikeEntityService.js';
+import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
+import { HashtagEntityService } from '@/core/entities/HashtagEntityService.js';
+import { InstanceEntityService } from '@/core/entities/InstanceEntityService.js';
+import { InviteCodeEntityService } from '@/core/entities/InviteCodeEntityService.js';
+import { ModerationLogEntityService } from '@/core/entities/ModerationLogEntityService.js';
+import { MutingEntityService } from '@/core/entities/MutingEntityService.js';
+import { RenoteMutingEntityService } from '@/core/entities/RenoteMutingEntityService.js';
+import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { NoteFavoriteEntityService } from '@/core/entities/NoteFavoriteEntityService.js';
+import { NoteReactionEntityService } from '@/core/entities/NoteReactionEntityService.js';
+import { NoteDraftEntityService } from '@/core/entities/NoteDraftEntityService.js';
+import { NotificationEntityService } from '@/core/entities/NotificationEntityService.js';
+import { PageEntityService } from '@/core/entities/PageEntityService.js';
+import { PageLikeEntityService } from '@/core/entities/PageLikeEntityService.js';
+import { SigninEntityService } from '@/core/entities/SigninEntityService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { UserListEntityService } from '@/core/entities/UserListEntityService.js';
+import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
+import { FlashLikeEntityService } from '@/core/entities/FlashLikeEntityService.js';
+import { RoleEntityService } from '@/core/entities/RoleEntityService.js';
+import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
+import { MetaEntityService } from '@/core/entities/MetaEntityService.js';
 
-import { ApAudienceService } from './activitypub/ApAudienceService.js';
-import { ApDbResolverService } from './activitypub/ApDbResolverService.js';
-import { ApDeliverManagerService } from './activitypub/ApDeliverManagerService.js';
-import { ApInboxService } from './activitypub/ApInboxService.js';
-import { ApLoggerService } from './activitypub/ApLoggerService.js';
-import { ApMfmService } from './activitypub/ApMfmService.js';
-import { ApRendererService } from './activitypub/ApRendererService.js';
-import { ApRequestService } from './activitypub/ApRequestService.js';
-import { ApResolverService, Resolver } from './activitypub/ApResolverService.js';
-import { JsonLdService } from './activitypub/JsonLdService.js';
-import { RemoteLoggerService } from './RemoteLoggerService.js';
-import { RemoteUserFollowListService } from './RemoteUserFollowListService.js';
-import { RemoteUserResolveService } from './RemoteUserResolveService.js';
-import { WebfingerService } from './WebfingerService.js';
-import { ApImageService } from './activitypub/models/ApImageService.js';
-import { ApMentionService } from './activitypub/models/ApMentionService.js';
-import { ApNoteService } from './activitypub/models/ApNoteService.js';
-import { ApPersonService } from './activitypub/models/ApPersonService.js';
-import { ApQuestionService } from './activitypub/models/ApQuestionService.js';
-import { QueueModule } from './QueueModule.js';
-import { QueueService } from './QueueService.js';
-import { LoggerService } from './LoggerService.js';
-import { TelemetryService } from './telemetry/TelemetryService.js';
+import { ApAudienceService } from '@/core/activitypub/ApAudienceService.js';
+import { ApDbResolverService } from '@/core/activitypub/ApDbResolverService.js';
+import { ApDeliverManagerService } from '@/core/activitypub/ApDeliverManagerService.js';
+import { ApInboxService } from '@/core/activitypub/ApInboxService.js';
+import { ApLoggerService } from '@/core/activitypub/ApLoggerService.js';
+import { ApMfmService } from '@/core/activitypub/ApMfmService.js';
+import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
+import { ApRequestService } from '@/core/activitypub/ApRequestService.js';
+import { ApResolverService, Resolver } from '@/core/activitypub/ApResolverService.js';
+import { JsonLdService } from '@/core/activitypub/JsonLdService.js';
+import { RemoteLoggerService } from '@/core/RemoteLoggerService.js';
+import { RemoteUserFollowListService } from '@tempura/backend/core/RemoteUserFollowListService.js';
+import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
+import { WebfingerService } from '@/core/WebfingerService.js';
+import { ApImageService } from '@/core/activitypub/models/ApImageService.js';
+import { ApMentionService } from '@/core/activitypub/models/ApMentionService.js';
+import { ApNoteService } from '@/core/activitypub/models/ApNoteService.js';
+import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
+import { ApQuestionService } from '@/core/activitypub/models/ApQuestionService.js';
+import { QueueModule } from '@/core/QueueModule.js';
+import { QueueService } from '@/core/QueueService.js';
+import { LoggerService } from '@/core/LoggerService.js';
+import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import type { Provider } from '@nestjs/common';
 
 //#region 文字列ベースでのinjection用(循環参照対応のため)
@@ -186,20 +168,13 @@ const $AbuseReportNotificationService: Provider = { provide: 'AbuseReportNotific
 const $AccountMoveService: Provider = { provide: 'AccountMoveService', useExisting: AccountMoveService };
 const $AccountUpdateService: Provider = { provide: 'AccountUpdateService', useExisting: AccountUpdateService };
 const $SensitiveMediaDetectionService: Provider = { provide: 'SensitiveMediaDetectionService', useExisting: SensitiveMediaDetectionService };
-const $LlmModerationQueueService: Provider = { provide: 'LlmModerationQueueService', useExisting: LlmModerationQueueService };
-const $LlmUsageService: Provider = { provide: 'LlmUsageService', useExisting: LlmUsageService };
-const $OpenAiCompatibleLlmService: Provider = { provide: 'OpenAiCompatibleLlmService', useExisting: OpenAiCompatibleLlmService };
 const $AnnouncementService: Provider = { provide: 'AnnouncementService', useExisting: AnnouncementService };
 const $AntennaService: Provider = { provide: 'AntennaService', useExisting: AntennaService };
 const $AchievementService: Provider = { provide: 'AchievementService', useExisting: AchievementService };
 const $AvatarDecorationService: Provider = { provide: 'AvatarDecorationService', useExisting: AvatarDecorationService };
 const $CaptchaService: Provider = { provide: 'CaptchaService', useExisting: CaptchaService };
-const $IpIntelligenceService: Provider = { provide: 'IpIntelligenceService', useExisting: IpIntelligenceService };
-const $LoginRiskService: Provider = { provide: 'LoginRiskService', useExisting: LoginRiskService };
 const $CustomEmojiService: Provider = { provide: 'CustomEmojiService', useExisting: CustomEmojiService };
-const $SystemDriveFileService: Provider = { provide: 'SystemDriveFileService', useExisting: SystemDriveFileService };
 const $DeleteAccountService: Provider = { provide: 'DeleteAccountService', useExisting: DeleteAccountService };
-const $TruncateAccountService: Provider = { provide: 'TruncateAccountService', useExisting: TruncateAccountService };
 const $DownloadService: Provider = { provide: 'DownloadService', useExisting: DownloadService };
 const $DriveService: Provider = { provide: 'DriveService', useExisting: DriveService };
 const $EmailService: Provider = { provide: 'EmailService', useExisting: EmailService };
@@ -208,7 +183,6 @@ const $FetchInstanceMetadataService: Provider = { provide: 'FetchInstanceMetadat
 const $GlobalEventService: Provider = { provide: 'GlobalEventService', useExisting: GlobalEventService };
 const $HashtagService: Provider = { provide: 'HashtagService', useExisting: HashtagService };
 const $HttpRequestService: Provider = { provide: 'HttpRequestService', useExisting: HttpRequestService };
-const $OpenLlmModerationService: Provider = { provide: 'OpenLlmModerationService', useExisting: OpenLlmModerationService };
 const $IdService: Provider = { provide: 'IdService', useExisting: IdService };
 const $ImageProcessingService: Provider = { provide: 'ImageProcessingService', useExisting: ImageProcessingService };
 const $InternalStorageService: Provider = { provide: 'InternalStorageService', useExisting: InternalStorageService };
@@ -217,7 +191,6 @@ const $MfmService: Provider = { provide: 'MfmService', useExisting: MfmService }
 const $ModerationLogService: Provider = { provide: 'ModerationLogService', useExisting: ModerationLogService };
 const $NoteCreateService: Provider = { provide: 'NoteCreateService', useExisting: NoteCreateService };
 const $NoteDeleteService: Provider = { provide: 'NoteDeleteService', useExisting: NoteDeleteService };
-const $NoteWithdrawalService: Provider = { provide: 'NoteWithdrawalService', useExisting: NoteWithdrawalService };
 const $NotePiningService: Provider = { provide: 'NotePiningService', useExisting: NotePiningService };
 const $NoteDraftService: Provider = { provide: 'NoteDraftService', useExisting: NoteDraftService };
 const $NotificationService: Provider = { provide: 'NotificationService', useExisting: NotificationService };
@@ -226,7 +199,6 @@ const $SystemAccountService: Provider = { provide: 'SystemAccountService', useEx
 const $PushNotificationService: Provider = { provide: 'PushNotificationService', useExisting: PushNotificationService };
 const $QueryService: Provider = { provide: 'QueryService', useExisting: QueryService };
 const $ReactionService: Provider = { provide: 'ReactionService', useExisting: ReactionService };
-const $ReactionStatsCacheService: Provider = { provide: 'ReactionStatsCacheService', useExisting: ReactionStatsCacheService };
 const $ReactionsBufferingService: Provider = { provide: 'ReactionsBufferingService', useExisting: ReactionsBufferingService };
 const $RelayService: Provider = { provide: 'RelayService', useExisting: RelayService };
 const $RoleService: Provider = { provide: 'RoleService', useExisting: RoleService };
@@ -241,8 +213,6 @@ const $UserKeypairService: Provider = { provide: 'UserKeypairService', useExisti
 const $UserListService: Provider = { provide: 'UserListService', useExisting: UserListService };
 const $UserMutingService: Provider = { provide: 'UserMutingService', useExisting: UserMutingService };
 const $UserRenoteMutingService: Provider = { provide: 'UserRenoteMutingService', useExisting: UserRenoteMutingService };
-const $UserQuoteMutingService: Provider = { provide: 'UserQuoteMutingService', useExisting: UserQuoteMutingService };
-const $UserAvatarDecorationMutingService: Provider = { provide: 'UserAvatarDecorationMutingService', useExisting: UserAvatarDecorationMutingService };
 const $UserSearchService: Provider = { provide: 'UserSearchService', useExisting: UserSearchService };
 const $UserSuspendService: Provider = { provide: 'UserSuspendService', useExisting: UserSuspendService };
 const $UserAuthService: Provider = { provide: 'UserAuthService', useExisting: UserAuthService };
@@ -264,7 +234,6 @@ const $ChatService: Provider = { provide: 'ChatService', useExisting: ChatServic
 const $RegistryApiService: Provider = { provide: 'RegistryApiService', useExisting: RegistryApiService };
 const $ReversiService: Provider = { provide: 'ReversiService', useExisting: ReversiService };
 const $PageService: Provider = { provide: 'PageService', useExisting: PageService };
-const $ActivityPubAccessControlService: Provider = { provide: 'ActivityPubAccessControlService', useExisting: ActivityPubAccessControlService };
 
 const $ChartLoggerService: Provider = { provide: 'ChartLoggerService', useExisting: ChartLoggerService };
 const $FederationChart: Provider = { provide: 'FederationChart', useExisting: FederationChart };
@@ -284,7 +253,6 @@ const $ChartManagementService: Provider = { provide: 'ChartManagementService', u
 const $AbuseUserReportEntityService: Provider = { provide: 'AbuseUserReportEntityService', useExisting: AbuseUserReportEntityService };
 const $AnnouncementEntityService: Provider = { provide: 'AnnouncementEntityService', useExisting: AnnouncementEntityService };
 const $AbuseReportNotificationRecipientEntityService: Provider = { provide: 'AbuseReportNotificationRecipientEntityService', useExisting: AbuseReportNotificationRecipientEntityService };
-const $LlmModerationQueueEntityService: Provider = { provide: 'LlmModerationQueueEntityService', useExisting: LlmModerationQueueEntityService };
 const $AntennaEntityService: Provider = { provide: 'AntennaEntityService', useExisting: AntennaEntityService };
 const $AppEntityService: Provider = { provide: 'AppEntityService', useExisting: AppEntityService };
 const $AuthSessionEntityService: Provider = { provide: 'AuthSessionEntityService', useExisting: AuthSessionEntityService };
@@ -305,8 +273,6 @@ const $InviteCodeEntityService: Provider = { provide: 'InviteCodeEntityService',
 const $ModerationLogEntityService: Provider = { provide: 'ModerationLogEntityService', useExisting: ModerationLogEntityService };
 const $MutingEntityService: Provider = { provide: 'MutingEntityService', useExisting: MutingEntityService };
 const $RenoteMutingEntityService: Provider = { provide: 'RenoteMutingEntityService', useExisting: RenoteMutingEntityService };
-const $QuoteMutingEntityService: Provider = { provide: 'QuoteMutingEntityService', useExisting: QuoteMutingEntityService };
-const $AvatarDecorationMutingEntityService: Provider = { provide: 'AvatarDecorationMutingEntityService', useExisting: AvatarDecorationMutingEntityService };
 const $NoteEntityService: Provider = { provide: 'NoteEntityService', useExisting: NoteEntityService };
 const $NoteFavoriteEntityService: Provider = { provide: 'NoteFavoriteEntityService', useExisting: NoteFavoriteEntityService };
 const $NoteReactionEntityService: Provider = { provide: 'NoteReactionEntityService', useExisting: NoteReactionEntityService };
@@ -323,9 +289,6 @@ const $RoleEntityService: Provider = { provide: 'RoleEntityService', useExisting
 const $ReversiGameEntityService: Provider = { provide: 'ReversiGameEntityService', useExisting: ReversiGameEntityService };
 const $MetaEntityService: Provider = { provide: 'MetaEntityService', useExisting: MetaEntityService };
 const $SystemWebhookEntityService: Provider = { provide: 'SystemWebhookEntityService', useExisting: SystemWebhookEntityService };
-const $ContactFormService: Provider = { provide: 'ContactFormService', useExisting: ContactFormService };
-const $ContactFormEntityService: Provider = { provide: 'ContactFormEntityService', useExisting: ContactFormEntityService };
-const $HistoryService: Provider = { provide: 'HistoryService', useExisting: HistoryService };
 
 const $ApAudienceService: Provider = { provide: 'ApAudienceService', useExisting: ApAudienceService };
 const $ApDbResolverService: Provider = { provide: 'ApDbResolverService', useExisting: ApDbResolverService };
@@ -353,11 +316,9 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		QueueModule,
 	],
 	providers: [
+		...tempuraCoreProviders,
 		LoggerService,
 		AbuseReportService,
-		LlmModerationQueueService,
-		LlmUsageService,
-		OpenAiCompatibleLlmService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -367,12 +328,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AchievementService,
 		AvatarDecorationService,
 		CaptchaService,
-		IpIntelligenceService,
-		LoginRiskService,
 		CustomEmojiService,
-		SystemDriveFileService,
 		DeleteAccountService,
-		TruncateAccountService,
 		DownloadService,
 		DriveService,
 		EmailService,
@@ -381,7 +338,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		GlobalEventService,
 		HashtagService,
 		HttpRequestService,
-		OpenLlmModerationService,
 		IdService,
 		ImageProcessingService,
 		InternalStorageService,
@@ -390,7 +346,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
-		NoteWithdrawalService,
 		NotePiningService,
 		NoteDraftService,
 		NotificationService,
@@ -399,7 +354,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		PushNotificationService,
 		QueryService,
 		ReactionService,
-		ReactionStatsCacheService,
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
@@ -415,8 +369,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		UserListService,
 		UserMutingService,
 		UserRenoteMutingService,
-		UserQuoteMutingService,
-		UserAvatarDecorationMutingService,
 		UserSearchService,
 		UserSuspendService,
 		UserAuthService,
@@ -438,9 +390,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		RegistryApiService,
 		ReversiService,
 		PageService,
-		ActivityPubAccessControlService,
-		ContactFormService,
-		HistoryService,
 
 		ChartLoggerService,
 		FederationChart,
@@ -460,7 +409,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AbuseUserReportEntityService,
 		AnnouncementEntityService,
 		AbuseReportNotificationRecipientEntityService,
-		LlmModerationQueueEntityService,
 		AntennaEntityService,
 		AppEntityService,
 		AuthSessionEntityService,
@@ -481,8 +429,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ModerationLogEntityService,
 		MutingEntityService,
 		RenoteMutingEntityService,
-		QuoteMutingEntityService,
-		AvatarDecorationMutingEntityService,
 		NoteEntityService,
 		NoteFavoriteEntityService,
 		NoteReactionEntityService,
@@ -499,7 +445,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReversiGameEntityService,
 		MetaEntityService,
 		SystemWebhookEntityService,
-		ContactFormEntityService,
 
 		ApAudienceService,
 		ApDbResolverService,
@@ -531,20 +476,13 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AccountMoveService,
 		$AccountUpdateService,
 		$SensitiveMediaDetectionService,
-		$LlmModerationQueueService,
-		$LlmUsageService,
-		$OpenAiCompatibleLlmService,
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,
 		$AvatarDecorationService,
 		$CaptchaService,
-		$IpIntelligenceService,
-		$LoginRiskService,
 		$CustomEmojiService,
-		$SystemDriveFileService,
 		$DeleteAccountService,
-		$TruncateAccountService,
 		$DownloadService,
 		$DriveService,
 		$EmailService,
@@ -553,7 +491,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$GlobalEventService,
 		$HashtagService,
 		$HttpRequestService,
-		$OpenLlmModerationService,
 		$IdService,
 		$ImageProcessingService,
 		$InternalStorageService,
@@ -562,7 +499,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ModerationLogService,
 		$NoteCreateService,
 		$NoteDeleteService,
-		$NoteWithdrawalService,
 		$NotePiningService,
 		$NoteDraftService,
 		$NotificationService,
@@ -571,7 +507,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$PushNotificationService,
 		$QueryService,
 		$ReactionService,
-		$ReactionStatsCacheService,
 		$ReactionsBufferingService,
 		$RelayService,
 		$RoleService,
@@ -586,8 +521,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$UserListService,
 		$UserMutingService,
 		$UserRenoteMutingService,
-		$UserQuoteMutingService,
-		$UserAvatarDecorationMutingService,
 		$UserSearchService,
 		$UserSuspendService,
 		$UserAuthService,
@@ -609,7 +542,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$RegistryApiService,
 		$ReversiService,
 		$PageService,
-		$ActivityPubAccessControlService,
 
 		$ChartLoggerService,
 		$FederationChart,
@@ -629,7 +561,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AbuseUserReportEntityService,
 		$AnnouncementEntityService,
 		$AbuseReportNotificationRecipientEntityService,
-		$LlmModerationQueueEntityService,
 		$AntennaEntityService,
 		$AppEntityService,
 		$AuthSessionEntityService,
@@ -650,8 +581,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ModerationLogEntityService,
 		$MutingEntityService,
 		$RenoteMutingEntityService,
-		$QuoteMutingEntityService,
-		$AvatarDecorationMutingEntityService,
 		$NoteEntityService,
 		$NoteFavoriteEntityService,
 		$NoteReactionEntityService,
@@ -668,9 +597,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ReversiGameEntityService,
 		$MetaEntityService,
 		$SystemWebhookEntityService,
-		$ContactFormService,
-		$ContactFormEntityService,
-		$HistoryService,
 
 		$ApAudienceService,
 		$ApDbResolverService,
@@ -695,12 +621,10 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		//#endregion
 	],
 	exports: [
+		...tempuraCoreProviders,
 		QueueModule,
 		LoggerService,
 		AbuseReportService,
-		LlmModerationQueueService,
-		LlmUsageService,
-		OpenAiCompatibleLlmService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -710,12 +634,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AchievementService,
 		AvatarDecorationService,
 		CaptchaService,
-		IpIntelligenceService,
-		LoginRiskService,
 		CustomEmojiService,
-		SystemDriveFileService,
 		DeleteAccountService,
-		TruncateAccountService,
 		DownloadService,
 		DriveService,
 		EmailService,
@@ -724,7 +644,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		GlobalEventService,
 		HashtagService,
 		HttpRequestService,
-		OpenLlmModerationService,
 		IdService,
 		ImageProcessingService,
 		InternalStorageService,
@@ -733,7 +652,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
-		NoteWithdrawalService,
 		NotePiningService,
 		NoteDraftService,
 		NotificationService,
@@ -742,7 +660,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		PushNotificationService,
 		QueryService,
 		ReactionService,
-		ReactionStatsCacheService,
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
@@ -758,8 +675,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		UserListService,
 		UserMutingService,
 		UserRenoteMutingService,
-		UserQuoteMutingService,
-		UserAvatarDecorationMutingService,
 		UserSearchService,
 		UserSuspendService,
 		UserAuthService,
@@ -781,9 +696,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		RegistryApiService,
 		ReversiService,
 		PageService,
-		ActivityPubAccessControlService,
-		ContactFormService,
-		HistoryService,
 
 		FederationChart,
 		NotesChart,
@@ -802,7 +714,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AbuseUserReportEntityService,
 		AnnouncementEntityService,
 		AbuseReportNotificationRecipientEntityService,
-		LlmModerationQueueEntityService,
 		AntennaEntityService,
 		AppEntityService,
 		AuthSessionEntityService,
@@ -823,8 +734,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ModerationLogEntityService,
 		MutingEntityService,
 		RenoteMutingEntityService,
-		QuoteMutingEntityService,
-		AvatarDecorationMutingEntityService,
 		NoteEntityService,
 		NoteFavoriteEntityService,
 		NoteReactionEntityService,
@@ -841,7 +750,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReversiGameEntityService,
 		MetaEntityService,
 		SystemWebhookEntityService,
-		ContactFormEntityService,
 
 		ApAudienceService,
 		ApDbResolverService,
@@ -873,20 +781,13 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AccountMoveService,
 		$AccountUpdateService,
 		$SensitiveMediaDetectionService,
-		$LlmModerationQueueService,
-		$LlmUsageService,
-		$OpenAiCompatibleLlmService,
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,
 		$AvatarDecorationService,
 		$CaptchaService,
-		$IpIntelligenceService,
-		$LoginRiskService,
 		$CustomEmojiService,
-		$SystemDriveFileService,
 		$DeleteAccountService,
-		$TruncateAccountService,
 		$DownloadService,
 		$DriveService,
 		$EmailService,
@@ -895,7 +796,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$GlobalEventService,
 		$HashtagService,
 		$HttpRequestService,
-		$OpenLlmModerationService,
 		$IdService,
 		$ImageProcessingService,
 		$InternalStorageService,
@@ -904,7 +804,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ModerationLogService,
 		$NoteCreateService,
 		$NoteDeleteService,
-		$NoteWithdrawalService,
 		$NotePiningService,
 		$NoteDraftService,
 		$NotificationService,
@@ -913,7 +812,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$PushNotificationService,
 		$QueryService,
 		$ReactionService,
-		$ReactionStatsCacheService,
 		$ReactionsBufferingService,
 		$RelayService,
 		$RoleService,
@@ -928,8 +826,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$UserListService,
 		$UserMutingService,
 		$UserRenoteMutingService,
-		$UserQuoteMutingService,
-		$UserAvatarDecorationMutingService,
 		$UserSearchService,
 		$UserSuspendService,
 		$UserAuthService,
@@ -950,7 +846,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$RegistryApiService,
 		$ReversiService,
 		$PageService,
-		$ActivityPubAccessControlService,
 
 		$FederationChart,
 		$NotesChart,
@@ -969,7 +864,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AbuseUserReportEntityService,
 		$AnnouncementEntityService,
 		$AbuseReportNotificationRecipientEntityService,
-		$LlmModerationQueueEntityService,
 		$AntennaEntityService,
 		$AppEntityService,
 		$AuthSessionEntityService,
@@ -990,8 +884,6 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ModerationLogEntityService,
 		$MutingEntityService,
 		$RenoteMutingEntityService,
-		$QuoteMutingEntityService,
-		$AvatarDecorationMutingEntityService,
 		$NoteEntityService,
 		$NoteFavoriteEntityService,
 		$NoteReactionEntityService,

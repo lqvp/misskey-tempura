@@ -7,11 +7,11 @@ import { afterEach, describe, test, expect, vi, beforeEach } from 'vitest';
 import type { MiMeta } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
-import type { LlmUsageService } from '@/core/LlmUsageService.js';
+import type { LlmUsageService } from '@tempura/backend/core/LlmUsageService.js';
 import { computeServerOpenAIDestinationId } from '@/core/entities/MetaEntityService.js';
-import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
+import { OpenAiCompatibleLlmService } from '@tempura/backend/core/OpenAiCompatibleLlmService.js';
 import { ApiError } from '@/server/api/error.js';
-import LlmGenEndpoint from '@/server/api/endpoints/notes/llm-gen.js';
+import LlmGenEndpoint from '@tempura/backend/endpoints/notes/llm-gen.js';
 
 // クライアント直指定モードの全体予算 (packages/frontend/src/utility/tempura-script/llm.ts)。
 // バックエンドとフロントエンドは別パッケージなので値を複製する。片方だけ変えると

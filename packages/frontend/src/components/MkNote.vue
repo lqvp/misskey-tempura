@@ -213,10 +213,10 @@ import MkCwButton from '@/components/MkCwButton.vue';
 import MkPoll from '@/components/MkPoll.vue';
 import MkUrlPreview from '@/components/MkUrlPreview.vue';
 import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
-import MkVisibilityColoring from '@/components/MkVisibilityColoring.vue';
-import MkNoteFooter from '@/components/MkNoteFooter.vue';
-import { useViewedRenotes } from '@/composables/useViewedRenotes.js';
-import type { NoteFooterActionKey } from '@/utility/note-footer.js';
+import MkVisibilityColoring from '@tempura/frontend/components/MkVisibilityColoring.vue';
+import MkNoteFooter from '@tempura/frontend/components/MkNoteFooter.vue';
+import { useViewedRenotes } from '@tempura/frontend/composables/useViewedRenotes.js';
+import type { NoteFooterActionKey } from '@tempura/frontend/utility/note-footer.js';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;

@@ -5,7 +5,7 @@
 
 import * as Misskey from 'misskey-js';
 import type { MaybeRef } from 'vue';
-import type { PostFormActionKey } from '@/utility/post-form.js';
+import type { PostFormActionKey } from '@tempura/frontend/utility/post-form.js';
 
 export type PostFormFooterActionDefinition = {
 	hide?: MaybeRef<boolean>;

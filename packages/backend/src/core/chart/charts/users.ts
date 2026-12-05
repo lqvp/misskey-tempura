@@ -12,10 +12,10 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { UsersRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { acquireChartInsertLock } from '@/misc/distributed-lock.js';
-import Chart from '../core.js';
-import { ChartLoggerService } from '../ChartLoggerService.js';
-import { name, schema } from './entities/users.js';
-import type { KVs } from '../core.js';
+import Chart from '@/core/chart/core.js';
+import { ChartLoggerService } from '@/core/chart/ChartLoggerService.js';
+import { name, schema } from '@/core/chart/charts/entities/users.js';
+import type { KVs } from '@/core/chart/core.js';
 
 /**
  * ユーザー数に関するチャート

@@ -9,7 +9,7 @@ import type { GalleryLikesRepository } from '@/models/_.js';
 import type { } from '@/models/Blocking.js';
 import type { MiGalleryLike } from '@/models/GalleryLike.js';
 import { bindThis } from '@/decorators.js';
-import { GalleryPostEntityService } from './GalleryPostEntityService.js';
+import { GalleryPostEntityService } from '@/core/entities/GalleryPostEntityService.js';
 
 @Injectable()
 export class GalleryLikeEntityService {
