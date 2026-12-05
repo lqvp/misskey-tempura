@@ -105,12 +105,26 @@ describe('NoteMakePrivateService', () => {
 
 		await expect(fixture.service.executeMany(user, ['note-1', 'note-2', 'note-3', 'missing', 'note-1'])).resolves.toEqual({
 			total: 4,
-			succeeded: 2,
-			skipped: 1,
+			succeeded: 1,
+			skipped: 2,
 			failed: ['note-2'],
 		});
 		expect(fixture.notesRepository.update).toHaveBeenCalledTimes(1);
 		expect(fixture.notesRepository.update).toHaveBeenCalledWith('note-1', { visibility: 'specified' });
+	});
+
+	test('executeMany skips already-private notes without processing them again', async () => {
+		const notes = [createNote('note-1'), createNote('note-2', { visibility: 'specified' })];
+		const fixture = createService(notes);
+
+		await expect(fixture.service.executeMany(user, ['note-1', 'note-2'])).resolves.toEqual({
+			total: 2,
+			succeeded: 1,
+			skipped: 1,
+			failed: [],
+		});
+		expect(fixture.noteWithdrawalService.withdrawForMakePrivate).toHaveBeenCalledTimes(1);
+		expect(fixture.noteWithdrawalService.withdrawForMakePrivate).toHaveBeenCalledWith(user, notes[0], expect.any(Object));
 	});
 
 	test('cooldown uses redis NX lock and can be released', async () => {

@@ -133,14 +133,18 @@ export class NoteMakePrivateService {
 			userId: user.id,
 		});
 		const notesById = new Map(notes.map(note => [note.id, note]));
+		const executableTargetNoteIds = uniqueTargetNoteIds.filter(noteId => {
+			const note = notesById.get(noteId);
+			return note != null && note.visibility !== 'specified';
+		});
+		result.skipped = uniqueTargetNoteIds.length - executableTargetNoteIds.length;
 
-		for (let i = 0; i < uniqueTargetNoteIds.length; i += MAKE_PRIVATE_MANY_CHUNK_SIZE) {
-			const chunk = uniqueTargetNoteIds.slice(i, i + MAKE_PRIVATE_MANY_CHUNK_SIZE);
+		for (let i = 0; i < executableTargetNoteIds.length; i += MAKE_PRIVATE_MANY_CHUNK_SIZE) {
+			const chunk = executableTargetNoteIds.slice(i, i + MAKE_PRIVATE_MANY_CHUNK_SIZE);
 			const outcomes = await Promise.allSettled(chunk.map(async noteId => {
 				const note = notesById.get(noteId);
 				if (note == null) return 'skipped' as const;
-				await this.makePrivate(user, note);
-				return 'succeeded' as const;
+				return await this.makePrivate(user, note) ? 'succeeded' as const : 'skipped' as const;
 			}));
 
 			for (const [index, outcome] of outcomes.entries()) {
@@ -155,7 +159,7 @@ export class NoteMakePrivateService {
 				}
 			}
 
-			if (i + MAKE_PRIVATE_MANY_CHUNK_SIZE < uniqueTargetNoteIds.length) {
+			if (i + MAKE_PRIVATE_MANY_CHUNK_SIZE < executableTargetNoteIds.length) {
 				await new Promise(resolve => setTimeout(resolve, MAKE_PRIVATE_MANY_CHUNK_INTERVAL_MS));
 			}
 		}
