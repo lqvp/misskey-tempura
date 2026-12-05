@@ -1513,10 +1513,10 @@ async function openAccountMenu(ev: PointerEvent) {
 		withExtraOperation: false,
 		includeCurrentAccount: true,
 		active: postAccount.value != null ? postAccount.value.id : $i.id,
-		onChoose: (account) => {
+		onChoose: (account, isRefresh = false) => {
 			if (account.id === $i.id) {
-				postAccount.value = null;
-			} else {
+				if (!isRefresh) postAccount.value = null;
+			} else if (!isRefresh || postAccount.value?.id === account.id) {
 				postAccount.value = account;
 			}
 		},
