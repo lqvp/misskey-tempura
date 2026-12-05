@@ -618,6 +618,7 @@ jobs:
         id: update_version
         env:
           RELEASED_TEMPURA_PART: ${{ steps.parse_version.outputs.tempura_part }}
+          RELEASED_FULL_VERSION: ${{ steps.parse_version.outputs.full_version }}
         run: |
           set -euo pipefail
 
@@ -678,7 +679,11 @@ jobs:
             jq --tab --arg version "$NEW_VERSION" '.version = $version' package.json > package.json.tmp
             mv package.json.tmp package.json
 
-            FILES_TO_ADD=(package.json)
+            # 開発版が外部へ公開する安定版バージョンの根拠も更新する
+            jq -n --tab --arg version "$RELEASED_FULL_VERSION" '{version: $version}' > scripts/tempura-release.json.tmp
+            mv scripts/tempura-release.json.tmp scripts/tempura-release.json
+
+            FILES_TO_ADD=(package.json scripts/tempura-release.json)
 
             # misskey-jsのpackage.jsonも存在すれば更新
             if [ -f "packages/misskey-js/package.json" ]; then

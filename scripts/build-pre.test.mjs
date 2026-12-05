@@ -7,17 +7,24 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getPublicVersion } from './build-pre.mjs';
 
-test('tempura development versions expose the previous stable release', () => {
-	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.29-dev'), '2026.11.1-tempura-2.0.28');
-	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.2-dev'), '2026.11.1-tempura-2.0.1');
+const latestStable = '2026.11.1-tempura-2.0.28';
+
+test('tempura development versions expose the latest stable release', () => {
+	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.29-dev', latestStable), latestStable);
+	assert.equal(getPublicVersion('2027.1.1-tempura-3.0.0-dev', latestStable), latestStable);
 });
 
-test('stable and non-tempura versions are unchanged', () => {
-	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.28'), '2026.11.1-tempura-2.0.28');
-	assert.equal(getPublicVersion('2026.11.1'), '2026.11.1');
-	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.29-rc.1'), '2026.11.1-tempura-2.0.29-rc.1');
+test('development versions keep downstream suffixes after stable normalization', () => {
+	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.29-dev-ririca.0', latestStable), `${latestStable}-ririca.0`);
 });
 
-test('development versions without a previous patch release are unchanged', () => {
-	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.0-dev'), '2026.11.1-tempura-2.0.0-dev');
+test('stable and non-development versions are unchanged', () => {
+	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.28', latestStable), '2026.11.1-tempura-2.0.28');
+	assert.equal(getPublicVersion('2026.11.1', latestStable), '2026.11.1');
+	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.29-rc.1', latestStable), '2026.11.1-tempura-2.0.29-rc.1');
+});
+
+test('development versions are unchanged without a valid stable release', () => {
+	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.29-dev'), '2026.11.1-tempura-2.0.29-dev');
+	assert.equal(getPublicVersion('2026.11.1-tempura-2.0.29-dev', '2026.11.1-tempura-2.0.28-dev'), '2026.11.1-tempura-2.0.29-dev');
 });

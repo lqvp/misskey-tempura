@@ -8,16 +8,26 @@ import * as fs from 'node:fs';
 const __dirname = import.meta.dirname;
 
 const packageJsonPath = __dirname + '/../package.json'
+const latestStableJsonPath = __dirname + '/tempura-release.json'
 
 // tempura の開発版は次回リリース番号に `-dev` を付けて進める。
-// 配布済みの stable と互換性判定させたい外部クライアント向けには、直前の stable 番号を公開する。
-export function getPublicVersion(version) {
-	const match = version.match(/^(.+-tempura-\d+\.\d+\.)(\d+)-dev$/);
+// 外部クライアント向けには、番号を機械的に戻すのではなく公開済みの stable 番号を公開する。
+// MissRirica は取り込み時に `-dev-ririca.N` のように suffix を足すため、`-dev` の後ろに suffix が付いた形も開発版として扱う。
+export function getPublicVersion(version, latestStableVersion) {
+	const match = version.match(/^.+-tempura-\d+\.\d+\.\d+-dev(-.+)?$/);
 	if (match == null) return version;
+	if (latestStableVersion == null || !/^.+-tempura-\d+\.\d+\.\d+$/.test(latestStableVersion)) return version;
+	return `${latestStableVersion}${match[1] ?? ''}`;
+}
 
-	const patch = Number(match[2]);
-	if (!Number.isSafeInteger(patch) || patch <= 0) return version;
-	return `${match[1]}${patch - 1}`;
+function readLatestStableVersion() {
+	try {
+		const json = fs.readFileSync(latestStableJsonPath, 'utf-8');
+		const meta = JSON.parse(json);
+		return typeof meta.version === 'string' ? meta.version : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 function build() {
@@ -25,7 +35,7 @@ function build() {
 		const json = fs.readFileSync(packageJsonPath, 'utf-8')
 		const meta = JSON.parse(json);
 		fs.mkdirSync(__dirname + '/../built', { recursive: true });
-		fs.writeFileSync(__dirname + '/../built/meta.json', JSON.stringify({ version: getPublicVersion(meta.version) }), 'utf-8');
+		fs.writeFileSync(__dirname + '/../built/meta.json', JSON.stringify({ version: getPublicVersion(meta.version, readLatestStableVersion()) }), 'utf-8');
 	} catch (e) {
 		console.error(e)
 	}
