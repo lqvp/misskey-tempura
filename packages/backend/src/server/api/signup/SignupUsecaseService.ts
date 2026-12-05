@@ -17,7 +17,7 @@ import { bindThis } from '@/decorators.js';
 import { FastifyReplyError } from '@/misc/fastify-reply-error.js';
 import { L_CHARS, secureRndstr } from '@/misc/secure-rndstr.js';
 import type { Config } from '@/config.js';
-import type { MiMeta, UsedUsernamesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { MiMeta, RolesRepository, UsedUsernamesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import type { Packed } from '@/misc/json-schema.js';
@@ -47,6 +47,9 @@ export class SignupUsecaseService {
 		@Inject(DI.usedUsernamesRepository)
 		private usedUsernamesRepository: UsedUsernamesRepository,
 
+		@Inject(DI.rolesRepository)
+		private rolesRepository: RolesRepository,
+
 		private userEntityService: UserEntityService,
 		private idService: IdService,
 		private signupService: SignupService,
@@ -74,6 +77,12 @@ export class SignupUsecaseService {
 
 		for (const roleId of roleIds) {
 			try {
+				// 紐付け後に conditional へ変更されたロールは明示付与の対象外とする
+				const role = await this.rolesRepository.findOneBy({ id: roleId });
+				if (role == null || role.target !== 'manual') {
+					logger.warn(`Skipped assigning role ${roleId} to user ${account.id} on signup: role is missing or not manual`);
+					continue;
+				}
 				await this.roleService.assign(account.id, roleId, null, moderator ?? undefined);
 			} catch (err) {
 				logger.warn(`Failed to assign role ${roleId} to user ${account.id} on signup: ${err instanceof Error ? err.message : String(err)}`);
