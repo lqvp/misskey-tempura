@@ -7,7 +7,6 @@ import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
 import type { RolesRepository } from '@/models/_.js';
-import { In } from 'typeorm';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MetaService, MetaUpdateConflictError } from '@/core/MetaService.js';
@@ -15,6 +14,7 @@ import { QueueService } from '@/core/QueueService.js';
 import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
 import { ApiError } from '@/server/api/error.js';
 import { applyTempuraServerSettingsUpdates, tempuraAdminMetaParamSchemas } from '@tempura/backend/server-settings/admin.js';
+import { normalizeFixedInviteCodeRoleIds } from '@tempura/backend/features/security-signup/signup/SignupRoleAssignmentService.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -882,19 +882,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (ps.fixedInviteCodeRoleIds !== undefined) {
-				const roleIds = [...new Set(ps.fixedInviteCodeRoleIds)];
-				if (roleIds.length > 0) {
-					const roles = await this.rolesRepository.findBy({
-						id: In(roleIds),
-					});
-					if (roles.length !== roleIds.length) {
-						throw new ApiError(meta.errors.noSuchRole);
-					}
-					if (roles.some(role => role.target !== 'manual')) {
-						throw new ApiError(meta.errors.roleNotAssignable);
-					}
-				}
-				set.fixedInviteCodeRoleIds = roleIds;
+				set.fixedInviteCodeRoleIds = await normalizeFixedInviteCodeRoleIds(ps.fixedInviteCodeRoleIds, this.rolesRepository, meta.errors);
 			}
 
 			applyTempuraServerSettingsUpdates(ps, set, this.serverSettings, meta.errors);

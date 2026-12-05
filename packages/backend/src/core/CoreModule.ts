@@ -146,7 +146,7 @@ import { ApRequestService } from '@/core/activitypub/ApRequestService.js';
 import { ApResolverService, Resolver } from '@/core/activitypub/ApResolverService.js';
 import { JsonLdService } from '@/core/activitypub/JsonLdService.js';
 import { RemoteLoggerService } from '@/core/RemoteLoggerService.js';
-import { RemoteUserFollowListService } from '@/core/RemoteUserFollowListService.js';
+import { RemoteUserFollowListService } from '@tempura/backend/core/RemoteUserFollowListService.js';
 import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
 import { WebfingerService } from '@/core/WebfingerService.js';
 import { ApImageService } from '@/core/activitypub/models/ApImageService.js';

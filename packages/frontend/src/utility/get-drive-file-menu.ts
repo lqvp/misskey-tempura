@@ -13,7 +13,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
 import { $i } from '@/i.js';
-import { editDriveImageFile, isDriveImageEditingSupported } from '@/utility/drive-image-editing.js';
+import { editDriveImageFile, isDriveImageEditingSupported } from '@tempura/frontend/utility/drive-image-editing.js';
 
 function rename(file: Misskey.entities.DriveFile) {
 	os.inputText({

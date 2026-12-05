@@ -13,7 +13,7 @@ import { FollowingEntityService } from '@/core/entities/FollowingEntityService.j
 import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
-import { RemoteUserFollowListService } from '@/core/RemoteUserFollowListService.js';
+import { RemoteUserFollowListService } from '@tempura/backend/core/RemoteUserFollowListService.js';
 import { ApiError } from '@/server/api/error.js';
 
 export const meta = {

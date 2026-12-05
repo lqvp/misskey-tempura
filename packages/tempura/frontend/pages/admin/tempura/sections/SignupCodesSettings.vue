@@ -45,7 +45,7 @@ import * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkFormFooter from '@/components/MkFormFooter.vue';
-import MkSignupRolesSelect from '@/components/MkSignupRolesSelect.vue';
+import MkSignupRolesSelect from '@tempura/frontend/components/MkSignupRolesSelect.vue';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';

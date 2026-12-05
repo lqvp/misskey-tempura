@@ -23,6 +23,7 @@ import { QuoteMutingEntityService } from './entities/QuoteMutingEntityService.js
 import { AvatarDecorationMutingEntityService } from './entities/AvatarDecorationMutingEntityService.js';
 import { ContactFormEntityService } from './entities/ContactFormEntityService.js';
 import { LlmModerationQueueEntityService } from './entities/LlmModerationQueueEntityService.js';
+import { CapCaptchaService } from '../features/captcha/CapCaptchaService.js';
 
 const $LlmModerationQueueService: Provider = { provide: 'LlmModerationQueueService', useExisting: LlmModerationQueueService };
 const $LlmUsageService: Provider = { provide: 'LlmUsageService', useExisting: LlmUsageService };
@@ -43,6 +44,7 @@ const $QuoteMutingEntityService: Provider = { provide: 'QuoteMutingEntityService
 const $AvatarDecorationMutingEntityService: Provider = { provide: 'AvatarDecorationMutingEntityService', useExisting: AvatarDecorationMutingEntityService };
 const $ContactFormEntityService: Provider = { provide: 'ContactFormEntityService', useExisting: ContactFormEntityService };
 const $LlmModerationQueueEntityService: Provider = { provide: 'LlmModerationQueueEntityService', useExisting: LlmModerationQueueEntityService };
+const $CapCaptchaService: Provider = { provide: 'CapCaptchaService', useExisting: CapCaptchaService };
 
 export const tempuraCoreProviders = [
 	LlmModerationQueueService,
@@ -64,6 +66,7 @@ export const tempuraCoreProviders = [
 	AvatarDecorationMutingEntityService,
 	ContactFormEntityService,
 	LlmModerationQueueEntityService,
+	CapCaptchaService,
 	$LlmModerationQueueService,
 	$LlmUsageService,
 	$OpenAiCompatibleLlmService,
@@ -83,6 +86,7 @@ export const tempuraCoreProviders = [
 	$AvatarDecorationMutingEntityService,
 	$ContactFormEntityService,
 	$LlmModerationQueueEntityService,
+	$CapCaptchaService,
 ];
 
 export {
@@ -105,4 +109,5 @@ export {
 	AvatarDecorationMutingEntityService,
 	ContactFormEntityService,
 	LlmModerationQueueEntityService,
+	CapCaptchaService,
 };

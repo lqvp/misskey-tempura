@@ -34,7 +34,7 @@ import {
 	getDifferingServerRecommendedPreferences,
 	getServerRecommendedPreferences,
 	getServerRecommendedPreferencesHash,
-} from '@/utility/server-recommended-preferences.js';
+} from '@tempura/frontend/utility/server-recommended-preferences.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, updatedComponent, lastVersion } = await common(async () => {
@@ -126,7 +126,7 @@ export async function mainBoot() {
 				differingEntries.length > 0 &&
 				prefer.s.serverRecommendedPreferencesDismissedHash !== recommendedHash
 			) {
-				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkServerRecommendedPreferencesDialog.vue')), {
+				const { dispose } = popup(defineAsyncComponent(() => import('@tempura/frontend/components/MkServerRecommendedPreferencesDialog.vue')), {
 					hash: recommendedHash,
 				}, {
 					closed: () => dispose(),

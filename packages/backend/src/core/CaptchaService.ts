@@ -10,6 +10,7 @@ import { MetaService } from '@/core/MetaService.js';
 import { MiMeta } from '@/models/Meta.js';
 import Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { applyCapCaptchaMetaUpdate, CapCaptchaService, CapCaptchaVerificationError, extractCapCaptchaSetting } from '@tempura/backend/features/captcha/CapCaptchaService.js';
 
 export const supportedCaptchaProviders = ['none', 'hcaptcha', 'mcaptcha', 'recaptcha', 'turnstile', 'cap', 'testcaptcha'] as const;
 export type CaptchaProvider = typeof supportedCaptchaProviders[number];
@@ -83,6 +84,7 @@ export class CaptchaService {
 	constructor(
 		private httpRequestService: HttpRequestService,
 		private metaService: MetaService,
+		private capCaptchaService: CapCaptchaService,
 		loggerService: LoggerService,
 	) {
 		this.logger = loggerService.getLogger('captcha');
@@ -191,37 +193,13 @@ export class CaptchaService {
 
 	@bindThis
 	public async verifyCap(secret: string, siteKey: string, instanceUrl: string, response: string | null | undefined): Promise<void> {
-		if (response == null) {
-			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'cap-failed: no response provided');
-		}
-
-		const trimmedInstanceUrl = instanceUrl.trim();
-		const baseUrl = trimmedInstanceUrl.endsWith('/') ? trimmedInstanceUrl : `${trimmedInstanceUrl}/`;
-		const endpointUrl = new URL(`${encodeURIComponent(siteKey)}/siteverify`, baseUrl);
-		const result = await this.httpRequestService.send(endpointUrl.toString(), {
-			method: 'POST',
-			body: JSON.stringify({
-				secret,
-				response,
-			}),
-			headers: {
-				'Content-Type': 'application/json',
-			},
-		}, { throwErrorWhenResponseNotOk: false }).catch(err => {
-			throw new CaptchaError(captchaErrorCodes.requestFailed, `cap-request-failed: ${err}`);
-		});
-
-		const resp = (await result.json().catch(() => ({}))) as { success?: boolean; error?: string };
-
-		if (!result.ok) {
-			throw new CaptchaError(
-				result.status >= 500 ? captchaErrorCodes.requestFailed : captchaErrorCodes.verificationFailed,
-				`cap-failed: ${resp.error ?? `cap returned ${result.status}`}`,
-			);
-		}
-
-		if (resp.success !== true) {
-			throw new CaptchaError(captchaErrorCodes.verificationFailed, `cap-failed: ${resp.error ?? 'verification failed'}`);
+		try {
+			await this.capCaptchaService.verify(secret, siteKey, instanceUrl, response);
+		} catch (err) {
+			if (err instanceof CapCaptchaVerificationError) {
+				throw new CaptchaError(captchaErrorCodes[err.capErrorCode], err.message, err);
+			}
+			throw err;
 		}
 	}
 
@@ -293,11 +271,7 @@ export class CaptchaService {
 				siteKey: meta.turnstileSiteKey,
 				secretKey: meta.turnstileSecretKey,
 			},
-			cap: {
-				siteKey: meta.capSiteKey,
-				secretKey: meta.capSecretKey,
-				instanceUrl: meta.capInstanceUrl,
-			},
+			cap: extractCapCaptchaSetting(meta),
 		};
 	}
 
@@ -459,9 +433,7 @@ export class CaptchaService {
 				break;
 			}
 			case 'cap': {
-				updateIfNotUndefined('capSiteKey', params?.sitekey);
-				updateIfNotUndefined('capSecretKey', params?.secret);
-				updateIfNotUndefined('capInstanceUrl', params?.instanceUrl);
+				applyCapCaptchaMetaUpdate(metaPartial, params);
 				break;
 			}
 		}

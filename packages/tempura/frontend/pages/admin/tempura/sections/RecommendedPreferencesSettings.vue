@@ -73,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
-import type { ServerRecommendedPreferenceKey, ServerRecommendedPreferenceValue } from '@/utility/server-recommended-preferences.js';
+import type { ServerRecommendedPreferenceKey, ServerRecommendedPreferenceValue } from '@tempura/frontend/utility/server-recommended-preferences.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -90,7 +90,7 @@ import {
 	serverRecommendedPreferenceCatalog,
 	validateServerRecommendedPreferences,
 	
-} from '@/utility/server-recommended-preferences.js';
+} from '@tempura/frontend/utility/server-recommended-preferences.js';
 
 type Entry = {
 	key: ServerRecommendedPreferenceKey;

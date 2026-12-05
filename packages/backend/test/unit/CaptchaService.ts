@@ -19,6 +19,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { MetaService } from '@/core/MetaService.js';
 import { MiMeta } from '@/models/Meta.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { CapCaptchaService } from '@tempura/backend/features/captcha/CapCaptchaService.js';
 
 describe('CaptchaService', () => {
 	let app: TestingModule;
@@ -33,6 +34,7 @@ describe('CaptchaService', () => {
 			],
 			providers: [
 				CaptchaService,
+				CapCaptchaService,
 				LoggerService,
 				{
 					provide: HttpRequestService, useFactory: () => ({ send: vi.fn() }),

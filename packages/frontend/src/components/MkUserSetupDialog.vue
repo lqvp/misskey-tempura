@@ -163,7 +163,7 @@ import MkAnimBg from '@/components/MkAnimBg.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import MkPushNotificationAllowButton from '@/components/MkPushNotificationAllowButton.vue';
-import MkServerRecommendedPreferences from '@/components/MkServerRecommendedPreferences.vue';
+import MkServerRecommendedPreferences from '@tempura/frontend/components/MkServerRecommendedPreferences.vue';
 import { store } from '@/store.js';
 import {
 	applyServerRecommendedPreferences,
@@ -171,7 +171,7 @@ import {
 	dismissServerRecommendedPreferences,
 	getServerRecommendedPreferences,
 	getServerRecommendedPreferencesHash,
-} from '@/utility/server-recommended-preferences.js';
+} from '@tempura/frontend/utility/server-recommended-preferences.js';
 import * as os from '@/os.js';
 
 const emit = defineEmits<{

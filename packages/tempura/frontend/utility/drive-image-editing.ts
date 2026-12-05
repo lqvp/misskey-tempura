@@ -11,7 +11,7 @@ import * as os from '@/os.js';
 import { uploadFile } from '@/utility/drive.js';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import { deepClone } from '@/utility/clone.js';
-import { renderImageFrame, renderWatermarkImage } from '@/utility/image-editing.js';
+import { renderImageFrame, renderWatermarkImage } from '@tempura/frontend/utility/image-editing.js';
 
 export const DRIVE_IMAGE_EDITING_SUPPORTED_TYPES = [
 	'image/jpeg',

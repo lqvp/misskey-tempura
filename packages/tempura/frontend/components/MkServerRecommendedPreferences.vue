@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import type { ValidServerRecommendedPreference } from '@/utility/server-recommended-preferences.js';
+import type { ValidServerRecommendedPreference } from '@tempura/frontend/utility/server-recommended-preferences.js';
 import MkButton from '@/components/MkButton.vue';
 import MkCheckbox from '@tempura/frontend/components/MkCheckbox.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -38,7 +38,7 @@ import {
 	formatServerRecommendedPreferenceValue,
 	getServerRecommendedPreferenceCatalogItem,
 	
-} from '@/utility/server-recommended-preferences.js';
+} from '@tempura/frontend/utility/server-recommended-preferences.js';
 
 const props = defineProps<{
 	entries: ValidServerRecommendedPreference[];

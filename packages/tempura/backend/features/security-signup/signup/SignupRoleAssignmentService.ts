@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { IsNull } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
 import { LoggerService } from '@/core/LoggerService.js';
@@ -12,6 +12,30 @@ import { bindThis } from '@/decorators.js';
 import type { RegistrationTicketsRepository, RolesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
+import { ApiError } from '@/server/api/error.js';
+
+export async function normalizeFixedInviteCodeRoleIds(
+	roleIds: string[],
+	rolesRepository: RolesRepository,
+	errors: {
+		noSuchRole: { message: string; code: string; id: string };
+		roleNotAssignable: { message: string; code: string; id: string };
+	},
+): Promise<string[]> {
+	const uniqueRoleIds = [...new Set(roleIds)];
+	if (uniqueRoleIds.length === 0) return uniqueRoleIds;
+
+	const roles = await rolesRepository.findBy({
+		id: In(uniqueRoleIds),
+	});
+	if (roles.length !== uniqueRoleIds.length) {
+		throw new ApiError(errors.noSuchRole);
+	}
+	if (roles.some(role => role.target !== 'manual')) {
+		throw new ApiError(errors.roleNotAssignable);
+	}
+	return uniqueRoleIds;
+}
 
 @Injectable()
 export class SignupRoleAssignmentService {

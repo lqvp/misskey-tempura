@@ -27,14 +27,14 @@ import { computed, ref } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import MkServerRecommendedPreferences from '@/components/MkServerRecommendedPreferences.vue';
+import MkServerRecommendedPreferences from '@tempura/frontend/components/MkServerRecommendedPreferences.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import {
 	applyServerRecommendedPreferences,
 	getDifferingServerRecommendedPreferences,
 	getServerRecommendedPreferences,
-} from '@/utility/server-recommended-preferences.js';
+} from '@tempura/frontend/utility/server-recommended-preferences.js';
 
 const entries = getServerRecommendedPreferences();
 const differingEntries = computed(() => getDifferingServerRecommendedPreferences(entries));

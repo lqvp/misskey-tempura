@@ -34,14 +34,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, useTemplateRef } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkServerRecommendedPreferences from '@/components/MkServerRecommendedPreferences.vue';
+import MkServerRecommendedPreferences from '@tempura/frontend/components/MkServerRecommendedPreferences.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import {
 	applyServerRecommendedPreferences,
 	dismissServerRecommendedPreferences,
 	getDifferingServerRecommendedPreferences,
-} from '@/utility/server-recommended-preferences.js';
+} from '@tempura/frontend/utility/server-recommended-preferences.js';
 
 const props = defineProps<{
 	hash: string;
