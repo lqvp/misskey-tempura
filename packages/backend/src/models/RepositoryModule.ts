@@ -10,10 +10,7 @@ import {
 	MiAbuseUserReport,
 	MiAccessToken,
 	MiAd,
-	MiLlmModerationQueue,
-	MiLlmUsageDaily,
 	MiAnnouncement,
-	MiAnnouncementRole,
 	MiAnnouncementRead,
 	MiAntenna,
 	MiApp,
@@ -35,15 +32,12 @@ import {
 	MiFlashLike,
 	MiFollowing,
 	MiFollowRequest,
-	MiFollowRequestHistory,
-	MiFollowHistory,
 	MiGalleryLike,
 	MiGalleryPost,
 	MiHashtag,
 	MiInstance,
 	MiMeta,
 	MiModerationLog,
-	MiMultipartUpload,
 	MiMuting,
 	MiNote,
 	MiNoteFavorite,
@@ -61,8 +55,6 @@ import {
 	MiRegistryItem,
 	MiRelay,
 	MiRenoteMuting,
-	MiQuoteMuting,
-	MiAvatarDecorationMuting,
 	MiRepository,
 	miRepository,
 	MiRetentionAggregation,
@@ -76,7 +68,6 @@ import {
 	MiUsedUsername,
 	MiUser,
 	MiUserIp,
-	MiUserLoginContext,
 	MiUserKeypair,
 	MiUserList,
 	MiUserListFavorite,
@@ -93,8 +84,8 @@ import {
 	MiChatRoomMembership,
 	MiChatRoomInvitation,
 	MiChatApproval,
-	MiContactForm,
 } from '@/models/_.js';
+import { tempuraRepositoryProviders } from '@tempura/backend/entities/index.js';
 import type { Provider } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 
@@ -116,11 +107,6 @@ const $announcementsRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $announcementsRolesRepository: Provider = {
-	provide: DI.announcementRolesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiAnnouncementRole).extend(miRepository as MiRepository<MiAnnouncementRole>),
-	inject: [DI.db],
-};
 
 const $announcementReadsRepository: Provider = {
 	provide: DI.announcementReadsRepository,
@@ -230,11 +216,6 @@ const $userNotePiningsRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $userLoginContextsRepository: Provider = {
-	provide: DI.userLoginContextsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiUserLoginContext).extend(miRepository as MiRepository<MiUserLoginContext>),
-	inject: [DI.db],
-};
 
 const $userIpsRepository: Provider = {
 	provide: DI.userIpsRepository,
@@ -260,17 +241,7 @@ const $followRequestsRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $followRequestHistoryRepository: Provider = {
-	provide: DI.followRequestHistoryRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiFollowRequestHistory).extend(miRepository as MiRepository<MiFollowRequestHistory>),
-	inject: [DI.db],
-};
 
-const $followHistoryRepository: Provider = {
-	provide: DI.followHistoryRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiFollowHistory).extend(miRepository as MiRepository<MiFollowHistory>),
-	inject: [DI.db],
-};
 
 const $instancesRepository: Provider = {
 	provide: DI.instancesRepository,
@@ -314,17 +285,7 @@ const $renoteMutingsRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $quoteMutingsRepository: Provider = {
-	provide: DI.quoteMutingsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiQuoteMuting).extend(miRepository as MiRepository<MiQuoteMuting>),
-	inject: [DI.db],
-};
 
-const $avatarDecorationMutingsRepository: Provider = {
-	provide: DI.avatarDecorationMutingsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiAvatarDecorationMuting).extend(miRepository as MiRepository<MiAvatarDecorationMuting>),
-	inject: [DI.db],
-};
 
 const $blockingsRepository: Provider = {
 	provide: DI.blockingsRepository,
@@ -362,17 +323,7 @@ const $abuseReportNotificationRecipientRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $llmModerationQueueRepository: Provider = {
-	provide: DI.llmModerationQueueRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiLlmModerationQueue).extend(miRepository as MiRepository<MiLlmModerationQueue>),
-	inject: [DI.db],
-};
 
-const $llmUsageDailyRepository: Provider = {
-	provide: DI.llmUsageDailyRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiLlmUsageDaily).extend(miRepository as MiRepository<MiLlmUsageDaily>),
-	inject: [DI.db],
-};
 
 const $registrationTicketsRepository: Provider = {
 	provide: DI.registrationTicketsRepository,
@@ -602,25 +553,15 @@ const $reversiGamesRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $multipartUploadsRepository: Provider = {
-	provide: DI.multipartUploadsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiMultipartUpload).extend(miRepository as MiRepository<MiMultipartUpload>),
-	inject: [DI.db],
-};
 
-const $contactFormsRepository: Provider = {
-	provide: DI.contactFormsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiContactForm).extend(miRepository as MiRepository<MiContactForm>),
-	inject: [DI.db],
-};
 
 @Module({
 	imports: [],
 	providers: [
+		...tempuraRepositoryProviders,
 		$usersRepository,
 		$notesRepository,
 		$announcementsRepository,
-		$announcementsRolesRepository,
 		$announcementReadsRepository,
 		$appsRepository,
 		$avatarDecorationsRepository,
@@ -640,12 +581,9 @@ const $contactFormsRepository: Provider = {
 		$userListMembershipsRepository,
 		$userNotePiningsRepository,
 		$userIpsRepository,
-		$userLoginContextsRepository,
 		$usedUsernamesRepository,
 		$followingsRepository,
 		$followRequestsRepository,
-		$followRequestHistoryRepository,
-		$followHistoryRepository,
 		$instancesRepository,
 		$emojisRepository,
 		$driveFilesRepository,
@@ -653,16 +591,12 @@ const $contactFormsRepository: Provider = {
 		$metasRepository,
 		$mutingsRepository,
 		$renoteMutingsRepository,
-		$quoteMutingsRepository,
-		$avatarDecorationMutingsRepository,
 		$blockingsRepository,
 		$swSubscriptionsRepository,
 		$systemAccountsRepository,
 		$hashtagsRepository,
 		$abuseUserReportsRepository,
 		$abuseReportNotificationRecipientRepository,
-		$llmModerationQueueRepository,
-		$llmUsageDailyRepository,
 		$registrationTicketsRepository,
 		$authSessionsRepository,
 		$accessTokensRepository,
@@ -701,14 +635,12 @@ const $contactFormsRepository: Provider = {
 		$chatApprovalsRepository,
 		$bubbleGameRecordsRepository,
 		$reversiGamesRepository,
-		$multipartUploadsRepository,
-		$contactFormsRepository,
 	],
 	exports: [
+		...tempuraRepositoryProviders,
 		$usersRepository,
 		$notesRepository,
 		$announcementsRepository,
-		$announcementsRolesRepository,
 		$announcementReadsRepository,
 		$appsRepository,
 		$avatarDecorationsRepository,
@@ -728,12 +660,9 @@ const $contactFormsRepository: Provider = {
 		$userListMembershipsRepository,
 		$userNotePiningsRepository,
 		$userIpsRepository,
-		$userLoginContextsRepository,
 		$usedUsernamesRepository,
 		$followingsRepository,
 		$followRequestsRepository,
-		$followRequestHistoryRepository,
-		$followHistoryRepository,
 		$instancesRepository,
 		$emojisRepository,
 		$driveFilesRepository,
@@ -741,16 +670,12 @@ const $contactFormsRepository: Provider = {
 		$metasRepository,
 		$mutingsRepository,
 		$renoteMutingsRepository,
-		$quoteMutingsRepository,
-		$avatarDecorationMutingsRepository,
 		$blockingsRepository,
 		$swSubscriptionsRepository,
 		$systemAccountsRepository,
 		$hashtagsRepository,
 		$abuseUserReportsRepository,
 		$abuseReportNotificationRecipientRepository,
-		$llmModerationQueueRepository,
-		$llmUsageDailyRepository,
 		$registrationTicketsRepository,
 		$authSessionsRepository,
 		$accessTokensRepository,
@@ -789,8 +714,6 @@ const $contactFormsRepository: Provider = {
 		$chatApprovalsRepository,
 		$bubbleGameRecordsRepository,
 		$reversiGamesRepository,
-		$multipartUploadsRepository,
-		$contactFormsRepository,
 	],
 })
 export class RepositoryModule {
