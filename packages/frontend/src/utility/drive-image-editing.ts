@@ -119,8 +119,10 @@ async function saveEditedImage(driveFile: Misskey.entities.DriveFile, editedImag
 	const closeWaiting = os.waiting();
 
 	try {
-		const { filePromise } = uploadFile(editedImage, {
-			name: getEditedFileName(driveFile, editedImage),
+		const name = getEditedFileName(driveFile, editedImage);
+		const file = editedImage instanceof File ? editedImage : new File([editedImage], name, { type: editedImage.type || 'image/png' });
+		const { filePromise } = uploadFile(file, {
+			name,
 			folderId: driveFile.folderId,
 			isSensitive: driveFile.isSensitive,
 			caption: driveFile.comment ?? null,
