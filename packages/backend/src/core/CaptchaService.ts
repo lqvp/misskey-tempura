@@ -195,7 +195,8 @@ export class CaptchaService {
 			throw new CaptchaError(captchaErrorCodes.noResponseProvided, 'cap-failed: no response provided');
 		}
 
-		const baseUrl = instanceUrl.endsWith('/') ? instanceUrl : `${instanceUrl}/`;
+		const trimmedInstanceUrl = instanceUrl.trim();
+		const baseUrl = trimmedInstanceUrl.endsWith('/') ? trimmedInstanceUrl : `${trimmedInstanceUrl}/`;
 		const endpointUrl = new URL(`${encodeURIComponent(siteKey)}/siteverify`, baseUrl);
 		const result = await this.httpRequestService.send(endpointUrl.toString(), {
 			method: 'POST',

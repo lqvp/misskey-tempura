@@ -103,7 +103,8 @@ const capWidget = ref<CapWidgetElement | null>(null);
 function capUrl(path: string): string | null {
 	if (!props.instanceUrl) return null;
 	try {
-		const baseUrl = props.instanceUrl.endsWith('/') ? props.instanceUrl : `${props.instanceUrl}/`;
+		const instanceUrl = props.instanceUrl.trim();
+		const baseUrl = instanceUrl.endsWith('/') ? instanceUrl : `${instanceUrl}/`;
 		return new URL(path, baseUrl).toString();
 	} catch {
 		return null;

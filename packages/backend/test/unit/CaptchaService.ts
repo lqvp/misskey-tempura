@@ -182,6 +182,16 @@ describe('CaptchaService', () => {
 			);
 		});
 
+		test('trims instance URL whitespace', async () => {
+			successMock({ success: true });
+			await service.verifyCap('secret', 'sitekey', ` ${host}/cap `, 'response');
+			expect(httpRequestService.send).toHaveBeenCalledWith(
+				`${host}/cap/sitekey/siteverify`,
+				expect.anything(),
+				expect.anything(),
+			);
+		});
+
 		test('noResponseProvided', async () => {
 			await testCaptchaError(captchaErrorCodes.noResponseProvided, () => service.verifyCap('secret', 'sitekey', host, null));
 		});
