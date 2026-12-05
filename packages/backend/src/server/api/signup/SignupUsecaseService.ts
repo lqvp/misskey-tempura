@@ -10,20 +10,19 @@ import { DI } from '@/di-symbols.js';
 import { EmailService } from '@/core/EmailService.js';
 import { IdService } from '@/core/IdService.js';
 import { SignupService } from '@/core/SignupService.js';
-import { RoleService } from '@/core/RoleService.js';
-import { LoggerService } from '@/core/LoggerService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { FastifyReplyError } from '@/misc/fastify-reply-error.js';
 import { L_CHARS, secureRndstr } from '@/misc/secure-rndstr.js';
 import type { Config } from '@/config.js';
-import type { MiMeta, RolesRepository, UsedUsernamesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { MiMeta, UsedUsernamesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { SignupInvitationService, invitationCodeMailTimeoutMs } from './SignupInvitationService.js';
 import { SignupNotificationService } from './SignupNotificationService.js';
 import { SignupSlotService } from './SignupSlotService.js';
+import { SignupRoleAssignmentService } from './SignupRoleAssignmentService.js';
 import type { SignupAccess, SignupFlowInput, SignupFlowResult, SignupPendingCompletionResult, SignupRoute } from './SignupFlowTypes.js';
 
 @Injectable()
@@ -47,9 +46,6 @@ export class SignupUsecaseService {
 		@Inject(DI.usedUsernamesRepository)
 		private usedUsernamesRepository: UsedUsernamesRepository,
 
-		@Inject(DI.rolesRepository)
-		private rolesRepository: RolesRepository,
-
 		private userEntityService: UserEntityService,
 		private idService: IdService,
 		private signupService: SignupService,
@@ -57,37 +53,8 @@ export class SignupUsecaseService {
 		private signupInvitationService: SignupInvitationService,
 		private signupNotificationService: SignupNotificationService,
 		private signupSlotService: SignupSlotService,
-		private roleService: RoleService,
-		private loggerService: LoggerService,
+		private signupRoleAssignmentService: SignupRoleAssignmentService,
 	) {
-	}
-
-	/**
-	 * 招待コードに紐付いたロールを登録完了時に自動付与する。
-	 * ロール付与に失敗しても登録自体は巻き戻さず、警告ログのみ残す。
-	 */
-	private async assignSignupRoles(account: MiLocalUser, roleIds: string[], ticket: MiRegistrationTicket | null): Promise<void> {
-		if (roleIds.length === 0) return;
-		const logger = this.loggerService.getLogger('signup');
-
-		let moderator: MiLocalUser | null = null;
-		if (ticket?.createdById != null) {
-			moderator = await this.usersRepository.findOneBy({ id: ticket.createdById }) as MiLocalUser | null;
-		}
-
-		for (const roleId of roleIds) {
-			try {
-				// 紐付け後に conditional へ変更されたロールは明示付与の対象外とする
-				const role = await this.rolesRepository.findOneBy({ id: roleId });
-				if (role == null || role.target !== 'manual') {
-					logger.warn(`Skipped assigning role ${roleId} to user ${account.id} on signup: role is missing or not manual`);
-					continue;
-				}
-				await this.roleService.assign(account.id, roleId, null, moderator ?? undefined);
-			} catch (err) {
-				logger.warn(`Failed to assign role ${roleId} to user ${account.id} on signup: ${err instanceof Error ? err.message : String(err)}`);
-			}
-		}
 	}
 
 	private resolveSignupRoleIds(access: SignupAccess, ticket: MiRegistrationTicket | null): string[] {
@@ -186,9 +153,15 @@ export class SignupUsecaseService {
 			await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { clearPendingUser: true });
 		}
 
-		await this.assignSignupRoles(account as MiLocalUser, pendingUser.roleIds, ticket);
-
 		if (this.requiresApprovalPending(ticket)) {
+			// 承認制では承認完了までロールを付与しない。
+			// 承認時に assignPendingApprovalRoles が付与するまで profile に保持する
+			if (pendingUser.roleIds.length > 0) {
+				await this.userProfilesRepository.update({ userId: account.id }, {
+					pendingApprovalRoleIds: pendingUser.roleIds,
+				});
+			}
+
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
 				reason: pendingUser.reason,
@@ -198,6 +171,8 @@ export class SignupUsecaseService {
 
 			return { type: 'approvalPending' };
 		}
+
+		await this.signupRoleAssignmentService.assignSignupRoles(account as MiLocalUser, pendingUser.roleIds, ticket);
 
 		await this.usersRepository.update({ id: account.id }, { approved: true });
 		return { type: 'approved', account: account as MiLocalUser };
@@ -356,7 +331,13 @@ export class SignupUsecaseService {
 			await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { refreshUsedAt: true });
 		}
 
-		await this.assignSignupRoles(account as MiLocalUser, roleIds, ticket);
+		// 承認制では承認完了までロールを付与しない。
+		// 承認時に assignPendingApprovalRoles が付与するまで profile に保持する
+		if (roleIds.length > 0) {
+			await this.userProfilesRepository.update({ userId: account.id }, {
+				pendingApprovalRoleIds: roleIds,
+			});
+		}
 
 		await this.signupNotificationService.sendApprovalPendingNotifications({
 			username: account.username,
@@ -389,7 +370,7 @@ export class SignupUsecaseService {
 				await this.signupInvitationService.consumeRegistrationTicket(ticket, account);
 			}
 
-			await this.assignSignupRoles(account as MiLocalUser, roleIds, ticket);
+			await this.signupRoleAssignmentService.assignSignupRoles(account as MiLocalUser, roleIds, ticket);
 
 			const res = await this.userEntityService.pack(account, account, {
 				schema: 'MeDetailed',

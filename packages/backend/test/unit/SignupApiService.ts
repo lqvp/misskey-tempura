@@ -21,6 +21,7 @@ import { SignupInvitationService } from '@/server/api/signup/SignupInvitationSer
 import { SignupNotificationService } from '@/server/api/signup/SignupNotificationService.js';
 import { SignupSlotService } from '@/server/api/signup/SignupSlotService.js';
 import { SignupUsecaseService } from '@/server/api/signup/SignupUsecaseService.js';
+import { SignupRoleAssignmentService } from '@/server/api/signup/SignupRoleAssignmentService.js';
 import type { MiMeta, ModerationLogsRepository, RegistrationTicketsRepository, RoleAssignmentsRepository, RolesRepository, UserPendingsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import type { MiUser } from '@/models/User.js';
@@ -70,6 +71,7 @@ describe('SignupApiService', () => {
 	let app: TestingModule;
 	let signupApiService: SignupApiService;
 	let signupInvitationService: SignupInvitationService;
+	let signupRoleAssignmentService: SignupRoleAssignmentService;
 	let signupSlotService: SignupSlotService;
 	let signinService: SigninService;
 	let meta: MiMeta;
@@ -173,6 +175,7 @@ describe('SignupApiService', () => {
 				SignupNotificationService,
 				SignupSlotService,
 				SignupUsecaseService,
+				SignupRoleAssignmentService,
 				SigninService,
 				{ provide: RateLimiterService, useClass: FakeLimiter },
 			],
@@ -184,6 +187,7 @@ describe('SignupApiService', () => {
 
 		signupApiService = app.get(SignupApiService);
 		signupInvitationService = app.get(SignupInvitationService);
+		signupRoleAssignmentService = app.get(SignupRoleAssignmentService);
 		signupSlotService = app.get(SignupSlotService);
 		signinService = app.get(SigninService);
 		meta = app.get(DI.meta);
@@ -558,7 +562,7 @@ describe('SignupApiService', () => {
 		await waitForAssignRoleLog(account!.id);
 	});
 
-	test('承認待ち経由でもロールがアカウント作成時に付与される', async () => {
+	test('承認待ち経由ではロールは承認完了時に付与される', async () => {
 		meta.approvalRequiredForSignup = true;
 		const role = await createRole('invite-role-approval');
 		const ticket = await createTicket({ roleIds: [role.id] });
@@ -575,7 +579,17 @@ describe('SignupApiService', () => {
 		expect(result.error).toBeUndefined();
 		const account = await findUser(username);
 		expect(account?.approved).toBe(false);
+		// 承認前は付与されず、profile に保留される
+		expect(await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id })).toBeNull();
+		const profileBefore = await userProfilesRepository.findOneByOrFail({ userId: account!.id });
+		expect(profileBefore.pendingApprovalRoleIds).toEqual([role.id]);
+
+		// 承認完了で付与され、保留はクリアされる
+		await signupRoleAssignmentService.assignPendingApprovalRoles(account!.id);
+
 		expect(await roleAssignmentsRepository.findOneBy({ userId: account!.id, roleId: role.id })).not.toBeNull();
+		const profileAfter = await userProfilesRepository.findOneByOrFail({ userId: account!.id });
+		expect(profileAfter.pendingApprovalRoleIds).toEqual([]);
 		await waitForAssignRoleLog(account!.id);
 	});
 });
