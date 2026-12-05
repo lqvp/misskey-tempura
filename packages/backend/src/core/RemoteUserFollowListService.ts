@@ -49,6 +49,7 @@ type ResolvedFollowListEntry = {
 };
 
 type ApCursor = {
+	collectionUrl: string;
 	pageUrl: string;
 	offset: number;
 	index: number;
@@ -185,9 +186,9 @@ export class RemoteUserFollowListService {
 			const firstPageUrl = this.extractApUrl(collection.first);
 			const collectionUrl = this.extractApUrl(collectionRef);
 			if (firstPageUrl == null || collectionUrl == null || !this.isSameOrigin(firstPageUrl, collectionUrl)) return null;
-			if (cursor != null && !this.isSameOrigin(cursor.pageUrl, collectionUrl)) return null;
+			if (cursor != null && (cursor.collectionUrl !== collectionUrl || !this.isSameOrigin(cursor.pageUrl, collectionUrl))) return null;
 
-			const entries = await this.collectApEntries(resolver, firstPageUrl, pagination.limit, cursor);
+			const entries = await this.collectApEntries(resolver, firstPageUrl, collectionUrl, pagination.limit, cursor);
 			if (entries == null) return null;
 			if (entries.length === 0) return [];
 
@@ -216,6 +217,7 @@ export class RemoteUserFollowListService {
 	private async collectApEntries(
 		resolver: Resolver,
 		firstPageUrl: string,
+		collectionUrl: string,
 		limit: number,
 		cursor: ApCursor | null,
 	): Promise<ApFollowListEntry[] | null> {
@@ -235,7 +237,7 @@ export class RemoteUserFollowListService {
 				if (actorUri == null) continue;
 
 				entries.push({
-					id: this.encodeApCursor({ pageUrl, offset: skip, index }),
+					id: this.encodeApCursor({ collectionUrl, pageUrl, offset: skip, index }),
 					index,
 					actorUri,
 				});
@@ -361,7 +363,7 @@ export class RemoteUserFollowListService {
 				: isObjectRecord(value) && typeof value.href === 'string'
 					? value.href
 					: null;
-		if (raw == null || raw.length > 2048) return null;
+		if (raw == null || raw.length > 1024) return null;
 
 		try {
 			const url = new URL(raw);
@@ -384,6 +386,7 @@ export class RemoteUserFollowListService {
 		const index = Math.min(cursor.index, 0xfffffffe);
 		const orderKey = (0xffffffff - index).toString(16).padStart(8, '0');
 		const payload = Buffer.from(JSON.stringify({
+			c: cursor.collectionUrl,
 			u: cursor.pageUrl,
 			o: cursor.offset,
 			i: index,
@@ -397,14 +400,15 @@ export class RemoteUserFollowListService {
 		try {
 			const payload = JSON.parse(Buffer.from(id.slice(8), 'hex').toString('utf8')) as unknown;
 			if (!isObjectRecord(payload)) return null;
-			if (typeof payload.u !== 'string' || typeof payload.o !== 'number' || typeof payload.i !== 'number') return null;
+			if (typeof payload.c !== 'string' || typeof payload.u !== 'string' || typeof payload.o !== 'number' || typeof payload.i !== 'number') return null;
 			if (!Number.isInteger(payload.o) || payload.o < 0 || payload.o > 10000) return null;
 			if (!Number.isInteger(payload.i) || payload.i < 0 || payload.i > 0xfffffffe) return null;
 
+			const collectionUrl = this.extractApUrl(payload.c);
 			const pageUrl = this.extractApUrl(payload.u);
-			if (pageUrl == null) return null;
+			if (collectionUrl == null || pageUrl == null) return null;
 
-			return { pageUrl, offset: payload.o, index: payload.i };
+			return { collectionUrl, pageUrl, offset: payload.o, index: payload.i };
 		} catch (_) {
 			return null;
 		}
