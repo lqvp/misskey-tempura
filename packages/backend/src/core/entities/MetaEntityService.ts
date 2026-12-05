@@ -132,6 +132,7 @@ export class MetaEntityService {
 			defaultLightTheme,
 			defaultDarkTheme,
 			clientOptions: instance.clientOptions,
+			recommendedClientPreferences: instance.recommendedClientPreferences,
 			ads: ads.map(ad => ({
 				id: ad.id,
 				url: ad.url,

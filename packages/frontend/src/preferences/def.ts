@@ -838,6 +838,10 @@ export const PREF_DEF = definePreferences({
 	enableViewedRenotes: {
 		default: false,
 	},
+	serverRecommendedPreferencesDismissedHash: {
+		serverDependent: true,
+		default: null as string | null,
+	},
 	viewedRenotes: {
 		default: [] as string[],
 	},

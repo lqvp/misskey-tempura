@@ -6251,6 +6251,10 @@ export type components = {
             defaultDarkTheme: string | null;
             defaultLightTheme: string | null;
             clientOptions: components['schemas']['MetaClientOptions'];
+            recommendedClientPreferences: {
+                key: string;
+                value: string | number | boolean | null;
+            }[];
             disableRegistration: boolean;
             emailRequiredForSignup: boolean;
             /** @default false */
@@ -11924,6 +11928,10 @@ export interface operations {
                         defaultDarkTheme: string | null;
                         defaultLightTheme: string | null;
                         clientOptions: components['schemas']['MetaClientOptions'];
+                        recommendedClientPreferences: {
+                            key: string;
+                            value: string | number | boolean | null;
+                        }[];
                         description: string | null;
                         disableRegistration: boolean;
                         impressumUrl: string | null;
@@ -15751,6 +15759,10 @@ export interface operations {
                         showTimelineForVisitor?: boolean;
                         showActivitiesForVisitor?: boolean;
                     };
+                    recommendedClientPreferences?: {
+                        key: string;
+                        value: string | number | boolean | null;
+                    }[];
                     cacheRemoteFiles?: boolean;
                     cacheRemoteSensitiveFiles?: boolean;
                     emailRequiredForSignup?: boolean;
