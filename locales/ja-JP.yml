@@ -230,6 +230,7 @@ _proxyAccountFollowMode:
 host: "ホスト"
 selectSelf: "自分を選択"
 selectUser: "ユーザーを選択"
+selectRoles: "ロールを選択"
 recipient: "宛先"
 annotation: "注釈"
 federation: "連合"

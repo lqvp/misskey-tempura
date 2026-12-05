@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 	<div v-else :class="$style.notSelected">{{ i18n.ts._roleSelectDialog.notSelected }}</div>
-	<MkButton rounded @click="selectRoles"><i class="ti ti-plus"></i> {{ i18n.ts.assignRole }}</MkButton>
+	<MkButton rounded @click="selectRoles"><i class="ti ti-plus"></i> {{ i18n.ts.selectRoles }}</MkButton>
 </div>
 </template>
 

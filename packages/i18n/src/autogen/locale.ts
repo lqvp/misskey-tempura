@@ -931,6 +931,10 @@ export interface Locale extends ILocale {
      */
     "selectUser": string;
     /**
+     * ロールを選択
+     */
+    "selectRoles": string;
+    /**
      * 宛先
      */
     "recipient": string;
