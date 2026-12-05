@@ -666,10 +666,11 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
+		const registeredAt = parseActorPublishedAt(person.published);
 
 		const updates = {
 			lastFetchedAt: new Date(),
-			registeredAt: parseActorPublishedAt(person.published) ?? exist.registeredAt,
+			...(registeredAt != null ? { registeredAt } : {}),
 			inbox: person.inbox,
 			sharedInbox: person.sharedInbox ?? person.endpoints?.sharedInbox ?? null,
 			followersUri: person.followers ? getApId(person.followers) : undefined,

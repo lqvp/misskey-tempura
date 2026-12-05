@@ -26,7 +26,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { MiMeta, MiNote, UserProfilesRepository } from '@/models/_.js';
+import { MiMeta, MiNote, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DownloadService } from '@/core/DownloadService.js';
@@ -94,6 +94,7 @@ async function createRandomRemoteUser(
 
 describe('ActivityPub', () => {
 	let userProfilesRepository: UserProfilesRepository;
+	let usersRepository: UsersRepository;
 	let imageService: ApImageService;
 	let noteService: ApNoteService;
 	let personService: ApPersonService;
@@ -147,6 +148,7 @@ describe('ActivityPub', () => {
 		app.enableShutdownHooks();
 
 		userProfilesRepository = app.get(DI.userProfilesRepository);
+		usersRepository = app.get(DI.usersRepository);
 
 		noteService = app.get<ApNoteService>(ApNoteService);
 		personService = app.get<ApPersonService>(ApPersonService);
@@ -317,7 +319,14 @@ describe('ActivityPub', () => {
 			updatedActor.outbox = actor.outbox;
 			resolver.register(actor.id, updatedActor);
 
+			const updateSpy = vi.spyOn(usersRepository, 'update');
 			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const userUpdates = updateSpy.mock.calls
+				.map(([, updates]) => updates as Record<string, unknown>)
+				.find(updates => updates.lastFetchedAt instanceof Date);
+			assert.ok(userUpdates);
+			assert.strictEqual('registeredAt' in userUpdates, false);
 
 			const updatedUser = await personService.fetchPerson(actor.id);
 			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), actor.published);
