@@ -13,7 +13,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { MiUser } from '@/models/User.js';
 import { IdService } from '@/core/IdService.js';
 import { MetaService } from '@/core/MetaService.js';
-import type { ContactFormCategory } from '@/models/Meta.js';
+import type { ContactFormCategory } from '../models/TempuraMetaColumns.js';
 
 export type ContactFormListOptions = {
 	limit: number;
