@@ -6,7 +6,7 @@
 import { action } from 'storybook/actions';
 import type { StoryObj } from '@storybook/vue3';
 import { onBeforeUnmount } from 'vue';
-import MkDonation from './MkDonation.vue';
+import MkDonation from '@/components/MkDonation.vue';
 import { instance } from '@/instance.js';
 export const Default = {
 	render(args) {

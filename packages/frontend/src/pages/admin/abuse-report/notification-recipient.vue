@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script setup lang="ts">
 import { entities } from 'misskey-js';
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
-import XRecipient from './notification-recipient.item.vue';
+import XRecipient from '@/pages/admin/abuse-report/notification-recipient.item.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -113,7 +113,7 @@ async function onDeleteButtonClicked(id: string) {
 async function showEditor(mode: 'create' | 'edit', id?: string) {
 	const { needLoad } = await new Promise<{ needLoad: boolean }>(async resolve => {
 		const { dispose } = os.popup(
-			defineAsyncComponent(() => import('./notification-recipient.editor.vue')),
+			defineAsyncComponent(() => import('@/pages/admin/abuse-report/notification-recipient.editor.vue')),
 			{
 				mode,
 				id,

@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
 import isChromatic from 'chromatic/isChromatic';
-import MkEllipsis from './MkEllipsis.vue';
+import MkEllipsis from '@/components/global/MkEllipsis.vue';
 export const Default = {
 	render(args) {
 		return {

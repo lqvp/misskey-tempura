@@ -135,14 +135,14 @@ import MkSortOrderEditor from '@/components/MkSortOrderEditor.vue';
 
 import {
 	gridSortOrderKeys,
-} from './custom-emojis-manager.impl.js';
+} from '@/pages/admin/custom-emojis-manager.impl.js';
 
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 
-import type { EmojiSearchQuery } from './custom-emojis-manager.local.list.vue';
+import type { EmojiSearchQuery } from '@/pages/admin/custom-emojis-manager.local.list.vue';
 import type { SortOrder } from '@/components/MkSortOrderEditor.define.js';
-import type { GridSortOrderKey } from './custom-emojis-manager.impl.js';
+import type { GridSortOrderKey } from '@/pages/admin/custom-emojis-manager.impl.js';
 
 const props = defineProps<{
 	query: EmojiSearchQuery;

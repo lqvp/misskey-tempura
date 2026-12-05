@@ -8,16 +8,16 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/utility/misskey-api.js', () => ({
 	misskeyApi: vi.fn(),
 }));
-vi.mock('@/utility/tempura-script/llm.js', () => ({
+vi.mock('@tempura/frontend/utility/tempura-script/llm.js', () => ({
 	generateLLMResponse: vi.fn(),
 }));
 
-import { buildProfileSummaryUserContent, truncateTextByChars } from '@/utility/tempura-script/profile-summary-input.js';
-import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
-import { buildPostReviewUserContent, hasPostReviewableContent, parsePostReviewResponse, reviewPostDraft, selectPostReviewMediaFiles } from '@/utility/tempura-script/post-review.js';
-import { prepareNotificationsForDigest } from '@/utility/tempura-script/notification-digest.js';
-import { detectContextWindow, inputCharBudgetFromContextWindow, toModelInfos } from '@/utility/tempura-script/llm/model-cache.js';
-import { buildDirectLlmRequestParams, parseLlmExtraParamsJson } from '@/utility/tempura-script/llm/params.js';
+import { buildProfileSummaryUserContent, truncateTextByChars } from '@tempura/frontend/utility/tempura-script/profile-summary-input.js';
+import { generateLLMResponse } from '@tempura/frontend/utility/tempura-script/llm.js';
+import { buildPostReviewUserContent, hasPostReviewableContent, parsePostReviewResponse, reviewPostDraft, selectPostReviewMediaFiles } from '@tempura/frontend/utility/tempura-script/post-review.js';
+import { prepareNotificationsForDigest } from '@tempura/frontend/utility/tempura-script/notification-digest.js';
+import { detectContextWindow, inputCharBudgetFromContextWindow, toModelInfos } from '@tempura/frontend/utility/tempura-script/llm/model-cache.js';
+import { buildDirectLlmRequestParams, parseLlmExtraParamsJson } from '@tempura/frontend/utility/tempura-script/llm/params.js';
 
 describe('profile summary input budgeting', () => {
 	it('caps the generated input at the requested character budget', () => {

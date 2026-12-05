@@ -5,8 +5,8 @@
 
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
-import { claimAchievement } from './achievements.js';
-import { directQuote } from './direct-quote.js';
+import { claimAchievement } from '@/utility/achievements.js';
+import { directQuote } from '@tempura/frontend/utility/direct-quote.js';
 import type { Ref, ShallowRef } from 'vue';
 import type { MenuButton, MenuItem, MenuParent } from '@/types/menu.js';
 import { $i } from '@/i.js';
@@ -23,11 +23,11 @@ import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { isSupportShare } from '@/utility/navigator.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
-import { showNoteSummary } from '@/utility/tempura-script/note-summarization.js';
+import { showNoteSummary } from '@tempura/frontend/utility/tempura-script/note-summarization.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { globalEvents } from '@/events.js';
-import { canRenoteNote } from '@/utility/note-footer.js';
+import { canRenoteNote } from '@tempura/frontend/utility/note-footer.js';
 
 const isInBrowserTranslationAvailable = (
 	'LanguageDetector' in window &&

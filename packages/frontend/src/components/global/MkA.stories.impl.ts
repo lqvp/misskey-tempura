@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { expect, userEvent, within } from 'storybook/test';
 import type { StoryObj } from '@storybook/vue3';
-import MkA from './MkA.vue';
+import MkA from '@/components/global/MkA.vue';
 import { tick } from '@/utility/test-utils.js';
 export const Default = {
 	render(args) {

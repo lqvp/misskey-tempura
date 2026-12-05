@@ -282,9 +282,9 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
-import MkDeliveryTargetsDisplay from '@/components/MkDeliveryTargetsDisplay.vue';
-import MkNoteFooter from '@/components/MkNoteFooter.vue';
-import type { NoteFooterActionKey } from '@/utility/note-footer.js';
+import MkDeliveryTargetsDisplay from '@tempura/frontend/components/MkDeliveryTargetsDisplay.vue';
+import MkNoteFooter from '@tempura/frontend/components/MkNoteFooter.vue';
+import type { NoteFooterActionKey } from '@tempura/frontend/utility/note-footer.js';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;

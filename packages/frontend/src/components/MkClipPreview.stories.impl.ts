@@ -6,8 +6,8 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 /* eslint-disable import/no-default-export */
 import type { StoryObj } from '@storybook/vue3';
-import { clip } from '../../.storybook/fakes.js';
-import MkClipPreview from './MkClipPreview.vue';
+import { clip } from '@/../.storybook/fakes.js';
+import MkClipPreview from '@/components/MkClipPreview.vue';
 export const Default = {
 	render(args) {
 		return {

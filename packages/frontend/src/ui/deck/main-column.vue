@@ -28,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { provide, useTemplateRef, ref } from 'vue';
 import { isLink } from '@@/js/is-link.js';
-import XColumn from './column.vue';
+import XColumn from '@/ui/deck/column.vue';
 import type { Column } from '@/deck.js';
 import type { PageMetadata } from '@/page.js';
 import * as os from '@/os.js';

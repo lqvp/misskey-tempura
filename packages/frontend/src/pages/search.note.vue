@@ -228,8 +228,8 @@ import {
 	resolveNoteSearchTarget,
 	serializeNoteSearchApiParams,
 	serializeNoteSearchUrl,
-} from './search.note.filters.js';
-import type { NoteSearchFilterState, NoteSearchScope } from './search.note.filters.js';
+} from '@tempura/frontend/pages/search.note.filters.js';
+import type { NoteSearchFilterState, NoteSearchScope } from '@tempura/frontend/pages/search.note.filters.js';
 import type { MkRadiosOption } from '@/components/MkRadios.vue';
 
 const searchOperatorOptions: MkRadiosOption[] = [

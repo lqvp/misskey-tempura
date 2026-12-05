@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, computed, markRaw } from 'vue';
-import XMessage from './chat/XMessage.vue';
+import XMessage from '@/pages/chat/XMessage.vue';
 import { i18n } from '@/i18n.js';
 import MkInfo from '@/components/MkInfo.vue';
 import { Paginator } from '@/utility/paginator.js';

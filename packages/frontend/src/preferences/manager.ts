@@ -6,7 +6,7 @@
 import { customRef, ref, watch, onScopeDispose } from 'vue';
 import { EventEmitter } from 'eventemitter3';
 import { host, version } from '@@/js/config.js';
-import { PREF_DEF } from './def.js';
+import { PREF_DEF } from '@/preferences/def.js';
 import type { Ref } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import { genId } from '@/utility/id.js';

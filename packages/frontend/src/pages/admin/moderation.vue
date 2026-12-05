@@ -155,7 +155,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, computed } from 'vue';
-import XServerRules from './server-rules.vue';
+import XServerRules from '@/pages/admin/server-rules.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import * as os from '@/os.js';

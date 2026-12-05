@@ -6,10 +6,10 @@
 import { action } from 'storybook/actions';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { HttpResponse, http } from 'msw';
-import { userDetailed } from '../../.storybook/fakes.js';
-import { commonHandlers } from '../../.storybook/mocks.js';
-import MkAutocomplete from './MkAutocomplete.vue';
-import MkInput from './MkInput.vue';
+import { userDetailed } from '@/../.storybook/fakes.js';
+import { commonHandlers } from '@/../.storybook/mocks.js';
+import MkAutocomplete from '@/components/MkAutocomplete.vue';
+import MkInput from '@/components/MkInput.vue';
 import type { StoryObj } from '@storybook/vue3';
 import { tick } from '@/utility/test-utils.js';
 const common = {

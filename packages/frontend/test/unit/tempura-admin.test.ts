@@ -173,7 +173,7 @@ async function loadTempuraAdminWithStubbedSections(): Promise<Component> {
 		vi.doMock(`@/pages/admin/tempura/sections/${name}.vue`, () => stubSectionModule(name));
 	}
 
-	const mod = await import('@/pages/admin/tempura-admin.vue');
+	const mod = await import('@tempura/frontend/pages/admin/tempura-admin.vue');
 	cachedTempuraAdmin = mod.default as Component;
 	return cachedTempuraAdmin;
 }

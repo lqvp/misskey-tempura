@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, markRaw, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
-import XColumn from './column.vue';
+import XColumn from '@/ui/deck/column.vue';
 import type { Column } from '@/deck.js';
 import type { MenuItem } from '@/types/menu.js';
 import { updateColumn } from '@/deck.js';
@@ -29,7 +29,7 @@ import { clipsCache, favoritedClipsCache } from '@/cache.js';
 import { useStream } from '@/stream.js';
 import { $i } from '@/i.js';
 import { Paginator } from '@/utility/paginator.js';
-import { getClipColumnReloadDelayMs } from './clip-column.js';
+import { getClipColumnReloadDelayMs } from '@/ui/deck/clip-column.js';
 
 const props = defineProps<{
 	column: Column;

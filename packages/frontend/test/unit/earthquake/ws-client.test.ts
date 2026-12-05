@@ -11,9 +11,9 @@ vi.mock('@/os.js', () => ({
 	toast: toastMock,
 }));
 
-import { buildWolfxAggregateUrl, connectEarthquakeWarningWs, disconnectEarthquakeWarningWs, syncEarthquakeWarningWs, WolfxManagedSocket } from '@/utility/tempura-script/earthquake/ws-client.js';
-import { clearAllLogs, getConnectionLogs } from '@/utility/tempura-script/earthquake/logs.js';
-import { resetTsunamiEventState } from '@/utility/tempura-script/earthquake/tsunami.js';
+import { buildWolfxAggregateUrl, connectEarthquakeWarningWs, disconnectEarthquakeWarningWs, syncEarthquakeWarningWs, WolfxManagedSocket } from '@tempura/frontend/utility/tempura-script/earthquake/ws-client.js';
+import { clearAllLogs, getConnectionLogs } from '@tempura/frontend/utility/tempura-script/earthquake/logs.js';
+import { resetTsunamiEventState } from '@tempura/frontend/utility/tempura-script/earthquake/tsunami.js';
 
 class MockWebSocket {
 	public static readonly CONNECTING = 0;

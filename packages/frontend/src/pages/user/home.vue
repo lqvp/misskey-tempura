@@ -229,7 +229,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { defineAsyncComponent, computed, onMounted, onUnmounted, onActivated, onDeactivated, nextTick, watch, ref, useTemplateRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { getScrollContainer } from '@@/js/scroll.js';
-import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
+import type XTimeline_TypeReferenceOnly from '@/pages/user/index.timeline.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import MkAccountMoved from '@/components/MkAccountMoved.vue';
@@ -252,7 +252,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { useRouter } from '@/router.js';
 import { getStaticImageUrl, rewriteProxiedImageUrl } from '@/utility/media-proxy.js';
-import { editNickname } from '@/utility/edit-nickname';
+import { editNickname } from '@tempura/frontend/utility/edit-nickname.js';
 import MkSparkle from '@/components/MkSparkle.vue';
 import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
@@ -274,10 +274,10 @@ function calcAge(birthdate: string): number {
 	return yearDiff;
 }
 
-const XFiles = defineAsyncComponent(() => import('./index.files.vue'));
-const XActivity = defineAsyncComponent(() => import('./index.activity.vue'));
-const XTimeline = defineAsyncComponent(() => import('./index.timeline.vue'));
-const XListenBrainz = defineAsyncComponent(() => import('./index.listenbrainz.vue')); ;
+const XFiles = defineAsyncComponent(() => import('@/pages/user/index.files.vue'));
+const XActivity = defineAsyncComponent(() => import('@/pages/user/index.activity.vue'));
+const XTimeline = defineAsyncComponent(() => import('@/pages/user/index.timeline.vue'));
+const XListenBrainz = defineAsyncComponent(() => import('@tempura/frontend/pages/user/index.listenbrainz.vue')); ;
 
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.UserDetailed & { communityRoles?: Misskey.entities.RoleLite[] };

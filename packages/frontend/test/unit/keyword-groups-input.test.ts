@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/vue';
 import { directives } from '@/directives/index.js';
 import { components } from '@/components/index.js';
-import MkKeywordGroupsInput from '@/components/MkKeywordGroupsInput.vue';
+import MkKeywordGroupsInput from '@tempura/frontend/components/MkKeywordGroupsInput.vue';
 
 afterEach(() => cleanup());
 

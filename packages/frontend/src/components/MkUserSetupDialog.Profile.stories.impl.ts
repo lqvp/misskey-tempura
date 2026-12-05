@@ -5,7 +5,7 @@
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
-import MkUserSetupDialog_Profile from './MkUserSetupDialog.Profile.vue';
+import MkUserSetupDialog_Profile from '@/components/MkUserSetupDialog.Profile.vue';
 export const Default = {
 	render(args) {
 		return {

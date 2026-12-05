@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { nextTick, onMounted, onUnmounted, provide, useTemplateRef, watch } from 'vue';
-import MkMenu from './MkMenu.vue';
+import MkMenu from '@/components/MkMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 
 const props = defineProps<{

@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { defineAsyncComponent } from 'vue';
 import * as Misskey from 'misskey-js';
 
-const XBlock = defineAsyncComponent(() => import('./page.block.vue'));
+const XBlock = defineAsyncComponent(() => import('@/components/page/page.block.vue'));
 
 defineProps<{
 	block: Extract<Misskey.entities.PageBlock, { type: 'section' }>,

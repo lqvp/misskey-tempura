@@ -17,7 +17,7 @@ import { instance } from '@/instance.js';
 import { globalEvents } from '@/events.js';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import { genId } from '@/utility/id.js';
-import { uploadFileMultipart, canUseMultipartUpload } from '@/utility/upload-multipart.js';
+import { uploadFileMultipart, canUseMultipartUpload } from '@tempura/frontend/utility/upload-multipart.js';
 
 type UploadReturnType = {
 	filePromise: Promise<Misskey.entities.DriveFile>;

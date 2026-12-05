@@ -31,10 +31,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import type { Component } from 'vue';
 import * as Misskey from 'misskey-js';
-import XSection from './els/page-editor.el.section.vue';
-import XText from './els/page-editor.el.text.vue';
-import XImage from './els/page-editor.el.image.vue';
-import XNote from './els/page-editor.el.note.vue';
+import XSection from '@/pages/page-editor/els/page-editor.el.section.vue';
+import XText from '@/pages/page-editor/els/page-editor.el.text.vue';
+import XImage from '@/pages/page-editor/els/page-editor.el.image.vue';
+import XNote from '@/pages/page-editor/els/page-editor.el.note.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 
 function getComponent(type: Misskey.entities.Page['content'][number]['type']): Component {

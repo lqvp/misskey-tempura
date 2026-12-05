@@ -59,7 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import XSound from './sounds.sound.vue';
+import XSound from '@/pages/settings/sounds.sound.vue';
 import type { Ref } from 'vue';
 import type { SoundType, OperationType } from '@/utility/sound.js';
 import type { SoundStore } from '@/preferences/def.js';

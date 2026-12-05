@@ -7,7 +7,7 @@
 import { action } from 'storybook/actions';
 import { expect, waitFor } from 'storybook/test';
 import type { StoryObj } from '@storybook/vue3';
-import MkError from './MkError.vue';
+import MkError from '@/components/global/MkError.vue';
 export const Default = {
 	render(args) {
 		return {

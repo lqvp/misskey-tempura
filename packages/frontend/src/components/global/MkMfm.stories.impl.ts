@@ -5,7 +5,7 @@
 
 import type { StoryObj } from '@storybook/vue3';
 import { expect, within } from 'storybook/test';
-import MkMfm from './MkMfm.js';
+import MkMfm from '@/components/global/MkMfm.js';
 export const Default = {
 	render(args) {
 		return {

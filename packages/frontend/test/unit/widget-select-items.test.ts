@@ -11,10 +11,10 @@ import type { ItemGroup, ItemOption, MkSelectItem } from '@/components/MkSelect.
 import type { OptionValue } from '@/types/option-value.js';
 import type { WidgetName } from '@/widgets/index.js';
 import { federationWidgets, tempuraWidgets, widgets } from '@/widgets/index.js';
-import { buildWidgetSelectItems } from '@/widgets/widget-select-items.js';
+import { buildWidgetSelectItems } from '@tempura/frontend/widgets/widget-select-items.js';
 import MkDialog from '@/components/MkDialog.vue';
 import MkWidgets from '@/components/MkWidgets.vue';
-import MkNestedWidgetEditor from '@/components/MkNestedWidgetEditor.vue';
+import MkNestedWidgetEditor from '@tempura/frontend/components/MkNestedWidgetEditor.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 

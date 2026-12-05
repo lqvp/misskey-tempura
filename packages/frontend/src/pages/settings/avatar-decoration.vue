@@ -91,8 +91,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
-import XDecoration from './avatar-decoration.decoration.vue';
-import XDialog from './avatar-decoration.dialog.vue';
+import XDecoration from '@/pages/settings/avatar-decoration.decoration.vue';
+import XDialog from '@/pages/settings/avatar-decoration.dialog.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import * as os from '@/os.js';

@@ -5,7 +5,7 @@
 
 import { describe, test, assert } from 'vitest';
 import type * as Misskey from 'misskey-js';
-import { getConfigurableNoteFooterActions, getEffectiveNoteFooterActions, isNoteFooterMenuActionAvailable, normalizeNoteFooterActions } from '@/utility/note-footer.js';
+import { getConfigurableNoteFooterActions, getEffectiveNoteFooterActions, isNoteFooterMenuActionAvailable, normalizeNoteFooterActions } from '@tempura/frontend/utility/note-footer.js';
 
 describe('note-footer', () => {
 	test('normalizes invalid and duplicated actions', () => {

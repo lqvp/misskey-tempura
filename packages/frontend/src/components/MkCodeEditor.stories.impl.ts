@@ -5,7 +5,7 @@
 
 import { action } from 'storybook/actions';
 import { ref } from 'vue';
-import MkCodeEditor from './MkCodeEditor.vue';
+import MkCodeEditor from '@/components/MkCodeEditor.vue';
 import type { StoryObj } from '@storybook/vue3';
 const initialCode = `for (let i, 100) {
 	<: if (i % 15 == 0) "FizzBuzz"

@@ -125,19 +125,19 @@ import * as Misskey from 'misskey-js';
 import insertTextAtCursor from 'insert-text-at-cursor';
 import { toASCII } from 'punycode.js';
 import { host, url } from '@@/js/config.js';
-import MkUploaderItems from './MkUploaderItems.vue';
+import MkUploaderItems from '@/components/MkUploaderItems.vue';
 import type { ShallowRef } from 'vue';
 import type { PostFormFooterActionRegistry, PostFormProps } from '@/types/post-form.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
-import type { DeleteScheduleEditorModelValue } from '@/components/MkDeleteScheduleEditor.vue';
+import type { DeleteScheduleEditorModelValue } from '@tempura/frontend/components/MkDeleteScheduleEditor.vue';
 import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
 import MkPollEditor from '@/components/MkPollEditor.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
-import MkDeleteScheduleEditor from '@/components/MkDeleteScheduleEditor.vue';
+import MkDeleteScheduleEditor from '@tempura/frontend/components/MkDeleteScheduleEditor.vue';
 import { erase, unique } from '@/utility/array.js';
 import { rewriteProxiedImageUrl } from '@/utility/media-proxy.js';
 import { extractMentions } from '@/utility/extract-mentions.js';
@@ -158,10 +158,10 @@ import { miLocalStorage } from '@/local-storage.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
-import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
-import { transformTextWithLLM } from '@/utility/tempura-script/text-transformations.js';
-import { hasPostReviewableContent, reviewPostDraft } from '@/utility/tempura-script/post-review.js';
-import { displayLlmError } from '@/utils/errorHandler.js';
+import { bottomItemDef, normalizePostFormActions } from '@tempura/frontend/utility/post-form.js';
+import { transformTextWithLLM } from '@tempura/frontend/utility/tempura-script/text-transformations.js';
+import { hasPostReviewableContent, reviewPostDraft } from '@tempura/frontend/utility/tempura-script/post-review.js';
+import { displayLlmError } from '@tempura/frontend/utils/errorHandler.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
@@ -170,9 +170,9 @@ import { checkDragDataType, getDragData } from '@/drag-and-drop.js';
 import { useUploader } from '@/composables/use-uploader.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
-import MkVisibilityColoring from '@/components/MkVisibilityColoring.vue';
-import { usePostFormDeliveryTargets } from '@/composables/use-post-form-delivery-targets.js';
-import { usePostFormScheduledNoteDelete } from '@/composables/use-post-form-scheduled-note-delete.js';
+import MkVisibilityColoring from '@tempura/frontend/components/MkVisibilityColoring.vue';
+import { usePostFormDeliveryTargets } from '@tempura/frontend/composables/use-post-form-delivery-targets.js';
+import { usePostFormScheduledNoteDelete } from '@tempura/frontend/composables/use-post-form-scheduled-note-delete.js';
 
 const $i = ensureSignin();
 
@@ -457,7 +457,7 @@ async function reviewDraftWithLLM() {
 
 	waitingState.done?.({ success: true });
 	// 読込失敗は popupAsyncWithDialog が通知するため、ここでは重複表示しない
-	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
+	const { dispose } = await os.popupAsyncWithDialog(import('@tempura/frontend/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
 		review,
 		files: files.value,
 	}, {

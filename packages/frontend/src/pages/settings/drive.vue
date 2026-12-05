@@ -202,8 +202,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, defineAsyncComponent, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import tinycolor from 'tinycolor2';
-import XWatermarkItem from './drive.WatermarkItem.vue';
-import XImageFrameItem from './drive.ImageFrameItem.vue';
+import XWatermarkItem from '@/pages/settings/drive.WatermarkItem.vue';
+import XImageFrameItem from '@/pages/settings/drive.ImageFrameItem.vue';
 import type { WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
 import type { ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
 import FormLink from '@/components/form/link.vue';

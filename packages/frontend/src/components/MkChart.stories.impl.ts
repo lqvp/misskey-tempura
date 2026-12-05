@@ -7,9 +7,9 @@
 /* eslint-disable import/no-default-export */
 import type { StoryObj } from '@storybook/vue3';
 import { http } from 'msw';
-import { commonHandlers } from '../../.storybook/mocks.js';
-import { getChartResolver } from '../../.storybook/charts.js';
-import MkChart from './MkChart.vue';
+import { commonHandlers } from '@/../.storybook/mocks.js';
+import { getChartResolver } from '@/../.storybook/charts.js';
+import MkChart from '@/components/MkChart.vue';
 
 const Base = {
 	render(args) {

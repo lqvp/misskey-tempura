@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from 'vitest';
 import * as Misskey from 'misskey-js';
-import { parseTlDigestResponse } from '@/utility/tempura-script/tl-digest/parser.js';
-import { prepareNotesForDigest } from '@/utility/tempura-script/tl-digest/policy.js';
+import { parseTlDigestResponse } from '@tempura/frontend/utility/tempura-script/tl-digest/parser.js';
+import { prepareNotesForDigest } from '@tempura/frontend/utility/tempura-script/tl-digest/policy.js';
 
 function makeNote(overrides: Partial<Misskey.entities.Note> & { id: string }): Misskey.entities.Note {
 	return {

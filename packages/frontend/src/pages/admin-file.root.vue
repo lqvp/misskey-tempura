@@ -105,8 +105,8 @@ const props = defineProps<{
 const tab = ref('overview');
 const isSensitive = ref(props.file.isSensitive);
 const usageTab = ref<'note' | 'chat'>('note');
-const XNotes = defineAsyncComponent(() => import('./drive.file.notes.vue'));
-const XChat = defineAsyncComponent(() => import('./admin-file.chat.vue'));
+const XNotes = defineAsyncComponent(() => import('@/pages/drive.file.notes.vue'));
+const XChat = defineAsyncComponent(() => import('@/pages/admin-file.chat.vue'));
 
 async function del() {
 	const { canceled } = await os.confirm({

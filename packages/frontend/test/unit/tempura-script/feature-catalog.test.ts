@@ -11,9 +11,9 @@ import {
 	parseFeatureCatalog,
 	searchFeatureCatalog,
 	stripFeatureCatalogComments,
-} from '@/utility/tempura-script/feature-catalog.js';
-import { lintFeatureCatalog } from '@/utility/tempura-script/feature-catalog-lint.js';
-import type { FeatureCatalogLintRule } from '@/utility/tempura-script/feature-catalog-lint.js';
+} from '@tempura/frontend/utility/tempura-script/feature-catalog.js';
+import { lintFeatureCatalog } from '@tempura/frontend/utility/tempura-script/feature-catalog-lint.js';
+import type { FeatureCatalogLintRule } from '@tempura/frontend/utility/tempura-script/feature-catalog-lint.js';
 
 describe('feature catalog', () => {
 	const source = [

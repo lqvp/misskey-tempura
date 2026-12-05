@@ -93,7 +93,7 @@ import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkButton from '@/components/MkButton.vue';
-import { copyInviteCode, copyInviteUrl } from '@/utility/invite.js';
+import { copyInviteCode, copyInviteUrl } from '@tempura/frontend/utility/invite.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';

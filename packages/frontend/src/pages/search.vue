@@ -74,8 +74,8 @@ const props = withDefaults(defineProps<{
 	ignoreUsersSearchAvailable: false,
 });
 
-const XNote = defineAsyncComponent(() => import('./search.note.vue'));
-const XUser = defineAsyncComponent(() => import('./search.user.vue'));
+const XNote = defineAsyncComponent(() => import('@/pages/search.note.vue'));
+const XUser = defineAsyncComponent(() => import('@/pages/search.user.vue'));
 
 const tab = ref(toRef(props, 'type').value);
 

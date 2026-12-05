@@ -25,9 +25,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { defineAsyncComponent } from 'vue';
 import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
-const XRss = defineAsyncComponent(() => import('./statusbar-rss.vue'));
-const XFederation = defineAsyncComponent(() => import('./statusbar-federation.vue'));
-const XUserList = defineAsyncComponent(() => import('./statusbar-user-list.vue'));
+const XRss = defineAsyncComponent(() => import('@/ui/_common_/statusbar-rss.vue'));
+const XFederation = defineAsyncComponent(() => import('@/ui/_common_/statusbar-federation.vue'));
+const XUserList = defineAsyncComponent(() => import('@/ui/_common_/statusbar-user-list.vue'));
 </script>
 
 <style lang="scss" module>

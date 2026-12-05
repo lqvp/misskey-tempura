@@ -252,10 +252,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { ref, computed, watch, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
-import XEmojiMute from './mute-block.emoji-mute.vue';
-import XInstanceMute from './mute-block.instance-mute.vue';
-import XInstanceBlock from './mute-block.instance-block.vue';
-import XWordMute from './mute-block.word-mute.vue';
+import XEmojiMute from '@/pages/settings/mute-block.emoji-mute.vue';
+import XInstanceMute from '@/pages/settings/mute-block.instance-mute.vue';
+import XInstanceBlock from '@tempura/frontend/pages/settings/mute-block.instance-block.vue';
+import XWordMute from '@/pages/settings/mute-block.word-mute.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { userPage } from '@@/js/user.js';
 import { unisonReload } from '@/utility/unison-reload.js';

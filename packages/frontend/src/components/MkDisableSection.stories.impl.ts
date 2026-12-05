@@ -3,5 +3,5 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import MkDisableSection from './MkDisableSection.vue';
+import MkDisableSection from '@/components/MkDisableSection.vue';
 void MkDisableSection;

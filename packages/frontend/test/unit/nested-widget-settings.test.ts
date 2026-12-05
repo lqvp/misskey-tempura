@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 import { describe, expect, test } from 'vitest';
-import { moveNestedWidget, updateNestedWidget, getNestedWidgetRotationDelay } from '@/widgets/nested-widget.js';
+import { moveNestedWidget, updateNestedWidget, getNestedWidgetRotationDelay } from '@tempura/frontend/widgets/nested-widget.js';
 
 const children = () => [{ id: 'a', name: 'clock', data: { size: 'small' } }, { id: 'b', name: 'calendar', data: {} }];
 

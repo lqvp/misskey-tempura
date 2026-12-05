@@ -21,8 +21,8 @@ import { antennasCache, rolesCache, userListsCache } from '@/cache.js';
 import { mainRouter } from '@/router.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { getPluginHandlers } from '@/plugin.js';
-import { editNickname } from '@/utility/edit-nickname.js';
-import { summarizeUserProfile } from '@/utility/tempura-script/profile-summarization.js';
+import { editNickname } from '@tempura/frontend/utility/edit-nickname.js';
+import { summarizeUserProfile } from '@tempura/frontend/utility/tempura-script/profile-summarization.js';
 
 type PeriodType = {
 	key: string;
@@ -135,7 +135,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				user.isRenoteMuted = false;
 			});
 		} else {
-			const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkMuteDialog.vue')), {}, {
+			const { dispose } = os.popup(defineAsyncComponent(() => import('@tempura/frontend/components/MkMuteDialog.vue')), {}, {
 				done: (expiresAt: number | null) => {
 					os.apiWithDialog('renote-mute/create', {
 						userId: user.id,
@@ -164,7 +164,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				user.isQuoteMuted = false;
 			});
 		} else {
-			const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkMuteDialog.vue')), {}, {
+			const { dispose } = os.popup(defineAsyncComponent(() => import('@tempura/frontend/components/MkMuteDialog.vue')), {}, {
 				done: (expiresAt: number | null) => {
 					os.apiWithDialog('quote-mute/create', {
 						userId: user.id,
@@ -193,7 +193,7 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 				user.isAvatarDecorationMuted = false;
 			});
 		} else {
-			const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkMuteDialog.vue')), {}, {
+			const { dispose } = os.popup(defineAsyncComponent(() => import('@tempura/frontend/components/MkMuteDialog.vue')), {}, {
 				done: (expiresAt: number | null) => {
 					os.apiWithDialog('avatar-decoration-muting/create', {
 						userId: user.id,

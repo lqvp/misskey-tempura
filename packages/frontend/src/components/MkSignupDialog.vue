@@ -54,7 +54,7 @@ import { useTemplateRef, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import XSignup from '@/components/MkSignupDialog.form.vue';
 import XServerRules from '@/components/MkSignupDialog.rules.vue';
-import XInviteCheck from '@/components/MkSignupInvitationCheckDialog.vue';
+import XInviteCheck from '@tempura/frontend/components/MkSignupInvitationCheckDialog.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import { i18n } from '@/i18n.js';
 

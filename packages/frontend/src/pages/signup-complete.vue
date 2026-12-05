@@ -30,7 +30,7 @@ import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { login } from '@/accounts.js';
-import { saveLoginDeviceToken } from '@/utility/login-device-token.js';
+import { saveLoginDeviceToken } from '@tempura/frontend/utility/login-device-token.js';
 
 const submitting = ref(false);
 

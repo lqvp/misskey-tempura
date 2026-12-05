@@ -12,9 +12,9 @@ import lightTheme from '@@/themes/_light.json5';
 import darkTheme from '@@/themes/_dark.json5';
 import defaultLightTheme from '@@/themes/pink-candy.json5';
 import defaultDarkTheme from '@@/themes/night-pink.json5';
-import { unique } from './array.js';
-import { deepClone } from './clone.js';
-import { deepMerge } from './merge.js';
+import { unique } from '@/utility/array.js';
+import { deepClone } from '@/utility/clone.js';
+import { deepMerge } from '@/utility/merge.js';
 import type { HighlighterCore, LanguageRegistration, ThemeRegistration, ThemeRegistrationRaw } from 'shiki/core';
 import { prefer } from '@/preferences.js';
 

@@ -8,15 +8,15 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { effectScope, ref } from 'vue';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
-import XListenBrainz from '@/pages/user/index.listenbrainz.vue';
-import WidgetListenBrainz from '@/widgets/WidgetListenBrainz.vue';
-import { useListenBrainzNowPlaying } from '@/composables/use-listenbrainz.js';
+import XListenBrainz from '@tempura/frontend/pages/user/index.listenbrainz.vue';
+import WidgetListenBrainz from '@tempura/frontend/widgets/WidgetListenBrainz.vue';
+import { useListenBrainzNowPlaying } from '@tempura/frontend/composables/use-listenbrainz.js';
 import {
 	fetchSharedListenBrainzPlayingNow,
 	listenBrainzPlayingNowCacheKey,
 	normalizeListenBrainzMetadataLookupResponse,
 	normalizeListenBrainzPlayingNowResponse,
-} from '@/utility/listenbrainz.js';
+} from '@tempura/frontend/utility/listenbrainz.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
 	return new Response(JSON.stringify(body), {

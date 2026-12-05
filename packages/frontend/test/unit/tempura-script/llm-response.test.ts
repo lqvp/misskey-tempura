@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { extractCandidateText, extractOpenAIChatText, extractLLMText } from '@/utility/tempura-script/llm-response.js';
+import { extractCandidateText, extractOpenAIChatText, extractLLMText } from '@tempura/frontend/utility/tempura-script/llm-response.js';
 
 describe('extractCandidateText', () => {
 	test('候補のテキストを取り出す', () => {

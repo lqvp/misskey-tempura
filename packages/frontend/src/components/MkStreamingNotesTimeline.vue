@@ -79,7 +79,7 @@ import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import MkNote from '@/components/MkNote.vue';
-import MkAntennaMatchReason from '@/components/MkAntennaMatchReason.vue';
+import MkAntennaMatchReason from '@tempura/frontend/components/MkAntennaMatchReason.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';

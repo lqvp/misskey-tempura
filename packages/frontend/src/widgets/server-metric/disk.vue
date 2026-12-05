@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
-import XPie from './pie.vue';
+import XPie from '@/widgets/server-metric/pie.vue';
 import bytes from '@/filters/bytes.js';
 
 const props = defineProps<{

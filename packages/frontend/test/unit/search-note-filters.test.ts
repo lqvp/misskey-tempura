@@ -10,8 +10,8 @@ import {
 	parseNoteSearchQuery,
 	serializeNoteSearchApiParams,
 	serializeNoteSearchUrl,
-} from '@/pages/search.note.filters.js';
-import type { NoteSearchFilterState } from '@/pages/search.note.filters.js';
+} from '@tempura/frontend/pages/search.note.filters.js';
+import type { NoteSearchFilterState } from '@tempura/frontend/pages/search.note.filters.js';
 
 const baseState: NoteSearchFilterState = {
 	query: '',

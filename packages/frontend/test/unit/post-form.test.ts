@@ -4,8 +4,8 @@
  */
 
 import { describe, test, assert } from 'vitest';
-import { normalizePostFormActions } from '@/utility/post-form.js';
-import { getPostableDeliveryTargets } from '@/utility/post-form-delivery.js';
+import { normalizePostFormActions } from '@tempura/frontend/utility/post-form.js';
+import { getPostableDeliveryTargets } from '@tempura/frontend/utility/post-form-delivery.js';
 
 describe('post-form', () => {
 	test('normalizes invalid and duplicated actions', () => {

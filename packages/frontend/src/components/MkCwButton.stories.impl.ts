@@ -9,8 +9,8 @@ import type { StoryObj } from '@storybook/vue3';
 import { action } from 'storybook/actions';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { ref } from 'vue';
-import { file } from '../../.storybook/fakes.js';
-import MkCwButton from './MkCwButton.vue';
+import { file } from '@/../.storybook/fakes.js';
+import MkCwButton from '@/components/MkCwButton.vue';
 import { i18n } from '@/i18n.js';
 
 export const Default = {

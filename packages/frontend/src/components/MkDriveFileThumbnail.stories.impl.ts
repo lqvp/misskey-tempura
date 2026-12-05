@@ -4,8 +4,8 @@
  */
 
 import type { StoryObj } from '@storybook/vue3';
-import MkDriveFileThumbnail from './MkDriveFileThumbnail.vue';
-import { file } from '../../.storybook/fakes.js';
+import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
+import { file } from '@/../.storybook/fakes.js';
 export const Default = {
 	render(args) {
 		return {

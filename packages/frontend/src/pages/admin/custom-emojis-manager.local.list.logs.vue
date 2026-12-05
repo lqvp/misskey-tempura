@@ -26,7 +26,7 @@ import XRegisterLogs from '@/pages/admin/custom-emojis-manager.logs.vue';
 
 import { i18n } from '@/i18n.js';
 
-import type { RequestLogItem } from './custom-emojis-manager.impl.js';
+import type { RequestLogItem } from '@/pages/admin/custom-emojis-manager.impl.js';
 
 defineProps<{
 	logs: RequestLogItem[];

@@ -7,7 +7,7 @@
 /* eslint-disable import/no-default-export */
 import { action } from 'storybook/actions';
 import type { StoryObj } from '@storybook/vue3';
-import MkTagItem from './MkTagItem.vue';
+import MkTagItem from '@/components/MkTagItem.vue';
 
 export const Default = {
 	render(args) {

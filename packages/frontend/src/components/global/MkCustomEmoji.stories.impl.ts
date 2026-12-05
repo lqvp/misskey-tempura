@@ -5,7 +5,7 @@
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
-import MkCustomEmoji from './MkCustomEmoji.vue';
+import MkCustomEmoji from '@/components/global/MkCustomEmoji.vue';
 export const Default = {
 	render(args) {
 		return {

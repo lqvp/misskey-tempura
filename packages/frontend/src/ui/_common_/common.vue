@@ -102,9 +102,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { defineAsyncComponent, ref, TransitionGroup } from 'vue';
 import * as Misskey from 'misskey-js';
-import { swInject } from './sw-inject.js';
-import XNotification from './notification.vue';
-import XPopup from './popup.vue';
+import { swInject } from '@/ui/_common_/sw-inject.js';
+import XNotification from '@/ui/_common_/notification.vue';
+import XPopup from '@tempura/frontend/ui/_common_/popup.vue';
 import { isSafeMode } from '@@/js/config.js';
 import { popups } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
@@ -119,8 +119,8 @@ import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
 
-const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
-const XWidgets = defineAsyncComponent(() => import('./widgets.vue'));
+const XStreamIndicator = defineAsyncComponent(() => import('@/ui/_common_/stream-indicator.vue'));
+const XWidgets = defineAsyncComponent(() => import('@/ui/_common_/widgets.vue'));
 
 const drawerMenuShowing = defineModel<boolean>('drawerMenuShowing');
 const widgetsShowing = defineModel<boolean>('widgetsShowing');

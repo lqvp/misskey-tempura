@@ -4,7 +4,7 @@
  */
 
 import { waitFor } from 'storybook/test';
-import MkPageHeader from './MkPageHeader.vue';
+import MkPageHeader from '@/components/global/MkPageHeader.vue';
 import type { StoryObj } from '@storybook/vue3';
 export const Empty = {
 	render(args) {

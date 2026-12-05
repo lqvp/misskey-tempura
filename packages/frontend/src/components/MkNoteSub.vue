@@ -54,8 +54,8 @@ import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { userPage } from '@@/js/user.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
-import type { NormalizedNote } from '@/utility/normalize-note.js';
-import { normalizeNote } from '@/utility/normalize-note.js';
+import type { NormalizedNote } from '@tempura/frontend/utility/normalize-note.js';
+import { normalizeNote } from '@tempura/frontend/utility/normalize-note.js';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note | null;

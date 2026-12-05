@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import type { StoryObj } from '@storybook/vue3';
 import isChromatic from 'chromatic/isChromatic';
-import MkAnalogClock from './MkAnalogClock.vue';
+import MkAnalogClock from '@/components/MkAnalogClock.vue';
 export const Default = {
 	render(args) {
 		return {
