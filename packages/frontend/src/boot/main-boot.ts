@@ -29,6 +29,7 @@ import { prefer } from '@/preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
+import { initTempuraMainBootHooks } from '@tempura/frontend/boot.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, updatedComponent, lastVersion } = await common(async () => {
@@ -432,21 +433,8 @@ export async function mainBoot() {
 
 	initializeSw();
 
-	if ($i) {
-		const meId = $i.id;
-		void import('@tempura/frontend/utility/tempura-script/tl-digest/activity.js')
-			.then(({ initTlDigestActivity }) => initTlDigestActivity(meId))
-			.catch((error: unknown) => {
-				console.error('Failed to load the TL digest activity tracker', error);
-			});
-	}
-
-	// 地震情報警告は機能が有効な場合のみ必要なので、遅延ロードして初期バンドルのサイズを削減する
-	if (prefer.s.enableEarthquakeWarning) {
-		void import('@tempura/frontend/utility/tempura-script/earthquake-warning.js')
-			.then(({ initEarthquakeWarning }) => initEarthquakeWarning())
-			.catch((error: unknown) => {
-				console.error('Failed to load the earthquake warning module', error);
-			});
-	}
+	initTempuraMainBootHooks({
+		userId: $i?.id ?? null,
+		enableEarthquakeWarning: prefer.s.enableEarthquakeWarning,
+	});
 }

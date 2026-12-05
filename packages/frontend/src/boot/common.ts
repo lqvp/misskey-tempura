@@ -28,7 +28,7 @@ import { analytics, initAnalytics } from '@/analytics.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { fetchCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
-import { applyFont } from '@tempura/frontend/features/appearance/font.js';
+import { applyTempuraFont } from '@tempura/frontend/boot.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
 import { initTelemetry } from '@/telemetry.js';
@@ -236,11 +236,11 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 		//# Custom font
 		if (prefer.s.customFont) {
-			applyFont(prefer.s.customFont);
+			applyTempuraFont(prefer.s.customFont);
 		}
 
 		watch(() => prefer.s.customFont ?? '', (font) => {
-			applyFont(font);
+			applyTempuraFont(font);
 		});
 	}
 
