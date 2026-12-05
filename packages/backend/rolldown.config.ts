@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'rolldown';
 import { version as summalyVersion } from '@misskey-dev/summaly';
 import type { ExternalOption } from 'rolldown';
@@ -82,6 +83,12 @@ export default defineConfig((args) => {
 			],
 			platform: 'node',
 			tsconfig: true,
+			resolve: {
+				alias: {
+					'@': fileURLToPath(new URL('./src/', import.meta.url)),
+					'@tempura': fileURLToPath(new URL('../tempura/', import.meta.url)),
+				},
+			},
 			plugins: [
 				esmShimPlugin(),
 				(isWatchMode ? backendDevServerPlugin() : undefined),
