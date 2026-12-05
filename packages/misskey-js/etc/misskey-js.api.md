@@ -2344,6 +2344,8 @@ declare namespace entities {
         NotesMakePrivateManyRequest,
         NotesMakePrivateManyCountRequest,
         NotesMakePrivateManyCountResponse,
+        NotesMakePrivateManyPreviewRequest,
+        NotesMakePrivateManyPreviewResponse,
         NotesMentionsRequest,
         NotesMentionsResponse,
         NotesPollsRecommendationRequest,
@@ -3401,6 +3403,12 @@ type NotesMakePrivateManyCountRequest = operations['notes___make-private-many-co
 
 // @public (undocumented)
 type NotesMakePrivateManyCountResponse = operations['notes___make-private-many-count']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type NotesMakePrivateManyPreviewRequest = operations['notes___make-private-many-preview']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesMakePrivateManyPreviewResponse = operations['notes___make-private-many-preview']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type NotesMakePrivateManyRequest = operations['notes___make-private-many']['requestBody']['content']['application/json'];

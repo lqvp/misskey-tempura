@@ -666,12 +666,18 @@ export class QueueService {
 	}
 
 	@bindThis
-	public createMakePrivateManyJob(user: ThinUser, sinceDate: number, untilDate: number) {
+	public createMakePrivateManyJob(user: ThinUser, data: { sinceDate: number; untilDate: number; targetNoteIds: string[] }) {
 		return this.dbQueue.add('makePrivateMany', {
 			user: { id: user.id },
-			sinceDate,
-			untilDate,
+			sinceDate: data.sinceDate,
+			untilDate: data.untilDate,
+			targetNoteIds: data.targetNoteIds,
 		}, {
+			attempts: 2,
+			backoff: {
+				type: 'fixed',
+				delay: 5 * 60 * 1000,
+			},
 			removeOnComplete: {
 				age: 3600 * 24 * 7, // keep up to 7 days
 				count: 30,

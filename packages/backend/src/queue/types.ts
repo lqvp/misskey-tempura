@@ -96,6 +96,7 @@ export type DbUserMakePrivateManyJobData = {
 	user: ThinUser;
 	sinceDate: number;
 	untilDate: number;
+	targetNoteIds?: string[];
 };
 
 export type DbUserImportJobData = {
