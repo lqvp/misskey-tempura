@@ -15,7 +15,7 @@ import { alert, confirm, popup, post, toast } from '@/os.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i, iAmModerator } from '@/i.js';
-import { instance } from '@/instance.js';
+import { fetchInstance, instance } from '@/instance.js';
 import { store } from '@/store.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -30,6 +30,11 @@ import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 import { initTempuraMainBootHooks } from '@tempura/frontend/boot.js';
+import {
+	getDifferingServerRecommendedPreferences,
+	getServerRecommendedPreferences,
+	getServerRecommendedPreferencesHash,
+} from '@/utility/server-recommended-preferences.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, updatedComponent, lastVersion } = await common(async () => {
@@ -104,6 +109,26 @@ export async function mainBoot() {
 		store.loaded.then(async () => {
 			if (store.s.accountSetupWizard !== -1) {
 				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUserSetupDialog.vue')), {}, {
+					closed: () => dispose(),
+				});
+				return;
+			}
+
+			try {
+				await fetchInstance();
+			} catch {
+				return;
+			}
+			const recommendedEntries = getServerRecommendedPreferences();
+			const differingEntries = getDifferingServerRecommendedPreferences(recommendedEntries);
+			const recommendedHash = getServerRecommendedPreferencesHash();
+			if (
+				differingEntries.length > 0 &&
+				prefer.s.serverRecommendedPreferencesDismissedHash !== recommendedHash
+			) {
+				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkServerRecommendedPreferencesDialog.vue')), {
+					hash: recommendedHash,
+				}, {
 					closed: () => dispose(),
 				});
 			}

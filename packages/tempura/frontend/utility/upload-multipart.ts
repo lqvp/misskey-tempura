@@ -34,10 +34,17 @@ function calculateOptimalChunkSize(fileSize: number): number {
  */
 export async function uploadFileMultipart(
 	file: File,
-	folderId?: string | null,
-	name?: string,
-	onProgress?: (ctx: { total: number; loaded: number }) => void,
+	options: {
+		folderId?: string | null;
+		name?: string;
+		onProgress?: (ctx: { total: number; loaded: number }) => void;
+		isSensitive?: boolean;
+		caption?: string | null;
+	} = {},
 ): Promise<Misskey.entities.DriveFile> {
+	const folderId = options.folderId;
+	const name = options.name;
+	const onProgress = options.onProgress;
 	if ($i == null) {
 		throw new Error('Not logged in');
 	}
@@ -62,6 +69,9 @@ export async function uploadFileMultipart(
 		formData.append('i', $i.token);
 		formData.append('file', file);
 		formData.append('name', fileName);
+		formData.append('force', 'true');
+		formData.append('isSensitive', options.isSensitive ? 'true' : 'false');
+		if (options.caption != null) formData.append('comment', options.caption);
 		if (folderId) {
 			formData.append('folderId', folderId);
 		}
@@ -96,6 +106,9 @@ export async function uploadFileMultipart(
 			i: $i.token,
 			name: fileName,
 			folderId: folderId,
+			comment: options.caption ?? null,
+			isSensitive: options.isSensitive ?? false,
+			force: true,
 			totalSize: file.size,
 			totalParts: totalParts,
 		}),

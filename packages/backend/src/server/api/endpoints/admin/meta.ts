@@ -79,6 +79,18 @@ export const meta = {
 				type: 'string',
 				optional: false, nullable: true,
 			},
+			enableCap: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
+			capSiteKey: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			capInstanceUrl: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
 			enableTestcaptcha: {
 				type: 'boolean',
 				optional: false, nullable: false,
@@ -226,6 +238,10 @@ export const meta = {
 				optional: false, nullable: true,
 			},
 			turnstileSecretKey: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			capSecretKey: {
 				type: 'string',
 				optional: false, nullable: true,
 			},
@@ -459,6 +475,32 @@ export const meta = {
 			},
 			clientOptions: {
 				ref: 'MetaClientOptions',
+			},
+			recommendedClientPreferences: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'object',
+					optional: false, nullable: false,
+					properties: {
+						key: {
+							type: 'string',
+							optional: false, nullable: false,
+						},
+						value: {
+							optional: false, nullable: false,
+							anyOf: [{
+								type: 'string',
+							}, {
+								type: 'number',
+							}, {
+								type: 'boolean',
+							}, {
+								type: 'null',
+							}],
+						},
+					},
+				},
 			},
 			description: {
 				type: 'string',
@@ -703,6 +745,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				recaptchaSiteKey: instance.recaptchaSiteKey,
 				enableTurnstile: instance.enableTurnstile,
 				turnstileSiteKey: instance.turnstileSiteKey,
+				enableCap: instance.enableCap,
+				capSiteKey: instance.capSiteKey,
+				capInstanceUrl: instance.capInstanceUrl,
 				enableTestcaptcha: instance.enableTestcaptcha,
 				googleAnalyticsMeasurementId: instance.googleAnalyticsMeasurementId,
 				swPublickey: instance.swPublicKey,
@@ -720,6 +765,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				defaultLightTheme: instance.defaultLightTheme,
 				defaultDarkTheme: instance.defaultDarkTheme,
 				clientOptions: instance.clientOptions,
+				recommendedClientPreferences: instance.recommendedClientPreferences,
 				enableEmail: instance.enableEmail,
 				enableServiceWorker: instance.enableServiceWorker,
 				translatorAvailable: instance.deeplAuthKey != null,
@@ -738,6 +784,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				mcaptchaSecretKey: instance.mcaptchaSecretKey,
 				recaptchaSecretKey: instance.recaptchaSecretKey,
 				turnstileSecretKey: instance.turnstileSecretKey,
+				capSecretKey: instance.capSecretKey,
 				sensitiveMediaDetection: instance.sensitiveMediaDetection,
 				sensitiveMediaDetectionSensitivity: instance.sensitiveMediaDetectionSensitivity,
 				setSensitiveFlagAutomatically: instance.setSensitiveFlagAutomatically,

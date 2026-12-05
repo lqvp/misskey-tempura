@@ -73,7 +73,13 @@ export function uploadFile(file: File | Blob, options: {
 	// Use multipart upload for large files (if the browser supports it)
 	// Cloudflare has a 100MB limit, so we'll use multipart for anything over 95MB to be safe
 	if (file instanceof File && file.size > 95 * 1024 * 1024 && canUseMultipartUpload()) {
-		uploadFileMultipart(file, options.folderId, options.name ?? file.name, options.onProgress)
+		uploadFileMultipart(file, {
+			folderId: options.folderId,
+			name: options.name ?? file.name,
+			onProgress: options.onProgress,
+			isSensitive: options.isSensitive,
+			caption: options.caption,
+		})
 			.then(resolve)
 			.catch(reject);
 		return; // Prevent standard XHR logic from running for multipart uploads

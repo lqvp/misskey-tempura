@@ -25,6 +25,12 @@ export class MiUser {
 	})
 	public lastFetchedAt: Date | null;
 
+	@Column('timestamp with time zone', {
+		nullable: true,
+		comment: 'The registration date of the remote User reported by the remote server.',
+	})
+	public registeredAt: Date | null;
+
 	@Index()
 	@Column('timestamp with time zone', {
 		nullable: true,

@@ -294,6 +294,10 @@ export const TEMPURA_PREF_DEF = {
 	enableViewedRenotes: {
 		default: false,
 	},
+	serverRecommendedPreferencesDismissedHash: {
+		serverDependent: true,
+		default: null as string | null,
+	},
 	viewedRenotes: {
 		default: [] as string[],
 	},

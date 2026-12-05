@@ -3900,9 +3900,9 @@ export type paths = {
     '/reaction-stats': {
         /**
          * reaction-stats
-         * @description No description provided.
+         * @description Get reaction statistics for the current user or the entire instance.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         *     **Credential required**: *Yes* / **Permission**: *read:reactions*
          */
         post: operations['reaction-stats'];
     };
@@ -4594,6 +4594,8 @@ export type components = {
             alsoKnownAs: string[] | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            registeredAt: string | null;
             /** Format: date-time */
             updatedAt: string | null;
             /** Format: date-time */
@@ -6251,6 +6253,10 @@ export type components = {
             defaultDarkTheme: string | null;
             defaultLightTheme: string | null;
             clientOptions: components['schemas']['MetaClientOptions'];
+            recommendedClientPreferences: {
+                key: string;
+                value: string | number | boolean | null;
+            }[];
             disableRegistration: boolean;
             emailRequiredForSignup: boolean;
             /** @default false */
@@ -6264,6 +6270,9 @@ export type components = {
             recaptchaSiteKey: string | null;
             enableTurnstile: boolean;
             turnstileSiteKey: string | null;
+            enableCap: boolean;
+            capSiteKey: string | null;
+            capInstanceUrl: string | null;
             enableTestcaptcha: boolean;
             googleAnalyticsMeasurementId: string | null;
             swPublickey: string | null;
@@ -6408,6 +6417,7 @@ export type components = {
                 hcaptcha: boolean;
                 turnstile: boolean;
                 recaptcha: boolean;
+                cap: boolean;
                 objectStorage: boolean;
                 serviceWorker: boolean;
                 /** @default true */
@@ -8370,7 +8380,7 @@ export interface operations {
                 content: {
                     'application/json': {
                         /** @enum {string} */
-                        provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'testcaptcha';
+                        provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'cap' | 'testcaptcha';
                         hcaptcha: {
                             siteKey: string | null;
                             secretKey: string | null;
@@ -8387,6 +8397,11 @@ export interface operations {
                         turnstile: {
                             siteKey: string | null;
                             secretKey: string | null;
+                        };
+                        cap: {
+                            siteKey: string | null;
+                            secretKey: string | null;
+                            instanceUrl: string | null;
                         };
                     };
                 };
@@ -8443,7 +8458,7 @@ export interface operations {
             content: {
                 'application/json': {
                     /** @enum {string} */
-                    provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'testcaptcha';
+                    provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'cap' | 'testcaptcha';
                     captchaResult?: string | null;
                     sitekey?: string | null;
                     secret?: string | null;
@@ -11834,6 +11849,9 @@ export interface operations {
                         recaptchaSiteKey: string | null;
                         enableTurnstile: boolean;
                         turnstileSiteKey: string | null;
+                        enableCap: boolean;
+                        capSiteKey: string | null;
+                        capInstanceUrl: string | null;
                         enableTestcaptcha: boolean;
                         googleAnalyticsMeasurementId: string | null;
                         swPublickey: string | null;
@@ -11863,6 +11881,7 @@ export interface operations {
                         mcaptchaSecretKey: string | null;
                         recaptchaSecretKey: string | null;
                         turnstileSecretKey: string | null;
+                        capSecretKey: string | null;
                         /** @enum {string} */
                         sensitiveMediaDetection: 'none' | 'all' | 'local' | 'remote';
                         /** @enum {string} */
@@ -11924,6 +11943,10 @@ export interface operations {
                         defaultDarkTheme: string | null;
                         defaultLightTheme: string | null;
                         clientOptions: components['schemas']['MetaClientOptions'];
+                        recommendedClientPreferences: {
+                            key: string;
+                            value: string | number | boolean | null;
+                        }[];
                         description: string | null;
                         disableRegistration: boolean;
                         impressumUrl: string | null;
@@ -15751,6 +15774,10 @@ export interface operations {
                         showTimelineForVisitor?: boolean;
                         showActivitiesForVisitor?: boolean;
                     };
+                    recommendedClientPreferences?: {
+                        key: string;
+                        value: string | number | boolean | null;
+                    }[];
                     cacheRemoteFiles?: boolean;
                     cacheRemoteSensitiveFiles?: boolean;
                     emailRequiredForSignup?: boolean;
@@ -15767,6 +15794,10 @@ export interface operations {
                     enableTurnstile?: boolean;
                     turnstileSiteKey?: string | null;
                     turnstileSecretKey?: string | null;
+                    enableCap?: boolean;
+                    capSiteKey?: string | null;
+                    capSecretKey?: string | null;
+                    capInstanceUrl?: string | null;
                     enableTestcaptcha?: boolean;
                     googleAnalyticsMeasurementId?: string | null;
                     /** @enum {string} */
@@ -22805,6 +22836,7 @@ export interface operations {
                     'g-recaptcha-response'?: string | null;
                     'cf-turnstile-response'?: string | null;
                     'm-captcha-response'?: string | null;
+                    'cap-response'?: string | null;
                     'testcaptcha-response'?: string | null;
                 };
             };
@@ -38196,8 +38228,15 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
-                    /** @default false */
-                    site?: boolean;
+                    /**
+                     * @default user
+                     * @enum {string}
+                     */
+                    scope?: 'user' | 'site';
+                    /** @default 20 */
+                    limit?: number;
+                    /** @default 0 */
+                    offset?: number;
                 };
             };
         };
@@ -38209,9 +38248,19 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
-                        reaction: string;
-                        count: number;
-                    }[];
+                        /** @enum {string} */
+                        scope: 'user' | 'site';
+                        generatedAt: string;
+                        totalCount: number;
+                        uniqueCount: number;
+                        hiddenTypesCount: number;
+                        items: {
+                            rank: number;
+                            reaction: string;
+                            count: number;
+                            percentage: number;
+                        }[];
+                    };
                 };
             };
             /** @description Client error */

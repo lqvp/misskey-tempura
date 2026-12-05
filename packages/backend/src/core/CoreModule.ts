@@ -145,6 +145,7 @@ import { ApRequestService } from '@/core/activitypub/ApRequestService.js';
 import { ApResolverService, Resolver } from '@/core/activitypub/ApResolverService.js';
 import { JsonLdService } from '@/core/activitypub/JsonLdService.js';
 import { RemoteLoggerService } from '@/core/RemoteLoggerService.js';
+import { RemoteUserFollowListService } from '@/core/RemoteUserFollowListService.js';
 import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
 import { WebfingerService } from '@/core/WebfingerService.js';
 import { ApImageService } from '@/core/activitypub/models/ApImageService.js';
@@ -299,6 +300,7 @@ const $ApRequestService: Provider = { provide: 'ApRequestService', useExisting: 
 const $ApResolverService: Provider = { provide: 'ApResolverService', useExisting: ApResolverService };
 const $JsonLdService: Provider = { provide: 'JsonLdService', useExisting: JsonLdService };
 const $RemoteLoggerService: Provider = { provide: 'RemoteLoggerService', useExisting: RemoteLoggerService };
+const $RemoteUserFollowListService: Provider = { provide: 'RemoteUserFollowListService', useExisting: RemoteUserFollowListService };
 const $RemoteUserResolveService: Provider = { provide: 'RemoteUserResolveService', useExisting: RemoteUserResolveService };
 const $WebfingerService: Provider = { provide: 'WebfingerService', useExisting: WebfingerService };
 const $ApImageService: Provider = { provide: 'ApImageService', useExisting: ApImageService };
@@ -454,6 +456,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		Resolver,
 		JsonLdService,
 		RemoteLoggerService,
+		RemoteUserFollowListService,
 		RemoteUserResolveService,
 		WebfingerService,
 		ApImageService,
@@ -604,6 +607,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ApResolverService,
 		$JsonLdService,
 		$RemoteLoggerService,
+		$RemoteUserFollowListService,
 		$RemoteUserResolveService,
 		$WebfingerService,
 		$ApImageService,
@@ -756,6 +760,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		Resolver,
 		JsonLdService,
 		RemoteLoggerService,
+		RemoteUserFollowListService,
 		RemoteUserResolveService,
 		WebfingerService,
 		ApImageService,
@@ -904,6 +909,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ApResolverService,
 		$JsonLdService,
 		$RemoteLoggerService,
+		$RemoteUserFollowListService,
 		$RemoteUserResolveService,
 		$WebfingerService,
 		$ApImageService,

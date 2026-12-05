@@ -405,4 +405,11 @@ function removeSplash() {
 			splash.remove();
 		}, 1000);
 	}
+
+	// MissRirica のように #splash を持たないシェルへ loader だけ埋め込まれた場合、
+	// boot.js が生成した #tty だけが残るため成功時には除去する
+	const tty = window.document.getElementById('tty');
+	if (tty != null && tty.closest('#splash') == null) {
+		tty.remove();
+	}
 }

@@ -1407,6 +1407,10 @@ export interface Locale extends ILocale {
      */
     "registeredDate": string;
     /**
+     * 観測日
+     */
+    "observedDate": string;
+    /**
      * 場所
      */
     "location": string;
@@ -1806,6 +1810,26 @@ export interface Locale extends ILocale {
      * シークレットキー
      */
     "turnstileSecretKey": string;
+    /**
+     * Cap
+     */
+    "cap": string;
+    /**
+     * Capを有効にする
+     */
+    "enableCap": string;
+    /**
+     * サイトキー
+     */
+    "capSiteKey": string;
+    /**
+     * シークレットキー
+     */
+    "capSecretKey": string;
+    /**
+     * CapサーバーのURL
+     */
+    "capInstanceUrl": string;
     /**
      * 複数のCaptchaを使用すると干渉を起こす可能性があります。他のCaptchaを無効にしますか？キャンセルして複数のCaptchaを有効化したままにすることも可能です。
      */
@@ -14133,6 +14157,10 @@ export interface Locale extends ILocale {
          * 詳細は下記ページをご確認ください。
          */
         "testSiteKeyMessage": string;
+        /**
+         * Capサーバーで Widget files を有効にし、サイトキーとシークレットキーを入力してください。
+         */
+        "capAssetServerMessage": string;
         "_error": {
             "_requestFailed": {
                 /**
@@ -14506,6 +14534,24 @@ export interface Locale extends ILocale {
      * デフォルトのプリセット
      */
     "defaultPreset": string;
+    "_driveImageEditor": {
+        /**
+         * 編集結果は新しいファイルとして保存されます
+         */
+        "saveAsCopy": string;
+        /**
+         * 画像の読み込みに失敗しました
+         */
+        "failedToLoadImage": string;
+        /**
+         * 画像の編集に失敗しました
+         */
+        "failedToEditImage": string;
+        /**
+         * 編集した画像の保存に失敗しました
+         */
+        "failedToSaveImage": string;
+    };
     "_watermarkEditor": {
         /**
          * 画像にクレジット情報などのウォーターマークを追加できます。
@@ -17250,9 +17296,17 @@ export interface Locale extends ILocale {
          */
         "reactionStats": string;
         /**
-         * あなたが付けたリアクション、またはサーバー全体のリアクションの統計を表示します。
+         * あなたが付けたリアクション、またはサーバー全体のリアクションの内訳を確認できます。集計はキャッシュされるため、最新のリアクションが反映されるまで時間がかかることがあります。
          */
         "reactionStatsDescription": string;
+        /**
+         * 概要
+         */
+        "summary": string;
+        /**
+         * 上位リアクション
+         */
+        "topReactions": string;
         /**
          * 総リアクション数
          */
@@ -17265,6 +17319,42 @@ export interface Locale extends ILocale {
          * 最多リアクション
          */
         "mostUsedReaction": string;
+        /**
+         * 最終更新
+         */
+        "lastUpdated": string;
+        /**
+         * まだリアクションがありません
+         */
+        "noReactions": string;
+        /**
+         * リアクション統計を読み込めませんでした
+         */
+        "failedToLoad": string;
+        /**
+         * ほか {count} 種類
+         */
+        "hiddenTypes": ParameterizedString<"count">;
+        /**
+         * 表示モード
+         */
+        "displayMode": string;
+        /**
+         * ランキング
+         */
+        "ranking": string;
+        /**
+         * チャート
+         */
+        "chart": string;
+        /**
+         * リアクションの内訳
+         */
+        "reactionBreakdown": string;
+        /**
+         * その他
+         */
+        "otherReactions": string;
     };
     /**
      * センシティブなファイルのみ
@@ -18458,5 +18548,131 @@ export interface Locale extends ILocale {
              */
             "untrustedIp": string;
         };
+    };
+    "_serverRecommendedPreferences": {
+        /**
+         * サーバー推奨設定
+         */
+        "title": string;
+        /**
+         * このサーバーの管理者が推奨するクライアント設定です。適用する項目は自分で選べます。
+         */
+        "description": string;
+        /**
+         * ユーザーが初期設定やTempura独自機能設定から適用できる、サーバー推奨のクライアント設定を管理します。
+         */
+        "adminDescription": string;
+        /**
+         * 推奨値は公開メタ情報に含まれ、ログインしていない人にも見える場合があります。APIトークンや個人情報は設定できません。
+         */
+        "publicWarning": string;
+        /**
+         * 項目を追加
+         */
+        "add": string;
+        /**
+         * Tempuraおすすめプリセットを投入
+         */
+        "applyPreset": string;
+        /**
+         * 現在の推奨設定にTempuraおすすめプリセットを追加しますか？同じ項目はプリセット値で上書きされます。
+         */
+        "applyPresetConfirm": string;
+        /**
+         * 推奨設定はまだありません
+         */
+        "noItems": string;
+        /**
+         * 推奨値
+         */
+        "recommendedValue": string;
+        /**
+         * 現在の値
+         */
+        "currentValue": string;
+        /**
+         * すべて選択
+         */
+        "selectAll": string;
+        /**
+         * 選択解除
+         */
+        "deselectAll": string;
+        /**
+         * 選択した項目を適用
+         */
+        "applySelected": string;
+        /**
+         * すべて適用
+         */
+        "applyAll": string;
+        /**
+         * 推奨設定を適用しました
+         */
+        "applied": string;
+        /**
+         * 削除
+         */
+        "remove": string;
+        /**
+         * 現在の設定はすべて推奨値と一致しています
+         */
+        "unchanged": string;
+        /**
+         * サーバー推奨設定があります
+         */
+        "updateAvailableTitle": string;
+        /**
+         * 現在の設定と異なる推奨設定があります。内容を確認して適用できます。
+         */
+        "updateAvailableDescription": string;
+        /**
+         * この推奨セットでは表示しない
+         */
+        "neverShow": string;
+        /**
+         * あとで
+         */
+        "later": string;
+        /**
+         * このサーバーのおすすめ設定
+         */
+        "setupTitle": string;
+        /**
+         * このサーバーで推奨されているTempura独自機能や表示設定です。あとから設定画面でも変更できます。
+         */
+        "setupDescription": string;
+        /**
+         * このサーバーで使える独自機能
+         */
+        "featureIntroTitle": string;
+        /**
+         * TempuraにはMisskey標準にない便利な機能があります。使いたい機能は設定画面からいつでも有効にできます。
+         */
+        "featureIntroDescription": string;
+        /**
+         * LLM補助
+         */
+        "featureLlmTitle": string;
+        /**
+         * ノートやプロフィールの要約、文章変換、TLダイジェストを利用できます。
+         */
+        "featureLlmDescription": string;
+        /**
+         * タイムラインとリアクションのカスタマイズ
+         */
+        "featureTimelineTitle": string;
+        /**
+         * タイムライン表示、Renote、リアクション確認、既読Renote管理などを細かく調整できます。
+         */
+        "featureTimelineDescription": string;
+        /**
+         * 地震速報と表示カスタマイズ
+         */
+        "featureNotificationTitle": string;
+        /**
+         * 地震速報の通知や、公開範囲ごとの色分けなどを利用できます。
+         */
+        "featureNotificationDescription": string;
     };
 }

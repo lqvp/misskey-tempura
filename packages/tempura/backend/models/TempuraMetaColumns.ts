@@ -10,8 +10,36 @@ const anonymousAccessFlagColumn = (): PropertyDecorator => Column('boolean', {
 	default: anonymousAccessSettingsRegistry.defaultValue,
 });
 
+export type RecommendedClientPreference = {
+	key: string;
+	value: string | number | boolean | null;
+};
+
 export abstract class TempuraMetaColumns {
 	// tempura: フォーク独自の設定
+	@Column('boolean', {
+		default: false,
+	})
+	public enableCap: boolean;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capSiteKey: string | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capSecretKey: string | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capInstanceUrl: string | null;
+
 	@Column('jsonb', {
 		default: [],
 		nullable: true,
@@ -543,6 +571,11 @@ export abstract class TempuraMetaColumns {
 		nullable: true,
 	})
 	public customCursorWaitUrl: string | null;
+
+	@Column('jsonb', {
+		default: [],
+	})
+	public recommendedClientPreferences: RecommendedClientPreference[];
 
 	@Column('boolean', {
 		default: true,

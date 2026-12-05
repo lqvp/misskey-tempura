@@ -567,6 +567,7 @@ export class ApRendererService {
 		const person: any = {
 			type: isSystem ? 'Application' : user.isBot ? 'Service' : 'Person',
 			id,
+			published: this.idService.parse(user.id).date.toISOString(),
 			inbox: `${id}/inbox`,
 			outbox: `${id}/outbox`,
 			followers: `${id}/followers`,

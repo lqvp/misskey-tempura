@@ -66,6 +66,7 @@ const sensitiveKeyParts = [
 	'turnstileresponse',
 	'mcaptcharesponse',
 	'testcaptcharesponse',
+	'capresponse',
 ];
 
 /** キー名を比較用に揃え、区切り文字による表記揺れを吸収します。 */

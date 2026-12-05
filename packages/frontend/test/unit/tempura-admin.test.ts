@@ -115,6 +115,13 @@ const EXPECTED_CATEGORIES = [
 			'OfflinePageSettings',
 		],
 	},
+	{
+		markerId: 'tempuraAdminUserExperience',
+		label: () => i18n.ts._serverRecommendedPreferences.title,
+		sections: [
+			'RecommendedPreferencesSettings',
+		],
+	},
 ] as const;
 
 const stubSectionModule = (name: string) => new Proxy({}, {
@@ -191,7 +198,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		vi.restoreAllMocks();
 	});
 
-	test('definePage が独自機能のタイトルとアイコンを登録し、全27セクションが5カテゴリへ重複・漏れなく配置されている', async () => {
+	test('definePage が独自機能のタイトルとアイコンを登録し、全28セクションが6カテゴリへ重複・漏れなく配置されている', async () => {
 		apiMock.mockResolvedValue(metaFixture);
 		const XTempuraAdmin = await loadTempuraAdminWithStubbedSections();
 
@@ -214,7 +221,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 
 		await vi.waitFor(() => {
 			const headers = page.container.querySelectorAll('[data-testid="folder-header"]');
-			assert.strictEqual(headers.length, EXPECTED_CATEGORIES.length, '5つのカテゴリMkFolderが描画される');
+			assert.strictEqual(headers.length, EXPECTED_CATEGORIES.length, '6つのカテゴリMkFolderが描画される');
 		});
 
 		const folderRoots = [...page.container.querySelectorAll<HTMLElement>('[role="group"]')];
@@ -383,7 +390,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 
 		const folderRoots = [...page.container.querySelectorAll<HTMLElement>('[role="group"]')];
 
-		// 全5カテゴリで開閉してもアンマウントされず、保存済み変更が古い meta で上書きされないこと
+		// 全6カテゴリで開閉してもアンマウントされず、保存済み変更が古い meta で上書きされないこと
 		for (const [index, category] of EXPECTED_CATEGORIES.entries()) {
 			const folderRoot = folderRoots[index];
 			const header = folderRoot.querySelector<HTMLElement>('[data-testid="folder-header"]')!;
@@ -416,7 +423,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		const indexed = genSearchIndexes(structuredClone(rawIndexes));
 		const filtered = excludeSearchIndexByPath(indexed, ['/admin/tempura-admin']);
 
-		expect(indexed.length - filtered.length).toBe(1 + EXPECTED_CATEGORIES.length + 27);
+		expect(indexed.length - filtered.length).toBe(1 + EXPECTED_CATEGORIES.length + 28);
 
 		const filteredIds = new Set(filtered.map((item) => item.id));
 		for (const category of EXPECTED_CATEGORIES) {
@@ -454,7 +461,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		expect(excludeSearchIndexById(cyclic, ['rootUserTransfer'])).toHaveLength(2);
 	});
 
-	test('search-index:admin が全33項目(ルート1+カテゴリ5+セクション27)を非循環・解決済みラベルで含む', async () => {
+	test('search-index:admin が全35項目(ルート1+カテゴリ6+セクション28)を非循環・解決済みラベルで含む', async () => {
 		const { searchIndexes: rawIndexes } = await import('search-index:admin');
 
 		const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -488,7 +495,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 			}
 		}
 
-		expect(tempuraItems).toHaveLength(1 + EXPECTED_CATEGORIES.length + 27);
+		expect(tempuraItems).toHaveLength(1 + EXPECTED_CATEGORIES.length + 28);
 
 		// 全マーカーから親を辿ったときに循環せず /admin/tempura-admin へ解決すること
 		for (const item of tempuraItems) {

@@ -7,12 +7,14 @@ import { IsNull } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { UsersRepository, FollowingsRepository, UserProfilesRepository } from '@/models/_.js';
 import { birthdaySchema } from '@/models/User.js';
+import type { MiRemoteUser } from '@/models/User.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { FollowingEntityService } from '@/core/entities/FollowingEntityService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
+import { RemoteUserFollowListService } from '@/core/RemoteUserFollowListService.js';
 import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
@@ -110,6 +112,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private followingEntityService: FollowingEntityService,
 		private queryService: QueryService,
 		private roleService: RoleService,
+		private remoteUserFollowListService: RemoteUserFollowListService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const user = await this.usersRepository.findOneBy('userId' in ps
@@ -142,6 +145,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						}
 					}
 				}
+			}
+
+			if (user.host != null && profile.followingVisibility === 'public' && ps.birthday == null) {
+				const remoteFollowings = await this.remoteUserFollowListService.fetch(user as MiRemoteUser, 'following', {
+					sinceId: ps.sinceId,
+					untilId: ps.untilId,
+					sinceDate: ps.sinceDate,
+					untilDate: ps.untilDate,
+					limit: ps.limit,
+				}, me);
+				if (remoteFollowings != null) return remoteFollowings;
 			}
 
 			const query = this.queryService.makePaginationQuery(this.followingsRepository.createQueryBuilder('following'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)

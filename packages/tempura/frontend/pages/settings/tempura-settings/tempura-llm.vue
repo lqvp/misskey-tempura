@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.llmConnection }}</SearchLabel></template>
 					<div class="_gaps_m">
 						<SearchMarker :keywords="['llm', 'openai', 'api', 'server']">
-							<MkPreferenceContainer v-if="instance?.serverOpenAIEnabled && $i?.policies.canUseGeminiLLMAPI" k="useGeminiLLMAPI">
+							<MkPreferenceContainer v-if="instance?.serverOpenAIEnabled && ($i?.policies.canUseGeminiLLMAPI || useServerLLMAPI)" k="useGeminiLLMAPI">
 								<MkSwitch v-model="useServerLLMAPI">
 									<SearchLabel>{{ i18n.ts._llm.useGeminiLLMAPI }}</SearchLabel>
 									<template #caption>{{ i18n.ts._llm.useGeminiLLMAPIDescription }}</template>

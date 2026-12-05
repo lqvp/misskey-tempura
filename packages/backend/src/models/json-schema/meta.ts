@@ -74,6 +74,32 @@ export const packedMetaLiteSchema = {
 		clientOptions: {
 			ref: 'MetaClientOptions',
 		},
+		recommendedClientPreferences: {
+			type: 'array',
+			optional: false, nullable: false,
+			items: {
+				type: 'object',
+				optional: false, nullable: false,
+				properties: {
+					key: {
+						type: 'string',
+						optional: false, nullable: false,
+					},
+					value: {
+						optional: false, nullable: false,
+						anyOf: [{
+							type: 'string',
+						}, {
+							type: 'number',
+						}, {
+							type: 'boolean',
+						}, {
+							type: 'null',
+						}],
+					},
+				},
+			},
+		},
 		disableRegistration: {
 			type: 'boolean',
 			optional: false, nullable: false,
@@ -119,6 +145,18 @@ export const packedMetaLiteSchema = {
 			optional: false, nullable: false,
 		},
 		turnstileSiteKey: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
+		enableCap: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		capSiteKey: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
+		capInstanceUrl: {
 			type: 'string',
 			optional: false, nullable: true,
 		},
@@ -547,6 +585,10 @@ export const packedMetaDetailedOnlySchema = {
 					optional: false, nullable: false,
 				},
 				recaptcha: {
+					type: 'boolean',
+					optional: false, nullable: false,
+				},
+				cap: {
 					type: 'boolean',
 					optional: false, nullable: false,
 				},
