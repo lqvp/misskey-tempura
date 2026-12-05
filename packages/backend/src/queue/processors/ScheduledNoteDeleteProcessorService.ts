@@ -11,6 +11,7 @@ import type { DriveFilesRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { NoteDeleteService } from '@/core/NoteDeleteService.js';
+import { NoteMakePrivateService } from '@/core/NoteMakePrivateService.js';
 import { DriveService } from '@/core/DriveService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -31,6 +32,7 @@ export class ScheduledNoteDeleteProcessorService {
 		private drivesRepository: DriveFilesRepository,
 
 		private noteDeleteService: NoteDeleteService,
+		private noteMakePrivateService: NoteMakePrivateService,
 		private driveService: DriveService,
 		private queueLoggerService: QueueLoggerService,
 	) {
@@ -50,7 +52,7 @@ export class ScheduledNoteDeleteProcessorService {
 		}
 
 		if (job.data.isScheduledForPrivate) {
-			await this.noteDeleteService.makePrivate(user, note);
+			await this.noteMakePrivateService.makePrivate(user, note);
 			this.logger.info(`Made note ${note.id} private`);
 		} else {
 			await this.noteDeleteService.delete(user, note);

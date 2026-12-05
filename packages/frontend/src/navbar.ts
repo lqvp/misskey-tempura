@@ -221,7 +221,7 @@ export const navbarItemDef = reactive<{
 		title: i18n.ts._makePrivate.bulkText,
 		icon: 'ti ti-eye-off',
 		to: '/my/make-private-many',
-		show: computed(() => $i != null && $i.policies.canUseMakePrivate),
+		show: computed(() => $i != null && (($i.policies.canUseMakePrivate ?? false) || $i.isAdmin)),
 	},
 	followHistory: {
 		title: i18n.ts._followHistory.title,
