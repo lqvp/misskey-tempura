@@ -39,11 +39,12 @@ describe('reaction stats', () => {
 			'statsprobe0001', bob.id, note1.id, ':probe@remote.example:',
 			'statsprobe0002', note2.id, ':probe:',
 		]);
-		await db.query('INSERT INTO note_reaction (id, "userId", "noteId", reaction) VALUES ($1, $2, $3, $4), ($5, $2, $6, $4), ($7, $2, $8, $9), ($10, $2, $11, $9)', [
+		await db.query('INSERT INTO note_reaction (id, "userId", "noteId", reaction) VALUES ($1, $2, $3, $4), ($5, $2, $6, $4), ($7, $2, $8, $9), ($10, $2, $11, $9), ($12, $2, $3, $13)', [
 			'statsincl0001', carol.id, publicNonLtlNote.id, ':included:',
 			'statsincl0002', homeNote.id,
 			'statsrestr001', followersNote.id, ':restricted:',
 			'statsrestr002', specifiedNote.id,
+			'statsronly001', ':remoteonly@remote.example:',
 		]);
 
 		const config = loadConfig();
@@ -132,8 +133,8 @@ describe('reaction stats', () => {
 			user: carol,
 		});
 
-		assert.strictEqual(res.totalCount, 4);
-		assert.strictEqual(res.uniqueCount, 2);
+		assert.strictEqual(res.totalCount, 5);
+		assert.strictEqual(res.uniqueCount, 3);
 		assert.strictEqual(res.items.find(item => item.reaction === ':restricted:')?.count, 2);
 	});
 
@@ -145,6 +146,7 @@ describe('reaction stats', () => {
 		});
 
 		assert.strictEqual(res.items.find(item => item.reaction === ':included:')?.count, 2);
+		assert.strictEqual(res.items.find(item => item.reaction === ':remoteonly@remote.example:')?.count, 1);
 		assert.strictEqual(res.items.some(item => item.reaction === ':restricted:'), false);
 	});
 

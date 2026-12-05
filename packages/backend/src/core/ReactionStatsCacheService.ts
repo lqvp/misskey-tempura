@@ -54,7 +54,7 @@ export class ReactionStatsCacheService implements OnApplicationShutdown {
 		END`;
 
 		const itemsQuery = this.noteReactionsRepository.createQueryBuilder('nr')
-			.select(normalizedReaction, 'reaction')
+			.select('MIN(nr.reaction)', 'reaction')
 			.addSelect('COUNT(nr.id)', 'count')
 			.addSelect('SUM(COUNT(nr.id)) OVER ()', 'totalCount')
 			.addSelect('COUNT(*) OVER ()', 'uniqueCount')
