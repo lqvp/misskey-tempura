@@ -397,6 +397,7 @@ function onSignupApiError(res: Response | null, errorBody: any) {
 	mcaptcha.value?.reset?.();
 	recaptcha.value?.reset?.();
 	turnstile.value?.reset?.();
+	cap.value?.reset?.();
 	testcaptcha.value?.reset?.();
 
 	if (res?.status === 429 || errorBody?.error?.message === 'Too Many Requests') {
