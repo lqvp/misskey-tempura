@@ -140,6 +140,7 @@ async function onClick() {
 				userId: props.user.id,
 			});
 			hasPendingFollowRequestFromYou.value = false;
+			userDetailed.value = { ...userDetailed.value, hasPendingFollowRequestFromYou: false };
 		} else {
 			if (prefer.s.alwaysConfirmFollow) {
 				const { canceled } = await os.confirm({
@@ -158,6 +159,7 @@ async function onClick() {
 					userId: props.user.id,
 				});
 				hasPendingFollowRequestFromYou.value = false;
+				userDetailed.value = { ...userDetailed.value, hasPendingFollowRequestFromYou: false };
 			} else {
 				await misskeyApi('following/create', {
 					userId: props.user.id,
@@ -172,6 +174,7 @@ async function onClick() {
 					host: props.user.host ?? null,
 				});
 			hasPendingFollowRequestFromYou.value = true;
+			userDetailed.value = { ...userDetailed.value, hasPendingFollowRequestFromYou: true };
 
 			if ($i == null) {
 				wait.value = false;
