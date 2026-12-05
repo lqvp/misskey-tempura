@@ -15,6 +15,8 @@ import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { ApResolverService } from '@/core/activitypub/ApResolverService.js';
+import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 
 const targetUser = {
 	id: 'target-on-this-server',
@@ -37,6 +39,8 @@ describe('RemoteUserFollowListService', () => {
 	const utilityService = mockDeep<UtilityService>();
 	const usersRepository = mockDeep<UsersRepository>();
 	const loggerService = mockDeep<LoggerService>();
+	const apResolverService = mockDeep<ApResolverService>();
+	const apPersonService = mockDeep<ApPersonService>();
 
 	beforeEach(async () => {
 		mockReset(httpRequestService);
@@ -45,11 +49,20 @@ describe('RemoteUserFollowListService', () => {
 		mockReset(utilityService);
 		mockReset(usersRepository);
 		mockReset(loggerService);
+		mockReset(apResolverService);
+		mockReset(apPersonService);
 
 		loggerService.getLogger.mockReturnValue(mockDeep());
 		utilityService.toPuny.mockImplementation(host => host.toLowerCase());
 		utilityService.isFederationAllowedHost.mockReturnValue(true);
 		usersRepository.findOneBy.mockResolvedValue(null);
+		apResolverService.createResolver.mockRejectedValue(new Error('AP unavailable'));
+		apPersonService.resolvePerson.mockImplementation(async uri => ({
+			id: `resolved-${uri.split('/').pop()}`,
+			username: uri.split('/').pop(),
+			host: new URL(uri).host,
+			uri,
+		}) as MiRemoteUser);
 		remoteUserResolveService.resolveUser.mockImplementation(async (username, host) => ({
 			id: `resolved-${username}@${host}`,
 			username,
@@ -68,10 +81,62 @@ describe('RemoteUserFollowListService', () => {
 				{ provide: UserEntityService, useValue: userEntityService },
 				{ provide: UtilityService, useValue: utilityService },
 				{ provide: LoggerService, useValue: loggerService },
+				{ provide: ApResolverService, useValue: apResolverService },
+				{ provide: ApPersonService, useValue: apPersonService },
 			],
 		}).useMocker(() => mockDeep()).compile();
 		service = module.get(RemoteUserFollowListService);
 	});
+
+	function setupApResolver(firstItems: string[], secondItems: string[]) {
+		const collectionUrl = `${targetUser.uri}/following`;
+		const firstPageUrl = `${collectionUrl}?page=true`;
+		const secondPageUrl = `${collectionUrl}?page=true&cursor=cursor1`;
+		const resolveCalls: string[] = [];
+
+		apResolverService.createResolver.mockImplementation(async () => {
+			const resolve = vi.fn(async (value: unknown) => {
+				if (typeof value !== 'string') return value;
+				resolveCalls.push(value);
+
+				if (value === targetUser.uri) {
+					return {
+						type: 'Person',
+						id: targetUser.uri,
+						following: collectionUrl,
+					};
+				}
+				if (value === firstPageUrl) {
+					return {
+						type: 'OrderedCollectionPage',
+						id: firstPageUrl,
+						orderedItems: firstItems,
+						next: secondPageUrl,
+					};
+				}
+				if (value === secondPageUrl) {
+					return {
+						type: 'OrderedCollectionPage',
+						id: secondPageUrl,
+						orderedItems: secondItems,
+					};
+				}
+				throw new Error(`unexpected AP fetch: ${value}`);
+			});
+
+			return {
+				resolve,
+				resolveCollection: vi.fn(async () => ({
+					type: 'OrderedCollection',
+					id: collectionUrl,
+					totalItems: firstItems.length + secondItems.length,
+					first: firstPageUrl,
+				})),
+			} as never;
+		});
+
+		return { collectionUrl, firstPageUrl, secondPageUrl, resolveCalls };
+	}
 
 	test('following一覧では取得元サーバーのローカルユーザーを自サーバーのローカル扱いにしない', async () => {
 		httpRequestService.send.mockResolvedValue(apiResponse([
@@ -158,5 +223,53 @@ describe('RemoteUserFollowListService', () => {
 		await service.fetch(targetUser, 'following', { limit: 10 }, null);
 
 		expect(remoteUserResolveService.resolveUser).toHaveBeenCalledExactlyOnceWith('elsewhere', 'other.example');
+	});
+
+	test('Misskey APIが使えない場合はActivityPub collectionから複数ページ取得する', async () => {
+		httpRequestService.send.mockResolvedValue(apiResponse({
+			error: { code: 'CREDENTIAL_REQUIRED' },
+		}));
+		const firstItems = Array.from({ length: 10 }, (_, i) => `https://misskey.example/users/ffee${i}`);
+		const secondItems = Array.from({ length: 10 }, (_, i) => `https://misskey.example/users/ffee${i + 10}`);
+		const ap = setupApResolver(firstItems, secondItems);
+
+		const result = await service.fetch(targetUser, 'following', { limit: 12 }, null);
+
+		expect(result).toHaveLength(12);
+		expect(ap.resolveCalls).toEqual([
+			targetUser.uri,
+			ap.firstPageUrl,
+			ap.secondPageUrl,
+		]);
+		expect(apPersonService.resolvePerson).toHaveBeenCalledWith(firstItems[0]);
+		expect(result?.[0]).toMatchObject({
+			followerId: targetUser.id,
+			followeeId: 'resolved-ffee0',
+		});
+		expect(result?.[0].followee?.id).toBe('resolved-ffee0');
+		expect(result?.[0].id).toMatch(/^[a-zA-Z0-9]+$/);
+		expect(result!.every((entry, index, entries) => index === 0 || entries[index - 1].id > entry.id)).toBe(true);
+	});
+
+	test('ActivityPub collectionの疑似cursorから次の一覧を再開できる', async () => {
+		httpRequestService.send.mockResolvedValue(apiResponse({
+			error: { code: 'CREDENTIAL_REQUIRED' },
+		}));
+		const firstItems = Array.from({ length: 10 }, (_, i) => `https://misskey.example/users/ffee${i}`);
+		const secondItems = Array.from({ length: 10 }, (_, i) => `https://misskey.example/users/ffee${i + 10}`);
+		setupApResolver(firstItems, secondItems);
+
+		const firstPage = await service.fetch(targetUser, 'following', { limit: 10 }, null);
+		const cursor = firstPage?.at(-1)?.id;
+		expect(cursor).toBeDefined();
+
+		const secondPage = await service.fetch(targetUser, 'following', { limit: 10, untilId: cursor }, null);
+
+		expect(secondPage).toHaveLength(10);
+		expect(secondPage?.[0]).toMatchObject({
+			followerId: targetUser.id,
+			followeeId: 'resolved-ffee10',
+		});
+		expect(secondPage![0].id < cursor!).toBe(true);
 	});
 });

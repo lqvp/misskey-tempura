@@ -16,6 +16,9 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { RemoteUserResolveService } from '@/core/RemoteUserResolveService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { ApResolverService, type Resolver } from '@/core/activitypub/ApResolverService.js';
+import type { IObject } from '@/core/activitypub/type.js';
+import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 import type Logger from '@/logger.js';
 
 type RemoteFollowListKind = 'following' | 'followers';
@@ -39,6 +42,24 @@ type RemoteFollowListEntry = {
 	user: unknown;
 };
 
+type ResolvedFollowListEntry = {
+	id: string;
+	createdAt: string;
+	user: MiUser;
+};
+
+type ApCursor = {
+	pageUrl: string;
+	offset: number;
+	index: number;
+};
+
+type ApFollowListEntry = {
+	id: string;
+	index: number;
+	actorUri: string;
+};
+
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null;
 }
@@ -57,18 +78,36 @@ export class RemoteUserFollowListService {
 		private remoteUserResolveService: RemoteUserResolveService,
 		private userEntityService: UserEntityService,
 		private utilityService: UtilityService,
+		private apResolverService: ApResolverService,
+		private apPersonService: ApPersonService,
 	) {
 		this.logger = this.loggerService.getLogger('remote-follow-list');
 	}
 
 	/**
-	 * リモートサーバーの Misskey 互換 API から following/followers を取得し、
+	 * リモートサーバーから following/followers を取得し、
 	 * 一覧に含まれるユーザーをこのサーバー側のユーザーとして解決して返す。
-	 * 互換 API を持たない・公開されていない・通信に失敗した場合は null を返し、
-	 * 呼び出し側が従来どおりローカルに federation 済みの部分集合へフォールバックする。
+	 * 取得できない場合は null を返し、呼び出し側が従来どおりローカルに
+	 * federation 済みの部分集合へフォールバックする。
 	 */
 	@bindThis
 	public async fetch(
+		user: MiRemoteUser,
+		kind: RemoteFollowListKind,
+		pagination: PaginationParams,
+		me?: { id: MiUser['id'] } | null,
+	): Promise<Packed<'Following'>[] | null> {
+		const apiResult = await this.fetchViaMisskeyApi(user, kind, pagination, me);
+		if (apiResult != null) return apiResult;
+
+		return await this.fetchViaActivityPub(user, kind, pagination, me);
+	}
+
+	/**
+	 * 本家 Misskey や互換サーバーが公開している users/following, users/followers API から取得する。
+	 * API が認証必須・未実装・失敗の場合は null を返し、ActivityPub collection による取得へ進む。
+	 */
+	private async fetchViaMisskeyApi(
 		user: MiRemoteUser,
 		kind: RemoteFollowListKind,
 		pagination: PaginationParams,
@@ -107,29 +146,132 @@ export class RemoteUserFollowListService {
 
 			if (resolvedEntries.length === 0) return null;
 
-			const packedUsers = await this.userEntityService.packMany(resolvedEntries.map(({ user }) => user), me, {
-				schema: 'UserDetailedNotMe',
-			});
-			const packedUserMap = new Map(packedUsers.map(packed => [packed.id, packed]));
-
-			return resolvedEntries.flatMap(({ entry, user: resolvedUser }) => {
-				const packedUser = packedUserMap.get(resolvedUser.id);
-				if (packedUser == null) return [];
-
-				return [{
-					id: entry.id,
-					createdAt: entry.createdAt,
-					followeeId: kind === 'following' ? resolvedUser.id : user.id,
-					followerId: kind === 'following' ? user.id : resolvedUser.id,
-					...(kind === 'following' ? { followee: packedUser } : { follower: packedUser }),
-				} as Packed<'Following'>];
-			});
+			return await this.packResolvedEntries(user, kind, resolvedEntries.map(({ entry, user: resolvedUser }) => ({
+				id: entry.id,
+				createdAt: entry.createdAt,
+				user: resolvedUser,
+			})), me);
 		} catch (err) {
-			this.logger.warn(`Failed to fetch remote ${kind} for ${user.username}@${user.host}`, {
+			this.logger.warn(`Failed to fetch remote ${kind} through Misskey API for ${user.username}@${user.host}`, {
 				e: err,
 			});
 			return null;
 		}
+	}
+
+	/**
+	 * ActivityPub の following/followers collection をページングしながら取得する。
+	 * collection には各行の cursor が含まれないため、取得位置を符号化した疑似 ID を返し、
+	 * 次回の untilId から同じ位置の直後を再構成する。
+	 */
+	private async fetchViaActivityPub(
+		user: MiRemoteUser,
+		kind: RemoteFollowListKind,
+		pagination: PaginationParams,
+		me?: { id: MiUser['id'] } | null,
+	): Promise<Packed<'Following'>[] | null> {
+		try {
+			if (pagination.sinceId != null || pagination.sinceDate != null) return [];
+
+			const cursor = pagination.untilId != null ? this.decodeApCursor(pagination.untilId) : null;
+			if (pagination.untilId != null && cursor == null) return null;
+
+			const resolver = await this.apResolverService.createResolver();
+			const actor = await resolver.resolve(user.uri);
+			const collectionRef = (actor as unknown as Record<string, unknown>)[kind] as string | IObject | undefined;
+			if (collectionRef == null) return null;
+
+			const collection = await resolver.resolveCollection(collectionRef);
+			const firstPageUrl = this.extractApUrl(collection.first);
+			const collectionUrl = this.extractApUrl(collectionRef);
+			if (firstPageUrl == null || collectionUrl == null || !this.isSameOrigin(firstPageUrl, collectionUrl)) return null;
+			if (cursor != null && !this.isSameOrigin(cursor.pageUrl, collectionUrl)) return null;
+
+			const entries = await this.collectApEntries(resolver, firstPageUrl, pagination.limit, cursor);
+			if (entries == null) return null;
+			if (entries.length === 0) return [];
+
+			const limitResolve = promiseLimit<{ entry: ApFollowListEntry; user: MiUser } | null>(4);
+			const resolvedEntries = (await Promise.all(entries.map(entry => limitResolve(async () => {
+				const resolvedUser = await this.resolveApActor(entry.actorUri);
+				return resolvedUser == null ? null : { entry, user: resolvedUser };
+			})))).filter((entry): entry is { entry: ApFollowListEntry; user: MiUser } => entry != null);
+
+			if (resolvedEntries.length === 0) return null;
+
+			const now = Date.now();
+			return await this.packResolvedEntries(user, kind, resolvedEntries.map(({ entry, user: resolvedUser }) => ({
+				id: entry.id,
+				createdAt: new Date(now - entry.index * 1000).toISOString(),
+				user: resolvedUser,
+			})), me);
+		} catch (err) {
+			this.logger.warn(`Failed to fetch remote ${kind} through ActivityPub for ${user.username}@${user.host}`, {
+				e: err,
+			});
+			return null;
+		}
+	}
+
+	private async collectApEntries(
+		resolver: Resolver,
+		firstPageUrl: string,
+		limit: number,
+		cursor: ApCursor | null,
+	): Promise<ApFollowListEntry[] | null> {
+		const entries: ApFollowListEntry[] = [];
+		let pageUrl: string | null = cursor?.pageUrl ?? firstPageUrl;
+		let skip = cursor == null ? 0 : cursor.offset + 1;
+		let index = cursor == null ? 0 : cursor.index + 1;
+
+		for (let pageCount = 0; entries.length < limit && pageUrl != null && pageCount < 10; pageCount++) {
+			const page = await resolver.resolve(pageUrl);
+			const pageRecord = page as unknown as Record<string, unknown>;
+			const rawItems = pageRecord.orderedItems ?? pageRecord.items;
+			const items = Array.isArray(rawItems) ? rawItems : rawItems == null ? [] : [rawItems];
+
+			for (; skip < items.length && entries.length < limit; skip++, index++) {
+				const actorUri = this.extractApUrl(items[skip]);
+				if (actorUri == null) continue;
+
+				entries.push({
+					id: this.encodeApCursor({ pageUrl, offset: skip, index }),
+					index,
+					actorUri,
+				});
+			}
+			skip = 0;
+
+			const nextPageUrl = this.extractApUrl(pageRecord.next);
+			pageUrl = nextPageUrl != null && this.isSameOrigin(nextPageUrl, firstPageUrl) ? nextPageUrl : null;
+		}
+
+		return entries;
+	}
+
+	private async packResolvedEntries(
+		user: MiRemoteUser,
+		kind: RemoteFollowListKind,
+		entries: ResolvedFollowListEntry[],
+		me?: { id: MiUser['id'] } | null,
+	): Promise<Packed<'Following'>[]> {
+		const packedUsers = await this.userEntityService.packMany(entries.map(({ user }) => user), me, {
+			schema: 'UserDetailedNotMe',
+		});
+		const packedUserMap = new Map(packedUsers.map(packed => [packed.id, packed]));
+
+		return entries.flatMap(({ id, createdAt, user: resolvedUser }) => {
+			const packedUser = packedUserMap.get(resolvedUser.id);
+			if (packedUser == null) return [];
+
+			return [{
+				id,
+				createdAt,
+				followeeId: kind === 'following' ? resolvedUser.id : user.id,
+				followerId: kind === 'following' ? user.id : resolvedUser.id,
+				...(kind === 'following' ? { followee: packedUser } : { follower: packedUser }),
+			} as Packed<'Following'>];
+		});
 	}
 
 	private async resolveUserReference(reference: RemoteUserReference): Promise<MiUser | null> {
@@ -143,21 +285,43 @@ export class RemoteUserFollowListService {
 		if (existing != null) return existing;
 
 		const cacheKey = `${usernameLower}@${reference.host}`;
-		const failureExpiresAt = this.resolutionFailures.get(cacheKey);
-		if (failureExpiresAt != null) {
-			if (failureExpiresAt > Date.now()) return null;
-			this.resolutionFailures.delete(cacheKey);
-		}
+		if (this.isResolutionFailureCached(cacheKey)) return null;
 
 		try {
 			const resolved = await this.remoteUserResolveService.resolveUser(reference.username, reference.host);
 			this.resolutionFailures.delete(cacheKey);
 			return resolved;
 		} catch (_) {
-			if (this.resolutionFailures.size >= 1000) this.resolutionFailures.clear();
-			this.resolutionFailures.set(cacheKey, Date.now() + 5 * 60 * 1000);
+			this.cacheResolutionFailure(cacheKey);
 			return null;
 		}
+	}
+
+	private async resolveApActor(uri: string): Promise<MiUser | null> {
+		const cacheKey = `uri:${uri}`;
+		if (this.isResolutionFailureCached(cacheKey)) return null;
+
+		try {
+			const resolved = await this.apPersonService.resolvePerson(uri);
+			this.resolutionFailures.delete(cacheKey);
+			return resolved;
+		} catch (_) {
+			this.cacheResolutionFailure(cacheKey);
+			return null;
+		}
+	}
+
+	private isResolutionFailureCached(cacheKey: string): boolean {
+		const failureExpiresAt = this.resolutionFailures.get(cacheKey);
+		if (failureExpiresAt == null) return false;
+		if (failureExpiresAt > Date.now()) return true;
+		this.resolutionFailures.delete(cacheKey);
+		return false;
+	}
+
+	private cacheResolutionFailure(cacheKey: string): void {
+		if (this.resolutionFailures.size >= 1000) this.resolutionFailures.clear();
+		this.resolutionFailures.set(cacheKey, Date.now() + 5 * 60 * 1000);
 	}
 
 	private normalizeEntry(item: unknown, kind: RemoteFollowListKind): RemoteFollowListEntry | null {
@@ -187,6 +351,63 @@ export class RemoteUserFollowListService {
 		if (host.length === 0 || !this.utilityService.isFederationAllowedHost(host)) return null;
 
 		return { username: value.username, host };
+	}
+
+	private extractApUrl(value: unknown): string | null {
+		const raw = typeof value === 'string'
+			? value
+			: isObjectRecord(value) && typeof value.id === 'string'
+				? value.id
+				: isObjectRecord(value) && typeof value.href === 'string'
+					? value.href
+					: null;
+		if (raw == null || raw.length > 2048) return null;
+
+		try {
+			const url = new URL(raw);
+			if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username !== '' || url.password !== '' || url.hash !== '') return null;
+			return url.href;
+		} catch (_) {
+			return null;
+		}
+	}
+
+	private isSameOrigin(a: string, b: string): boolean {
+		try {
+			return new URL(a).origin === new URL(b).origin;
+		} catch (_) {
+			return false;
+		}
+	}
+
+	private encodeApCursor(cursor: ApCursor): string {
+		const index = Math.min(cursor.index, 0xfffffffe);
+		const orderKey = (0xffffffff - index).toString(16).padStart(8, '0');
+		const payload = Buffer.from(JSON.stringify({
+			u: cursor.pageUrl,
+			o: cursor.offset,
+			i: index,
+		}), 'utf8').toString('hex');
+		return `${orderKey}${payload}`;
+	}
+
+	private decodeApCursor(id: string): ApCursor | null {
+		if (!/^[0-9a-f]{10,4400}$/.test(id)) return null;
+
+		try {
+			const payload = JSON.parse(Buffer.from(id.slice(8), 'hex').toString('utf8')) as unknown;
+			if (!isObjectRecord(payload)) return null;
+			if (typeof payload.u !== 'string' || typeof payload.o !== 'number' || typeof payload.i !== 'number') return null;
+			if (!Number.isInteger(payload.o) || payload.o < 0 || payload.o > 10000) return null;
+			if (!Number.isInteger(payload.i) || payload.i < 0 || payload.i > 0xfffffffe) return null;
+
+			const pageUrl = this.extractApUrl(payload.u);
+			if (pageUrl == null) return null;
+
+			return { pageUrl, offset: payload.o, index: payload.i };
+		} catch (_) {
+			return null;
+		}
 	}
 
 	private getOrigin(user: MiRemoteUser): string | null {
