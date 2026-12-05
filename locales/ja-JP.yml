@@ -4633,6 +4633,11 @@ _reactionStats:
   noReactions: "まだリアクションがありません"
   failedToLoad: "リアクション統計を読み込めませんでした"
   hiddenTypes: "ほか {count} 種類"
+  displayMode: "表示モード"
+  ranking: "ランキング"
+  chart: "チャート"
+  reactionBreakdown: "リアクションの内訳"
+  otherReactions: "その他"
 
 showOnlySensitiveFiles: "センシティブなファイルのみ"
 

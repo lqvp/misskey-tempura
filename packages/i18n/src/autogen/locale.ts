@@ -17289,6 +17289,26 @@ export interface Locale extends ILocale {
          * ほか {count} 種類
          */
         "hiddenTypes": ParameterizedString<"count">;
+        /**
+         * 表示モード
+         */
+        "displayMode": string;
+        /**
+         * ランキング
+         */
+        "ranking": string;
+        /**
+         * チャート
+         */
+        "chart": string;
+        /**
+         * リアクションの内訳
+         */
+        "reactionBreakdown": string;
+        /**
+         * その他
+         */
+        "otherReactions": string;
     };
     /**
      * センシティブなファイルのみ

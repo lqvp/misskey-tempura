@@ -48,38 +48,68 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</dl>
 				</section>
 
-				<section class="_panel" :class="$style.rankingPanel" :aria-label="i18n.ts._reactionStats.topReactions">
+				<section class="_panel" :class="$style.rankingPanel" :aria-label="viewMode === 'ranking' ? i18n.ts._reactionStats.topReactions : i18n.ts._reactionStats.reactionBreakdown">
+					<div :class="$style.viewModeSwitcher" role="group" :aria-label="i18n.ts._reactionStats.displayMode">
+						<MkTab v-model="viewMode" :tabs="viewModeTabs"/>
+					</div>
+
 					<div :class="$style.rankingHeader">
-						<h2 :class="$style.sectionTitle">{{ i18n.ts._reactionStats.topReactions }}</h2>
-						<div v-if="stats.hiddenTypesCount > 0" :class="$style.hiddenTypes">
+						<h2 :class="$style.sectionTitle">{{ viewMode === 'ranking' ? i18n.ts._reactionStats.topReactions : i18n.ts._reactionStats.reactionBreakdown }}</h2>
+						<div v-if="viewMode === 'ranking' && stats.hiddenTypesCount > 0" :class="$style.hiddenTypes">
 							{{ i18n.tsx._reactionStats.hiddenTypes({ count: stats.hiddenTypesCount }) }}
 						</div>
 					</div>
 
-					<ol :class="$style.rankingList">
-						<li v-for="item in stats.items" :key="item.reaction" :class="$style.rankingItem">
-							<div :class="$style.rank">{{ item.rank }}</div>
-							<div :class="$style.reactionIcon">
-								<MkReactionIcon :reaction="item.reaction" :emojiUrl="getEmojiUrl(item.reaction)" :noStyle="true" :withTooltip="true"/>
+					<div v-if="viewMode === 'chart'" :class="$style.chartLayout">
+						<div :class="$style.chartWrap">
+							<canvas ref="chartEl" role="img" :aria-label="i18n.ts._reactionStats.reactionBreakdown"></canvas>
+							<div :class="$style.chartCenter" aria-hidden="true">
+								<b>{{ formatNumber(stats.totalCount) }}</b>
+								<span>{{ i18n.ts._reactionStats.totalReactions }}</span>
 							</div>
-							<div :class="$style.reactionBody">
-								<div :class="$style.reactionMeta">
-									<span v-if="reactionLabel(item.reaction)" :class="$style.reactionName">{{ reactionLabel(item.reaction) }}</span>
-									<span :class="$style.reactionNumbers">
-										<b>{{ formatNumber(item.count) }}</b>
-										<span>{{ formatNumber(item.percentage) }}%</span>
-									</span>
-								</div>
-								<div :class="$style.bar" aria-hidden="true">
-									<div :class="$style.barFill" :style="{ width: `${Math.max(item.percentage, 1)}%` }"></div>
-								</div>
-							</div>
-						</li>
-					</ol>
-
-					<div v-if="stats.hiddenTypesCount > 0" :class="$style.loadMore">
-						<MkButton inline :wait="fetchingMore" @click="loadMore"><i class="ti ti-chevron-down"></i> {{ i18n.ts.showMore }}</MkButton>
+						</div>
+						<ul :class="$style.chartLegend">
+							<li v-for="slice in chartSlices" :key="slice.key" :class="$style.chartLegendItem">
+								<span :class="$style.chartColor" :style="{ backgroundColor: chartColor(slice) }"></span>
+								<span :class="$style.chartLegendIcon">
+									<MkReactionIcon v-if="slice.reaction != null" :reaction="slice.reaction" :emojiUrl="getEmojiUrl(slice.reaction)" :noStyle="true" :withTooltip="true"/>
+									<i v-else class="ti ti-dots"></i>
+								</span>
+								<span :class="$style.chartLegendLabel">{{ chartItemLabel(slice) }}</span>
+								<span :class="$style.chartLegendNumbers">
+									<b>{{ formatNumber(slice.count) }}</b>
+									<span>{{ formatNumber(slice.percentage) }}%</span>
+								</span>
+							</li>
+						</ul>
 					</div>
+
+					<template v-else>
+						<ol :class="$style.rankingList">
+							<li v-for="item in stats.items" :key="item.reaction" :class="$style.rankingItem">
+								<div :class="$style.rank">{{ item.rank }}</div>
+								<div :class="$style.reactionIcon">
+									<MkReactionIcon :reaction="item.reaction" :emojiUrl="getEmojiUrl(item.reaction)" :noStyle="true" :withTooltip="true"/>
+								</div>
+								<div :class="$style.reactionBody">
+									<div :class="$style.reactionMeta">
+										<span v-if="reactionLabel(item.reaction)" :class="$style.reactionName">{{ reactionLabel(item.reaction) }}</span>
+										<span :class="$style.reactionNumbers">
+											<b>{{ formatNumber(item.count) }}</b>
+											<span>{{ formatNumber(item.percentage) }}%</span>
+										</span>
+									</div>
+									<div :class="$style.bar" aria-hidden="true">
+										<div :class="$style.barFill" :style="{ width: `${Math.max(item.percentage, 1)}%` }"></div>
+									</div>
+								</div>
+							</li>
+						</ol>
+
+						<div v-if="stats.hiddenTypesCount > 0" :class="$style.loadMore">
+							<MkButton inline :wait="fetchingMore" @click="loadMore"><i class="ti ti-chevron-down"></i> {{ i18n.ts.showMore }}</MkButton>
+						</div>
+					</template>
 				</section>
 			</template>
 		</div>
@@ -88,7 +118,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { Chart } from 'chart.js';
+import tinycolor from 'tinycolor2';
 import * as Misskey from 'misskey-js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -98,16 +130,34 @@ import { numberFormat } from '@@/js/intl-const.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
+import MkTab from '@/components/MkTab.vue';
 import * as os from '@/os.js';
 import { customEmojisMap } from '@/custom-emojis.js';
+import { initChart } from '@/utility/init-chart.js';
+import { themeManager } from '@/theme.js';
+import { store } from '@/store.js';
+
+initChart();
+
+type ReactionChartSlice = {
+	key: string;
+	index: number;
+	reaction: string | null;
+	label: string;
+	count: number;
+	percentage: number;
+};
 
 const $i = ensureSignin();
 
 const tab = ref<'user' | 'site'>('user');
+const viewMode = ref<'ranking' | 'chart'>('ranking');
 const stats = ref<Misskey.entities.ReactionStatsResponse | null>(null);
 const fetching = ref(false);
 const fetchingMore = ref(false);
 const fetchError = ref(false);
+const chartEl = useTemplateRef('chartEl');
+let chart: Chart | null = null;
 let fetchSequence = 0;
 
 const headerActions = computed(() => []);
@@ -121,6 +171,44 @@ const headerTabs = computed(() => [{
 	title: i18n.ts.instance,
 	icon: 'ti ti-planet',
 }]);
+
+const viewModeTabs = computed(() => [{
+	key: 'ranking',
+	label: i18n.ts._reactionStats.ranking,
+	icon: 'ti ti-list-numbers',
+}, {
+	key: 'chart',
+	label: i18n.ts._reactionStats.chart,
+	icon: 'ti ti-chart-line',
+}]);
+
+const chartSlices = computed<ReactionChartSlice[]>(() => {
+	const currentStats = stats.value;
+	if (currentStats == null || currentStats.totalCount === 0) return [];
+
+	const slices: ReactionChartSlice[] = currentStats.items.slice(0, 8).map((item, index) => ({
+		key: item.reaction,
+		index,
+		reaction: item.reaction,
+		label: reactionLabel(item.reaction) ?? item.reaction,
+		count: item.count,
+		percentage: Math.round((item.count / currentStats.totalCount) * 1000) / 10,
+	}));
+	const otherCount = Math.max(currentStats.totalCount - slices.reduce((total, item) => total + item.count, 0), 0);
+
+	if (otherCount > 0) {
+		slices.push({
+			key: '__other',
+			index: slices.length,
+			reaction: null,
+			label: i18n.ts._reactionStats.otherReactions,
+			count: otherCount,
+			percentage: Math.round((otherCount / currentStats.totalCount) * 1000) / 10,
+		});
+	}
+
+	return slices;
+});
 
 definePage(() => ({
 	title: i18n.ts._reactionStats.reactionStats,
@@ -141,6 +229,11 @@ function reactionLabel(reaction: string): string | null {
 	if (!reaction.startsWith(':') || !reaction.endsWith(':')) return null;
 	const [name, host] = reaction.slice(1, -1).split('@');
 	return host == null || host === '.' ? `:${name}:` : `:${name}@${host}:`;
+}
+
+function chartItemLabel(slice: ReactionChartSlice): string {
+	if (slice.reaction == null) return slice.label;
+	return reactionLabel(slice.reaction) ?? '';
 }
 
 function fetchStatsPage(offset: number) {
@@ -195,8 +288,75 @@ async function loadMore() {
 	}
 }
 
+function chartColor(slice: ReactionChartSlice): string {
+	const theme = themeManager.currentCompiledTheme!;
+	if (slice.reaction == null) {
+		return tinycolor(theme.fg).setAlpha(store.s.darkMode ? 0.42 : 0.32).toRgbString();
+	}
+
+	const accent = tinycolor(theme.accent).toHsl();
+	return tinycolor({
+		h: (accent.h + slice.index * 36) % 360,
+		s: Math.max(accent.s, 0.55),
+		l: store.s.darkMode ? 0.64 : 0.52,
+	}).toHexString();
+}
+
+async function renderChart() {
+	chart?.destroy();
+	chart = null;
+
+	if (viewMode.value !== 'chart' || stats.value == null || chartSlices.value.length === 0) return;
+
+	await nextTick();
+	if (chartEl.value == null) return;
+
+	const theme = themeManager.currentCompiledTheme!;
+	chart = new Chart(chartEl.value, {
+		type: 'doughnut',
+		data: {
+			labels: chartSlices.value.map(slice => slice.label),
+			datasets: [{
+				data: chartSlices.value.map(slice => slice.count),
+				backgroundColor: chartSlices.value.map(slice => chartColor(slice)),
+				borderColor: theme.panel,
+				borderWidth: 3,
+				hoverOffset: 8,
+			}],
+		},
+		options: {
+			aspectRatio: 1,
+			cutout: '68%',
+			plugins: {
+				legend: {
+					display: false,
+				},
+				tooltip: {
+					callbacks: {
+						label: (context) => {
+							const slice = chartSlices.value[context.dataIndex];
+							if (slice == null) return '';
+							return ` ${slice.label}: ${formatNumber(slice.count)} (${formatNumber(slice.percentage)}%)`;
+						},
+					},
+				},
+			},
+		},
+	});
+}
+
+watch([stats, viewMode], () => {
+	void renderChart();
+}, {
+	flush: 'post',
+});
+
 watch(tab, fetchStats, {
 	immediate: true,
+});
+
+onUnmounted(() => {
+	chart?.destroy();
 });
 </script>
 
@@ -233,6 +393,116 @@ watch(tab, fetchStats, {
 	color: var(--MI_THEME-fg);
 	font-size: 0.85em;
 	opacity: 0.7;
+}
+
+.viewModeSwitcher {
+	margin-bottom: 16px;
+}
+
+.chartLayout {
+	display: grid;
+	grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+	align-items: center;
+	gap: 24px;
+}
+
+.chartWrap {
+	position: relative;
+	width: 100%;
+	max-width: 240px;
+	margin: 0 auto;
+}
+
+.chartCenter {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	width: 58%;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+	text-align: center;
+
+	> b {
+		font-size: 1.7em;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.1;
+	}
+
+	> span {
+		margin-top: 4px;
+		color: var(--MI_THEME-fg);
+		font-size: 0.75em;
+		opacity: 0.7;
+	}
+}
+
+.chartLegend {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.chartLegendItem {
+	display: grid;
+	grid-template-columns: 10px 30px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	padding: 8px 10px;
+	border-radius: var(--MI-radius);
+	background: var(--MI_THEME-panelHighlight);
+}
+
+.chartColor {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+
+.chartLegendIcon {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	width: 30px;
+	height: 30px;
+	font-size: 20px;
+
+	:deep(.custom-emoji),
+	:deep(img) {
+		height: 24px;
+		max-height: 24px;
+		width: auto;
+		max-width: 30px;
+		object-fit: contain;
+	}
+}
+
+.chartLegendLabel {
+	min-width: 0;
+	overflow: hidden;
+	font-weight: bold;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chartLegendNumbers {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	font-variant-numeric: tabular-nums;
+
+	> span {
+		color: var(--MI_THEME-fg);
+		font-size: 0.85em;
+		opacity: 0.75;
+	}
 }
 
 .summaryGrid {
@@ -392,6 +662,16 @@ watch(tab, fetchStats, {
 
 	.summaryGrid {
 		grid-template-columns: 1fr;
+	}
+
+	.chartLayout {
+		grid-template-columns: 1fr;
+		gap: 18px;
+	}
+
+	.chartLegendItem {
+		grid-template-columns: 10px 28px minmax(0, 1fr) auto;
+		gap: 8px;
 	}
 
 	.rankingItem {
