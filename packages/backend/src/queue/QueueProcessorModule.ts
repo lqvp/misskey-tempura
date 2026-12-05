@@ -4,6 +4,7 @@
  */
 
 import { Module } from '@nestjs/common';
+import { tempuraQueueProviders } from '@tempura/backend/queue/index.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { QueueLoggerService } from '@/queue/QueueLoggerService.js';
@@ -23,8 +24,6 @@ import { CheckModeratorsActivityProcessorService } from '@/queue/processors/Chec
 import { CleanRemoteNotesProcessorService } from '@/queue/processors/CleanRemoteNotesProcessorService.js';
 import { CleanRemoteFilesProcessorService } from '@/queue/processors/CleanRemoteFilesProcessorService.js';
 import { DeleteAccountProcessorService } from '@/queue/processors/DeleteAccountProcessorService.js';
-import { TruncateAccountProcessorService } from '@tempura/backend/queue/processors/TruncateAccountProcessorService.js';
-import { MakePrivateManyProcessorService } from '@tempura/backend/queue/processors/MakePrivateManyProcessorService.js';
 import { DeleteDriveFilesProcessorService } from '@/queue/processors/DeleteDriveFilesProcessorService.js';
 import { DeleteFileProcessorService } from '@/queue/processors/DeleteFileProcessorService.js';
 import { ExportBlockingProcessorService } from '@/queue/processors/ExportBlockingProcessorService.js';
@@ -46,12 +45,6 @@ import { TickChartsProcessorService } from '@/queue/processors/TickChartsProcess
 import { AggregateRetentionProcessorService } from '@/queue/processors/AggregateRetentionProcessorService.js';
 import { ExportFavoritesProcessorService } from '@/queue/processors/ExportFavoritesProcessorService.js';
 import { RelationshipProcessorService } from '@/queue/processors/RelationshipProcessorService.js';
-import { CleanExpiredRemoteFilesProcessorService } from '@tempura/backend/queue/processors/CleanExpiredRemoteFilesProcessorService.js';
-import { ReDownloadRemoteFileProcessorService } from '@tempura/backend/queue/processors/ReDownloadRemoteFileProcessorService.js';
-import { ScheduledNoteDeleteProcessorService } from '@tempura/backend/queue/processors/ScheduledNoteDeleteProcessorService.js';
-import { CleanExpiredMultipartUploadsProcessorService } from '@tempura/backend/queue/processors/CleanExpiredMultipartUploadsProcessorService.js';
-import { CleanFollowHistoryProcessorService } from '@tempura/backend/queue/processors/CleanFollowHistoryProcessorService.js';
-import { UpdateIpIntelligenceProcessorService } from '@tempura/backend/queue/processors/UpdateIpIntelligenceProcessorService.js';
 
 @Module({
 	imports: [
@@ -59,6 +52,7 @@ import { UpdateIpIntelligenceProcessorService } from '@tempura/backend/queue/pro
 		CoreModule,
 	],
 	providers: [
+		...tempuraQueueProviders,
 		QueueLoggerService,
 		TickChartsProcessorService,
 		ResyncChartsProcessorService,
@@ -84,8 +78,6 @@ import { UpdateIpIntelligenceProcessorService } from '@tempura/backend/queue/pro
 		ImportCustomEmojisProcessorService,
 		ImportAntennasProcessorService,
 		DeleteAccountProcessorService,
-		TruncateAccountProcessorService,
-		MakePrivateManyProcessorService,
 		DeleteFileProcessorService,
 		CleanRemoteFilesProcessorService,
 		RelationshipProcessorService,
@@ -100,12 +92,6 @@ import { UpdateIpIntelligenceProcessorService } from '@tempura/backend/queue/pro
 		CheckModeratorsActivityProcessorService,
 		CleanRemoteNotesProcessorService,
 		QueueProcessorService,
-		CleanExpiredRemoteFilesProcessorService,
-		ReDownloadRemoteFileProcessorService,
-		ScheduledNoteDeleteProcessorService,
-		CleanExpiredMultipartUploadsProcessorService,
-		UpdateIpIntelligenceProcessorService,
-		CleanFollowHistoryProcessorService,
 	],
 	exports: [
 		QueueProcessorService,
