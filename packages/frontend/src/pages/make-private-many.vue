@@ -7,52 +7,75 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkStickyContainer v-if="canUseMakePrivate">
 	<template #header><MkPageHeader/></template>
 	<div class="_spacer" style="--MI_SPACER-w: 1200px;">
-		<MkInfo warn>
-			<p>{{ i18n.ts._makePrivate.description }}</p>
-			<p><mfm :text="i18n.ts._makePrivate.warn"/></p>
-		</MkInfo>
-		<form>
-			<div class="_gaps_m">
-				<FormSplit>
-					<MkInput v-model="since" type="datetime-local">
-						<template #label>{{ i18n.ts._makePrivate.sinceDate }}</template>
-						<template #caption>{{ since }}</template>
-					</MkInput>
-					<MkInput v-model="until" type="datetime-local">
-						<template #label>{{ i18n.ts._makePrivate.untilDate }}</template>
-						<template #caption>{{ until }}</template>
-					</MkInput>
-				</FormSplit>
-			</div>
-			<div class="_gaps_m">
-				<MkInput v-model="didInputText" type="text">
-					<template #label>{{ i18n.ts.areYouSure }}</template>
-					<template #caption><mfm :text="i18n.tsx._makePrivate.dangerTip({ text: shouldInputText })"/></template>
-				</MkInput>
-			</div>
-			<div class="_gaps_m">
-				<MkButton danger :disabled="!canSubmit" @click.prevent.stop="makePrivateMany">
-					<i class="ti ti-eye-off"></i>{{ i18n.ts._makePrivate.textmany }}
-				</MkButton>
-			</div>
-		</form>
-		<MkInfo v-if="previewError != null" warn>{{ previewError }}</MkInfo>
-		<MkInfo v-else>
-			<I18n :src="i18n.ts._makePrivate.manyCount">
-				<template #count>{{ noteNumber }}</template>
-			</I18n>
-		</MkInfo>
-		<MkInfo v-if="previewError == null && noteNumber > 500" warn>一度に非公開にできるのは500件までです。期間を狭めてください。</MkInfo>
-		<template v-if="previewError == null && noteNumber > 0">
-			<p>{{ i18n.ts.preview }}</p>
-			<div class="_gaps_s">
-				<MkNote v-for="note in newestNotes" :key="note.id" :note="note" :withHardMute="true"/>
-			</div>
-			<p><br>...<br></p>
-			<div class="_gaps_s">
-				<MkNote v-for="note in oldestNotes" :key="note.id" :note="note" :withHardMute="true"/>
-			</div>
-		</template>
+		<div class="_gaps_m">
+			<MkInfo warn>
+				<p>{{ i18n.ts._makePrivate.description }}</p>
+				<p><mfm :text="i18n.ts._makePrivate.warn"/></p>
+			</MkInfo>
+
+			<form class="_gaps_m" @submit.prevent>
+				<FormSection first>
+					<template #label>期間を指定</template>
+					<template #description>この範囲に投稿した、まだ非公開になっていない自分のノートが対象になります。</template>
+					<div class="_gaps_m">
+						<FormSplit>
+							<MkInput v-model="since" type="datetime-local">
+								<template #label>{{ i18n.ts._makePrivate.sinceDate }}</template>
+								<template #caption>{{ since }}</template>
+							</MkInput>
+							<MkInput v-model="until" type="datetime-local">
+								<template #label>{{ i18n.ts._makePrivate.untilDate }}</template>
+								<template #caption>{{ until }}</template>
+							</MkInput>
+						</FormSplit>
+
+						<div :class="$style.summary" class="_panel">
+							<div>
+								<div :class="$style.summaryLabel">対象ノート</div>
+								<div :class="$style.summaryCount">{{ noteNumber }}件</div>
+							</div>
+							<div :class="$style.summaryLimit">1回あたり最大500件 / 1時間に1回</div>
+						</div>
+
+						<MkInfo v-if="previewError != null" warn>{{ previewError }}</MkInfo>
+						<MkInfo v-else-if="noteNumber > 500" warn>一度に非公開にできるのは500件までです。期間を狭めてください。</MkInfo>
+					</div>
+				</FormSection>
+
+				<FormSection>
+					<template #label>対象を確認</template>
+					<template #description>実際に非公開化される対象と同じ条件で、新しい順と古い順の先頭5件を表示します。</template>
+
+					<MkInfo v-if="previewError == null && noteNumber === 0">この期間に対象ノートはありません。</MkInfo>
+					<div v-else-if="previewError == null" class="_gaps_m">
+						<FormSplit>
+							<div class="_gaps_s">
+								<div :class="$style.previewLabel">新しい順</div>
+								<MkNote v-for="note in newestNotes" :key="note.id" :note="note" :withHardMute="true"/>
+							</div>
+							<div class="_gaps_s">
+								<div :class="$style.previewLabel">古い順</div>
+								<MkNote v-for="note in oldestNotes" :key="note.id" :note="note" :withHardMute="true"/>
+							</div>
+						</FormSplit>
+					</div>
+				</FormSection>
+
+				<FormSection>
+					<template #label>実行確認</template>
+					<template #description>処理はバックグラウンドで実行され、完了または一部失敗時に通知されます。</template>
+					<div class="_gaps_m">
+						<MkInput v-model="didInputText" type="text">
+							<template #label>{{ i18n.ts.areYouSure }}</template>
+							<template #caption><mfm :text="i18n.tsx._makePrivate.dangerTip({ text: shouldInputText })"/></template>
+						</MkInput>
+						<MkButton danger :disabled="!canSubmit" @click.prevent.stop="makePrivateMany">
+							<i class="ti ti-eye-off"></i>{{ i18n.ts._makePrivate.textmany }}
+						</MkButton>
+					</div>
+				</FormSection>
+			</form>
+		</div>
 	</div>
 </MkStickyContainer>
 <div v-else>
@@ -71,6 +94,7 @@ import { misskeyApi } from '@/utility/misskey-api';
 import * as os from '@/os';
 import MkInput from '@/components/MkInput.vue';
 import FormSplit from '@/components/form/split.vue';
+import FormSection from '@/components/form/section.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkNote from '@/components/MkNote.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -179,3 +203,45 @@ async function makePrivateMany() {
 	}
 }
 </script>
+
+<style lang="scss" module>
+.summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 16px;
+}
+
+.summaryLabel {
+	font-size: 0.85em;
+	color: color(from var(--MI_THEME-fg) srgb r g b / 0.7);
+}
+
+.summaryCount {
+	font-size: 1.6em;
+	font-weight: bold;
+}
+
+.summaryLimit {
+	font-size: 0.85em;
+	color: color(from var(--MI_THEME-fg) srgb r g b / 0.7);
+	text-align: right;
+}
+
+.previewLabel {
+	font-weight: bold;
+	padding: 0 8px;
+}
+
+@media (max-width: 700px) {
+	.summary {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.summaryLimit {
+		text-align: left;
+	}
+}
+</style>
