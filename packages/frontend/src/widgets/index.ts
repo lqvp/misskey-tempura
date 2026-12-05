@@ -48,7 +48,6 @@ export const federationWidgets = [
 	'instanceCloud',
 ] as const;
 
-
 export const widgets = [
 	'profile',
 	'instanceInfo',

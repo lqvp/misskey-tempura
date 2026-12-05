@@ -107,7 +107,6 @@ const $announcementsRepository: Provider = {
 	inject: [DI.db],
 };
 
-
 const $announcementReadsRepository: Provider = {
 	provide: DI.announcementReadsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiAnnouncementRead).extend(miRepository as MiRepository<MiAnnouncementRead>),
@@ -216,7 +215,6 @@ const $userNotePiningsRepository: Provider = {
 	inject: [DI.db],
 };
 
-
 const $userIpsRepository: Provider = {
 	provide: DI.userIpsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiUserIp).extend(miRepository as MiRepository<MiUserIp>),
@@ -240,8 +238,6 @@ const $followRequestsRepository: Provider = {
 	useFactory: (db: DataSource) => db.getRepository(MiFollowRequest).extend(miRepository as MiRepository<MiFollowRequest>),
 	inject: [DI.db],
 };
-
-
 
 const $instancesRepository: Provider = {
 	provide: DI.instancesRepository,
@@ -285,8 +281,6 @@ const $renoteMutingsRepository: Provider = {
 	inject: [DI.db],
 };
 
-
-
 const $blockingsRepository: Provider = {
 	provide: DI.blockingsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiBlocking).extend(miRepository as MiRepository<MiBlocking>),
@@ -322,8 +316,6 @@ const $abuseReportNotificationRecipientRepository: Provider = {
 	useFactory: (db: DataSource) => db.getRepository(MiAbuseReportNotificationRecipient).extend(miRepository as MiRepository<MiAbuseReportNotificationRecipient>),
 	inject: [DI.db],
 };
-
-
 
 const $registrationTicketsRepository: Provider = {
 	provide: DI.registrationTicketsRepository,
@@ -552,8 +544,6 @@ const $reversiGamesRepository: Provider = {
 	useFactory: (db: DataSource) => db.getRepository(MiReversiGame).extend(miRepository as MiRepository<MiReversiGame>),
 	inject: [DI.db],
 };
-
-
 
 @Module({
 	imports: [],
