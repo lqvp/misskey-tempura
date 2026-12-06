@@ -44,7 +44,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			let emoji = undefined;
-			const custom = /^([\w+-]+)(?:@([\w.-]+))?$/.exec(ps.name);
+			const custom = /^([\w+.-]+)(?:@([\w.-]+))?$/.exec(ps.name);
 			if (custom && custom.length >= 3) {
 				emoji = await this.emojisRepository.findOneOrFail({
 					where: {

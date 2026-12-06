@@ -543,7 +543,7 @@ function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, 
 
 	// tempura: ノート本文用途で `:name@host:` が選択された場合はリモート絵文字参照に変換してから挿入する
 	if (props.useRemoteEmojiReference && !props.asReactionPicker && key.startsWith(':') && key.includes('@') && !key.includes('@.')) {
-		const remoteMatch = key.match(/^:([\w+-]+)@([\w.-]+):$/);
+		const remoteMatch = key.match(/^:([\w+.-]+)@([\w.-]+):$/);
 		if (remoteMatch != null) {
 			void chooseRemoteByName(remoteMatch[1], remoteMatch[2], ev);
 			return;
