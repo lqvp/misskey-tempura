@@ -492,6 +492,23 @@ export class ReactionService {
 		// create 時に受け入れ設定 (likeOnly 等) や非センシティブ変換で ❤ に置き換えられて保存されている場合がある。
 		// 変換前の絵文字で見つからないときは変換後の絵文字でも探す (連合の Undo Like は変換前の絵文字で届く)。
 		const candidates = [reaction];
+		const custom = _reaction?.match(decodeCustomEmojiRegexp);
+		if (custom && user.host != null) {
+			const name = custom[1];
+
+			// 受信側参照 `:re_id@selfhost:` は create 時に元絵文字へ正規化される。
+			const declaredHost = custom[2];
+			const isSelfDeclaredHost = declaredHost === '.' || (declaredHost != null && this.utilityService.toPuny(declaredHost) === this.utilityService.toPuny(this.config.host));
+			if (isSelfDeclaredHost) {
+				const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+				if (referencedEmoji != null) {
+					candidates.push(`:${referencedEmoji.name}@${referencedEmoji.host}:`);
+				}
+			}
+
+			// 第三者ホストの絵文字は、添付tag経由で actor ホストのcacheに解決されて保存されることがある。
+			candidates.push(`:${name}@${this.utilityService.toPuny(user.host)}:`);
+		}
 		if (reaction !== FALLBACK && (
 			note.reactionAcceptance === 'likeOnly' ||
 			((note.reactionAcceptance === 'likeOnlyForRemote' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && user.host != null) ||
