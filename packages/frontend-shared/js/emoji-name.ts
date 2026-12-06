@@ -58,6 +58,35 @@ export function isCustomEmojiImagePath(url: string): boolean {
 }
 
 /**
+ * tempura: ノート本文用のリモート絵文字参照 (`re_<emoji.id>`) かどうかを判定する
+ */
+const remoteEmojiReferenceNameRegex = /^re_[A-Za-z0-9]{10,26}$/;
+export function isRemoteEmojiReferenceName(name: string): boolean {
+	return remoteEmojiReferenceNameRegex.test(name);
+}
+
+/**
+ * tempura: packed note の emojiUrls に載る参照先メタデータキー (`re_<id>@<name>@<host>`) から参照先を取り出す
+ */
+export function getRemoteEmojiReferenceTarget(emojiUrls: Record<string, string>, referenceName: string): { name: string; host: string } | null {
+	if (!isRemoteEmojiReferenceName(referenceName)) return null;
+
+	const prefix = `${referenceName}@`;
+	for (const key of Object.keys(emojiUrls)) {
+		if (!key.startsWith(prefix)) continue;
+		const target = key.slice(prefix.length);
+		const separatorIndex = target.indexOf('@');
+		if (separatorIndex <= 0 || separatorIndex === target.length - 1) continue;
+		return {
+			name: target.slice(0, separatorIndex),
+			host: target.slice(separatorIndex + 1),
+		};
+	}
+
+	return null;
+}
+
+/**
  * リアクション文字列を比較用に正規化する
  * `:x:` と `:x@.:` はどちらもローカル絵文字なので揃える。Unicode 絵文字は異体字セレクタの有無を無視する
  */

@@ -7,6 +7,7 @@ import { h } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { host } from './config.js';
+import { getRemoteEmojiReferenceTarget } from './emoji-name.js';
 import type { Component, VNode, SetupContext } from 'vue';
 
 function safeParseFloat(str: unknown): number | null {
@@ -14,6 +15,10 @@ function safeParseFloat(str: unknown): number | null {
 	const num = parseFloat(str);
 	if (isNaN(num)) return null;
 	return num;
+}
+
+function getOwnEmojiUrl(emojiUrls: Record<string, string>, name: string): string | undefined {
+	return Object.prototype.hasOwnProperty.call(emojiUrls, name) ? emojiUrls[name] : undefined;
 }
 
 const QUOTE_STYLE = `
@@ -468,22 +473,29 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 
 				case 'emojiCode': {
 					if (props.author?.host == null) {
+						// tempura: ノート用リモート絵文字参照はノートの emojiUrls 辞書から解決する
+						// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+						const referenceUrl = props.emojiUrls ? getOwnEmojiUrl(props.emojiUrls, token.props.name) : undefined;
+						const referenceTarget = props.emojiUrls && referenceUrl != null ? getRemoteEmojiReferenceTarget(props.emojiUrls, token.props.name) : null;
 						return [h(CustomEmoji, {
 							name: token.props.name,
 							normal: props.plain,
 							host: null,
+							url: referenceUrl,
+							referenceTargetName: referenceTarget?.name ?? null,
+							referenceTargetHost: referenceTarget?.host ?? null,
 							useOriginalSize: scale >= 2.5,
 							...emojiMenuProps,
 							fallbackToImage: false,
 						})];
 					} else {
 						// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-						if (props.emojiUrls && (props.emojiUrls[token.props.name] == null)) {
+						if (props.emojiUrls && (getOwnEmojiUrl(props.emojiUrls, token.props.name) == null)) {
 							return [h('span', `:${token.props.name}:`)];
 						} else {
 							return [h(CustomEmoji, {
 								name: token.props.name,
-								url: props.emojiUrls && props.emojiUrls[token.props.name],
+								url: props.emojiUrls && getOwnEmojiUrl(props.emojiUrls, token.props.name),
 								normal: props.plain,
 								host: props.author.host,
 								useOriginalSize: scale >= 2.5,

@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	draggable="false"
 	style="-webkit-user-drag: none;"
 />
-<span v-else-if="errored">:{{ customEmojiName }}:</span>
+<span v-else-if="errored">:{{ displayEmojiName }}:</span>
 <img
 	v-else
 	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
-import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath } from '@@/js/emoji-name.js';
+import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath, isRemoteEmojiReferenceName } from '@@/js/emoji-name.js';
 import type { MenuItem } from '@/types/menu.js';
 import { getProxiedImageUrl, getStaticImageUrl } from '@/utility/media-proxy.js';
 import { customEmojisMap } from '@/custom-emojis.js';
@@ -60,6 +60,8 @@ const props = defineProps<{
 	host?: string | null;
 	url?: string;
 	useOriginalSize?: boolean;
+	referenceTargetName?: string | null;
+	referenceTargetHost?: string | null;
 	menu?: boolean;
 	menuReaction?: boolean;
 	fallbackToImage?: boolean;
@@ -70,7 +72,18 @@ const react = inject(DI.mfmEmojiReactCallback, null);
 
 const customEmojiName = computed(() => normalizeCustomEmojiName(props.name));
 const isLocal = computed(() => isLocalCustomEmojiName(customEmojiName.value, props.host));
-const emojiCodeToMute = computed(() => makeEmojiMuteKey(props));
+const isReference = computed(() => isRemoteEmojiReferenceName(customEmojiName.value));
+const referenceTarget = computed(() => {
+	if (!isReference.value || props.referenceTargetName == null || props.referenceTargetHost == null) return null;
+	return { name: props.referenceTargetName, host: props.referenceTargetHost };
+});
+const canManageLocalEmoji = computed(() => isLocal.value && !isReference.value);
+const insertionEmojiKey = computed(() => `:${customEmojiName.value}${props.host != null && !customEmojiName.value.includes('@') ? `@${props.host}` : ''}:`);
+const canonicalEmojiKey = computed(() => referenceTarget.value != null ? `:${referenceTarget.value.name}@${referenceTarget.value.host}:` : insertionEmojiKey.value);
+const displayEmojiName = computed(() => referenceTarget.value?.name ?? customEmojiName.value);
+const emojiCodeToMute = computed(() => referenceTarget.value != null
+	? `:${referenceTarget.value.name}@${referenceTarget.value.host}:`
+	: makeEmojiMuteKey(props));
 const isMuted = checkEmojiMuted(emojiCodeToMute);
 const shouldMute = computed(() => !props.ignoreMuted && isMuted.value);
 
@@ -79,7 +92,9 @@ const rawUrl = computed(() => {
 		return props.url;
 	}
 	if (isLocal.value) {
-		return customEmojisMap.get(customEmojiName.value)?.url ?? null;
+		// リモート絵文字参照はローカル絵文字一覧には載らないため、/emoji/ ルートへ解決を委ねる
+		return customEmojisMap.get(customEmojiName.value)?.url
+			?? (isReference.value ? getCustomEmojiImagePath(customEmojiName.value, null) : null);
 	}
 	return getCustomEmojiImagePath(customEmojiName.value, props.host);
 });
@@ -88,7 +103,7 @@ const url = computed(() => {
 	if (rawUrl.value == null) return undefined;
 
 	const proxied =
-		(isCustomEmojiImagePath(rawUrl.value) || (props.useOriginalSize && isLocal.value))
+		(isCustomEmojiImagePath(rawUrl.value) || (props.useOriginalSize && isLocal.value && !isReference.value))
 			? rawUrl.value
 			: getProxiedImageUrl(
 				rawUrl.value,
@@ -101,7 +116,7 @@ const url = computed(() => {
 		: proxied;
 });
 
-const alt = computed(() => `:${customEmojiName.value}:`);
+const alt = computed(() => `:${displayEmojiName.value}:`);
 const errored = ref(url.value == null);
 
 // url が差し替わったときに前の絵文字の読み込み失敗状態を引きずらないようにする
@@ -124,7 +139,7 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.copy,
 				icon: 'ti ti-copy',
 				action: () => {
-					copyToClipboard(`:${props.name}:`);
+					copyToClipboard(insertionEmojiKey.value);
 				},
 			});
 		}
@@ -134,13 +149,13 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.doReaction,
 				icon: 'ti ti-plus',
 				action: () => {
-					react(`:${props.name}:`);
+					react(canonicalEmojiKey.value);
 				},
 			});
 		}
 
 		const reactionEmojiPalette = prefer.s.emojiPaletteForReaction == null ? prefer.s.emojiPalettes[0] : prefer.s.emojiPalettes.find(palette => palette.id === prefer.s.emojiPaletteForReaction);
-		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(`:${props.name}:`)) {
+		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(canonicalEmojiKey.value)) {
 			menuItems.push({
 				text: i18n.ts.addToEmojiPicker,
 				icon: 'ti ti-plus',
@@ -149,14 +164,14 @@ function onClick(ev: PointerEvent) {
 						if (palette.id !== reactionEmojiPalette.id) return palette;
 						return {
 							...palette,
-							emojis: [...palette.emojis, `:${props.name}:`],
+							emojis: [...palette.emojis, canonicalEmojiKey.value],
 						};
 					}));
 				},
 			});
 		}
 
-		if (isLocal.value) {
+		if (canManageLocalEmoji.value) {
 			menuItems.push({
 				type: 'divider',
 			}, {
@@ -197,12 +212,12 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.addToEmojiPalette,
 				icon: 'ti ti-palette',
 				action: () => {
-					addToEmojiPalette(`:${props.name}:`);
+					addToEmojiPalette(canonicalEmojiKey.value);
 				},
 			});
 		}
 
-		if (($i?.isModerator ?? $i?.isAdmin) && isLocal.value) {
+		if (($i?.isModerator ?? $i?.isAdmin) && canManageLocalEmoji.value) {
 			menuItems.push({
 				type: 'divider',
 			}, {
@@ -232,7 +247,7 @@ async function edit(name: string) {
 function mute() {
 	// 確認ダイアログを開いている間に props が変わっても、ダイアログに出したものと同じ絵文字を対象にする
 	const targetEmojiCode = emojiCodeToMute.value;
-	const titleEmojiName = isLocal.value
+	const titleEmojiName = referenceTarget.value == null && isLocal.value
 		? `:${customEmojiName.value}:`
 		: targetEmojiCode;
 	os.confirm({
@@ -248,7 +263,7 @@ function mute() {
 
 function unmute() {
 	const targetEmojiCode = emojiCodeToMute.value;
-	const titleEmojiName = isLocal.value
+	const titleEmojiName = referenceTarget.value == null && isLocal.value
 		? `:${customEmojiName.value}:`
 		: targetEmojiCode;
 	os.confirm({

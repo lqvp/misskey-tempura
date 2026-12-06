@@ -30,6 +30,7 @@ import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { escapeHtml } from '@/misc/escape-html.js';
+import { getRemoteEmojiReferenceName } from '@/misc/remote-emoji-reference.js';
 import { JsonLdService } from './JsonLdService.js';
 import { ApMfmService } from './ApMfmService.js';
 import { CONTEXT } from './misc/contexts.js';
@@ -200,6 +201,22 @@ export class ApRendererService {
 			_misskey_license: {
 				freeText: emoji.license,
 			},
+		};
+	}
+
+	/**
+	 * リモート絵文字キャッシュを、送信側サーバー固有の参照ショートコードとして表現する。
+	 * 受信側には通常のカスタム絵文字 tag として見せ、元絵文字の画像だけを共有する。
+	 */
+	@bindThis
+	public renderRemoteEmojiReference(emoji: MiEmoji): IApEmoji {
+		const referenceName = getRemoteEmojiReferenceName(emoji.id);
+		return {
+			...this.renderEmoji(emoji),
+			id: `${this.config.url}/emojis/${referenceName}`,
+			name: `:${referenceName}:`,
+			host: this.config.host,
+			keywords: [],
 		};
 	}
 
@@ -468,8 +485,7 @@ export class ApRendererService {
 
 		const { content, noMisskeyContent } = this.apMfmService.getNoteHtml(note, extraHtml);
 
-		const emojis = await this.getEmojis(note.emojis);
-		const apemojis = emojis.filter(emoji => !emoji.localOnly).map(emoji => this.renderEmoji(emoji));
+		const apemojis = await this.getNoteEmojis(note.emojis);
 
 		const tag = [
 			...hashtagTags,
@@ -780,6 +796,29 @@ export class ApRendererService {
 
 		const allEmojis = await this.customEmojiService.localEmojisCache.fetch();
 		const emojis = names.map(name => allEmojis.get(name)).filter(x => x != null);
+
+		return emojis;
+	}
+
+	@bindThis
+	private async getNoteEmojis(names: string[]): Promise<IApEmoji[]> {
+		if (names.length === 0) return [];
+
+		const allEmojis = await this.customEmojiService.localEmojisCache.fetch();
+		const emojis: IApEmoji[] = [];
+
+		for (const name of names) {
+			const localEmoji = allEmojis.get(name);
+			if (localEmoji != null) {
+				if (!localEmoji.localOnly) emojis.push(this.renderEmoji(localEmoji));
+				continue;
+			}
+
+			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+			if (referencedEmoji != null && !referencedEmoji.localOnly) {
+				emojis.push(this.renderRemoteEmojiReference(referencedEmoji));
+			}
+		}
 
 		return emojis;
 	}

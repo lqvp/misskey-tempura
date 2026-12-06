@@ -17,6 +17,7 @@ import type { FollowingsRepository, NotesRepository, EmojisRepository, NoteReact
 import * as url from '@/misc/prelude/url.js';
 import type { Config } from '@/config.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
+import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { QueueService } from '@/core/QueueService.js';
 import type { MiLocalUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import { UserKeypairService } from '@/core/UserKeypairService.js';
@@ -74,6 +75,7 @@ export class ActivityPubServerService {
 		private followRequestsRepository: FollowRequestsRepository,
 
 		private utilityService: UtilityService,
+		private customEmojiService: CustomEmojiService,
 		private userEntityService: UserEntityService,
 		private apRendererService: ApRendererService,
 		private queueService: QueueService,
@@ -963,14 +965,26 @@ export class ActivityPubServerService {
 				name: request.params.emoji,
 			});
 
-			if (emoji == null || emoji.localOnly) {
+			if (emoji != null) {
+				if (emoji.localOnly) {
+					reply.code(404);
+					return;
+				}
+
+				reply.header('Cache-Control', 'public, max-age=180');
+				this.setResponseType(request, reply);
+				return (this.apRendererService.addContext(await this.apRendererService.renderEmoji(emoji)));
+			}
+
+			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(request.params.emoji);
+			if (referencedEmoji == null || referencedEmoji.localOnly) {
 				reply.code(404);
 				return;
 			}
 
 			reply.header('Cache-Control', 'public, max-age=180');
 			this.setResponseType(request, reply);
-			return (this.apRendererService.addContext(await this.apRendererService.renderEmoji(emoji)));
+			return (this.apRendererService.addContext(await this.apRendererService.renderRemoteEmojiReference(referencedEmoji)));
 		});
 
 		// like

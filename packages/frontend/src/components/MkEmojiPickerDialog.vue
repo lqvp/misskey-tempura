@@ -26,6 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:showPinned="showPinned"
 		:pinnedEmojis="pinnedEmojis"
 		:asReactionPicker="asReactionPicker"
+		:useRemoteEmojiReference="useRemoteEmojiReference"
 		:targetNote="targetNote"
 		:asDrawer="type === 'drawer'"
 		:max-height="maxHeight"
@@ -48,6 +49,7 @@ const props = withDefaults(defineProps<{
 	showPinned?: boolean;
 	pinnedEmojis?: string[],
 	asReactionPicker?: boolean;
+	useRemoteEmojiReference?: boolean;
 	targetNote?: Misskey.entities.Note | null;
 	choseAndClose?: boolean;
 }>(), {
@@ -55,6 +57,7 @@ const props = withDefaults(defineProps<{
 	showPinned: true,
 	pinnedEmojis: undefined,
 	asReactionPicker: false,
+	useRemoteEmojiReference: false,
 	choseAndClose: true,
 });
 

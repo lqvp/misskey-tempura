@@ -34,6 +34,7 @@ import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { createDeliveryTargetPolicy } from '@/misc/delivery-targets.js';
 import { PER_NOTE_REACTION_USER_PAIR_CACHE_MAX } from '@/const.js';
+import { isRemoteEmojiReferenceName } from '@/misc/remote-emoji-reference.js';
 import type { Config } from '@/config.js';
 import type { MiEmoji } from '@/models/Emoji.js';
 import type { IActivity } from '@/core/activitypub/type.js';
@@ -128,7 +129,7 @@ export class ReactionService {
 
 				let emoji: MiEmoji | null = null;
 
-				const name = custom[1];
+				let name = custom[1];
 				const noteHost = note.userHost;
 				const emojiDeclaratedHostRaw = custom.at(2);
 				const emojiDeclaratedHost = emojiDeclaratedHostRaw == null
@@ -147,8 +148,15 @@ export class ReactionService {
 						hostsToSearch = [null, noteHost];
 					}
 				} else {
-					if (resolvedDeclaratedHost !== undefined) {
-						hostsToSearch = [resolvedDeclaratedHost];
+					if (resolvedDeclaratedHost === null) {
+						// 配送元が受信側サーバーの絵文字を明示して再利用した場合は、
+						// actor側cacheへフォールバックする前にローカル絵文字として集約する。
+						// ただしノート本文用の参照ショートコードは後段で元絵文字へ解決する。
+						hostsToSearch = isRemoteEmojiReferenceName(name) ? [null] : [null, reacterHost, noteHost];
+					} else if (resolvedDeclaratedHost !== undefined) {
+						// 第三者ホストの絵文字でも、配送に添付されたtagはactor側ホストの
+						// cacheとして登録されるため、宣言ホストで見つからなければactor側も見る。
+						hostsToSearch = [resolvedDeclaratedHost, reacterHost];
 					} else {
 						hostsToSearch = [reacterHost];
 					}
@@ -156,24 +164,44 @@ export class ReactionService {
 
 				const hosts = [...new Set(hostsToSearch.filter((x): x is string | null => x !== undefined))];
 
+				// ノート本文用のリモート絵文字参照でリアクションされた場合は、
+				// 参照先の通常のリモート絵文字リアクション (`:name@host:`) に正規化する。
+				// 自ホスト明示 (`:re_x@.:` / `:re_id@selfhost:`) でも参照として扱う。
+				const shouldResolveReference = resolvedDeclaratedHost === null || (!reacterHost && resolvedDeclaratedHost === undefined);
+				let referenceResolutionAttempted = false;
+				const resolveReference = async () => {
+					if (!shouldResolveReference || referenceResolutionAttempted) return;
+					referenceResolutionAttempted = true;
+
+					const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+					if (referencedEmoji != null) {
+						emoji = referencedEmoji;
+						name = referencedEmoji.name;
+					}
+				};
+
 				for (const host of hosts) {
+					if (emoji == null && host !== null) await resolveReference();
+					if (emoji) break;
+
 					emoji = host == null
 						? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
 						: await this.emojisRepository.findOneBy({
 							host: host,
 							name,
 						});
-
-					if (emoji) break;
 				}
 
-				if (emoji) {
+				if (emoji == null) await resolveReference();
+
+				const resolvedEmoji = emoji;
+				if (resolvedEmoji) {
 					const canUseLocalOnlyEmoji = note.userHost === reacterHost && (note.renoteUserHost == null || note.renoteUserHost === reacterHost);
 
-					if ((!emoji.localOnly || canUseLocalOnlyEmoji) && (emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
-						reaction = emoji.host ? `:${name}@${emoji.host}:` : `:${name}:`;
+					if ((!resolvedEmoji.localOnly || canUseLocalOnlyEmoji) && (resolvedEmoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => resolvedEmoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
+						reaction = resolvedEmoji.host ? `:${name}@${resolvedEmoji.host}:` : `:${name}:`;
 
-						if ((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && emoji.isSensitive) {
+						if ((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && resolvedEmoji.isSensitive) {
 							reaction = FALLBACK;
 						}
 
@@ -472,6 +500,23 @@ export class ReactionService {
 		// create 時に受け入れ設定 (likeOnly 等) や非センシティブ変換で ❤ に置き換えられて保存されている場合がある。
 		// 変換前の絵文字で見つからないときは変換後の絵文字でも探す (連合の Undo Like は変換前の絵文字で届く)。
 		const candidates = [reaction];
+		const custom = _reaction?.match(decodeCustomEmojiRegexp);
+		if (custom && user.host != null) {
+			const name = custom[1];
+
+			// 受信側参照 `:re_id@selfhost:` は create 時に元絵文字へ正規化される。
+			const declaredHost = custom[2];
+			const isSelfDeclaredHost = declaredHost === '.' || (declaredHost != null && this.utilityService.toPuny(declaredHost) === this.utilityService.toPuny(this.config.host));
+			if (isSelfDeclaredHost) {
+				const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+				if (referencedEmoji != null) {
+					candidates.push(`:${referencedEmoji.name}@${referencedEmoji.host}:`);
+				}
+			}
+
+			// 第三者ホストの絵文字は、添付tag経由で actor ホストのcacheに解決されて保存されることがある。
+			candidates.push(`:${name}@${this.utilityService.toPuny(user.host)}:`);
+		}
 		if (reaction !== FALLBACK && (
 			note.reactionAcceptance === 'likeOnly' ||
 			((note.reactionAcceptance === 'likeOnlyForRemote' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && user.host != null) ||

@@ -33,6 +33,7 @@ class EmojiPicker {
 		anchorElement: HTMLElement,
 		onChosen?: (emoji: string) => void,
 		onClosed?: () => void,
+		options: { useRemoteEmojiReference?: boolean } = {},
 	) {
 		const anchorRef = shallowRef(anchorElement);
 
@@ -41,6 +42,7 @@ class EmojiPicker {
 			anchorElement: anchorRef,
 			pinnedEmojis: this.emojisRef,
 			asReactionPicker: false,
+			useRemoteEmojiReference: options.useRemoteEmojiReference ?? false,
 			choseAndClose: false,
 		}, {
 			done: (emoji: string) => {

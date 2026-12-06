@@ -816,4 +816,57 @@ describe('CustomEmojiService', () => {
 			});
 		});
 	});
+
+	describe('resolveRemoteEmojiReference', () => {
+		async function insertEmoji(id: string, host: string | null): Promise<void> {
+			await emojisRepository.insert({
+				id,
+				updatedAt: new Date(),
+				name: 'remote_emoji',
+				host,
+				category: null,
+				originalUrl: 'https://example.com/remote_emoji.png',
+				publicUrl: 'https://example.com/remote_emoji.png',
+				type: 'image/png',
+				aliases: [],
+				license: null,
+				isSensitive: false,
+				localOnly: false,
+				roleIdsThatCanBeUsedThisEmojiAsReaction: [],
+			});
+		}
+
+		afterEach(async () => {
+			await emojisRepository.createQueryBuilder().delete().execute();
+		});
+
+		test('resolves a remote emoji cache row by reference', async () => {
+			const id = idService.gen();
+			await insertEmoji(id, 'example.com');
+
+			const actual = await service.resolveRemoteEmojiReference(`re_${id}`);
+
+			expect(actual?.id).toBe(id);
+			expect(actual?.host).toBe('example.com');
+		});
+
+		test('does not resolve a local emoji as a remote reference', async () => {
+			const id = idService.gen();
+			await insertEmoji(id, null);
+
+			const actual = await service.resolveRemoteEmojiReference(`re_${id}`);
+
+			expect(actual).toBeNull();
+		});
+
+		test('populateEmojis exposes remote emoji reference target metadata', async () => {
+			const id = idService.gen();
+			await insertEmoji(id, 'example.com');
+
+			const actual = await service.populateEmojis([`re_${id}`], null);
+
+			expect(actual[`re_${id}`]).toBe('https://example.com/remote_emoji.png');
+			expect(actual[`re_${id}@remote_emoji@example.com`]).toBe('https://example.com/remote_emoji.png');
+		});
+	});
 });
