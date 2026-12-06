@@ -7,7 +7,7 @@ import { h } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import { host } from './config.js';
-import { isRemoteEmojiReferenceName } from './emoji-name.js';
+import { getRemoteEmojiReferenceTarget } from './emoji-name.js';
 import type { Component, VNode, SetupContext } from 'vue';
 
 function safeParseFloat(str: unknown): number | null {
@@ -19,21 +19,6 @@ function safeParseFloat(str: unknown): number | null {
 
 function getOwnEmojiUrl(emojiUrls: Record<string, string>, name: string): string | undefined {
 	return Object.prototype.hasOwnProperty.call(emojiUrls, name) ? emojiUrls[name] : undefined;
-}
-
-// backend が同じURLで返す canonical key (`name@host`) から参照先を特定する
-function getRemoteEmojiReferenceTarget(emojiUrls: Record<string, string>, referenceName: string, referenceUrl: string | undefined): { name: string; host: string } | null {
-	if (!isRemoteEmojiReferenceName(referenceName) || referenceUrl == null) return null;
-
-	for (const [key, url] of Object.entries(emojiUrls)) {
-		if (key === referenceName || url !== referenceUrl) continue;
-		const match = /^([\w+-]+)@([\w.-]+)$/.exec(key);
-		if (match != null) {
-			return { name: match[1], host: match[2] };
-		}
-	}
-
-	return null;
 }
 
 const QUOTE_STYLE = `
@@ -491,12 +476,14 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						// tempura: ノート用リモート絵文字参照はノートの emojiUrls 辞書から解決する
 						// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 						const referenceUrl = props.emojiUrls ? getOwnEmojiUrl(props.emojiUrls, token.props.name) : undefined;
-						const referenceTarget = props.emojiUrls ? getRemoteEmojiReferenceTarget(props.emojiUrls, token.props.name, referenceUrl) : null;
+						const referenceTarget = props.emojiUrls && referenceUrl != null ? getRemoteEmojiReferenceTarget(props.emojiUrls, token.props.name) : null;
 						return [h(CustomEmoji, {
-							name: referenceTarget?.name ?? token.props.name,
+							name: token.props.name,
 							normal: props.plain,
-							host: referenceTarget?.host ?? null,
+							host: null,
 							url: referenceUrl,
+							referenceTargetName: referenceTarget?.name ?? null,
+							referenceTargetHost: referenceTarget?.host ?? null,
 							useOriginalSize: scale >= 2.5,
 							...emojiMenuProps,
 							fallbackToImage: false,

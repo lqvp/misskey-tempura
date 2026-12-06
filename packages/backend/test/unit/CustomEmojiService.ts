@@ -859,14 +859,14 @@ describe('CustomEmojiService', () => {
 			expect(actual).toBeNull();
 		});
 
-		test('populateEmojis exposes the canonical remote emoji key for a reference', async () => {
+		test('populateEmojis exposes remote emoji reference target metadata', async () => {
 			const id = idService.gen();
 			await insertEmoji(id, 'example.com');
 
 			const actual = await service.populateEmojis([`re_${id}`], null);
 
 			expect(actual[`re_${id}`]).toBe('https://example.com/remote_emoji.png');
-			expect(actual['remote_emoji@example.com']).toBe('https://example.com/remote_emoji.png');
+			expect(actual[`re_${id}@remote_emoji@example.com`]).toBe('https://example.com/remote_emoji.png');
 		});
 	});
 });

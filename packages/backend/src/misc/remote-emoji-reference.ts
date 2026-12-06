@@ -20,3 +20,11 @@ export function parseRemoteEmojiReferenceId(name: string): string | null {
 export function isRemoteEmojiReferenceName(name: string): boolean {
 	return REMOTE_EMOJI_REFERENCE_NAME_REGEXP.test(name);
 }
+
+/**
+ * packed note の emojiUrls に参照先メタデータを載せるためのキー。
+ * `@` を2個含むため MFM の絵文字名としては解釈されず、通常の参照キーとも衝突しない。
+ */
+export function getRemoteEmojiReferenceTargetKey(referenceName: string, targetName: string, targetHost: string): string {
+	return `${referenceName}@${targetName}@${targetHost}`;
+}

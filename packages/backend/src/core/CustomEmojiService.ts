@@ -14,7 +14,7 @@ import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import { MemoryKVCache, RedisSingleCache } from '@/misc/cache.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
-import { isRemoteEmojiReferenceName, parseRemoteEmojiReferenceId } from '@/misc/remote-emoji-reference.js';
+import { getRemoteEmojiReferenceTargetKey, isRemoteEmojiReferenceName, parseRemoteEmojiReferenceId } from '@/misc/remote-emoji-reference.js';
 import type { EmojisRepository, MiRole, MiUser } from '@/models/_.js';
 import type { MiEmoji } from '@/models/Emoji.js';
 import type { Serialized } from '@/types.js';
@@ -546,9 +546,9 @@ export class CustomEmojiService implements OnApplicationShutdown {
 				res[emojiNames[i]] = resolvedEmoji;
 
 				const referenceTarget = referenceTargets[i];
-				// 参照表示を正規の `:name@host:` として扱えるよう、同じURLを canonical key にも載せる
+				// 参照表示を正規の `:name@host:` として扱えるよう、参照先メタデータを専用キーに載せる
 				if (referenceTarget?.host != null) {
-					res[`${referenceTarget.name}@${referenceTarget.host}`] = resolvedEmoji;
+					res[getRemoteEmojiReferenceTargetKey(emojiNames[i], referenceTarget.name, referenceTarget.host)] = resolvedEmoji;
 				}
 			}
 		}
