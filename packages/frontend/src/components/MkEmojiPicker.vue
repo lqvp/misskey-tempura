@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						v-for="emoji in searchResultRemote"
 						:key="`${emoji.name}@${emoji.host}`"
 						class="_button remoteRow"
-						:disabled="!canReact(`:${emoji.name}@${emoji.host}:`)"
+						:disabled="!canReactRemote(emoji)"
 						:title="`:${emoji.name}@${emoji.host}:`"
 						tabindex="0"
 						@click="chosenRemote(emoji, $event)"
@@ -476,6 +476,19 @@ function chosenRemote(emoji: { id: string; name: string; host: string; }, ev?: P
 
 function canReact(emoji: Misskey.entities.EmojiSimple | UnicodeEmojiDef | string): boolean {
 	return !props.targetNote || checkReactionPermissions($i!, props.targetNote, emoji);
+}
+
+function canReactRemote(emoji: Endpoints['remote-emojis/search']['res']['emojis'][number]): boolean {
+	if (!props.targetNote) return true;
+	return checkReactionPermissions($i!, props.targetNote, {
+		name: emoji.name,
+		aliases: emoji.aliases,
+		category: null,
+		url: emoji.url,
+		localOnly: false,
+		isSensitive: emoji.isSensitive,
+		roleIdsThatCanBeUsedThisEmojiAsReaction: [],
+	});
 }
 
 function filterCategory(emoji: Misskey.entities.EmojiSimple, category: string): boolean {
