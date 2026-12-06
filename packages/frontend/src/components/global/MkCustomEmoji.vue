@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	draggable="false"
 	style="-webkit-user-drag: none;"
 />
-<span v-else-if="errored">:{{ customEmojiName }}:</span>
+<span v-else-if="errored">:{{ displayEmojiName }}:</span>
 <img
 	v-else
 	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
@@ -60,6 +60,8 @@ const props = defineProps<{
 	host?: string | null;
 	url?: string;
 	useOriginalSize?: boolean;
+	referenceTargetName?: string | null;
+	referenceTargetHost?: string | null;
 	menu?: boolean;
 	menuReaction?: boolean;
 	fallbackToImage?: boolean;
@@ -70,12 +72,20 @@ const react = inject(DI.mfmEmojiReactCallback, null);
 
 const customEmojiName = computed(() => normalizeCustomEmojiName(props.name));
 const isLocal = computed(() => isLocalCustomEmojiName(customEmojiName.value, props.host));
-const emojiCodeToMute = computed(() => makeEmojiMuteKey(props));
+const isReference = computed(() => isRemoteEmojiReferenceName(customEmojiName.value));
+const referenceTarget = computed(() => {
+	if (!isReference.value || props.referenceTargetName == null || props.referenceTargetHost == null) return null;
+	return { name: props.referenceTargetName, host: props.referenceTargetHost };
+});
+const canManageLocalEmoji = computed(() => isLocal.value && !isReference.value);
+const insertionEmojiKey = computed(() => `:${customEmojiName.value}${props.host != null && !customEmojiName.value.includes('@') ? `@${props.host}` : ''}:`);
+const reactionEmojiKey = computed(() => referenceTarget.value != null ? `:${referenceTarget.value.name}@${referenceTarget.value.host}:` : insertionEmojiKey.value);
+const displayEmojiName = computed(() => referenceTarget.value?.name ?? customEmojiName.value);
+const emojiCodeToMute = computed(() => referenceTarget.value != null
+	? `:${referenceTarget.value.name}@${referenceTarget.value.host}:`
+	: makeEmojiMuteKey(props));
 const isMuted = checkEmojiMuted(emojiCodeToMute);
 const shouldMute = computed(() => !props.ignoreMuted && isMuted.value);
-const isReference = computed(() => isRemoteEmojiReferenceName(customEmojiName.value));
-const canManageLocalEmoji = computed(() => isLocal.value && !isReference.value);
-const customEmojiKey = computed(() => `:${customEmojiName.value}${props.host != null && !customEmojiName.value.includes('@') ? `@${props.host}` : ''}:`);
 
 const rawUrl = computed(() => {
 	if (props.url) {
@@ -106,7 +116,7 @@ const url = computed(() => {
 		: proxied;
 });
 
-const alt = computed(() => `:${customEmojiName.value}:`);
+const alt = computed(() => `:${displayEmojiName.value}:`);
 const errored = ref(url.value == null);
 
 // url が差し替わったときに前の絵文字の読み込み失敗状態を引きずらないようにする
@@ -129,7 +139,7 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.copy,
 				icon: 'ti ti-copy',
 				action: () => {
-					copyToClipboard(customEmojiKey.value);
+					copyToClipboard(insertionEmojiKey.value);
 				},
 			});
 		}
@@ -139,13 +149,13 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.doReaction,
 				icon: 'ti ti-plus',
 				action: () => {
-					react(customEmojiKey.value);
+					react(reactionEmojiKey.value);
 				},
 			});
 		}
 
 		const reactionEmojiPalette = prefer.s.emojiPaletteForReaction == null ? prefer.s.emojiPalettes[0] : prefer.s.emojiPalettes.find(palette => palette.id === prefer.s.emojiPaletteForReaction);
-		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(customEmojiKey.value)) {
+		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(insertionEmojiKey.value)) {
 			menuItems.push({
 				text: i18n.ts.addToEmojiPicker,
 				icon: 'ti ti-plus',
@@ -154,7 +164,7 @@ function onClick(ev: PointerEvent) {
 						if (palette.id !== reactionEmojiPalette.id) return palette;
 						return {
 							...palette,
-							emojis: [...palette.emojis, customEmojiKey.value],
+							emojis: [...palette.emojis, insertionEmojiKey.value],
 						};
 					}));
 				},
@@ -202,7 +212,7 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.addToEmojiPalette,
 				icon: 'ti ti-palette',
 				action: () => {
-					addToEmojiPalette(customEmojiKey.value);
+					addToEmojiPalette(insertionEmojiKey.value);
 				},
 			});
 		}
@@ -237,7 +247,7 @@ async function edit(name: string) {
 function mute() {
 	// 確認ダイアログを開いている間に props が変わっても、ダイアログに出したものと同じ絵文字を対象にする
 	const targetEmojiCode = emojiCodeToMute.value;
-	const titleEmojiName = isLocal.value
+	const titleEmojiName = referenceTarget.value == null && isLocal.value
 		? `:${customEmojiName.value}:`
 		: targetEmojiCode;
 	os.confirm({
@@ -253,7 +263,7 @@ function mute() {
 
 function unmute() {
 	const targetEmojiCode = emojiCodeToMute.value;
-	const titleEmojiName = isLocal.value
+	const titleEmojiName = referenceTarget.value == null && isLocal.value
 		? `:${customEmojiName.value}:`
 		: targetEmojiCode;
 	os.confirm({
