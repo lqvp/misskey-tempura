@@ -27,6 +27,17 @@ const VERSIONS_KEY = 'loginRisk:ipdata:versions';
 const EMPTY_INTEL = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false };
 // node_count=0 の最小MMDB。形式検証だけ必要なテストで使う
 const MINIMAL_EMPTY_MMDB = Buffer.from('AAAAAAAAAAAAAAAAAAAAAKvN701heE1pbmQuY29t6VtiaW5hcnlfZm9ybWF0X21ham9yX3ZlcnNpb26hAltiaW5hcnlfZm9ybWF0X21pbm9yX3ZlcnNpb26gS2J1aWxkX2Vwb2NowE1kYXRhYmFzZV90eXBlRHRlc3RLZGVzY3JpcHRpb27gSmlwX3ZlcnNpb26hBElsYW5ndWFnZXMABEpub2RlX2NvdW50wEtyZWNvcmRfc2l6ZaEY', 'base64');
+const MINIMAL_EMPTY_MMDB_VARIANT = Buffer.from('AAAAAAAAAAAAAAAAAAAAAKvN701heE1pbmQuY29t6VtiaW5hcnlfZm9ybWF0X21ham9yX3ZlcnNpb26hAltiaW5hcnlfZm9ybWF0X21pbm9yX3ZlcnNpb26gS2J1aWxkX2Vwb2NowE1kYXRhYmFzZV90eXBlRXRlc3QyS2Rlc2NyaXB0aW9u4EppcF92ZXJzaW9uoQRJbGFuZ3VhZ2VzAARKbm9kZV9jb3VudMBLcmVjb3JkX3NpemWhGA==', 'base64');
+
+function mockDownloaded(body: string | Buffer, lastModified: string | null = null) {
+	const arrayBuffer = typeof body === 'string'
+		? new TextEncoder().encode(body).buffer
+		: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
+	return {
+		arrayBuffer: async () => arrayBuffer,
+		headers: { get: (name: string) => name.toLowerCase() === 'last-modified' ? lastModified : null },
+	} as any;
+}
 
 async function createService(loginRisk: Partial<Config['loginRisk']>) {
 	const app = await Test.createTestingModule({
@@ -99,6 +110,16 @@ describe('IpIntelligenceService', () => {
 
 		test('cf-ipcountry is ignored by default', () => {
 			expect(svc.lookup('203.0.113.1', { 'cf-ipcountry': 'JP' }).country).toBeNull();
+		});
+
+		test('broken mmdb record does not disable range lookups', () => {
+			svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB });
+			const reader = (svc as any).sources.get('country').data.reader;
+			vi.spyOn(reader, 'get').mockImplementation(() => { throw new Error('broken record'); });
+
+			const result = svc.lookup('171.25.193.25', {});
+			expect(result.country).toBeNull();
+			expect(result.tor).toBe(true);
 		});
 
 		test('status reports list entries', () => {
@@ -237,13 +258,12 @@ describe('IpIntelligenceService', () => {
 			http.send.mockReset();
 			http.send.mockImplementation(async (url: string) => {
 				if (url.endsWith('.sha256')) {
-					// mmdb に対しては一致しないハッシュを返す
-					return { arrayBuffer: async () => new TextEncoder().encode('0'.repeat(64) + '  file\n').buffer } as any;
+					// mmdb より古い checksum が不一致を返す
+					return mockDownloaded('0'.repeat(64) + '  file\n', 'Sat, 05 Dec 2026 03:16:19 GMT');
 				}
 				const body = bodies[url];
 				if (body == null) throw new Error('404');
-				if (typeof body === 'string') return { arrayBuffer: async () => new TextEncoder().encode(body).buffer } as any;
-				return { arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) } as any;
+				return mockDownloaded(body, 'Sun, 06 Dec 2026 02:25:17 GMT');
 			});
 		});
 
@@ -276,6 +296,44 @@ describe('IpIntelligenceService', () => {
 			expect(svc.getStatus().find(s => s.name === 'country')!.loaded).toBe(true);
 
 			expect(events.publishInternalEvent).toHaveBeenCalledWith('ipIntelligenceUpdated', {});
+		});
+
+		test('rejects mmdb when the checksum mismatch is not stale', async () => {
+			const defaultImplementation = http.send.getMockImplementation()!;
+			http.send.mockImplementation(async (url: string) => {
+				if (url.endsWith('.sha256')) {
+					return mockDownloaded('0'.repeat(64) + '  file\n', 'Sun, 06 Dec 2026 03:16:19 GMT');
+				}
+				return defaultImplementation(url);
+			});
+
+			await expect(svc.updateAll()).rejects.toThrow('failed to update ip data: country, asn');
+
+			const versions = await redis.hgetall(VERSIONS_KEY);
+			expect(versions.country).toBeUndefined();
+			expect(versions.asn).toBeUndefined();
+			expect(versions.tor).toBeDefined();
+		});
+
+		test('keeps the current mmdb when the checksum is stale', async () => {
+			svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB, asn: MINIMAL_EMPTY_MMDB });
+			const warn = vi.spyOn((svc as any).logger, 'warn');
+			const defaultImplementation = http.send.getMockImplementation()!;
+			http.send.mockImplementation(async (url: string) => {
+				if (url === 'https://github.com/sapics/ip-location-db/releases/download/latest/user-country.mmdb'
+					|| url === 'https://github.com/sapics/ip-location-db/releases/download/latest/origin-asn.mmdb') {
+					return mockDownloaded(MINIMAL_EMPTY_MMDB_VARIANT, 'Sun, 06 Dec 2026 02:25:17 GMT');
+				}
+				return defaultImplementation(url);
+			});
+
+			await expect(svc.updateAll()).resolves.toBeUndefined();
+
+			const originalSha = createHash('sha256').update(MINIMAL_EMPTY_MMDB).digest('hex');
+			const versions = await redis.hgetall(VERSIONS_KEY);
+			expect(versions.country.split('|')[0]).toBe(originalSha);
+			expect(versions.asn.split('|')[0]).toBe(originalSha);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('keeping the current data'));
 		});
 
 		test('keeps data in memory when dataDir is not writable', async () => {
