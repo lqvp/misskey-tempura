@@ -34,6 +34,7 @@ import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { createDeliveryTargetPolicy } from '@/misc/delivery-targets.js';
 import { PER_NOTE_REACTION_USER_PAIR_CACHE_MAX } from '@/const.js';
+import { isRemoteEmojiReferenceName } from '@/misc/remote-emoji-reference.js';
 import type { Config } from '@/config.js';
 import type { MiEmoji } from '@/models/Emoji.js';
 import type { IActivity } from '@/core/activitypub/type.js';
@@ -147,8 +148,15 @@ export class ReactionService {
 						hostsToSearch = [null, noteHost];
 					}
 				} else {
-					if (resolvedDeclaratedHost !== undefined) {
-						hostsToSearch = [resolvedDeclaratedHost];
+					if (resolvedDeclaratedHost === null) {
+						// 配送元が受信側サーバーの絵文字を明示して再利用した場合は、
+						// actor側cacheへフォールバックする前にローカル絵文字として集約する。
+						// ただしノート本文用の参照ショートコードは後段で元絵文字へ解決する。
+						hostsToSearch = isRemoteEmojiReferenceName(name) ? [null] : [null, noteHost, reacterHost];
+					} else if (resolvedDeclaratedHost !== undefined) {
+						// 第三者ホストの絵文字でも、配送に添付されたtagはactor側ホストの
+						// cacheとして登録されるため、宣言ホストで見つからなければactor側も見る。
+						hostsToSearch = [resolvedDeclaratedHost, reacterHost];
 					} else {
 						hostsToSearch = [reacterHost];
 					}
