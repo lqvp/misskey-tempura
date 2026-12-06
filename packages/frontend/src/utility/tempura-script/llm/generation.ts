@@ -8,6 +8,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { isLLMMediaEnabled, isServerLLMPreferred } from './preferences.js';
 import { effectiveImageInputSupport } from './model-cache.js';
+import { buildDirectLlmRequestParams } from './params.js';
 import { LLM_RETRY_POLICY_BILLABLE, computeLLMRetryDelay, requestWithRetry } from './retry.js';
 import { classifyFetchResponse, computeCurrentLLMDestination, directEndpointFromUrl } from './transport.js';
 import type { GenerateLLMOptions, LLMDestination, LLMResponse } from './types.js';
@@ -48,7 +49,7 @@ async function fileToDataUrl(url: string): Promise<string> {
  * サーバー提供の LLM API (notes/llm-gen) を呼び出す
  */
 export async function generateViaServer(
-	{ note, userContent, systemInstruction, signal, usagePurpose = 'other' }: GenerateLLMOptions,
+	{ note, files, userContent, systemInstruction, signal, usagePurpose = 'other' }: GenerateLLMOptions,
 	expectedDestinationId?: string,
 ): Promise<LLMResponse> {
 	const text = wrapUserData(userContent ?? note?.text ?? '');
@@ -58,8 +59,8 @@ export async function generateViaServer(
 	// NOTE: サーバー設定のモデル名はクライアントから取得できないため、
 	// サーバーモードでは画像対応判定によらずメディアトグルのみで判断する。
 	// モデルが画像に対応せず拒否された場合は、サーバー側がテキストだけで送り直す
-	if (note && useLLMWithMedia) {
-		for (const file of (note.files ?? [])) {
+	if (useLLMWithMedia) {
+		for (const file of (files ?? note?.files ?? [])) {
 			if (file.type.startsWith('image/') && !file.type.includes('gif')) {
 				fileUris.push(file.url);
 			}
@@ -168,7 +169,7 @@ export function verifyBeforeSend(
  *   この関数が実際に POST する URL から算出した送信先を渡す
  */
 export async function generateOpenAIDirect(
-	{ note, userContent, systemInstruction, signal, retryOnBodyFailure = false }: GenerateLLMOptions,
+	{ note, files, userContent, systemInstruction, signal, retryOnBodyFailure = false }: GenerateLLMOptions,
 	verifyBeforeAttempt: (requestDestination: LLMDestination) => void,
 ): Promise<LLMResponse> {
 	const { openaiToken, openaiBaseUrl, openaiModel } = prefer.s;
@@ -191,8 +192,8 @@ export async function generateOpenAIDirect(
 	const content: ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] = [
 		{ type: 'text', text },
 	];
-	if (note && useLLMWithMedia && effectiveImageInputSupport(model) !== 'unsupported') {
-		const mediaFiles = (note.files ?? [])
+	if (useLLMWithMedia && effectiveImageInputSupport(model) !== 'unsupported') {
+		const mediaFiles = (files ?? note?.files ?? [])
 			.filter(file => file.type.startsWith('image/') && !file.type.includes('gif'))
 			.slice(0, 4);
 		for (const file of mediaFiles) {
@@ -205,14 +206,27 @@ export async function generateOpenAIDirect(
 		}
 	}
 
+	const requestParams = buildDirectLlmRequestParams({
+		temperature: prefer.s.openaiTemperature,
+		topP: prefer.s.openaiTopP,
+		maxTokens: prefer.s.openaiMaxTokens,
+		presencePenalty: prefer.s.openaiPresencePenalty,
+		frequencyPenalty: prefer.s.openaiFrequencyPenalty,
+		seed: prefer.s.openaiSeed,
+		reasoningEffort: prefer.s.openaiReasoningEffort,
+		extraParamsJson: prefer.s.openaiExtraParams,
+	});
+	if (!requestParams.ok) {
+		throw new Error(i18n.ts._llm._error.invalidAdvancedParams);
+	}
+
 	const requestBody = {
+		...requestParams.params,
 		model,
 		messages: [
 			{ role: 'system', content: systemInstruction ?? '' },
 			{ role: 'user', content },
 		],
-		// 生成パラメータ (設定されている場合のみ送信、空欄は NaN になるため除外)
-		...(Number.isFinite(prefer.s.openaiTemperature) ? { temperature: prefer.s.openaiTemperature } : {}),
 	};
 
 	const body = JSON.stringify(requestBody);

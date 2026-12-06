@@ -564,6 +564,7 @@ export const PREF_DEF = definePreferences({
 			'hashtags',
 			'plugins',
 			'addMfmFunction',
+			'postReview',
 		],
 	},
 	noteFooterActions: {
@@ -698,6 +699,27 @@ export const PREF_DEF = definePreferences({
 	openaiTemperature: {
 		default: null as number | null,
 	},
+	openaiTopP: {
+		default: null as number | null,
+	},
+	openaiMaxTokens: {
+		default: null as number | null,
+	},
+	openaiPresencePenalty: {
+		default: null as number | null,
+	},
+	openaiFrequencyPenalty: {
+		default: null as number | null,
+	},
+	openaiSeed: {
+		default: null as number | null,
+	},
+	openaiReasoningEffort: {
+		default: null as string | null,
+	},
+	openaiExtraParams: {
+		default: null as string | null,
+	},
 	tlDigestVisibilities: {
 		default: ['public', 'home'] as ('public' | 'home' | 'public_non_ltl' | 'followers')[],
 		// フォロワー限定の送信可否はアカウントごとに判断させる
@@ -815,6 +837,10 @@ export const PREF_DEF = definePreferences({
 	},
 	enableViewedRenotes: {
 		default: false,
+	},
+	serverRecommendedPreferencesDismissedHash: {
+		serverDependent: true,
+		default: null as string | null,
 	},
 	viewedRenotes: {
 		default: [] as string[],

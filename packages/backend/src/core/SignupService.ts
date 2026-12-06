@@ -63,6 +63,7 @@ export class SignupService {
 		ignorePreservedUsernames?: boolean;
 		reason?: string | null;
 		approved?: boolean;
+		pendingApprovalRoleIds?: string[];
 	}) {
 		const { username, password, passwordHash, host } = opts;
 		let hash = passwordHash;
@@ -174,6 +175,7 @@ export class SignupService {
 				userId: account.id,
 				autoAcceptFollowed: true,
 				password: hash,
+				pendingApprovalRoleIds: opts.pendingApprovalRoleIds ?? [],
 			}));
 
 			await transactionalEntityManager.save(new MiUsedUsername({
@@ -195,7 +197,7 @@ export class SignupService {
 			];
 
 			await Promise.allSettled(userIdsToFollow.map(async userId => {
-				await this.userFollowingService.follow(account, { id: userId });
+				await this.userFollowingService.follow(account, { id: userId }, { skipRoleCheck: true });
 			}));
 		}
 		//#endregion

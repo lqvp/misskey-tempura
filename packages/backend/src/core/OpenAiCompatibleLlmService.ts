@@ -23,6 +23,37 @@ export type OpenAiCompatibleLlmConnectionResolution =
 	| { ok: true; connection: OpenAiCompatibleLlmConnection }
 	| { ok: false; errorMessage: string };
 
+export type OpenAiCompatibleLlmExtraParams = Record<string, unknown>;
+
+export type OpenAiCompatibleLlmExtraParamsParseResult =
+	| { ok: true; params: OpenAiCompatibleLlmExtraParams }
+	| { ok: false; reason: 'invalidJson' | 'notObject' | 'reservedKey' };
+
+const reservedLlmRequestParamKeys = ['model', 'messages', 'stream'] as const;
+
+/** サーバー提供 LLM の追加パラメータ JSON を検証して読み出す */
+export function parseOpenAiCompatibleLlmExtraParamsJson(json: string | null | undefined): OpenAiCompatibleLlmExtraParamsParseResult {
+	if (json == null || json.trim() === '') return { ok: true, params: {} };
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(json);
+	} catch {
+		return { ok: false, reason: 'invalidJson' };
+	}
+	if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+		return { ok: false, reason: 'notObject' };
+	}
+	if (reservedLlmRequestParamKeys.some(key => key in parsed)) {
+		return { ok: false, reason: 'reservedKey' };
+	}
+	return { ok: true, params: parsed as OpenAiCompatibleLlmExtraParams };
+}
+
+/** 送信内容や応答形式を壊すキーは、保存値が壊れていても上流へ送らない */
+export function sanitizeOpenAiCompatibleLlmParams(params: OpenAiCompatibleLlmExtraParams): OpenAiCompatibleLlmExtraParams {
+	return Object.fromEntries(Object.entries(params).filter(([key]) => !reservedLlmRequestParamKeys.includes(key as typeof reservedLlmRequestParamKeys[number])));
+}
+
 /**
  * モデルの画像入力対応判定に使うヒント。
  * プロバイダごとにモダリティ情報の格納場所が異なるため、
@@ -36,6 +67,16 @@ export interface OpenAiCompatibleLlmModelHints {
 	type?: unknown;
 	architecture?: unknown;
 	capabilities?: unknown;
+	context_window?: unknown;
+	contextWindow?: unknown;
+	max_context_length?: unknown;
+	maxContextLength?: unknown;
+	context_length?: unknown;
+	contextLength?: unknown;
+	supported_parameters?: unknown;
+	supportedParameters?: unknown;
+	parameters?: unknown;
+	isServerModel?: boolean;
 }
 
 function resolveOpenAiCompatibleBaseURL(
@@ -64,7 +105,23 @@ function pickModelHints(model: unknown): OpenAiCompatibleLlmModelHints | null {
 	const record = model as Record<string, unknown>;
 	if (typeof record.id !== 'string') return null;
 	const hints: OpenAiCompatibleLlmModelHints = { id: record.id };
-	for (const key of ['input_modalities', 'inputModalities', 'modality', 'type', 'architecture', 'capabilities'] as const) {
+	for (const key of [
+		'input_modalities',
+		'inputModalities',
+		'modality',
+		'type',
+		'architecture',
+		'capabilities',
+		'context_window',
+		'contextWindow',
+		'max_context_length',
+		'maxContextLength',
+		'context_length',
+		'contextLength',
+		'supported_parameters',
+		'supportedParameters',
+		'parameters',
+	] as const) {
 		if (key in record) {
 			(hints as unknown as Record<string, unknown>)[key] = record[key];
 		}
@@ -124,6 +181,7 @@ export class OpenAiCompatibleLlmService {
 		model: string;
 		prompt: string;
 		content: string | unknown[];
+		params?: OpenAiCompatibleLlmExtraParams;
 		timeout: number;
 		signal?: AbortSignal;
 	}): Promise<Response> {
@@ -134,6 +192,7 @@ export class OpenAiCompatibleLlmService {
 				Authorization: `Bearer ${connection.apiKey}`,
 			},
 			body: JSON.stringify({
+				...sanitizeOpenAiCompatibleLlmParams(args.params ?? {}),
 				model: args.model,
 				messages: [
 					{ role: 'system', content: args.prompt },

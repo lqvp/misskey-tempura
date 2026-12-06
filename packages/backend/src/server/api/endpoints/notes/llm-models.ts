@@ -72,6 +72,28 @@ export const meta = {
 						capabilities: {
 							optional: true, nullable: true,
 						},
+						context_window: {
+							optional: true, nullable: true,
+						},
+						contextWindow: {
+							optional: true, nullable: true,
+						},
+						max_context_length: {
+							optional: true, nullable: true,
+						},
+						maxContextLength: {
+							optional: true, nullable: true,
+						},
+						context_length: {
+							optional: true, nullable: true,
+						},
+						contextLength: {
+							optional: true, nullable: true,
+						},
+						isServerModel: {
+							type: 'boolean',
+							optional: true, nullable: false,
+						},
 					},
 				},
 			},
@@ -121,7 +143,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 
 			try {
 				const models = await this.openAiCompatibleLlmService.fetchModelHints(connection);
-				return { models };
+				const serverModel = this.serverSettings.serverOpenAIModels || 'gpt-4o-mini';
+				return {
+					models: models.map(model => ({
+						...model,
+						isServerModel: !userSpecified && model.id === serverModel,
+					})),
+				};
 			} catch (error) {
 				const errorMessage = this.openAiCompatibleLlmService.redactErrorMessage(error, connection.apiKey);
 				console.error('LLM models API error:', errorMessage);

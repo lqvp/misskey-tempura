@@ -51,6 +51,7 @@ import { MfmService } from './MfmService.js';
 import { ModerationLogService } from './ModerationLogService.js';
 import { NoteCreateService } from './NoteCreateService.js';
 import { NoteDeleteService } from './NoteDeleteService.js';
+import { NoteMakePrivateService } from './NoteMakePrivateService.js';
 import { NoteWithdrawalService } from './NoteWithdrawalService.js';
 import { NotePiningService } from './NotePiningService.js';
 import { NoteDraftService } from './NoteDraftService.js';
@@ -63,6 +64,7 @@ import { ReactionStatsCacheService } from './ReactionStatsCacheService.js';
 import { ReactionsBufferingService } from './ReactionsBufferingService.js';
 import { RelayService } from './RelayService.js';
 import { RoleService } from './RoleService.js';
+import { SignupRoleAssignmentService } from './SignupRoleAssignmentService.js';
 import { S3Service } from './S3Service.js';
 import { SignupService } from './SignupService.js';
 import { WebAuthnService } from './WebAuthnService.js';
@@ -163,6 +165,7 @@ import { ApRequestService } from './activitypub/ApRequestService.js';
 import { ApResolverService, Resolver } from './activitypub/ApResolverService.js';
 import { JsonLdService } from './activitypub/JsonLdService.js';
 import { RemoteLoggerService } from './RemoteLoggerService.js';
+import { RemoteUserFollowListService } from './RemoteUserFollowListService.js';
 import { RemoteUserResolveService } from './RemoteUserResolveService.js';
 import { WebfingerService } from './WebfingerService.js';
 import { ApImageService } from './activitypub/models/ApImageService.js';
@@ -215,6 +218,7 @@ const $MfmService: Provider = { provide: 'MfmService', useExisting: MfmService }
 const $ModerationLogService: Provider = { provide: 'ModerationLogService', useExisting: ModerationLogService };
 const $NoteCreateService: Provider = { provide: 'NoteCreateService', useExisting: NoteCreateService };
 const $NoteDeleteService: Provider = { provide: 'NoteDeleteService', useExisting: NoteDeleteService };
+const $NoteMakePrivateService: Provider = { provide: 'NoteMakePrivateService', useExisting: NoteMakePrivateService };
 const $NoteWithdrawalService: Provider = { provide: 'NoteWithdrawalService', useExisting: NoteWithdrawalService };
 const $NotePiningService: Provider = { provide: 'NotePiningService', useExisting: NotePiningService };
 const $NoteDraftService: Provider = { provide: 'NoteDraftService', useExisting: NoteDraftService };
@@ -336,6 +340,7 @@ const $ApRequestService: Provider = { provide: 'ApRequestService', useExisting: 
 const $ApResolverService: Provider = { provide: 'ApResolverService', useExisting: ApResolverService };
 const $JsonLdService: Provider = { provide: 'JsonLdService', useExisting: JsonLdService };
 const $RemoteLoggerService: Provider = { provide: 'RemoteLoggerService', useExisting: RemoteLoggerService };
+const $RemoteUserFollowListService: Provider = { provide: 'RemoteUserFollowListService', useExisting: RemoteUserFollowListService };
 const $RemoteUserResolveService: Provider = { provide: 'RemoteUserResolveService', useExisting: RemoteUserResolveService };
 const $WebfingerService: Provider = { provide: 'WebfingerService', useExisting: WebfingerService };
 const $ApImageService: Provider = { provide: 'ApImageService', useExisting: ApImageService };
@@ -387,6 +392,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
+		NoteMakePrivateService,
 		NoteWithdrawalService,
 		NotePiningService,
 		NoteDraftService,
@@ -400,6 +406,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
 		WebAuthnService,
@@ -509,6 +516,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		Resolver,
 		JsonLdService,
 		RemoteLoggerService,
+		RemoteUserFollowListService,
 		RemoteUserResolveService,
 		WebfingerService,
 		ApImageService,
@@ -557,6 +565,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ModerationLogService,
 		$NoteCreateService,
 		$NoteDeleteService,
+		$NoteMakePrivateService,
 		$NoteWithdrawalService,
 		$NotePiningService,
 		$NoteDraftService,
@@ -678,6 +687,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ApResolverService,
 		$JsonLdService,
 		$RemoteLoggerService,
+		$RemoteUserFollowListService,
 		$RemoteUserResolveService,
 		$WebfingerService,
 		$ApImageService,
@@ -727,6 +737,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
+		NoteMakePrivateService,
 		NoteWithdrawalService,
 		NotePiningService,
 		NoteDraftService,
@@ -740,6 +751,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
 		WebAuthnService,
@@ -848,6 +860,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		Resolver,
 		JsonLdService,
 		RemoteLoggerService,
+		RemoteUserFollowListService,
 		RemoteUserResolveService,
 		WebfingerService,
 		ApImageService,
@@ -896,6 +909,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ModerationLogService,
 		$NoteCreateService,
 		$NoteDeleteService,
+		$NoteMakePrivateService,
 		$NoteWithdrawalService,
 		$NotePiningService,
 		$NoteDraftService,
@@ -1012,6 +1026,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ApResolverService,
 		$JsonLdService,
 		$RemoteLoggerService,
+		$RemoteUserFollowListService,
 		$RemoteUserResolveService,
 		$WebfingerService,
 		$ApImageService,

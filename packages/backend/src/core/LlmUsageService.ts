@@ -12,7 +12,7 @@ import type { LlmUsageDailyRepository } from '@/models/_.js';
 import { MiLlmUsageDaily } from '@/models/LlmUsageDaily.js';
 import { MiMeta } from '@/models/Meta.js';
 
-export const llmUsagePurposes = ['note-summary', 'profile-summary', 'text-transform', 'tl-digest', 'other'] as const;
+export const llmUsagePurposes = ['note-summary', 'profile-summary', 'text-transform', 'tl-digest', 'post-review', 'notification-digest', 'other'] as const;
 export type LlmUsagePurpose = typeof llmUsagePurposes[number];
 
 export const llmUsageMetricKeys = ['input', 'output', 'thinking', 'cached', 'total'] as const;

@@ -105,6 +105,42 @@ describe('notes/llm-gen upstream timeout', () => {
 		]);
 	});
 
+	test('passes configured generation params for server-provided connections', async () => {
+		sendMock.mockResolvedValueOnce(okResponse());
+		await exec(makeEndpoint({
+			serverOpenAITemperature: 0.2,
+			serverOpenAIMaxTokens: 512,
+			serverOpenAITopP: 0.8,
+			serverOpenAIReasoningEffort: 'high',
+			serverOpenAIExtraParams: '{"temperature":0.7,"response_format":{"type":"json_object"}}',
+		} as Partial<MiMeta>), { text: 'hello' });
+
+		const body = JSON.parse(sendMock.mock.calls[0][1].body);
+		expect(body).toMatchObject({
+			temperature: 0.7,
+			max_tokens: 512,
+			top_p: 0.8,
+			reasoning_effort: 'high',
+			response_format: { type: 'json_object' },
+		});
+	});
+
+	test('does not pass server generation params to user-specified connections', async () => {
+		sendMock.mockResolvedValueOnce(okResponse());
+		await exec(makeEndpoint({
+			serverOpenAITemperature: 0.2,
+			serverOpenAIExtraParams: '{"response_format":{"type":"json_object"}}',
+		} as Partial<MiMeta>), {
+			text: 'hello',
+			baseUrl: 'https://user-llm.example.com/v1',
+			apiKey: 'user-key',
+		});
+
+		const body = JSON.parse(sendMock.mock.calls[0][1].body);
+		expect(body).not.toHaveProperty('temperature');
+		expect(body).not.toHaveProperty('response_format');
+	});
+
 	test('does not resend when there are no images', async () => {
 		sendMock.mockResolvedValueOnce(errorResponse(400));
 		const error = await captureError(exec(makeEndpoint(), { text: 'hello' }));

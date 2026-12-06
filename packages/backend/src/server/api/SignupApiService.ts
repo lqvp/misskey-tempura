@@ -27,6 +27,7 @@ type SignupRequestBody = {
 	'g-recaptcha-response'?: string;
 	'turnstile-response'?: string;
 	'm-captcha-response'?: string;
+	'cap-response'?: string;
 	'testcaptcha-response'?: string;
 };
 
@@ -132,6 +133,12 @@ export class SignupApiService {
 
 		if (this.meta.enableTurnstile && this.meta.turnstileSecretKey) {
 			await this.captchaService.verifyTurnstile(this.meta.turnstileSecretKey, body['turnstile-response']).catch(err => {
+				throw new FastifyReplyError(400, err);
+			});
+		}
+
+		if (this.meta.enableCap && this.meta.capSecretKey && this.meta.capSiteKey && this.meta.capInstanceUrl) {
+			await this.captchaService.verifyCap(this.meta.capSecretKey, this.meta.capSiteKey, this.meta.capInstanceUrl, body['cap-response']).catch(err => {
 				throw new FastifyReplyError(400, err);
 			});
 		}

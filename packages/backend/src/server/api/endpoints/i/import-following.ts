@@ -15,7 +15,7 @@ import { ApiError } from '../../error.js';
 export const meta = {
 	secure: true,
 	requireCredential: true,
-	requiredRolePolicy: 'canImportFollowing',
+	requiredRolePolicy: ['canImportFollowing', 'canFollow'],
 	prohibitMoved: true,
 	limit: {
 		duration: ms('1hour'),

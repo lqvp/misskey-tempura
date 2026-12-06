@@ -34,6 +34,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<i class="ti ti-confetti" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
 							<div style="font-size: 120%;">{{ i18n.ts._initialTutorial._landing.title }}</div>
 							<div>{{ i18n.ts._initialTutorial._landing.description }}</div>
+							<div class="_panel _gaps_s" style="padding: 16px; text-align: left;">
+								<div style="font-weight: bold; text-align: center;">{{ i18n.ts._serverRecommendedPreferences.featureIntroTitle }}</div>
+								<div>{{ i18n.ts._serverRecommendedPreferences.featureIntroDescription }}</div>
+								<div>
+									<div><i class="ti ti-sparkles"></i> <b>{{ i18n.ts._serverRecommendedPreferences.featureLlmTitle }}</b></div>
+									<div style="font-size: 90%; opacity: 0.8;">{{ i18n.ts._serverRecommendedPreferences.featureLlmDescription }}</div>
+								</div>
+								<div>
+									<div><i class="ti ti-layout-columns"></i> <b>{{ i18n.ts._serverRecommendedPreferences.featureTimelineTitle }}</b></div>
+									<div style="font-size: 90%; opacity: 0.8;">{{ i18n.ts._serverRecommendedPreferences.featureTimelineDescription }}</div>
+								</div>
+								<div>
+									<div><i class="ti ti-wave-sine"></i> <b>{{ i18n.ts._serverRecommendedPreferences.featureNotificationTitle }}</b></div>
+									<div style="font-size: 90%; opacity: 0.8;">{{ i18n.ts._serverRecommendedPreferences.featureNotificationDescription }}</div>
+								</div>
+							</div>
 							<MkButton primary rounded gradate style="margin: 16px auto 0 auto;" @click="page++">{{ i18n.ts._initialTutorial.launchTutorial }} <i class="ti ti-arrow-right"></i></MkButton>
 							<MkButton style="margin: 0 auto;" transparent rounded @click="close(true)">{{ i18n.ts.close }}</MkButton>
 						</div>

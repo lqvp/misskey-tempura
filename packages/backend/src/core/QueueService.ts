@@ -666,12 +666,19 @@ export class QueueService {
 	}
 
 	@bindThis
-	public createMakePrivateManyJob(user: ThinUser, sinceDate: number, untilDate: number) {
+	public createMakePrivateManyJob(user: ThinUser, data: { sinceDate: number; untilDate: number; targetNoteIds: string[]; cooldownToken: string }) {
 		return this.dbQueue.add('makePrivateMany', {
 			user: { id: user.id },
-			sinceDate,
-			untilDate,
+			sinceDate: data.sinceDate,
+			untilDate: data.untilDate,
+			targetNoteIds: data.targetNoteIds,
+			cooldownToken: data.cooldownToken,
 		}, {
+			attempts: 2,
+			backoff: {
+				type: 'fixed',
+				delay: 5 * 60 * 1000,
+			},
 			removeOnComplete: {
 				age: 3600 * 24 * 7, // keep up to 7 days
 				count: 30,
@@ -684,7 +691,7 @@ export class QueueService {
 	}
 
 	@bindThis
-	public createFollowJob(followings: { from: ThinUser, to: ThinUser, requestId?: string, silent?: boolean, withReplies?: boolean }[]) {
+	public createFollowJob(followings: { from: ThinUser, to: ThinUser, requestId?: string, silent?: boolean, withReplies?: boolean, skipRoleCheck?: boolean }[]) {
 		const jobs = followings.map(rel => this.generateRelationshipJobData('follow', rel));
 		return this.relationshipQueue.addBulk(jobs);
 	}
@@ -727,6 +734,7 @@ export class QueueService {
 				silent: data.silent,
 				requestId: data.requestId,
 				withReplies: data.withReplies,
+				skipRoleCheck: data.skipRoleCheck,
 			},
 			opts: {
 				removeOnComplete: {

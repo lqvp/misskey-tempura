@@ -12,6 +12,11 @@ const anonymousAccessFlagColumn = (): PropertyDecorator => Column('boolean', {
 	default: anonymousAccessSettingsRegistry.defaultValue,
 });
 
+export type RecommendedClientPreference = {
+	key: string;
+	value: string | number | boolean | null;
+};
+
 @Entity('meta')
 export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@PrimaryColumn({
@@ -267,6 +272,29 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		nullable: true,
 	})
 	public turnstileSecretKey: string | null;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public enableCap: boolean;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capSiteKey: string | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capSecretKey: string | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capInstanceUrl: string | null;
 
 	@Column('boolean', {
 		default: false,
@@ -761,6 +789,11 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		showActivitiesForVisitor: boolean;
 	};
 
+	@Column('jsonb', {
+		default: [],
+	})
+	public recommendedClientPreferences: RecommendedClientPreference[];
+
 	// Contact Form Settings
 
 	// tempura: フォーク独自の設定
@@ -1114,6 +1147,16 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	public fixedInviteCode: string | null;
 
 	/**
+	 * 固定招待コードで登録したユーザーに自動付与するロールのID一覧。
+	 */
+	@Column('varchar', {
+		length: 128,
+		array: true,
+		default: '{}',
+	})
+	public fixedInviteCodeRoleIds: string[];
+
+	/**
 	 * 登録用の合言葉。利用規約等を読んだかどうかを確認する用途の
 	 * 固定パスフレーズ。NULL のときは無効。
 	 * 比較は normalizeSignupPassphrase() による正規化付き。
@@ -1238,6 +1281,33 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		nullable: false,
 	})
 	public serverOpenAIModels: string;
+
+	@Column('double precision', {
+		nullable: true,
+	})
+	public serverOpenAITemperature: number | null;
+
+	@Column('integer', {
+		nullable: true,
+	})
+	public serverOpenAIMaxTokens: number | null;
+
+	@Column('double precision', {
+		nullable: true,
+	})
+	public serverOpenAITopP: number | null;
+
+	@Column('varchar', {
+		length: 64,
+		nullable: true,
+	})
+	public serverOpenAIReasoningEffort: string | null;
+
+	@Column('varchar', {
+		length: 8192,
+		nullable: true,
+	})
+	public serverOpenAIExtraParams: string | null;
 
 	@Column('varchar', {
 		length: 1024,

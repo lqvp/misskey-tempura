@@ -135,10 +135,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<dt class="name"><i class="ti ti-cake ti-fw"></i> {{ i18n.ts.birthday }}</dt>
 									<dd class="value">{{ user.birthday.replace('-', '/').replace('-', '/') }} ({{ i18n.tsx.yearsOld({ age }) }})</dd>
 								</dl>
-								<dl class="field">
+								<dl v-if="user.host == null" class="field">
 									<dt class="name"><i class="ti ti-calendar ti-fw"></i> {{ i18n.ts.registeredDate }}</dt>
 									<dd class="value">{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt"/>)</dd>
 								</dl>
+								<template v-else>
+									<dl v-if="user.registeredAt" class="field">
+										<dt class="name"><i class="ti ti-calendar ti-fw"></i> {{ i18n.ts.registeredDate }}</dt>
+										<dd class="value">{{ dateString(user.registeredAt) }} (<MkTime :time="user.registeredAt"/>)</dd>
+									</dl>
+									<dl class="field">
+										<dt class="name"><i class="ti ti-calendar ti-fw"></i> {{ i18n.ts.observedDate }}</dt>
+										<dd class="value">{{ dateString(user.createdAt) }} (<MkTime :time="user.createdAt"/>)</dd>
+									</dl>
+								</template>
 							</div>
 							<div v-if="user.fields.length > 0" class="fields">
 								<dl v-for="(field, i) in user.fields" :key="i" class="field">

@@ -12,6 +12,8 @@ import { store } from '@/store.js';
 import { getLLMProfilePrompt, getLLMSystemPrompt } from '@/utility/tempura-script/llm/preferences.js';
 import { displayLlmError } from '@/utils/errorHandler.js';
 import { i18n } from '@/i18n.js';
+import { resolveCurrentInputCharBudget } from '@/utility/tempura-script/llm/model-cache.js';
+import { buildProfileSummaryUserContent } from '@/utility/tempura-script/profile-summary-input.js';
 
 /**
  * ノートの基本構造を定義するインターフェース
@@ -134,12 +136,12 @@ export async function summarizeUserProfile(userId: string, notesLimit?: number, 
 			getLLMSystemPrompt() ?? '',
 		].join('\n');
 
-		const userContent =
-			'プロフィール情報:\n' +
-			`名前: ${name}\n` +
-			`場所: ${location}\n` +
-			`自己紹介: ${description}\n\n` +
-			'投稿:\n' + notesTexts.join('\n');
+		const inputCharBudget = await resolveCurrentInputCharBudget();
+		const { userContent } = buildProfileSummaryUserContent({
+			name: name ?? null,
+			location: location ?? null,
+			description: description ?? null,
+		}, notesTexts, inputCharBudget);
 
 		const summaryResult = await generateLLMResponse({
 			usagePurpose: 'profile-summary',

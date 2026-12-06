@@ -27,7 +27,20 @@ export interface LLMModelInfo {
 	imageInput: 'supported' | 'unsupported' | 'unknown';
 	/** 判定根拠 ('field' = モダリティ情報、'name' = モデル名推測) */
 	detectedBy?: 'field' | 'name';
+	/** /models が返すコンテキスト長 (トークン数)。不明なら undefined */
+	contextWindow?: number;
+	/** reasoning/effort 系パラメータ対応のヒント。不明なら unknown */
+	reasoningSupport?: 'supported' | 'unsupported' | 'unknown';
+	/** サーバー提供モードでサーバー設定のモデルなら true */
+	isServerModel?: boolean;
 }
+
+/** コンテキスト長が不明なモデルに使う保守的な入力文字数予算 */
+export const FALLBACK_LLM_INPUT_CHAR_BUDGET = 96_000;
+/** notes/llm-gen の text 上限 (131072) を超えないよう残すサーバー提供モードの上限 */
+export const MAX_LLM_INPUT_CHAR_BUDGET = 128_000;
+/** ユーザー自身のキーで呼ぶ直指定モードの上限。1M context モデルでは約 73% まで使う */
+export const MAX_DIRECT_LLM_INPUT_CHAR_BUDGET = 768_000;
 
 /**
  * 画像入力対応の判定パイプライン (三値)
@@ -103,12 +116,80 @@ export function detectImageInputSupport(model: { id?: string; [key: string]: unk
 	return 'unknown';
 }
 
+/**
+ * reasoning/effort 系パラメータ対応のヒントを読む。
+ *
+ * OpenAI 互換 API には対応パラメータを返す標準がないため、明示的な
+ * `capabilities.reasoning` や `supported_parameters` の記載がある場合だけ
+ * supported/unsupported にし、それ以外は unknown にする。
+ */
+export function detectReasoningSupport(model: { id?: string; [key: string]: unknown }): 'supported' | 'unsupported' | 'unknown' {
+	const record = model as Record<string, unknown>;
+	const caps = record['capabilities'];
+	if (Array.isArray(caps)) {
+		if (caps.includes('reasoning')) return 'supported';
+	}
+	if (caps != null && typeof caps === 'object') {
+		const reasoning = (caps as Record<string, unknown>)['reasoning'];
+		if (typeof reasoning === 'boolean') return reasoning ? 'supported' : 'unsupported';
+	}
+
+	for (const key of ['supported_parameters', 'supportedParameters', 'parameters'] as const) {
+		const value = record[key];
+		if (!Array.isArray(value)) continue;
+		if (value.some(item => typeof item === 'string' && (item === 'reasoning' || item === 'reasoning_effort'))) {
+			return 'supported';
+		}
+	}
+	return 'unknown';
+}
+
+function numericContextWindow(value: unknown): number | undefined {
+	if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.floor(value);
+	if (typeof value === 'string' && value.trim() !== '') {
+		const parsed = Number(value);
+		if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);
+	}
+	return undefined;
+}
+
+/** プロバイダごとに異なるコンテキスト長フィールドを読む */
+export function detectContextWindow(model: { id?: string; [key: string]: unknown }): number | undefined {
+	const record = model as Record<string, unknown>;
+	for (const key of ['context_window', 'contextWindow', 'max_context_length', 'maxContextLength', 'context_length', 'contextLength']) {
+		const value = numericContextWindow(record[key]);
+		if (value != null) return value;
+	}
+	return undefined;
+}
+
+/**
+ * コンテキスト長 (トークン) から、1 回のユーザーコンテンツに使う文字数予算を計算する。
+ *
+ * 日本語では 1 トークンあたりの文字数が小さいため、文字数へ変換せず
+ * 「コンテキストの 75% をそのまま文字数の上限」とする保守的な換算にしている。
+ * 応答・システムプロンプト・JSON 制御文の余白を残すため 100% は使わない。
+ */
+export function inputCharBudgetFromContextWindow(contextWindow: number | undefined, maxBudget = MAX_LLM_INPUT_CHAR_BUDGET): number {
+	if (contextWindow == null) return FALLBACK_LLM_INPUT_CHAR_BUDGET;
+	return Math.min(maxBudget, Math.floor(contextWindow * 0.75));
+}
+
 export function toModelInfos(data: unknown[] | undefined): LLMModelInfo[] {
 	return (data ?? [])
 		.filter((m): m is { id?: string; [key: string]: unknown } => m != null && typeof m === 'object' && typeof (m as Record<string, unknown>)['id'] === 'string')
 		.map((m) => {
 			const result = detectImageInputSupport(m);
-			return { id: m.id as string, imageInput: result, detectedBy: includesVisionHint(m) ? 'field' : 'name' };
+			const contextWindow = detectContextWindow(m);
+			const reasoningSupport = detectReasoningSupport(m);
+			return {
+				id: m.id as string,
+				imageInput: result,
+				detectedBy: includesVisionHint(m) ? 'field' : 'name',
+				...(reasoningSupport !== 'unknown' ? { reasoningSupport } : {}),
+				...(contextWindow != null ? { contextWindow } : {}),
+				...(m['isServerModel'] === true ? { isServerModel: true as const } : {}),
+			};
 		});
 }
 
@@ -277,6 +358,44 @@ export async function fetchAvailableModels(): Promise<LLMModelInfo[]> {
 		dropModelInfos(modelListFetch);
 		return [];
 	}
+}
+
+/**
+ * 現在の接続先・選択モデルから、1 回のユーザーコンテンツに使う文字数予算を返す。
+ *
+ * サーバー提供モードでは notes/llm-models が isServerModel を返す。未取得や判別失敗時は
+ * コンテキスト長不明として保守的な既定値へ倒す (送信自体は行わず、予算計算だけの helper)。
+ */
+export async function resolveCurrentInputCharBudget(): Promise<number> {
+	let infos = cachedModelInfosForCurrentEndpoint();
+	if (infos.length === 0) {
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const endpointBeforeFetch = currentModelListEndpoint();
+			const useServerApiBeforeFetch = isServerLLMPreferred();
+			const fetched = await fetchAvailableModels();
+
+			if (endpointBeforeFetch === currentModelListEndpoint() && useServerApiBeforeFetch === isServerLLMPreferred()) {
+				infos = fetched;
+				break;
+			}
+
+			// 取得中に接続先が変わった場合、古い接続先のコンテキスト長で予算を決めない。
+			// 既に新しい接続先の一覧があればそれを使い、なければ現在の接続先で取り直す。
+			infos = cachedModelInfosForCurrentEndpoint();
+			if (infos.length > 0) break;
+			if (attempt === 2) throw new Error('LLM endpoint changed while fetching models');
+		}
+	}
+
+	const useServerApi = isServerLLMPreferred();
+	const selected = useServerApi
+		? infos.find((model) => model.isServerModel === true)
+		: infos.find((model) => model.id === (prefer.s.openaiModel?.trim() || 'gpt-4o-mini'));
+
+	return inputCharBudgetFromContextWindow(
+		selected?.contextWindow,
+		useServerApi ? MAX_LLM_INPUT_CHAR_BUDGET : MAX_DIRECT_LLM_INPUT_CHAR_BUDGET,
+	);
 }
 
 /**

@@ -288,6 +288,7 @@ export function userDetailed(id = 'someuserid', username = 'miskist', host: enti
 		bannerUrl: 'https://github.com/misskey-dev/misskey/blob/master/packages/frontend/assets/fedi.jpg?raw=true',
 		birthday: '2014-06-20',
 		createdAt: '2016-12-28T22:49:51.000Z',
+		registeredAt: '2014-06-20T00:00:00.000Z',
 		description: 'I am a cool user!',
 		listenbrainz: null,
 		followingVisibility: 'public',

@@ -41,6 +41,7 @@ export type RelationshipJobData = {
 	silent?: boolean;
 	requestId?: string;
 	withReplies?: boolean;
+	skipRoleCheck?: boolean;
 };
 
 export type DbJobData<T extends keyof DbJobMap> = DbJobMap[T];
@@ -95,6 +96,8 @@ export type DbUserMakePrivateManyJobData = {
 	user: ThinUser;
 	sinceDate: number;
 	untilDate: number;
+	targetNoteIds?: string[];
+	cooldownToken?: string;
 };
 
 export type DbUserImportJobData = {

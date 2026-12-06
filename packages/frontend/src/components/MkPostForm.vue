@@ -65,6 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkInfo v-if="!store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
 		<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
 	</MkInfo>
+	<MkInfo v-if="!canCreateNote" warn>{{ i18n.ts.noteCreationNotAllowed }}</MkInfo>
 	<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
 		<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
 			<template #x>
@@ -160,6 +161,8 @@ import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
 import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
 import { transformTextWithLLM } from '@/utility/tempura-script/text-transformations.js';
+import { hasPostReviewableContent, reviewPostDraft } from '@/utility/tempura-script/post-review.js';
+import { displayLlmError } from '@/utils/errorHandler.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
@@ -333,7 +336,14 @@ const cwTextLength = computed((): number => {
 
 const maxCwTextLength = 100;
 
-const canPost = computed((): boolean => {
+const postAccount = ref<Misskey.entities.MeDetailed | null>(null);
+
+const canCreateNote = computed((): boolean => {
+	const postingUser = postAccount.value ?? $i;
+	return (postingUser.isAdmin ?? false) || postingUser.policies.canCreateNote;
+});
+
+const hasPostableContent = computed((): boolean => {
 	return !props.mock && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
 		isScheduledNoteDeleteValid.value &&
 		(
@@ -353,9 +363,13 @@ const canPost = computed((): boolean => {
 		(!poll.value || poll.value.choices.length >= 2);
 });
 
+const canPost = computed((): boolean => {
+	return canCreateNote.value && hasPostableContent.value;
+});
+
 // cannot save pure renote as draft
 const canSaveAsServerDraft = computed((): boolean => {
-	return canPost.value && (textLength.value > 0 || files.value.length > 0 || poll.value != null);
+	return hasPostableContent.value && (textLength.value > 0 || files.value.length > 0 || poll.value != null);
 });
 
 const withHashtags = store.model('postFormWithHashtags');
@@ -407,11 +421,78 @@ const bottomItemActionDef: PostFormFooterActionRegistry = reactive({
 			});
 		},
 	},
+	postReview: {
+		hide: computed(() => !($i.policies.canUseGeminiLLMAPI || openaiToken.value)),
+		action: reviewDraftWithLLM,
+	},
 	deliveryTargets: {
 		active: deliveryTargets,
 		action: openDeliveryTargetsDialog,
 	},
 });
+
+async function reviewDraftWithLLM() {
+	if (uploader.items.value.some(x => x.uploaded == null)) {
+		await uploadFiles();
+
+		// アップロード失敗したものがあるとレビュー対象から漏れるため中止
+		if (uploader.items.value.some(x => x.uploaded == null)) {
+			return;
+		}
+	}
+
+	if (!hasPostReviewableContent({
+		text: text.value,
+		cw: useCw.value ? cw.value : null,
+		files: files.value,
+	})) {
+		os.alert({ type: 'error', text: i18n.ts._llm._error.noteMissing });
+		return;
+	}
+
+	const waitingState: { done?: ReturnType<typeof os.waiting> } = {};
+	let review: Awaited<ReturnType<typeof reviewPostDraft>>;
+	try {
+		review = await reviewPostDraft({
+			text: text.value,
+			cw: useCw.value ? cw.value : null,
+			files: files.value,
+			beforeSend: (_destination, sending) => {
+				if (sending) waitingState.done ??= os.waiting();
+			},
+		});
+	} catch (error) {
+		waitingState.done?.();
+		displayLlmError(error as Error, i18n.ts._llm._error.postReview);
+		return;
+	}
+
+	waitingState.done?.({ success: true });
+	// 読込失敗は popupAsyncWithDialog が通知するため、ここでは重複表示しない
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
+		review,
+		files: files.value,
+	}, {
+		applyCw: (value: string) => {
+			useCw.value = true;
+			cw.value = value;
+		},
+		applyAlt: (fileIndex: number, value: string) => {
+			const file = files.value[fileIndex - 1];
+			if (file == null) return;
+			misskeyApi('drive/files/update', {
+				fileId: file.id,
+				comment: value,
+			}).then(() => {
+				file.comment = value;
+				os.toast(i18n.ts._llm.altTextApplied);
+			}).catch(() => {
+				os.alert({ type: 'error', text: i18n.ts._llm.altTextApplyFailed });
+			});
+		},
+		closed: () => dispose(),
+	}).catch(() => ({ dispose: () => {} }));
+}
 
 watch(text, () => {
 	checkMissingMention();
@@ -1027,6 +1108,7 @@ function deleteDraft() {
 
 async function saveServerDraft(options: {
 	isActuallyScheduled?: boolean;
+	token?: string;
 } = {}) {
 	return await os.apiWithDialog(serverDraftId.value == null ? 'notes/drafts/create' : 'notes/drafts/update', {
 		...(serverDraftId.value == null ? {} : { draftId: serverDraftId.value }),
@@ -1044,7 +1126,7 @@ async function saveServerDraft(options: {
 		reactionAcceptance: reactionAcceptance.value,
 		scheduledAt: scheduledAt.value,
 		isActuallyScheduled: options.isActuallyScheduled ?? false,
-	});
+	}, options.token);
 }
 
 function isAnnoying(text: string): boolean {
@@ -1062,6 +1144,22 @@ async function uploadFiles() {
 		files.value.push(uploadedItem.uploaded!);
 		uploader.removeItem(uploadedItem);
 	}
+}
+
+async function getPostAccountToken(): Promise<string | undefined | null> {
+	if (!postAccount.value) return undefined;
+
+	const storedAccounts = await getAccounts();
+	const storedAccount = storedAccounts.find(x => x.id === postAccount.value?.id);
+	if (storedAccount && storedAccount.token != null) {
+		return storedAccount.token;
+	}
+
+	await os.alert({
+		type: 'error',
+		text: 'cannot find the token of the selected account.',
+	});
+	return null;
 }
 
 async function post(ev?: PointerEvent) {
@@ -1088,8 +1186,9 @@ async function post(ev?: PointerEvent) {
 			}
 		}
 
-		await postAsScheduled();
-		clear();
+		if (await postAsScheduled()) {
+			clear();
+		}
 		return;
 	}
 
@@ -1174,21 +1273,8 @@ async function post(ev?: PointerEvent) {
 		}
 	}
 
-	let token: string | undefined = undefined;
-
-	if (postAccount.value) {
-		const storedAccounts = await getAccounts();
-		const storedAccount = storedAccounts.find(x => x.id === postAccount.value?.id);
-		if (storedAccount && storedAccount.token != null) {
-			token = storedAccount.token;
-		} else {
-			await os.alert({
-				type: 'error',
-				text: 'cannot find the token of the selected account.',
-			});
-			return;
-		}
-	}
+	const token = await getPostAccountToken();
+	if (token === null) return;
 
 	posting.value = true;
 	misskeyApi('notes/create', postData, token).then((res) => {
@@ -1269,12 +1355,17 @@ async function post(ev?: PointerEvent) {
 	emit('posting');
 }
 
-async function postAsScheduled() {
-	if (props.mock) return;
+async function postAsScheduled(): Promise<boolean> {
+	if (props.mock) return true;
+
+	const token = await getPostAccountToken();
+	if (token === null) return false;
 
 	await saveServerDraft({
 		isActuallyScheduled: true,
+		token,
 	});
+	return true;
 }
 
 function cancel() {
@@ -1366,8 +1457,6 @@ function showActions(ev: MouseEvent) {
 	})), ev.currentTarget ?? ev.target);
 }
 
-const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
-
 async function openAccountMenu(ev: PointerEvent) {
 	if (props.mock) return;
 
@@ -1424,10 +1513,10 @@ async function openAccountMenu(ev: PointerEvent) {
 		withExtraOperation: false,
 		includeCurrentAccount: true,
 		active: postAccount.value != null ? postAccount.value.id : $i.id,
-		onChoose: (account) => {
+		onChoose: (account, isRefresh = false) => {
 			if (account.id === $i.id) {
-				postAccount.value = null;
-			} else {
+				if (!isRefresh) postAccount.value = null;
+			} else if (!isRefresh || postAccount.value?.id === account.id) {
 				postAccount.value = account;
 			}
 		},

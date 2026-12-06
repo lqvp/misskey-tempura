@@ -246,7 +246,7 @@ export async function getAccountMenu(opts: {
 	includeCurrentAccount?: boolean;
 	withExtraOperation: boolean;
 	active?: Misskey.entities.User['id'];
-	onChoose?: (account: Misskey.entities.MeDetailed) => void;
+	onChoose?: (account: Misskey.entities.MeDetailed, isRefresh?: boolean) => void;
 }) {
 	if ($i == null) throw new Error('No current account');
 	const me = $i;
@@ -261,7 +261,13 @@ export async function getAccountMenu(opts: {
 				active: opts.active != null ? opts.active === id : false,
 				action: async () => {
 					if (callback) {
-						callback(account);
+						callback(account, false);
+						if (token != null) {
+							fetchAccount(token, id).then(freshAccount => {
+								store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + id]: freshAccount });
+								callback(freshAccount, true);
+							}).catch(() => {});
+						}
 					} else {
 						switchAccount(host, id);
 					}

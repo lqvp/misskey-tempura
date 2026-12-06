@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.llmConnection }}</SearchLabel></template>
 					<div class="_gaps_m">
 						<SearchMarker :keywords="['llm', 'openai', 'api', 'server']">
-							<MkPreferenceContainer v-if="instance?.serverOpenAIEnabled && $i?.policies.canUseGeminiLLMAPI" k="useGeminiLLMAPI">
+							<MkPreferenceContainer v-if="instance?.serverOpenAIEnabled && ($i?.policies.canUseGeminiLLMAPI || useServerLLMAPI)" k="useGeminiLLMAPI">
 								<MkSwitch v-model="useServerLLMAPI">
 									<SearchLabel>{{ i18n.ts._llm.useGeminiLLMAPI }}</SearchLabel>
 									<template #caption>{{ i18n.ts._llm.useGeminiLLMAPIDescription }}</template>
@@ -66,11 +66,69 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'openai', 'temperature', 'sampling']">
 							<MkPreferenceContainer k="openaiTemperature">
-								<MkInput v-model="openaiTemperature" type="number" style="margin: 0;" :disabled="useServerLLMAPI">
+								<MkInput v-model="openaiTemperature" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
 									<template #label><SearchLabel>{{ i18n.ts._llm.openaiTemperatureLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.openaiTemperatureCaption }}</template>
 								</MkInput>
 							</MkPreferenceContainer>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['llm', 'openai', 'advanced', 'parameters', 'max tokens', 'top p']">
+							<div class="_gaps_m">
+								<div><SearchLabel>{{ i18n.ts._llm.openaiAdvancedParamsLabel }}</SearchLabel></div>
+								<div class="_formCaption">{{ i18n.ts._llm.openaiAdvancedParamsCaption }}</div>
+
+								<MkPreferenceContainer k="openaiMaxTokens">
+									<MkInput v-model="openaiMaxTokens" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
+										<template #label><SearchLabel>{{ i18n.ts._llm.openaiMaxTokensLabel }}</SearchLabel></template>
+										<template #caption>{{ i18n.ts._llm.openaiMaxTokensCaption }}</template>
+									</MkInput>
+								</MkPreferenceContainer>
+
+								<MkPreferenceContainer k="openaiTopP">
+									<MkInput v-model="openaiTopP" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
+										<template #label><SearchLabel>{{ i18n.ts._llm.openaiTopPLabel }}</SearchLabel></template>
+										<template #caption>{{ i18n.ts._llm.openaiTopPCaption }}</template>
+									</MkInput>
+								</MkPreferenceContainer>
+
+								<MkPreferenceContainer k="openaiPresencePenalty">
+									<MkInput v-model="openaiPresencePenalty" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
+										<template #label><SearchLabel>{{ i18n.ts._llm.openaiPresencePenaltyLabel }}</SearchLabel></template>
+									</MkInput>
+								</MkPreferenceContainer>
+
+								<MkPreferenceContainer k="openaiFrequencyPenalty">
+									<MkInput v-model="openaiFrequencyPenalty" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
+										<template #label><SearchLabel>{{ i18n.ts._llm.openaiFrequencyPenaltyLabel }}</SearchLabel></template>
+									</MkInput>
+								</MkPreferenceContainer>
+
+								<MkPreferenceContainer k="openaiSeed">
+									<MkInput v-model="openaiSeed" type="number" nullableNumber style="margin: 0;" :disabled="useServerLLMAPI">
+										<template #label><SearchLabel>{{ i18n.ts._llm.openaiSeedLabel }}</SearchLabel></template>
+										<template #caption>{{ i18n.ts._llm.openaiSeedCaption }}</template>
+									</MkInput>
+								</MkPreferenceContainer>
+
+								<MkPreferenceContainer k="openaiReasoningEffort">
+									<MkInput v-model="openaiReasoningEffort" type="text" style="margin: 0;" :disabled="useServerLLMAPI">
+										<template #label><SearchLabel>{{ i18n.ts._llm.openaiReasoningEffortLabel }}</SearchLabel></template>
+										<template #caption>
+											<span v-if="selectedModelInfo?.reasoningSupport === 'supported'">{{ i18n.ts._llm.modelReasoningSupported }}</span>
+											<span v-else-if="selectedModelInfo?.reasoningSupport === 'unsupported'" style="color: var(--MI_THEME-warn);">{{ i18n.ts._llm.modelReasoningUnsupported }}</span>
+											<span v-else>{{ i18n.ts._llm.openaiReasoningEffortCaption }}</span>
+										</template>
+									</MkInput>
+								</MkPreferenceContainer>
+
+								<MkPreferenceContainer k="openaiExtraParams">
+									<MkTextarea v-model="openaiExtraParams" code tall :disabled="useServerLLMAPI" placeholder='{"response_format":{"type":"json_object"}}'>
+										<template #label><SearchLabel>{{ i18n.ts._llm.openaiExtraParamsLabel }}</SearchLabel></template>
+										<template #caption>{{ i18n.ts._llm.openaiExtraParamsCaption }}</template>
+									</MkTextarea>
+								</MkPreferenceContainer>
+							</div>
 						</SearchMarker>
 
 						<SearchMarker :keywords="['llm', 'openai', 'media', 'images', 'photos']">
@@ -294,6 +352,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import MkInput from '@/components/MkInput.vue';
+import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -331,6 +390,13 @@ const useServerLLMAPI = prefer.model('useGeminiLLMAPI');
 const useLLMWithMedia = prefer.model('useGeminiWithMedia');
 const openaiForceImageInput = prefer.model('openaiForceImageInput');
 const openaiTemperature = prefer.model('openaiTemperature');
+const openaiTopP = prefer.model('openaiTopP');
+const openaiMaxTokens = prefer.model('openaiMaxTokens');
+const openaiPresencePenalty = prefer.model('openaiPresencePenalty');
+const openaiFrequencyPenalty = prefer.model('openaiFrequencyPenalty');
+const openaiSeed = prefer.model('openaiSeed');
+const openaiReasoningEffort = prefer.model('openaiReasoningEffort');
+const openaiExtraParams = prefer.model('openaiExtraParams');
 const openaiToken = prefer.model('openaiToken');
 const openaiBaseUrl = prefer.model('openaiBaseUrl');
 const openaiModel = prefer.model('openaiModel');

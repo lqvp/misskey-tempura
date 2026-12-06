@@ -43,6 +43,10 @@ export class CommandService {
 			enableTurnstile: false,
 			turnstileSiteKey: null,
 			turnstileSecretKey: null,
+			enableCap: false,
+			capSiteKey: null,
+			capSecretKey: null,
+			capInstanceUrl: null,
 			enableTestcaptcha: false,
 		});
 	}

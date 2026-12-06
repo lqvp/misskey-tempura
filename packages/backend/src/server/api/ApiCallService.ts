@@ -581,7 +581,10 @@ export class ApiCallService implements OnApplicationShutdown {
 		if (ep.meta.requiredRolePolicy != null && (user == null || this.meta.rootUserId !== user.id)) {
 			const policies = await this.roleService.getUserPolicies(user?.id ?? null);
 			const moderationTier = await this.roleService.getModerationTier(user ?? null);
-			if (!canUseRolePolicy(policies[ep.meta.requiredRolePolicy], moderationTier)) {
+			const requiredRolePolicies = typeof ep.meta.requiredRolePolicy === 'string'
+				? [ep.meta.requiredRolePolicy]
+				: ep.meta.requiredRolePolicy;
+			if (requiredRolePolicies.some(requiredRolePolicy => !canUseRolePolicy(policies[requiredRolePolicy], moderationTier))) {
 				throw new ApiError({
 					message: 'You are not assigned to a required role.',
 					code: 'ROLE_PERMISSION_DENIED',
