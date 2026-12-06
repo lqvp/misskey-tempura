@@ -2401,6 +2401,8 @@ declare namespace entities {
         ReactionStatsRequest,
         ReactionStatsResponse,
         RelaysListResponse,
+        RemoteEmojisSearchRequest,
+        RemoteEmojisSearchResponse,
         RenoteMuteCreateRequest,
         RenoteMuteDeleteRequest,
         RenoteMuteListRequest,
@@ -3672,6 +3674,12 @@ type ReactionStatsResponse = operations['reaction-stats']['responses']['200']['c
 
 // @public (undocumented)
 type RelaysListResponse = operations['relays___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type RemoteEmojisSearchRequest = operations['remote-emojis___search']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type RemoteEmojisSearchResponse = operations['remote-emojis___search']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type RenoteMuteCreateRequest = operations['renote-mute___create']['requestBody']['content']['application/json'];

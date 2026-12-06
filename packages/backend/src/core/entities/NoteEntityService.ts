@@ -20,6 +20,7 @@ import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
+import { isRemoteEmojiReferenceName } from '@/misc/remote-emoji-reference.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -513,7 +514,9 @@ export class NoteEntityService implements OnModuleInit {
 			reactions: reactions,
 			reactionEmojis: this.customEmojiService.populateEmojis(reactionEmojiNames, host),
 			reactionAndUserPairCache: opts.withReactionAndUserPairCache ? reactionAndUserPairCache : undefined,
-			emojis: host != null ? this.customEmojiService.populateEmojis(note.emojis, host) : undefined,
+			emojis: host != null || note.emojis.some(x => isRemoteEmojiReferenceName(x))
+				? this.customEmojiService.populateEmojis(note.emojis, host)
+				: undefined,
 			tags: note.tags.length > 0 ? note.tags : undefined,
 			fileIds: note.fileIds,
 			files: packedFiles != null ? this.packAttachedFiles(note.fileIds, packedFiles) : this.driveFileEntityService.packManyByIds(note.fileIds),

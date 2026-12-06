@@ -58,6 +58,14 @@ export function isCustomEmojiImagePath(url: string): boolean {
 }
 
 /**
+ * tempura: ノート本文用のリモート絵文字参照 (`re_<emoji.id>`) かどうかを判定する
+ */
+const remoteEmojiReferenceNameRegex = /^re_[A-Za-z0-9]{10,26}$/;
+export function isRemoteEmojiReferenceName(name: string): boolean {
+	return remoteEmojiReferenceNameRegex.test(name);
+}
+
+/**
  * リアクション文字列を比較用に正規化する
  * `:x:` と `:x@.:` はどちらもローカル絵文字なので揃える。Unicode 絵文字は異体字セレクタの有無を無視する
  */

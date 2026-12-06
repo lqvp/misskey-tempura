@@ -12,6 +12,7 @@ import fastifyStatic from '@fastify/static';
 import fastifyRawBody from 'fastify-raw-body';
 import { IsNull } from 'typeorm';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import type { Config } from '@/config.js';
 import type { EmojisRepository, MiMeta, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
@@ -58,6 +59,7 @@ export class ServerService implements OnApplicationShutdown {
 		private emojisRepository: EmojisRepository,
 
 		private userEntityService: UserEntityService,
+		private customEmojiService: CustomEmojiService,
 		private apiServerService: ApiServerService,
 		private openApiServerService: OpenApiServerService,
 		private streamingApiServerService: StreamingApiServerService,
@@ -191,7 +193,12 @@ export class ServerService implements OnApplicationShutdown {
 
 			reply.header('Content-Security-Policy', 'default-src \'none\'; style-src \'unsafe-inline\'');
 
-			if (emoji == null) {
+			const referencedEmoji = emoji == null && host === undefined && name != null
+				? await this.customEmojiService.resolveRemoteEmojiReference(name)
+				: null;
+			const imageEmoji = emoji ?? referencedEmoji;
+
+			if (imageEmoji == null) {
 				if ('fallback' in request.query) {
 					return await reply.redirect('/static-assets/emoji-unknown.png');
 				} else {
@@ -204,12 +211,12 @@ export class ServerService implements OnApplicationShutdown {
 			if ('badge' in request.query) {
 				url = new URL(`${this.config.mediaProxy}/emoji.png`);
 				// || emoji.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
-				url.searchParams.set('url', emoji.publicUrl || emoji.originalUrl);
+				url.searchParams.set('url', imageEmoji.publicUrl || imageEmoji.originalUrl);
 				url.searchParams.set('badge', '1');
 			} else {
 				url = new URL(`${this.config.mediaProxy}/emoji.webp`);
 				// || emoji.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
-				url.searchParams.set('url', emoji.publicUrl || emoji.originalUrl);
+				url.searchParams.set('url', imageEmoji.publicUrl || imageEmoji.originalUrl);
 				url.searchParams.set('emoji', '1');
 				if ('static' in request.query) url.searchParams.set('static', '1');
 			}
