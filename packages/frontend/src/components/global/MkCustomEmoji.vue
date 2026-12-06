@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
-import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath } from '@@/js/emoji-name.js';
+import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath, isRemoteEmojiReferenceName } from '@@/js/emoji-name.js';
 import type { MenuItem } from '@/types/menu.js';
 import { getProxiedImageUrl, getStaticImageUrl } from '@/utility/media-proxy.js';
 import { customEmojisMap } from '@/custom-emojis.js';
@@ -79,7 +79,9 @@ const rawUrl = computed(() => {
 		return props.url;
 	}
 	if (isLocal.value) {
-		return customEmojisMap.get(customEmojiName.value)?.url ?? null;
+		// リモート絵文字参照はローカル絵文字一覧には載らないため、/emoji/ ルートへ解決を委ねる
+		return customEmojisMap.get(customEmojiName.value)?.url
+			?? (isRemoteEmojiReferenceName(customEmojiName.value) ? getCustomEmojiImagePath(customEmojiName.value, null) : null);
 	}
 	return getCustomEmojiImagePath(customEmojiName.value, props.host);
 });

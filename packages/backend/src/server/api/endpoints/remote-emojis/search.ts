@@ -8,6 +8,7 @@ import type { EmojisRepository, MiMeta } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { DI } from '@/di-symbols.js';
+import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 
 export const meta = {
 	tags: ['meta'],
@@ -32,6 +33,10 @@ export const meta = {
 					type: 'object',
 					optional: false, nullable: false,
 					properties: {
+						id: {
+							type: 'string',
+							optional: false, nullable: false,
+						},
 						name: {
 							type: 'string',
 							optional: false, nullable: false,
@@ -91,7 +96,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.where('emoji.host IS NOT NULL')
 				.andWhere('emoji.localOnly = false')
 				.andWhere('(emoji.name ILIKE :query OR :exact = ANY(emoji.aliases))', {
-					query: `%${ps.query.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`,
+					query: `%${sqlLikeEscape(ps.query)}%`,
 					exact: ps.query,
 				})
 				.take(100);
@@ -123,6 +128,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			return {
 				emojis: emojis.slice(0, ps.limit).map(x => ({
+					id: x.id,
 					name: x.name,
 					host: x.host!,
 					url: x.publicUrl || x.originalUrl, // || x.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）

@@ -163,7 +163,7 @@ import { isTouchUsing } from '@/utility/touch.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { i18n } from '@/i18n.js';
 import { store } from '@/store.js';
-import { customEmojiCategories, customEmojis, customEmojisMap, noteEmojiAliasesMap } from '@/custom-emojis.js';
+import { customEmojiCategories, customEmojis, customEmojisMap } from '@/custom-emojis.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 import { checkReactionPermissions } from '@/utility/check-reaction-permissions.js';
@@ -450,15 +450,13 @@ async function searchRemote(): Promise<void> {
 }
 
 /**
- * tempura: リモート絵文字を選択したときの処理。
- * リアクション用途では従来どおり `:name@host:` を返し、
- * ノート本文用途では参照 (エイリアス) を発行して `:alias:` を返す。
+ * tempura: パレット等に保存された `:name@host:` を、ノート本文で使える参照へ変換する。
+ * 参照は既存のリモート絵文字キャッシュ行 (`emoji.id`) へのポインタで、追加の永続化はしない。
  */
-async function resolveAndChooseRemote(name: string, host: string, ev?: PointerEvent): Promise<void> {
+async function chooseRemoteByName(name: string, host: string, ev?: PointerEvent): Promise<void> {
 	try {
-		const resolved = await misskeyApi('remote-emojis/resolve', { name, host });
-		noteEmojiAliasesMap.set(resolved.alias, { url: resolved.url, name: resolved.name, host: resolved.host });
-		chosen(`:${resolved.alias}:`, ev);
+		const emoji = await misskeyApi('emoji', { name: `${name}@${host}` });
+		chosen(`:re_${emoji.id}:`, ev);
 	} catch (err) {
 		os.alert({
 			type: 'error',
@@ -468,11 +466,11 @@ async function resolveAndChooseRemote(name: string, host: string, ev?: PointerEv
 	}
 }
 
-function chosenRemote(emoji: { name: string; host: string; }, ev?: PointerEvent): void {
+function chosenRemote(emoji: { id: string; name: string; host: string; }, ev?: PointerEvent): void {
 	if (props.asReactionPicker) {
 		chosen(`:${emoji.name}@${emoji.host}:`, ev);
 	} else {
-		void resolveAndChooseRemote(emoji.name, emoji.host, ev);
+		chosen(`:re_${emoji.id}:`, ev);
 	}
 }
 
@@ -532,11 +530,11 @@ function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, 
 
 	const key = getKey(emoji);
 
-	// tempura: ノート本文用途で `:name@host:` が選択された場合は参照 (エイリアス) に変換してから挿入する
+	// tempura: ノート本文用途で `:name@host:` が選択された場合はリモート絵文字参照に変換してから挿入する
 	if (!props.asReactionPicker && key.startsWith(':') && key.includes('@') && !key.includes('@.')) {
 		const remoteMatch = key.match(/^:([\w+-]+)@([\w.-]+):$/);
 		if (remoteMatch != null) {
-			void resolveAndChooseRemote(remoteMatch[1], remoteMatch[2], ev);
+			void chooseRemoteByName(remoteMatch[1], remoteMatch[2], ev);
 			return;
 		}
 	}
@@ -934,12 +932,11 @@ defineExpose({
 						text-align: left;
 
 						&:hover {
-							background: rgba(0, 0, 0, 0.05);
+							background: var(--MI_THEME-buttonHoverBg);
 						}
 
 						&:active {
-							background: var(--MI_THEME-accent);
-							box-shadow: inset 0 0.15em 0.3em rgba(27, 31, 35, 0.15);
+							background: var(--MI_THEME-accentedBg);
 						}
 
 						> .emoji {

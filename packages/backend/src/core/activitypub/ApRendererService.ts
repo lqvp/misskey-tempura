@@ -17,8 +17,6 @@ import type { MiRelay } from '@/models/Relay.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiNoteReaction } from '@/models/NoteReaction.js';
 import type { MiEmoji } from '@/models/Emoji.js';
-import type { MiNoteEmojiAlias } from '@/models/NoteEmojiAlias.js';
-import { NoteEmojiAliasService } from '@/core/NoteEmojiAliasService.js';
 import type { MiPoll } from '@/models/Poll.js';
 import type { MiPollVote } from '@/models/PollVote.js';
 import { UserKeypairService } from '@/core/UserKeypairService.js';
@@ -32,6 +30,7 @@ import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { escapeHtml } from '@/misc/escape-html.js';
+import { getRemoteEmojiReferenceName } from '@/misc/remote-emoji-reference.js';
 import { JsonLdService } from './JsonLdService.js';
 import { ApMfmService } from './ApMfmService.js';
 import { CONTEXT } from './misc/contexts.js';
@@ -65,7 +64,6 @@ export class ApRendererService {
 		private emojisRepository: EmojisRepository,
 
 		private customEmojiService: CustomEmojiService,
-		private noteEmojiAliasService: NoteEmojiAliasService,
 		private userEntityService: UserEntityService,
 		private driveFileEntityService: DriveFileEntityService,
 		private jsonLdService: JsonLdService,
@@ -207,32 +205,18 @@ export class ApRendererService {
 	}
 
 	/**
-	 * ノート用リモート絵文字参照 (エイリアス) を Emoji tag としてレンダリングする。
-	 * id は送信側 (自サーバー) 所有の安定URIで、元のURIは来歴 (_tempura_emoji_origin) として保持する。
+	 * リモート絵文字キャッシュを、送信側サーバー固有の参照ショートコードとして表現する。
+	 * 受信側には通常のカスタム絵文字 tag として見せ、元絵文字の画像だけを共有する。
 	 */
 	@bindThis
-	public renderNoteEmojiAlias(alias: MiNoteEmojiAlias): IApEmoji {
+	public renderRemoteEmojiReference(emoji: MiEmoji): IApEmoji {
+		const referenceName = getRemoteEmojiReferenceName(emoji.id);
 		return {
-			id: `${this.config.url}/note-emoji-aliases/${alias.alias}`,
-			type: 'Emoji',
-			name: `:${alias.alias}:`,
+			...this.renderEmoji(emoji),
+			id: `${this.config.url}/emojis/${referenceName}`,
+			name: `:${referenceName}:`,
 			host: this.config.host,
 			keywords: [],
-			updated: (alias.updatedAt ?? alias.createdAt).toISOString(),
-			icon: {
-				type: 'Image',
-				mediaType: alias.type ?? 'image/png',
-				// || alias.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
-				url: alias.publicUrl || alias.originalUrl,
-			},
-			_misskey_license: {
-				freeText: alias.license,
-			},
-			_tempura_emoji_origin: {
-				name: alias.name,
-				host: alias.host,
-				uri: alias.uri,
-			},
 		};
 	}
 
@@ -378,13 +362,7 @@ export class ApRendererService {
 					name,
 				});
 
-			if (emoji && !emoji.localOnly) {
-				object.tag = [this.renderEmoji(emoji)];
-			} else if (emoji == null && host == null) {
-				// tempura: ノート用リモート絵文字参照 (エイリアス) のリアクション
-				const alias = await this.noteEmojiAliasService.findByAlias(name);
-				if (alias != null) object.tag = [this.renderNoteEmojiAlias(alias)];
-			}
+			if (emoji && !emoji.localOnly) object.tag = [this.renderEmoji(emoji)];
 		}
 
 		return object;
@@ -822,30 +800,26 @@ export class ApRendererService {
 		return emojis;
 	}
 
-	/**
-	 * ノートの emojis から Emoji tag を生成する。
-	 * ローカル絵文字が常に優先され、同名の参照 (エイリアス) はローカル絵文字が存在しない場合のみ使われる。
-	 */
 	@bindThis
 	private async getNoteEmojis(names: string[]): Promise<IApEmoji[]> {
 		if (names.length === 0) return [];
 
 		const allEmojis = await this.customEmojiService.localEmojisCache.fetch();
-		const apemojis: IApEmoji[] = [];
+		const emojis: IApEmoji[] = [];
 
 		for (const name of names) {
-			const local = allEmojis.get(name);
-			if (local != null) {
-				if (!local.localOnly) apemojis.push(this.renderEmoji(local));
+			const localEmoji = allEmojis.get(name);
+			if (localEmoji != null) {
+				if (!localEmoji.localOnly) emojis.push(this.renderEmoji(localEmoji));
 				continue;
 			}
 
-			const alias = await this.noteEmojiAliasService.findByAlias(name);
-			if (alias != null) {
-				apemojis.push(this.renderNoteEmojiAlias(alias));
+			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+			if (referencedEmoji != null && !referencedEmoji.localOnly) {
+				emojis.push(this.renderRemoteEmojiReference(referencedEmoji));
 			}
 		}
 
-		return apemojis;
+		return emojis;
 	}
 }

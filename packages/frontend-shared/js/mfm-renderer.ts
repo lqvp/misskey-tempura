@@ -468,14 +468,14 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 
 				case 'emojiCode': {
 					if (props.author?.host == null) {
-						// tempura: ノート用リモート絵文字参照 (エイリアス) はノートの emojiUrls 辞書から解決する
+						// tempura: ノート用リモート絵文字参照はノートの emojiUrls 辞書から解決する
 						// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-						const aliasUrl = props.emojiUrls ? props.emojiUrls[token.props.name] : undefined;
+						const referenceUrl = props.emojiUrls ? props.emojiUrls[token.props.name] : undefined;
 						return [h(CustomEmoji, {
 							name: token.props.name,
 							normal: props.plain,
 							host: null,
-							url: aliasUrl,
+							url: referenceUrl,
 							useOriginalSize: scale >= 2.5,
 							...emojiMenuProps,
 							fallbackToImage: false,

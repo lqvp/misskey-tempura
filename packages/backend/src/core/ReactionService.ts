@@ -128,7 +128,7 @@ export class ReactionService {
 
 				let emoji: MiEmoji | null = null;
 
-				const name = custom[1];
+				let name = custom[1];
 				const noteHost = note.userHost;
 				const emojiDeclaratedHostRaw = custom.at(2);
 				const emojiDeclaratedHost = emojiDeclaratedHostRaw == null
@@ -165,6 +165,16 @@ export class ReactionService {
 						});
 
 					if (emoji) break;
+				}
+
+				// ノート本文用のリモート絵文字参照でリアクションされた場合は、
+				// 参照先の通常のリモート絵文字リアクション (`:name@host:`) に正規化する。
+				if (emoji == null && !reacterHost && resolvedDeclaratedHost === undefined) {
+					const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+					if (referencedEmoji != null) {
+						emoji = referencedEmoji;
+						name = referencedEmoji.name;
+					}
 				}
 
 				if (emoji) {

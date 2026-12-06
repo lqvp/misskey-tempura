@@ -5,7 +5,7 @@
 
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { In, IsNull } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
 import { EmojiEntityService } from '@/core/entities/EmojiEntityService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
@@ -14,6 +14,7 @@ import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import { MemoryKVCache, RedisSingleCache } from '@/misc/cache.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
+import { parseRemoteEmojiReferenceId } from '@/misc/remote-emoji-reference.js';
 import type { EmojisRepository, MiRole, MiUser } from '@/models/_.js';
 import type { MiEmoji } from '@/models/Emoji.js';
 import type { Serialized } from '@/types.js';
@@ -475,6 +476,21 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	}
 
 	/**
+	 * リモート絵文字参照 (`re_<emoji.id>`) を既存のリモート絵文字キャッシュへ解決する。
+	 * ローカル絵文字は参照として扱わない。
+	 */
+	@bindThis
+	public async resolveRemoteEmojiReference(name: string): Promise<MiEmoji | null> {
+		const emojiId = parseRemoteEmojiReferenceId(name);
+		if (emojiId == null) return null;
+
+		return await this.emojisCache.fetch(`reference ${emojiId}`, async () => (await this.emojisRepository.findOneBy({
+			id: emojiId,
+			host: Not(IsNull()),
+		})) ?? null);
+	}
+
+	/**
 	 * 添付用(リモート)カスタム絵文字URLを解決する
 	 * @param emojiName ノートやユーザープロフィールに添付された、またはリアクションのカスタム絵文字名 (:は含めない, リアクションでローカルホストの場合は@.を付ける (これはdecodeReactionで可能))
 	 * @param noteUserHost ノートやユーザープロフィールの所有者のホスト
@@ -484,14 +500,23 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	public async populateEmoji(emojiName: string, noteUserHost: string | null): Promise<string | null> {
 		const { name, host } = this.parseEmojiStr(emojiName, noteUserHost);
 		if (name == null) return null;
-		if (host == null) return null;
 
-		const queryOrNull = async () => (await this.emojisRepository.findOneBy({
-			name,
-			host,
-		})) ?? null;
+		let emoji: MiEmoji | null;
+		if (host == null) {
+			// ローカルノートに書かれたリモート絵文字参照だけを解決する。
+			// 同名のローカル絵文字がある場合はそちらが優先され、通常のローカル絵文字は
+			// クライアント側の一覧で解決されるためここでは扱わない。
+			if (noteUserHost != null) return null;
+			if ((await this.localEmojisCache.fetch()).has(name)) return null;
+			emoji = await this.resolveRemoteEmojiReference(name);
+		} else {
+			const queryOrNull = async () => (await this.emojisRepository.findOneBy({
+				name,
+				host,
+			})) ?? null;
 
-		const emoji = await this.emojisCache.fetch(`${name} ${host}`, queryOrNull);
+			emoji = await this.emojisCache.fetch(`${name} ${host}`, queryOrNull);
+		}
 
 		if (emoji == null) return null;
 		const url = emoji.publicUrl || emoji.originalUrl; // || emoji.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
