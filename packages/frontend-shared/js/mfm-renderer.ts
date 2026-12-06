@@ -16,6 +16,10 @@ function safeParseFloat(str: unknown): number | null {
 	return num;
 }
 
+function getOwnEmojiUrl(emojiUrls: Record<string, string>, name: string): string | undefined {
+	return Object.prototype.hasOwnProperty.call(emojiUrls, name) ? emojiUrls[name] : undefined;
+}
+
 const QUOTE_STYLE = `
 display: block;
 margin: 8px;
@@ -470,7 +474,7 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 					if (props.author?.host == null) {
 						// tempura: ノート用リモート絵文字参照はノートの emojiUrls 辞書から解決する
 						// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-						const referenceUrl = props.emojiUrls ? props.emojiUrls[token.props.name] : undefined;
+						const referenceUrl = props.emojiUrls ? getOwnEmojiUrl(props.emojiUrls, token.props.name) : undefined;
 						return [h(CustomEmoji, {
 							name: token.props.name,
 							normal: props.plain,
@@ -482,12 +486,12 @@ export function createMfmRenderer<P extends MfmBaseProps = MfmBaseProps>(config:
 						})];
 					} else {
 						// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-						if (props.emojiUrls && (props.emojiUrls[token.props.name] == null)) {
+						if (props.emojiUrls && (getOwnEmojiUrl(props.emojiUrls, token.props.name) == null)) {
 							return [h('span', `:${token.props.name}:`)];
 						} else {
 							return [h(CustomEmoji, {
 								name: token.props.name,
-								url: props.emojiUrls && props.emojiUrls[token.props.name],
+								url: props.emojiUrls && getOwnEmojiUrl(props.emojiUrls, token.props.name),
 								normal: props.plain,
 								host: props.author.host,
 								useOriginalSize: scale >= 2.5,
