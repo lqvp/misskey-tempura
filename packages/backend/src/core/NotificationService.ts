@@ -313,7 +313,7 @@ export class NotificationService implements OnApplicationShutdown {
 		let sinceTime = sinceId ? this.toXListId(sinceId) : null;
 		let untilTime = untilId ? this.toXListId(untilId) : null;
 
-		let notifications: MiNotification[];
+		const result: MiNotification[] = [];
 		for (; ;) {
 			let notificationsRes: [id: string, fields: string[]][];
 
@@ -333,10 +333,10 @@ export class NotificationService implements OnApplicationShutdown {
 			}
 
 			if (notificationsRes.length === 0) {
-				return [];
+				return result;
 			}
 
-			notifications = notificationsRes.map(x => JSON.parse(x[1][1])) as MiNotification[];
+			let notifications = notificationsRes.map(x => JSON.parse(x[1][1])) as MiNotification[];
 
 			if (includeTypes && includeTypes.length > 0) {
 				notifications = notifications.filter(notification => includeTypes.includes(notification.type));
@@ -344,20 +344,23 @@ export class NotificationService implements OnApplicationShutdown {
 				notifications = notifications.filter(notification => !excludeTypes.includes(notification.type));
 			}
 
-			if (notifications.length !== 0) {
-				// 通知が１件以上ある場合は返す
-				break;
+			notifications = await this.notificationEntityService.filterValidNotifier(notifications, userId);
+			result.push(...notifications);
+
+			if (result.length >= limit) {
+				return result.slice(0, limit);
+			}
+			if (notificationsRes.length < limit) {
+				return result;
 			}
 
-			// フィルタしたことで通知が0件になった場合、次のページを取得する
+			// フィルタしたことで通知が不足した場合、次のページを取得する
 			if (sinceId && !untilId) {
 				sinceTime = notificationsRes[notificationsRes.length - 1][0];
 			} else {
 				untilTime = notificationsRes[notificationsRes.length - 1][0];
 			}
 		}
-
-		return notifications;
 	}
 
 	@bindThis

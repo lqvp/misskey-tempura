@@ -4,11 +4,21 @@
  */
 
 import { Entity, Column, PrimaryColumn, ManyToOne } from 'typeorm';
+import { anonymousAccessSettingsRegistry, type AnonymousAccessFlagKey } from '@/misc/anonymous-access-settings.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 
+const anonymousAccessFlagColumn = (): PropertyDecorator => Column('boolean', {
+	default: anonymousAccessSettingsRegistry.defaultValue,
+});
+
+export type RecommendedClientPreference = {
+	key: string;
+	value: string | number | boolean | null;
+};
+
 @Entity('meta')
-export class MiMeta {
+export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@PrimaryColumn({
 		type: 'varchar',
 		length: 32,
@@ -262,6 +272,29 @@ export class MiMeta {
 		nullable: true,
 	})
 	public turnstileSecretKey: string | null;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public enableCap: boolean;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capSiteKey: string | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capSecretKey: string | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public capInstanceUrl: string | null;
 
 	@Column('boolean', {
 		default: false,
@@ -756,6 +789,11 @@ export class MiMeta {
 		showActivitiesForVisitor: boolean;
 	};
 
+	@Column('jsonb', {
+		default: [],
+	})
+	public recommendedClientPreferences: RecommendedClientPreference[];
+
 	// Contact Form Settings
 
 	// tempura: フォーク独自の設定
@@ -786,6 +824,11 @@ export class MiMeta {
 		default: false,
 	})
 	public approvalRequiredForSignup: boolean;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public defaultRequireSigninToViewContents: boolean;
 
 	@Column('boolean', {
 		default: false,
@@ -894,86 +937,64 @@ export class MiMeta {
 	})
 	public allowUnregisteredApSignerVerification: boolean;
 
-	@Column('boolean', {
-		default: false,
+	/**
+	 * プロキシアカウントがリモートユーザーを新たにフォローする条件。
+	 * always: 常にフォローする (本家と同じ動作)
+	 * skipIfFollowed: ローカルのフォロワーがいない場合のみフォローする
+	 * disabled: 新たにはフォローしない (既存のフォローは解除されない)
+	 */
+	@Column('varchar', {
+		length: 32,
+		default: 'skipIfFollowed',
 	})
+	public proxyAccountFollowMode: 'always' | 'skipIfFollowed' | 'disabled';
+
+	@anonymousAccessFlagColumn()
 	public allowAnonymousStats: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousFederationUsers: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousReplies: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousFederationInstances: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousOnlineUsersCount: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousFederationStats: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousRenotes: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartActiveUsers: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartApRequest: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartDrive: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartFederation: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartInstance: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartNotes: boolean;
 
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousChartUsers: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousShowInstance: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousQuotes: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousFeatured: boolean;
-	@Column('boolean', {
-		default: false,
-	})
+	@anonymousAccessFlagColumn()
 	public allowAnonymousLocalTimeline: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousReactions: boolean;
 
 	@Column('varchar', {
 		length: 1024,
@@ -981,6 +1002,11 @@ export class MiMeta {
 		default: '{}',
 	})
 	public customSplashText: string[];
+
+	@Column('text', {
+		nullable: true,
+	})
+	public offlinePageConfig: string | null;
 
 	@Column('boolean', {
 		default: true,
@@ -1109,6 +1135,38 @@ export class MiMeta {
 	})
 	public secondsPerSignup: number;
 
+	/**
+	 * 固定招待コード。任意の文字列で、発行・消費される通常の招待コード
+	 * (registration_tickets) とは異なり回数無制限で使い放題。
+	 * NULL のときは無効。比較は厳密一致。
+	 */
+	@Column('varchar', {
+		length: 128,
+		nullable: true,
+	})
+	public fixedInviteCode: string | null;
+
+	/**
+	 * 固定招待コードで登録したユーザーに自動付与するロールのID一覧。
+	 */
+	@Column('varchar', {
+		length: 128,
+		array: true,
+		default: '{}',
+	})
+	public fixedInviteCodeRoleIds: string[];
+
+	/**
+	 * 登録用の合言葉。利用規約等を読んだかどうかを確認する用途の
+	 * 固定パスフレーズ。NULL のときは無効。
+	 * 比較は normalizeSignupPassphrase() による正規化付き。
+	 */
+	@Column('varchar', {
+		length: 256,
+		nullable: true,
+	})
+	public signupPassphrase: string | null;
+
 	@Column('boolean', {
 		default: false,
 	})
@@ -1184,20 +1242,72 @@ export class MiMeta {
 	@Column('boolean', {
 		default: false,
 	})
-	public serverGeminiEnabled: boolean;
+	public serverOpenAIEnabled: boolean;
 
 	@Column('varchar', {
-		length: 50,
+		length: 1024,
 		nullable: true,
 	})
-	public serverGeminiApiKey: string | null;
+	public serverOpenAIApiKey: string | null;
 
 	@Column('varchar', {
-		length: 50,
-		default: 'gemini-2.0-flash',
+		length: 512,
 		nullable: true,
 	})
-	public serverGeminiModels: string;
+	public serverOpenAIBaseURL: string | null;
+
+	@Column('integer', {
+		default: 12,
+	})
+	public llmUsageRetentionMonths: number;
+
+	@Column('timestamp with time zone', {
+		default: () => 'now()',
+	})
+	public llmUsageStartedAt: Date;
+
+	/**
+	 * サーバー提供 LLM の接続先 ID を計算するための非公開の鍵 (API で公開しない)
+	 */
+	@Column('varchar', {
+		length: 64,
+		nullable: true,
+	})
+	public serverOpenAIDestinationKey: string | null;
+
+	@Column('varchar', {
+		length: 512,
+		default: 'gpt-4o-mini',
+		nullable: false,
+	})
+	public serverOpenAIModels: string;
+
+	@Column('double precision', {
+		nullable: true,
+	})
+	public serverOpenAITemperature: number | null;
+
+	@Column('integer', {
+		nullable: true,
+	})
+	public serverOpenAIMaxTokens: number | null;
+
+	@Column('double precision', {
+		nullable: true,
+	})
+	public serverOpenAITopP: number | null;
+
+	@Column('varchar', {
+		length: 64,
+		nullable: true,
+	})
+	public serverOpenAIReasoningEffort: string | null;
+
+	@Column('varchar', {
+		length: 8192,
+		nullable: true,
+	})
+	public serverOpenAIExtraParams: string | null;
 
 	@Column('varchar', {
 		length: 1024,

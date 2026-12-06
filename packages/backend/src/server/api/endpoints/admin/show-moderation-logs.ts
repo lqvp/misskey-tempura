@@ -90,7 +90,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (ps.userId != null) {
-				query.andWhere('log.userId = :userId', { userId: ps.userId });
+				query.andWhere('(log.userId = :userId OR log.info->>\'originalModeratorId\' = :userId)', { userId: ps.userId });
 			}
 
 			if (ps.search != null) {

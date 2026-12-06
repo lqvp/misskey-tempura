@@ -59,7 +59,8 @@
 4. `node scripts/check-spdx.mjs` が `SPDX: OK` を返した
 5. ユーザーが明示しない限り `CHANGELOG.md` を編集しない。
    ユーザー影響がある変更では引き継ぎに候補を 1 行だけ示す
-6. commit 済み・未commit・untracked の変更集合に `locales/ja-JP.yml` 以外の locale YAML が無いことを確認する
+6. **diff.md（必須）**: ユーザー影響のある Tempura 独自機能・仕様変更（追加・変更・削除。公開範囲・権限・設定・連合挙動の変化を含む）では、`docs/contributing/feature-catalog.md` の規則に従って `diff.md` の更新を必ず同じ変更に含める。内部実装のみの変更は不要。載せない場合は引き継ぎに理由を書く
+7. commit 済み・未commit・untracked の変更集合に `locales/ja-JP.yml` 以外の locale YAML が無いことを確認する
 
 ## Validation コマンド
 
@@ -72,7 +73,7 @@
 - Migration 差分検査: `pnpm --filter backend check-migrations`
 - `misskey-js` 再生成 (API 変更後必須): `pnpm build-misskey-js-with-types`
 
-**注意:** backend テスト (`test` / `test:e2e` / `test:fed`) 実行前に `.config/test.yml` が必要。未作成の場合は `ncp .github/misskey/test.yml .config/test.yml` (または `cp .github/misskey/test.yml .config/test.yml`) を実行してから走らせる。各テストスクリプトが内部で `cross-env NODE_ENV=test pnpm compile-config` を呼ぶため、コピー済みであれば追加の compile-config は不要。
+**注意:** backend テスト (`test` / `test:e2e` / `test:fed`) 実行前に `.config/test.yml` が必要。未作成の場合は `ncp .github/misskey/test.yml .config/test.yml` (または `cp .github/misskey/test.yml .config/test.yml`) を実行してから走らせる。
 
 変更範囲に応じて最も近いコマンドから優先して検証し、必要なら全体コマンドに広げること。
 

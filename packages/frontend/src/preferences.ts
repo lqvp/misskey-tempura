@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { BroadcastChannel } from 'broadcast-channel';
 import { createVisibilityAwareInterval } from '@@/js/interval.js';
 import * as Misskey from 'misskey-js';
 import type { StorageProvider } from '@/preferences/manager.js';
@@ -12,8 +11,10 @@ import { miLocalStorage } from '@/local-storage.js';
 import { isSameScope, PreferencesManager } from '@/preferences/manager.js';
 import { store } from '@/store.js';
 import { $i } from '@/i.js';
+import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { normalizePostFormActions } from '@/utility/post-form.js';
+import { normalizeNoteFooterActions } from '@/utility/note-footer.js';
 import { TAB_ID } from '@/tab-id.js';
 
 // クラウド同期用グループ名
@@ -109,18 +110,25 @@ const io: StorageProvider = {
 
 export const prefer = new PreferencesManager(io, $i);
 
-function sanitizePostFormActions() {
-	const normalized = normalizePostFormActions(prefer.s.postFormActions);
-	const original = prefer.s.postFormActions;
+function sanitizeActionPreferences() {
+	const normalizedPostFormActions = normalizePostFormActions(prefer.s.postFormActions);
 	if (
-		normalized.length !== original.length ||
-		normalized.some((action, index) => action !== original[index])
+		normalizedPostFormActions.length !== prefer.s.postFormActions.length ||
+		normalizedPostFormActions.some((action, index) => action !== prefer.s.postFormActions[index])
 	) {
-		prefer.commit('postFormActions', normalized);
+		prefer.commit('postFormActions', normalizedPostFormActions);
+	}
+
+	const normalizedNoteFooterActions = normalizeNoteFooterActions(prefer.s.noteFooterActions);
+	if (
+		normalizedNoteFooterActions.length !== prefer.s.noteFooterActions.length ||
+		normalizedNoteFooterActions.some((action, index) => action !== prefer.s.noteFooterActions[index])
+	) {
+		prefer.commit('noteFooterActions', normalizedNoteFooterActions);
 	}
 }
 
-sanitizePostFormActions();
+sanitizeActionPreferences();
 
 //#region タブ間同期
 let latestPreferencesUpdate: {
@@ -146,14 +154,15 @@ prefer.on('committed', () => {
 	});
 });
 
-preferencesChannel.addEventListener('message', (msg) => {
+preferencesChannel.addEventListener('message', (ev) => {
+	const msg = ev.data;
 	if (msg.type === 'preferencesUpdate') {
 		if (msg.tabId === TAB_ID) return;
 		if (latestPreferencesUpdate != null) {
 			if (msg.timestamp <= latestPreferencesUpdate.timestamp) return;
 		}
 		prefer.reloadProfile();
-		sanitizePostFormActions();
+		sanitizeActionPreferences();
 		if (_DEV_) console.log('prefer:received update from other tab');
 		latestPreferencesUpdate = {
 			tabId: msg.tabId,

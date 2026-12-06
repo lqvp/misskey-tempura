@@ -37,11 +37,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, inject, ref } from 'vue';
-import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isNoteEmojiAliasName } from '@@/js/emoji-name.js';
+import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
+import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath } from '@@/js/emoji-name.js';
 import type { MenuItem } from '@/types/menu.js';
 import { getProxiedImageUrl, getStaticImageUrl } from '@/utility/media-proxy.js';
-import { customEmojisMap, noteEmojiAliasesMap } from '@/custom-emojis.js';
+import { customEmojisMap } from '@/custom-emojis.js';
 import * as os from '@/os.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -70,7 +70,7 @@ const react = inject(DI.mfmEmojiReactCallback, null);
 
 const customEmojiName = computed(() => normalizeCustomEmojiName(props.name));
 const isLocal = computed(() => isLocalCustomEmojiName(customEmojiName.value, props.host));
-const emojiCodeToMute = makeEmojiMuteKey(props);
+const emojiCodeToMute = computed(() => makeEmojiMuteKey(props));
 const isMuted = checkEmojiMuted(emojiCodeToMute);
 const shouldMute = computed(() => !props.ignoreMuted && isMuted.value);
 
@@ -79,10 +79,7 @@ const rawUrl = computed(() => {
 		return props.url;
 	}
 	if (isLocal.value) {
-		// tempura: ノート用リモート絵文字参照 (エイリアス) はセッション内キャッシュから解決する。
-		// キャッシュに無い場合 (ピッカーの最近使用などリロード後の経路) は /emoji/ ルートにフォールバックする。
-		return customEmojisMap.get(customEmojiName.value)?.url ?? noteEmojiAliasesMap.get(customEmojiName.value)?.url
-			?? (isNoteEmojiAliasName(customEmojiName.value) ? `/emoji/${customEmojiName.value}.webp?fallback=1` : null);
+		return customEmojisMap.get(customEmojiName.value)?.url ?? null;
 	}
 	return getCustomEmojiImagePath(customEmojiName.value, props.host);
 });
@@ -91,7 +88,7 @@ const url = computed(() => {
 	if (rawUrl.value == null) return undefined;
 
 	const proxied =
-		(rawUrl.value.startsWith('/emoji/') || (props.useOriginalSize && isLocal.value))
+		(isCustomEmojiImagePath(rawUrl.value) || (props.useOriginalSize && isLocal.value))
 			? rawUrl.value
 			: getProxiedImageUrl(
 				rawUrl.value,
@@ -106,6 +103,12 @@ const url = computed(() => {
 
 const alt = computed(() => `:${customEmojiName.value}:`);
 const errored = ref(url.value == null);
+
+// url が差し替わったときに前の絵文字の読み込み失敗状態を引きずらないようにする
+// (errored が立っている間は <img> 自体が描画されないので load イベントでは復帰できない)
+watch(url, (v) => {
+	errored.value = v == null;
+});
 
 function onClick(ev: PointerEvent) {
 	if (props.menu) {
@@ -136,12 +139,8 @@ function onClick(ev: PointerEvent) {
 			});
 		}
 
-		// tempura: リモートの絵文字は `:name@host:` 形式でパレットに保存しないと描画・再利用できない (resolve: #323 のフォロー)
-		const pickerEmojiCode = (isLocal.value || props.host == null || customEmojiName.value.includes('@'))
-			? `:${customEmojiName.value}:`
-			: `:${customEmojiName.value}@${props.host}:`;
 		const reactionEmojiPalette = prefer.s.emojiPaletteForReaction == null ? prefer.s.emojiPalettes[0] : prefer.s.emojiPalettes.find(palette => palette.id === prefer.s.emojiPaletteForReaction);
-		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(pickerEmojiCode)) {
+		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(`:${props.name}:`)) {
 			menuItems.push({
 				text: i18n.ts.addToEmojiPicker,
 				icon: 'ti ti-plus',
@@ -150,7 +149,7 @@ function onClick(ev: PointerEvent) {
 						if (palette.id !== reactionEmojiPalette.id) return palette;
 						return {
 							...palette,
-							emojis: [...palette.emojis, pickerEmojiCode],
+							emojis: [...palette.emojis, `:${props.name}:`],
 						};
 					}));
 				},
@@ -231,9 +230,11 @@ async function edit(name: string) {
 }
 
 function mute() {
+	// 確認ダイアログを開いている間に props が変わっても、ダイアログに出したものと同じ絵文字を対象にする
+	const targetEmojiCode = emojiCodeToMute.value;
 	const titleEmojiName = isLocal.value
 		? `:${customEmojiName.value}:`
-		: emojiCodeToMute;
+		: targetEmojiCode;
 	os.confirm({
 		type: 'question',
 		title: i18n.tsx.muteX({ x: titleEmojiName }),
@@ -241,14 +242,15 @@ function mute() {
 		if (canceled) {
 			return;
 		}
-		muteEmoji(emojiCodeToMute);
+		muteEmoji(targetEmojiCode);
 	});
 }
 
 function unmute() {
+	const targetEmojiCode = emojiCodeToMute.value;
 	const titleEmojiName = isLocal.value
 		? `:${customEmojiName.value}:`
-		: emojiCodeToMute;
+		: targetEmojiCode;
 	os.confirm({
 		type: 'question',
 		title: i18n.tsx.unmuteX({ x: titleEmojiName }),
@@ -256,7 +258,7 @@ function unmute() {
 		if (canceled) {
 			return;
 		}
-		unmuteEmoji(emojiCodeToMute);
+		unmuteEmoji(targetEmojiCode);
 	});
 }
 

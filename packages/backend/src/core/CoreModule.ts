@@ -7,6 +7,8 @@ import { Module } from '@nestjs/common';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
 import { LlmModerationQueueService } from '@/core/LlmModerationQueueService.js';
+import { LlmUsageService } from '@/core/LlmUsageService.js';
+import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
 import { SystemWebhookEntityService } from '@/core/entities/SystemWebhookEntityService.js';
 import {
 	AbuseReportNotificationRecipientEntityService,
@@ -28,7 +30,7 @@ import { CaptchaService } from './CaptchaService.js';
 import { IpIntelligenceService } from './IpIntelligenceService.js';
 import { LoginRiskService } from './LoginRiskService.js';
 import { CustomEmojiService } from './CustomEmojiService.js';
-import { NoteEmojiAliasService } from './NoteEmojiAliasService.js';
+import { SystemDriveFileService } from './SystemDriveFileService.js';
 import { DeleteAccountService } from './DeleteAccountService.js';
 import { TruncateAccountService } from './TruncateAccountService.js';
 import { DownloadService } from './DownloadService.js';
@@ -49,6 +51,8 @@ import { MfmService } from './MfmService.js';
 import { ModerationLogService } from './ModerationLogService.js';
 import { NoteCreateService } from './NoteCreateService.js';
 import { NoteDeleteService } from './NoteDeleteService.js';
+import { NoteMakePrivateService } from './NoteMakePrivateService.js';
+import { NoteWithdrawalService } from './NoteWithdrawalService.js';
 import { NotePiningService } from './NotePiningService.js';
 import { NoteDraftService } from './NoteDraftService.js';
 import { NotificationService } from './NotificationService.js';
@@ -60,6 +64,7 @@ import { ReactionStatsCacheService } from './ReactionStatsCacheService.js';
 import { ReactionsBufferingService } from './ReactionsBufferingService.js';
 import { RelayService } from './RelayService.js';
 import { RoleService } from './RoleService.js';
+import { SignupRoleAssignmentService } from './SignupRoleAssignmentService.js';
 import { S3Service } from './S3Service.js';
 import { SignupService } from './SignupService.js';
 import { WebAuthnService } from './WebAuthnService.js';
@@ -160,6 +165,7 @@ import { ApRequestService } from './activitypub/ApRequestService.js';
 import { ApResolverService, Resolver } from './activitypub/ApResolverService.js';
 import { JsonLdService } from './activitypub/JsonLdService.js';
 import { RemoteLoggerService } from './RemoteLoggerService.js';
+import { RemoteUserFollowListService } from './RemoteUserFollowListService.js';
 import { RemoteUserResolveService } from './RemoteUserResolveService.js';
 import { WebfingerService } from './WebfingerService.js';
 import { ApImageService } from './activitypub/models/ApImageService.js';
@@ -182,6 +188,8 @@ const $AccountMoveService: Provider = { provide: 'AccountMoveService', useExisti
 const $AccountUpdateService: Provider = { provide: 'AccountUpdateService', useExisting: AccountUpdateService };
 const $SensitiveMediaDetectionService: Provider = { provide: 'SensitiveMediaDetectionService', useExisting: SensitiveMediaDetectionService };
 const $LlmModerationQueueService: Provider = { provide: 'LlmModerationQueueService', useExisting: LlmModerationQueueService };
+const $LlmUsageService: Provider = { provide: 'LlmUsageService', useExisting: LlmUsageService };
+const $OpenAiCompatibleLlmService: Provider = { provide: 'OpenAiCompatibleLlmService', useExisting: OpenAiCompatibleLlmService };
 const $AnnouncementService: Provider = { provide: 'AnnouncementService', useExisting: AnnouncementService };
 const $AntennaService: Provider = { provide: 'AntennaService', useExisting: AntennaService };
 const $AchievementService: Provider = { provide: 'AchievementService', useExisting: AchievementService };
@@ -190,7 +198,7 @@ const $CaptchaService: Provider = { provide: 'CaptchaService', useExisting: Capt
 const $IpIntelligenceService: Provider = { provide: 'IpIntelligenceService', useExisting: IpIntelligenceService };
 const $LoginRiskService: Provider = { provide: 'LoginRiskService', useExisting: LoginRiskService };
 const $CustomEmojiService: Provider = { provide: 'CustomEmojiService', useExisting: CustomEmojiService };
-const $NoteEmojiAliasService: Provider = { provide: 'NoteEmojiAliasService', useExisting: NoteEmojiAliasService };
+const $SystemDriveFileService: Provider = { provide: 'SystemDriveFileService', useExisting: SystemDriveFileService };
 const $DeleteAccountService: Provider = { provide: 'DeleteAccountService', useExisting: DeleteAccountService };
 const $TruncateAccountService: Provider = { provide: 'TruncateAccountService', useExisting: TruncateAccountService };
 const $DownloadService: Provider = { provide: 'DownloadService', useExisting: DownloadService };
@@ -210,6 +218,8 @@ const $MfmService: Provider = { provide: 'MfmService', useExisting: MfmService }
 const $ModerationLogService: Provider = { provide: 'ModerationLogService', useExisting: ModerationLogService };
 const $NoteCreateService: Provider = { provide: 'NoteCreateService', useExisting: NoteCreateService };
 const $NoteDeleteService: Provider = { provide: 'NoteDeleteService', useExisting: NoteDeleteService };
+const $NoteMakePrivateService: Provider = { provide: 'NoteMakePrivateService', useExisting: NoteMakePrivateService };
+const $NoteWithdrawalService: Provider = { provide: 'NoteWithdrawalService', useExisting: NoteWithdrawalService };
 const $NotePiningService: Provider = { provide: 'NotePiningService', useExisting: NotePiningService };
 const $NoteDraftService: Provider = { provide: 'NoteDraftService', useExisting: NoteDraftService };
 const $NotificationService: Provider = { provide: 'NotificationService', useExisting: NotificationService };
@@ -330,6 +340,7 @@ const $ApRequestService: Provider = { provide: 'ApRequestService', useExisting: 
 const $ApResolverService: Provider = { provide: 'ApResolverService', useExisting: ApResolverService };
 const $JsonLdService: Provider = { provide: 'JsonLdService', useExisting: JsonLdService };
 const $RemoteLoggerService: Provider = { provide: 'RemoteLoggerService', useExisting: RemoteLoggerService };
+const $RemoteUserFollowListService: Provider = { provide: 'RemoteUserFollowListService', useExisting: RemoteUserFollowListService };
 const $RemoteUserResolveService: Provider = { provide: 'RemoteUserResolveService', useExisting: RemoteUserResolveService };
 const $WebfingerService: Provider = { provide: 'WebfingerService', useExisting: WebfingerService };
 const $ApImageService: Provider = { provide: 'ApImageService', useExisting: ApImageService };
@@ -347,6 +358,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		LoggerService,
 		AbuseReportService,
 		LlmModerationQueueService,
+		LlmUsageService,
+		OpenAiCompatibleLlmService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -359,7 +372,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		IpIntelligenceService,
 		LoginRiskService,
 		CustomEmojiService,
-		NoteEmojiAliasService,
+		SystemDriveFileService,
 		DeleteAccountService,
 		TruncateAccountService,
 		DownloadService,
@@ -379,6 +392,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
+		NoteMakePrivateService,
+		NoteWithdrawalService,
 		NotePiningService,
 		NoteDraftService,
 		NotificationService,
@@ -391,6 +406,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
 		WebAuthnService,
@@ -500,6 +516,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		Resolver,
 		JsonLdService,
 		RemoteLoggerService,
+		RemoteUserFollowListService,
 		RemoteUserResolveService,
 		WebfingerService,
 		ApImageService,
@@ -518,6 +535,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AccountUpdateService,
 		$SensitiveMediaDetectionService,
 		$LlmModerationQueueService,
+		$LlmUsageService,
+		$OpenAiCompatibleLlmService,
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,
@@ -526,7 +545,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$IpIntelligenceService,
 		$LoginRiskService,
 		$CustomEmojiService,
-		$NoteEmojiAliasService,
+		$SystemDriveFileService,
 		$DeleteAccountService,
 		$TruncateAccountService,
 		$DownloadService,
@@ -546,6 +565,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ModerationLogService,
 		$NoteCreateService,
 		$NoteDeleteService,
+		$NoteMakePrivateService,
+		$NoteWithdrawalService,
 		$NotePiningService,
 		$NoteDraftService,
 		$NotificationService,
@@ -666,6 +687,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ApResolverService,
 		$JsonLdService,
 		$RemoteLoggerService,
+		$RemoteUserFollowListService,
 		$RemoteUserResolveService,
 		$WebfingerService,
 		$ApImageService,
@@ -681,6 +703,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		LoggerService,
 		AbuseReportService,
 		LlmModerationQueueService,
+		LlmUsageService,
+		OpenAiCompatibleLlmService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -693,7 +717,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		IpIntelligenceService,
 		LoginRiskService,
 		CustomEmojiService,
-		NoteEmojiAliasService,
+		SystemDriveFileService,
 		DeleteAccountService,
 		TruncateAccountService,
 		DownloadService,
@@ -713,6 +737,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
+		NoteMakePrivateService,
+		NoteWithdrawalService,
 		NotePiningService,
 		NoteDraftService,
 		NotificationService,
@@ -725,6 +751,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
 		WebAuthnService,
@@ -833,6 +860,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		Resolver,
 		JsonLdService,
 		RemoteLoggerService,
+		RemoteUserFollowListService,
 		RemoteUserResolveService,
 		WebfingerService,
 		ApImageService,
@@ -851,6 +879,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AccountUpdateService,
 		$SensitiveMediaDetectionService,
 		$LlmModerationQueueService,
+		$LlmUsageService,
+		$OpenAiCompatibleLlmService,
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,
@@ -859,7 +889,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$IpIntelligenceService,
 		$LoginRiskService,
 		$CustomEmojiService,
-		$NoteEmojiAliasService,
+		$SystemDriveFileService,
 		$DeleteAccountService,
 		$TruncateAccountService,
 		$DownloadService,
@@ -879,6 +909,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ModerationLogService,
 		$NoteCreateService,
 		$NoteDeleteService,
+		$NoteMakePrivateService,
+		$NoteWithdrawalService,
 		$NotePiningService,
 		$NoteDraftService,
 		$NotificationService,
@@ -994,6 +1026,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ApResolverService,
 		$JsonLdService,
 		$RemoteLoggerService,
+		$RemoteUserFollowListService,
 		$RemoteUserResolveService,
 		$WebfingerService,
 		$ApImageService,

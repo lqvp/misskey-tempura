@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable, Scope } from '@nestjs/common';
-import { isInstanceMuted, isUserFromMutedInstance } from '@/misc/is-instance-muted.js';
+import { isInstanceBlocked, isInstanceMuted, isUserFromBlockedInstance, isUserFromMutedInstance } from '@/misc/is-instance-muted.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { bindThis } from '@/decorators.js';
 import type { JsonObject } from '@/misc/json-value.js';
@@ -44,6 +44,7 @@ export class MainChannel extends Channel {
 			case 'notification': {
 				// Ignore notifications from instances the user has muted
 				if (isUserFromMutedInstance(data.body, this.userMutedInstances)) return;
+				if (isUserFromBlockedInstance(data.body, this.userBlockedInstances)) return;
 				if (data.body.userId && this.userIdsWhoMeMuting.has(data.body.userId)) return;
 
 				if (data.body.note && data.body.note.isHidden) {
@@ -56,6 +57,7 @@ export class MainChannel extends Channel {
 			}
 			case 'mention': {
 				if (isInstanceMuted(data.body, this.userMutedInstances)) return;
+				if (isInstanceBlocked(data.body, this.userBlockedInstances)) return;
 				if (!this.isNoteVisibleForMe(data.body)) return;
 				if (this.isNoteMutedOrBlocked(data.body)) return;
 				if (data.body.isHidden) {

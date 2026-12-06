@@ -99,6 +99,10 @@ const REPEATABLE_SYSTEM_JOB_DEF = [{
 	name: 'updateIpIntelligence',
 	// 毎日午前3時30分に起動
 	pattern: '30 3 * * *',
+}, {
+	name: 'cleanFollowHistory',
+	// 毎日午前4時30分に起動
+	pattern: '30 4 * * *',
 }];
 
 function parseRedisInfo(infoText: string): Record<string, string> {
@@ -662,12 +666,19 @@ export class QueueService {
 	}
 
 	@bindThis
-	public createMakePrivateManyJob(user: ThinUser, sinceDate: number, untilDate: number) {
+	public createMakePrivateManyJob(user: ThinUser, data: { sinceDate: number; untilDate: number; targetNoteIds: string[]; cooldownToken: string }) {
 		return this.dbQueue.add('makePrivateMany', {
 			user: { id: user.id },
-			sinceDate,
-			untilDate,
+			sinceDate: data.sinceDate,
+			untilDate: data.untilDate,
+			targetNoteIds: data.targetNoteIds,
+			cooldownToken: data.cooldownToken,
 		}, {
+			attempts: 2,
+			backoff: {
+				type: 'fixed',
+				delay: 5 * 60 * 1000,
+			},
 			removeOnComplete: {
 				age: 3600 * 24 * 7, // keep up to 7 days
 				count: 30,
@@ -680,7 +691,7 @@ export class QueueService {
 	}
 
 	@bindThis
-	public createFollowJob(followings: { from: ThinUser, to: ThinUser, requestId?: string, silent?: boolean, withReplies?: boolean }[]) {
+	public createFollowJob(followings: { from: ThinUser, to: ThinUser, requestId?: string, silent?: boolean, withReplies?: boolean, skipRoleCheck?: boolean }[]) {
 		const jobs = followings.map(rel => this.generateRelationshipJobData('follow', rel));
 		return this.relationshipQueue.addBulk(jobs);
 	}
@@ -723,6 +734,7 @@ export class QueueService {
 				silent: data.silent,
 				requestId: data.requestId,
 				withReplies: data.withReplies,
+				skipRoleCheck: data.skipRoleCheck,
 			},
 			opts: {
 				removeOnComplete: {
@@ -862,17 +874,15 @@ export class QueueService {
 	 * @see ScheduledNoteDeleteProcessorService
 	 */
 	@bindThis
-	public scheduledNoteDelete(noteId: string, fileIds: string[] | undefined, deleteAt: number): Promise<Bull.Job> {
+	public scheduledNoteDelete(noteId: string, fileIds: string[] | undefined, deleteAt: number, isScheduledForPrivate?: boolean): Promise<Bull.Job> {
 		const delay = deleteAt - Date.now();
 		return this.scheduledNoteDeleteQueue.add(noteId, {
 			noteId,
 			fileIds,
+			isScheduledForPrivate,
 		}, {
 			delay,
-			removeOnComplete: {
-				age: 3600 * 24 * 7, // keep up to 7 days
-				count: 30,
-			},
+			removeOnComplete: true,
 			removeOnFail: {
 				age: 3600 * 24 * 7, // keep up to 7 days
 				count: 100,

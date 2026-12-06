@@ -17,13 +17,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else>
 			<div v-if="quakes.length">
 				<div :class="$style.earthquakeList">
-					<div v-for="(quake, index) in quakes" :key="index" :class="$style.quakeItem">
+					<div v-for="quake in quakes" :key="quake.EventID" :class="$style.quakeItem">
 						<div :class="$style.intensityNumber" :style="{backgroundColor: getShindoColor(quake.shindo).bg, color: getShindoColor(quake.shindo).fg}">
 							{{ quake.shindo }}
 						</div>
 						<div :class="$style.quakeDetails">
 							<div :class="$style.location">{{ quake.location }}</div>
-							<div :class="$style.datetime">{{ formatDateTime(quake.time) }}</div>
+							<div :class="$style.datetime">{{ formatDateTime(quake.time_full || quake.time) }}</div>
 						</div>
 						<div :class="$style.rightInfo">
 							<div :class="$style.magnitude">{{ formatMagnitude(quake.magnitude) }}</div>
@@ -47,6 +47,10 @@ import type { WidgetComponentEmits, WidgetComponentExpose, WidgetComponentProps 
 import MkContainer from '@/components/MkContainer.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import { i18n } from '@/i18n.js';
+import { formatJSTDateTimeMinutes } from '@/utility/tempura-script/earthquake/datetime.js';
+import { getShindoColor } from '@/utility/tempura-script/earthquake/intensity.js';
+import { extractEarthquakeListEntries } from '@/utility/tempura-script/earthquake/validation.js';
+import type { EarthquakeListEntry } from '@/utility/tempura-script/earthquake/types.js';
 
 // Define the widget props type
 type WidgetProps = {
@@ -82,87 +86,17 @@ const emit = defineEmits<WidgetComponentEmits<WidgetProps>>();
 
 const { widgetProps, configure } = useWidgetPropsManager(name, widgetPropsDef, props, emit);
 
-// Define types for earthquake data structure
-interface EarthquakeInfo {
-	shindo: string | number;
-	location: string;
-	time: string;
-	magnitude: string | number;
-	depth: string;
-}
-
-interface EarthquakeData {
-	md5: string;
-	[key: `No${number}`]: EarthquakeInfo;
-}
-
-const earthquakeData = ref<EarthquakeData | null>(null);
+const entries = ref<EarthquakeListEntry[]>([]);
 const fetching = ref(true);
 const md5 = ref('');
+let fetchInFlight = false;
 let intervalId: number | null = null;
 
-const getShindoColor = (shindoValue: string | number): { bg: string; fg: string } => {
-	const shindo = String(shindoValue).trim();
+const quakes = computed(() => entries.value.slice(0, Math.max(0, widgetProps.historyCount)));
 
-	// ごく稀に不明なときがある
-	if (shindo === '不明') {
-		return {
-			bg: '#999999',
-			fg: '#FFFFFF',
-		};
-	}
-
-	switch (shindo) {
-		case '1':
-			return { bg: '#6B7878', fg: '#FFFFFF' };
-		case '2':
-			return { bg: '#1E6EE6', fg: '#FFFFFF' };
-		case '3':
-			return { bg: '#32B464', fg: '#FFFFFF' };
-		case '4':
-			return { bg: '#FFE05D', fg: '#080808' };
-		case '5弱':
-		case '5-':
-			return { bg: '#FFAA13', fg: '#080808' };
-		case '5強':
-		case '5+':
-			return { bg: '#EF700F', fg: '#080808' };
-		case '6弱':
-		case '6-':
-			return { bg: '#E60000', fg: '#FFFFFF' };
-		case '6強':
-		case '6+':
-			return { bg: '#A00000', fg: '#FFFFFF' };
-		case '7':
-			return { bg: '#5D0090', fg: '#FFFFFF' };
-		default:
-			return { bg: 'var(--MI_THEME-panel)', fg: 'var(--MI_THEME-fg)' };
-	}
-};
-
-// Format earthquake time to match screenshot format (YYYY/MM/DD HH:MM)
 function formatDateTime(time: string): string {
-	const date = new Date(time);
-	const year = date.getFullYear();
-	const month = String(date.getMonth() + 1).padStart(2, '0');
-	const day = String(date.getDate()).padStart(2, '0');
-	const hours = String(date.getHours()).padStart(2, '0');
-	const minutes = String(date.getMinutes()).padStart(2, '0');
-
-	return `${year}/${month}/${day} ${hours}:${minutes}`;
+	return formatJSTDateTimeMinutes(time);
 }
-
-// Computed property to transform earthquakeData into an array of earthquakes
-const quakes = computed(() => {
-	if (!earthquakeData.value) return [];
-	const count = widgetProps.historyCount;
-	const qs: EarthquakeInfo[] = [];
-	for (let i = 1; i <= count; i++) {
-		const quake = earthquakeData.value[`No${i}`];
-		if (quake) qs.push(quake);
-	}
-	return qs;
-});
 
 function formatMagnitude(magnitudeValue: string | number): string {
 	if (magnitudeValue && /^\d+(\.\d+)?$/.test(String(magnitudeValue))) {
@@ -171,54 +105,66 @@ function formatMagnitude(magnitudeValue: string | number): string {
 	return '-';
 }
 
-// Existing fetchEarthquakeData and interval handling remain unchanged
-const fetchEarthquakeData = async () => {
+async function fetchEarthquakeData(): Promise<void> {
+	if (fetchInFlight) return;
+	fetchInFlight = true;
 	fetching.value = true;
 
-	try {
-		const url = `${widgetProps.apiUrl}?${Date.now()}`;
-		const response = await window.fetch(url);
-		const data = await response.json();
+	const abortController = new AbortController();
+	const timeoutId = window.setTimeout(() => abortController.abort(), 15_000);
 
-		if (!earthquakeData.value || earthquakeData.value.md5 !== data.md5) {
-			earthquakeData.value = data;
-			md5.value = data.md5;
+	try {
+		const url = new URL(widgetProps.apiUrl, window.location.href);
+		url.searchParams.set('_', String(Date.now()));
+		const response = await window.fetch(url, { cache: 'no-store', signal: abortController.signal });
+		if (!response.ok) {
+			throw new Error(`Failed to fetch earthquake list: ${response.status}`);
 		}
+
+		const payload: unknown = await response.json();
+		const nextEntries = extractEarthquakeListEntries(payload);
+		if (nextEntries.length === 0) {
+			throw new Error('Earthquake list payload did not contain valid entries');
+		}
+
+		const nextMd5 = typeof payload === 'object' && payload != null && 'md5' in payload && typeof payload.md5 === 'string'
+			? payload.md5
+			: '';
+		if (nextMd5 && nextMd5 === md5.value) return;
+
+		entries.value = nextEntries;
+		md5.value = nextMd5;
 	} catch (error) {
 		console.error('Failed to fetch earthquake data:', error);
 	} finally {
+		window.clearTimeout(timeoutId);
+		fetchInFlight = false;
 		fetching.value = false;
 	}
-};
+}
 
-watch(
-	() => widgetProps.refreshIntervalSec,
-	(newInterval) => {
-		if (intervalId) {
-			window.clearInterval(intervalId);
-			intervalId = null;
-		}
-
-		if (newInterval > 0) {
-			intervalId = window.setInterval(
-				fetchEarthquakeData,
-				newInterval * 1000,
-			);
-		}
-	},
-	{ immediate: true },
-);
-
-onMounted(() => {
-	fetchEarthquakeData();
-});
-
-onUnmounted(() => {
-	if (intervalId) {
+function stopPolling(): void {
+	if (intervalId != null) {
 		window.clearInterval(intervalId);
 		intervalId = null;
 	}
+}
+
+function startPolling(): void {
+	stopPolling();
+	if (widgetProps.refreshIntervalSec > 0) {
+		intervalId = window.setInterval(fetchEarthquakeData, widgetProps.refreshIntervalSec * 1000);
+	}
+}
+
+watch(() => widgetProps.refreshIntervalSec, startPolling);
+
+onMounted(() => {
+	fetchEarthquakeData();
+	startPolling();
 });
+
+onUnmounted(stopPolling);
 
 // Define component expose
 const widgetId = computed(() => props.widget ? props.widget.id : null);

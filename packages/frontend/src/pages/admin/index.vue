@@ -47,14 +47,26 @@ import { lookupUser, lookupUserByEmail, lookupFile } from '@/utility/admin-looku
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { useRouter } from '@/router.js';
 import { ensureSignin } from '@/i.js';
-import { genSearchIndexes } from '@/utility/inapp-search.js';
+import { excludeSearchIndexById, excludeSearchIndexByPath, genSearchIndexes } from '@/utility/inapp-search.js';
 
-const searchIndex = await import('search-index:admin').then(({ searchIndexes }) => genSearchIndexes(searchIndexes));
+const rawSearchIndex = await import('search-index:admin').then(({ searchIndexes }) => genSearchIndexes(searchIndexes));
 
 const isEmpty = (x: string | null) => x == null || x === '';
 
 const router = useRouter();
 const $i = ensureSignin();
+const adminMeta = ref<{ rootUserId: string | null } | null>(null);
+if ($i.isAdmin) {
+	misskeyApi('admin/meta').then(meta => {
+		adminMeta.value = meta;
+	}).catch(err => {
+		console.error('Failed to load admin meta for search filtering.', err);
+	});
+}
+const searchIndex = computed(() => {
+	const items = $i.isAdmin ? rawSearchIndex : excludeSearchIndexByPath(rawSearchIndex, ['/admin/tempura-admin']);
+	return adminMeta.value?.rootUserId === $i.id ? items : excludeSearchIndexById(items, ['rootUserTransfer']);
+});
 
 const indexInfo = {
 	title: i18n.ts.controlPanel,
@@ -71,7 +83,7 @@ const view = ref(null);
 const el = ref<HTMLDivElement | null>(null);
 const pageProps = ref({});
 const noMaintainerInformation = computed(() => isEmpty(instance.maintainerName) || isEmpty(instance.maintainerEmail));
-const noBotProtection = computed(() => !instance.disableRegistration && !instance.enableHcaptcha && !instance.enableRecaptcha && !instance.enableTurnstile && !instance.enableMcaptcha);
+const noBotProtection = computed(() => !instance.disableRegistration && !instance.enableHcaptcha && !instance.enableRecaptcha && !instance.enableTurnstile && !instance.enableMcaptcha && !instance.enableCap);
 const noEmailServer = computed(() => !instance.enableEmail);
 const noInquiryUrl = computed(() => isEmpty(instance.inquiryUrl) && !instance.enableContactForm);
 const thereIsUnresolvedAbuseReport = ref(false);
@@ -204,7 +216,12 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.llmModerationQueue,
 		to: '/admin/llm-moderation',
 		active: currentPage.value?.route.name === 'llmModeration',
-	}, {
+	}, ...($i.isAdmin ? [{
+		icon: 'ti ti-chart-histogram',
+		text: i18n.ts._llmUsage.title,
+		to: '/admin/llm-usage',
+		active: currentPage.value?.route.name === 'llmUsage',
+	}] : []), {
 		icon: 'ti ti-mail',
 		text: i18n.ts._contactForm._adminList.list,
 		to: '/admin/tempura-contact',

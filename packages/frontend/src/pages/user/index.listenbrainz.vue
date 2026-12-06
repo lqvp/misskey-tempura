@@ -4,12 +4,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkContainer :foldable="true">
+<MkContainer v-if="hasData" :foldable="true">
 	<template #header>
 		<i
 			class="ti ti-headphones"
 			style="margin-right: 0.5em"
-		></i>Music
+		></i>{{ i18n.ts._widgets._listenBrainz.profileTitle }}
 	</template>
 
 	<div style="padding: 8px">
@@ -17,11 +17,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<a :href="listenbrainz.musicbrainzurl">
 				<img class="image" :src="listenbrainz.img" :alt="listenbrainz.title"/>
 				<div class="flex flex-col items-start">
-					<p class="text-sm font-bold">Now Playing: {{ listenbrainz.title }}</p>
+					<p class="text-sm font-bold">{{ i18n.ts._widgets._listenBrainz.nowPlaying }}: {{ listenbrainz.title }}</p>
 					<p class="text-xs font-medium">{{ listenbrainz.artist }}</p>
 				</div>
 			</a>
-			<a :href="listenbrainz.listenbrainzurl">
+			<a :href="listenbrainz.listenbrainzurl" :aria-label="listenbrainz.title">
 				<div class="playicon">
 					<i class="ti ti-player-play-filled"></i>
 				</div>
@@ -32,94 +32,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { reactive } from 'vue';
+import { computed } from 'vue';
+import { i18n } from '@/i18n.js';
 import * as misskey from 'misskey-js';
 import MkContainer from '@/components/MkContainer.vue';
+import { useListenBrainzProfile } from '@/composables/use-listenbrainz.js';
 
 const props = withDefaults(
 	defineProps<{
-		user: misskey.entities.User & { listenbrainz?: string };
+		user: misskey.entities.User & { listenbrainz?: string | null };
 	}>(),
 	{},
 );
 
-const listenbrainz = reactive({
-	title: '',
-	artist: '',
-	lastlisten: '',
-	img: '',
-	musicbrainzurl: '',
-	listenbrainzurl: '',
-});
-
-if (props.user.listenbrainz) {
-	(async () => {
-		const getLMData = async (title: string, artist: string) => {
-			const response = await window.fetch(
-				`https://api.listenbrainz.org/1/metadata/lookup/?artist_name=${artist}&recording_name=${title}`,
-				{
-					method: 'GET',
-					headers: {
-						'Content-Type': 'application/json',
-					},
-				},
-			);
-			const data = await response.json();
-			if (!data.recording_name) {
-				return null;
-			}
-			const titler: string = data.recording_name;
-			const artistr: string = data.artist_credit_name;
-			const img: string = data.release_mbid
-				? `https://coverartarchive.org/release/${data.release_mbid}/front-250`
-				: 'https://coverartarchive.org/img/big_logo.svg';
-			const fallbackUrl = data.additional_info?.origin_url || '#';
-			const musicbrainzurl: string = data.recording_mbid
-				? `https://musicbrainz.org/recording/${data.recording_mbid}`
-				: fallbackUrl;
-			const listenbrainzurl: string = data.recording_mbid
-				? `https://listenbrainz.org/player?recording_mbids=${data.recording_mbid}`
-				: fallbackUrl;
-			return [titler, artistr, img, musicbrainzurl, listenbrainzurl];
-		};
-
-		const response = await window.fetch(
-			`https://api.listenbrainz.org/1/user/${props.user.listenbrainz}/playing-now`,
-			{
-				method: 'GET',
-				headers: {
-					'Content-Type': 'application/json',
-				},
-			},
-		);
-		const playingNow = await response.json();
-		if (playingNow.payload.listens && playingNow.payload.listens.length !== 0) {
-			const playing = playingNow.payload.listens[0];
-			const title: string = playing.track_metadata.track_name;
-			const artist: string = playing.track_metadata.artist_name;
-			const lastlisten: string = playing.playing_now;
-			const img = 'https://coverartarchive.org/img/big_logo.svg';
-			await getLMData(title, artist).then((lmData) => {
-				if (!lmData) {
-					const additionalOrigin = playing.track_metadata.additional_info?.origin_url || '#';
-					listenbrainz.title = title;
-					listenbrainz.img = img;
-					listenbrainz.artist = artist;
-					listenbrainz.lastlisten = lastlisten;
-					listenbrainz.musicbrainzurl = additionalOrigin;
-					listenbrainz.listenbrainzurl = additionalOrigin;
-				} else {
-					listenbrainz.title = lmData[0];
-					listenbrainz.img = lmData[2];
-					listenbrainz.artist = lmData[1];
-					listenbrainz.lastlisten = lastlisten;
-					listenbrainz.musicbrainzurl = lmData[3];
-					listenbrainz.listenbrainzurl = lmData[4];
-				}
-			});
-		}
-	})();
-}
+const listenbrainzUsername = computed(() => props.user.listenbrainz ?? null);
+const { profile: listenbrainz, hasData } = useListenBrainzProfile(listenbrainzUsername);
 </script>
 
 <style lang="scss" scoped>

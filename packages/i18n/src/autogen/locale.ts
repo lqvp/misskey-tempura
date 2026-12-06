@@ -169,10 +169,6 @@ export interface Locale extends ILocale {
      */
     "save": string;
     /**
-     * 読み込み
-     */
-    "load": string;
-    /**
      * ユーザー
      */
     "users": string;
@@ -188,6 +184,10 @@ export interface Locale extends ILocale {
      * お気に入り
      */
     "favorite": string;
+    /**
+     * お気に入りを切り替え
+     */
+    "favoriteToggle": string;
     /**
      * お気に入り
      */
@@ -897,6 +897,28 @@ export interface Locale extends ILocale {
      */
     "proxyAccountDescription": string;
     /**
+     * フォロー条件
+     */
+    "proxyAccountFollowMode": string;
+    /**
+     * プロキシアカウントがリモートユーザーを新たにフォローする条件を選択します。「使わない」にしても、すでにプロキシアカウントがフォローしている相手は解除されず、購読中の投稿は届き続けます。
+     */
+    "proxyAccountFollowMode_description": string;
+    "_proxyAccountFollowMode": {
+        /**
+         * 使う (常にフォローする)
+         */
+        "always": string;
+        /**
+         * すでにフォローされている場合はフォローしない
+         */
+        "skipIfFollowed": string;
+        /**
+         * 使わない (新たにはフォローしない)
+         */
+        "disabled": string;
+    };
+    /**
      * ホスト
      */
     "host": string;
@@ -908,6 +930,10 @@ export interface Locale extends ILocale {
      * ユーザーを選択
      */
     "selectUser": string;
+    /**
+     * ロールを選択
+     */
+    "selectRoles": string;
     /**
      * 宛先
      */
@@ -1385,6 +1411,10 @@ export interface Locale extends ILocale {
      */
     "registeredDate": string;
     /**
+     * 観測日
+     */
+    "observedDate": string;
+    /**
      * 場所
      */
     "location": string;
@@ -1524,6 +1554,10 @@ export interface Locale extends ILocale {
      * このフォルダは空でないため、削除できません。
      */
     "hasChildFilesOrFolders": string;
+    /**
+     * このフォルダは既定アップロード先に指定されています。削除すると、既定アップロード先は解除され、ファイルはルートにアップロードされます。
+     */
+    "uploadFolderDeletionConfirm": string;
     /**
      * URLをコピー
      */
@@ -1781,6 +1815,26 @@ export interface Locale extends ILocale {
      */
     "turnstileSecretKey": string;
     /**
+     * Cap
+     */
+    "cap": string;
+    /**
+     * Capを有効にする
+     */
+    "enableCap": string;
+    /**
+     * サイトキー
+     */
+    "capSiteKey": string;
+    /**
+     * シークレットキー
+     */
+    "capSecretKey": string;
+    /**
+     * CapサーバーのURL
+     */
+    "capInstanceUrl": string;
+    /**
      * 複数のCaptchaを使用すると干渉を起こす可能性があります。他のCaptchaを無効にしますか？キャンセルして複数のCaptchaを有効化したままにすることも可能です。
      */
     "avoidMultiCaptchaConfirm": string;
@@ -1944,6 +1998,10 @@ export interface Locale extends ILocale {
      * モデレーター
      */
     "moderator": string;
+    /**
+     * サブモデレーター
+     */
+    "subModerator": string;
     /**
      * モデレーション
      */
@@ -3001,6 +3059,10 @@ export interface Locale extends ILocale {
      */
     "instanceMute": string;
     /**
+     * サーバーブロック
+     */
+    "instanceBlock": string;
+    /**
      * {name}が何かを言いました
      */
     "userSaysSomething": ParameterizedString<"name">;
@@ -3909,6 +3971,14 @@ export interface Locale extends ILocale {
      */
     "approvalRequiredForSignup": string;
     /**
+     * 新規アカウントのコンテンツ表示にログインを必須にする
+     */
+    "defaultRequireSigninToViewContents": string;
+    /**
+     * 新しく作成されるアカウントで「コンテンツの表示にログインを必須にする」を既定で有効にします。既存のアカウントの設定は変更されません。
+     */
+    "defaultRequireSigninToViewContentsDescription": string;
+    /**
      * アカウント登録の承認
      */
     "signupPendingApprovals": string;
@@ -3944,6 +4014,10 @@ export interface Locale extends ILocale {
      * スレッドをミュート
      */
     "muteThread": string;
+    /**
+     * スレッドミュートを切り替え
+     */
+    "muteThreadToggle": string;
     /**
      * スレッドのミュートを解除
      */
@@ -4293,6 +4367,10 @@ export interface Locale extends ILocale {
      */
     "cannotUploadBecauseUnallowedFileType": string;
     /**
+     * アップロード先のフォルダが見つかりません。既定アップロード先の設定を確認してください。
+     */
+    "cannotUploadBecauseNoSuchFolder": string;
+    /**
      * ベータ
      */
     "beta": string;
@@ -4509,6 +4587,14 @@ export interface Locale extends ILocale {
      */
     "permissionDeniedErrorDescription": string;
     /**
+     * このアカウントではノートの作成が許可されていません。
+     */
+    "noteCreationNotAllowed": string;
+    /**
+     * このアカウントではフォローが許可されていません。
+     */
+    "followNotAllowed": string;
+    /**
      * プリセット
      */
     "preset": string;
@@ -4561,7 +4647,7 @@ export interface Locale extends ILocale {
      */
     "directRenote": string;
     /**
-     * メニューを表示せず、そのままリノートすることができます。引用はミートボールメニューに格納されています
+     * 引用ボタンを追加しているとき、リノートボタンのメニューを省略して直接リノートします。引用ボタンがない場合は常にメニューを表示します
      */
     "directRenoteDescription": string;
     /**
@@ -5049,6 +5135,18 @@ export interface Locale extends ILocale {
      */
     "noExpirationDate": string;
     /**
+     * 登録時に付与するロール
+     */
+    "inviteAssignRoles": string;
+    /**
+     * この招待コードで登録したユーザーに、選択したロールを登録完了時に自動で付与します。
+     */
+    "inviteAssignRolesDescription": string;
+    /**
+     * 固定招待コードで登録したユーザーに、選択したロールを登録完了時に自動で付与します。
+     */
+    "fixedInviteCodeAssignRolesDescription": string;
+    /**
      * 招待コードが使用された日時
      */
     "inviteCodeUsedAt": string;
@@ -5180,6 +5278,10 @@ export interface Locale extends ILocale {
      * 続けるには認証を行ってください
      */
     "authenticationRequiredToContinue": string;
+    /**
+     * 認証に失敗しました。
+     */
+    "authenticationFailed": string;
     /**
      * 日時
      */
@@ -6586,6 +6688,14 @@ export interface Locale extends ILocale {
          * 環境によっては有効化できない場合があります。
          */
         "settingsPersistence_description2": string;
+        /**
+         * URLプレビューの埋め込みプレイヤーを自動再生
+         */
+        "autoplayEmbededPlayerOfUrlPreview": string;
+        /**
+         * URLプレビューを自動展開
+         */
+        "expandUrlPreviewAutomatically": string;
         "_chat": {
             /**
              * 送信者の名前を表示
@@ -6845,6 +6955,150 @@ export interface Locale extends ILocale {
          * 投稿が見つからないか削除されています。
          */
         "noteMissing": string;
+    };
+    "_llmUsage": {
+        /**
+         * LLM利用統計
+         */
+        "title": string;
+        /**
+         * サーバー提供のOpenAI互換APIを利用した実行だけを日次集計しています。入力本文、生成結果、APIキー、対象ノート、実行時刻は保存されません。
+         */
+        "description": string;
+        /**
+         * 集計月
+         */
+        "month": string;
+        /**
+         * 概要
+         */
+        "overview": string;
+        /**
+         * 日次集計はUTC基準です
+         */
+        "utcNote": string;
+        /**
+         * 利用ユーザー数: {count}
+         */
+        "uniqueUsers": ParameterizedString<"count">;
+        /**
+         * 保存期間: {count}か月 (0は無制限)
+         */
+        "retentionMonths": ParameterizedString<"count">;
+        /**
+         * 日別リクエスト
+         */
+        "dailyChart": string;
+        /**
+         * 用途別
+         */
+        "byPurpose": string;
+        /**
+         * モデル別
+         */
+        "byModel": string;
+        /**
+         * ユーザー別
+         */
+        "byUser": string;
+        /**
+         * この期間の利用統計はありません
+         */
+        "noData": string;
+        /**
+         * リクエスト
+         */
+        "requests": string;
+        /**
+         * 成功
+         */
+        "successes": string;
+        /**
+         * 失敗
+         */
+        "failures": string;
+        /**
+         * 入力トークン
+         */
+        "inputTokens": string;
+        /**
+         * 出力トークン
+         */
+        "outputTokens": string;
+        /**
+         * 思考トークン
+         */
+        "thinkingTokens": string;
+        /**
+         * キャッシュトークン
+         */
+        "cachedTokens": string;
+        /**
+         * 合計トークン
+         */
+        "totalTokens": string;
+        /**
+         * ユーザー表示順
+         */
+        "userSort": string;
+        /**
+         * 合計トークン順
+         */
+        "sortTotalTokens": string;
+        /**
+         * リクエスト数順
+         */
+        "sortRequests": string;
+        /**
+         * 利用統計の保存期間 (か月)
+         */
+        "retentionSetting": string;
+        /**
+         * 当月を含めて保存する月数です。0を指定すると無制限に保存します。
+         */
+        "retentionSettingDescription": string;
+        /**
+         * 保存期間を短縮しますか？
+         */
+        "shortenRetention": string;
+        /**
+         * 短縮すると、期間外の統計は次回の清掃で削除されます。
+         */
+        "shortenRetentionDescription": string;
+        /**
+         * 利用統計を開く
+         */
+        "openUsage": string;
+        "purposes": {
+            /**
+             * ノート要約
+             */
+            "note-summary": string;
+            /**
+             * プロフィール要約
+             */
+            "profile-summary": string;
+            /**
+             * テキスト変換
+             */
+            "text-transform": string;
+            /**
+             * タイムラインダイジェスト
+             */
+            "tl-digest": string;
+            /**
+             * 投稿前レビュー
+             */
+            "post-review": string;
+            /**
+             * 通知ダイジェスト
+             */
+            "notification-digest": string;
+            /**
+             * その他
+             */
+            "other": string;
+        };
     };
     "_delivery": {
         /**
@@ -7374,6 +7628,46 @@ export interface Locale extends ILocale {
          */
         "shortNameDescription": string;
         /**
+         * root権限の移譲
+         */
+        "rootUserTransfer": string;
+        /**
+         * 現在のrootユーザーだけが、承認済みで凍結・削除・移行されていないローカルユーザーへroot権限を移譲できます。移譲時にはパスワード認証が必要で、2要素認証を有効にしている場合は認証コードも必要です。
+         */
+        "rootUserTransferDescription": string;
+        /**
+         * 現在のrootユーザー
+         */
+        "currentRootUser": string;
+        /**
+         * root権限を移譲
+         */
+        "transferRootUser": string;
+        /**
+         * 移譲先のローカルユーザー名を入力してください。
+         */
+        "transferRootUserTargetPrompt": string;
+        /**
+         * 自分自身にはroot権限を移譲できません。
+         */
+        "transferRootUserCannotTransferToSelf": string;
+        /**
+         * root権限を移譲しますか？
+         */
+        "transferRootUserConfirmTitle": string;
+        /**
+         * @{username} にroot権限を移譲します。この操作後、あなたは管理者ロールを持っていない限りroot由来の管理操作権限を失います。
+         */
+        "transferRootUserConfirmText": ParameterizedString<"username">;
+        /**
+         * root権限を移譲しました
+         */
+        "transferRootUserCompletedTitle": string;
+        /**
+         * 新しいrootユーザーへ権限が移りました。このアカウントで管理操作を続けるには管理者ロールが必要です。
+         */
+        "transferRootUserCompletedText": string;
+        /**
          * 有効にすると、各種タイムラインを取得する際のパフォーマンスが大幅に向上し、データベースへの負荷を軽減することが可能です。ただし、Redisのメモリ使用量は増加します。サーバーのメモリ容量が少ない場合、または動作が不安定な場合は無効にすることができます。
          */
         "fanoutTimelineDescription": string;
@@ -7602,13 +7896,21 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousFeatured_description": string;
         /**
-         * ローカルタイムラインの匿名公開
+         * ローカル投稿の匿名タイムライン公開
          */
         "allowAnonymousLocalTimeline": string;
         /**
-         * 有効にすると、ログインしていない人もローカルタイムライン(/api/notes/local-timeline)を取得できます。初期値は無効です。リアルタイム購読(stream)は従来どおりロールポリシー ltlAvailable で制御されます。
+         * 有効にすると、ログインしていない人もローカルタイムライン(/api/notes/local-timeline)を取得でき、ストリーミングやグローバルタイムラインにもローカル投稿が含まれます。無効の場合、匿名のタイムライン経路ではローカルユーザーの投稿を除外します。匿名ユーザーがローカルタイムラインを利用するには、ロールポリシーでローカルタイムラインの利用(ltlAvailable)も許可する必要があります。ltlAvailableが無効な場合、この設定にかかわらず匿名のローカルタイムラインとローカルタイムラインチャンネルは利用できません。初期値は無効です。
          */
         "allowAnonymousLocalTimeline_description": string;
+        /**
+         * リアクション一覧の匿名公開
+         */
+        "allowAnonymousReactions": string;
+        /**
+         * 有効にすると、ログインしていない人もノートのリアクション一覧(/api/notes/reactions)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousReactions_description": string;
         /**
          * 匿名アクセスの公開設定
          */
@@ -8787,6 +9089,10 @@ export interface Locale extends ILocale {
              */
             "ltlAvailable": string;
             /**
+             * ノート作成の許可
+             */
+            "canCreateNote": string;
+            /**
              * パブリック投稿の許可
              */
             "canPublicNote": string;
@@ -8794,6 +9100,10 @@ export interface Locale extends ILocale {
              * ホーム投稿の許可
              */
             "canHomeNote": string;
+            /**
+             * フォローの許可
+             */
+            "canFollow": string;
             /**
              * ノート内の最大メンション数
              */
@@ -8858,6 +9168,10 @@ export interface Locale extends ILocale {
              * ノートのピン留めの最大数
              */
             "pinMax": string;
+            /**
+             * 1つのノートに付けられるリアクションの最大数
+             */
+            "reactionsPerNoteLimit": string;
             /**
              * アンテナの作成可能数
              */
@@ -9537,9 +9851,55 @@ export interface Locale extends ILocale {
          */
         "aboutTempura": string;
         /**
-         * tempuraの更新履歴
+         * Misskey-tempuraの独自機能
          */
         "diff": string;
+        /**
+         * 更新履歴
+         */
+        "releases": string;
+        /**
+         * 独自機能を見る (misskey-tempura)
+         */
+        "viewFeatures": string;
+        "_changelog": {
+            /**
+             * 機能ガイド
+             */
+            "guide": string;
+            /**
+             * Misskey-Tempura の独自機能
+             */
+            "title": string;
+            /**
+             * カテゴリ
+             */
+            "categories": string;
+            /**
+             * すべてのカテゴリ
+             */
+            "allCategories": string;
+            /**
+             * すべての機能から検索
+             */
+            "search": string;
+            /**
+             * 機能名やキーワードで探せます
+             */
+            "searchHint": string;
+            /**
+             * {count} 項目
+             */
+            "items": ParameterizedString<"count">;
+            /**
+             * 「{query}」の検索結果
+             */
+            "results": ParameterizedString<"query">;
+            /**
+             * ご利用の前に
+             */
+            "notes": string;
+        };
         "servers": {
             /**
              * Misskey-tempura サーバー
@@ -9704,6 +10064,40 @@ export interface Locale extends ILocale {
          * ミュートするサーバー
          */
         "heading": string;
+    };
+    "_instanceBlock": {
+        /**
+         * ブロックしたサーバーのユーザーへの返信やRenoteを含めて、設定したサーバーのノートを表示せず、ユーザーとノートの照会も拒否します。ホスト名は完全一致で判定します。
+         */
+        "instanceBlockDescription": string;
+        /**
+         * 改行で区切って設定します
+         */
+        "instanceBlockDescription2": string;
+        /**
+         * 設定したサーバーのコンテンツを表示せず、照会を拒否します。
+         */
+        "title": string;
+        /**
+         * ブロックするサーバー
+         */
+        "heading": string;
+        /**
+         * このサーバーはブロックしています
+         */
+        "blockedUserTitle": string;
+        /**
+         * このユーザーのサーバーをブロックしているため、プロフィールを表示できません。
+         */
+        "blockedUserDescription": string;
+        /**
+         * サーバー名の形式が正しくありません。ホスト名だけを入力してください。
+         */
+        "invalidInstanceHost": string;
+        /**
+         * このサーバー自身はブロックできません。
+         */
+        "cannotBlockLocalInstance": string;
     };
     "_theme": {
         /**
@@ -10901,6 +11295,14 @@ export interface Locale extends ILocale {
              * ListenBrainzのユーザーIDを設定してください。
              */
             "userIdDescription": string;
+            /**
+             * Music
+             */
+            "profileTitle": string;
+            /**
+             * Now Playing
+             */
+            "nowPlaying": string;
         };
         /**
          * 天気予報
@@ -10932,8 +11334,50 @@ export interface Locale extends ILocale {
          * 連合ジョブキュー
          */
         "federationJobQueue": string;
+        /**
+         * TLダイジェスト
+         */
+        "tlDigest": string;
     };
     "_widgetOptions": {
+        "_nestedWidget": {
+            /**
+             * 中のウィジェット
+             */
+            "children": string;
+            /**
+             * ネスト全体
+             */
+            "general": string;
+            /**
+             * 切り替え間隔（秒）
+             */
+            "interval": string;
+            /**
+             * 0で自動切り替えを無効にします。
+             */
+            "intervalDescription": string;
+            /**
+             * 最大の高さ（px）
+             */
+            "maxHeight": string;
+            /**
+             * 0の場合は制限しません。
+             */
+            "maxHeightDescription": string;
+            /**
+             * 上に移動
+             */
+            "moveUp": string;
+            /**
+             * 下に移動
+             */
+            "moveDown": string;
+            /**
+             * 親の設定に戻る
+             */
+            "back": string;
+        };
         /**
          * ヘッダーを表示
          */
@@ -11556,6 +12000,92 @@ export interface Locale extends ILocale {
          * グローバル
          */
         "global": string;
+    };
+    "_customTimeline": {
+        /**
+         * カスタムTLを追加
+         */
+        "add": string;
+        /**
+         * カスタムTLを編集
+         */
+        "edit": string;
+        /**
+         * 受信元
+         */
+        "sources": string;
+        /**
+         * 含めるキーワード
+         */
+        "includeKeywords": string;
+        /**
+         * 除外するキーワード
+         */
+        "excludeKeywords": string;
+        /**
+         * 1行につき1キーワード（最大32件、各128文字）
+         */
+        "keywordsCaption": string;
+        /**
+         * 表示するユーザー
+         */
+        "usersToShow": string;
+        /**
+         * 最大32人まで指定できます。ホストを指定するとリモートユーザーも選択できます。指定しない場合はすべてのユーザーのノートを表示します
+         */
+        "usersCaption": string;
+        /**
+         * 純リノート
+         */
+        "renoteFilter": string;
+        /**
+         * 返信
+         */
+        "replyFilter": string;
+        /**
+         * ファイル付きノート
+         */
+        "fileFilter": string;
+        /**
+         * 連合なしノート
+         */
+        "localOnlyFilter": string;
+        /**
+         * CW付きノート
+         */
+        "cwFilter": string;
+        /**
+         * アンケート付きノート
+         */
+        "pollFilter": string;
+        /**
+         * 引用リノート
+         */
+        "quoteFilter": string;
+        /**
+         * チャンネルノート
+         */
+        "channelFilter": string;
+        /**
+         * 公開範囲
+         */
+        "visibilityFilter": string;
+        /**
+         * すべて表示
+         */
+        "filterAll": string;
+        /**
+         * 含める
+         */
+        "filterInclude": string;
+        /**
+         * 除外する
+         */
+        "filterExclude": string;
+        /**
+         * のみ表示
+         */
+        "filterOnly": string;
     };
     "_play": {
         /**
@@ -13146,6 +13676,70 @@ export interface Locale extends ILocale {
          * サーバーに接続できません
          */
         "header": string;
+        /**
+         * インターネット接続がないか、サーバーが応答していません。
+         */
+        "descriptionNetwork": string;
+        /**
+         * サーバーがエラーを返しています。
+         */
+        "descriptionServer": string;
+        /**
+         * 再試行
+         */
+        "retry": string;
+        /**
+         * 自動再試行中…
+         */
+        "autoRetrying": string;
+        /**
+         * 自動再試行を停止しました。手動で再試行してください。
+         */
+        "autoRetryStopped": string;
+    };
+    "_offlinePageSetting": {
+        /**
+         * オフラインページの設定
+         */
+        "title": string;
+        /**
+         * カスタムメッセージ
+         */
+        "message": string;
+        /**
+         * サーバーに接続できないときにオフラインページへ表示するメッセージです。空欄の場合は表示されません。
+         */
+        "messageDescription": string;
+        /**
+         * 問い合わせ先URL
+         */
+        "contactUrl": string;
+        /**
+         * オフラインページに問い合わせ先へのリンクを表示します。空欄の場合は表示されません。
+         */
+        "contactUrlDescription": string;
+    };
+    "_mediaProxySetting": {
+        /**
+         * メディアプロキシのURL
+         */
+        "url": string;
+        /**
+         * このブラウザでの画像表示に使う、Misskey 互換のメディアプロキシのベースURLを指定します（例: https://proxy.example.com/proxy）。空欄の場合はサーバーの設定を使用します。指定したプロキシには、表示する画像のURL（フォロワー限定ノートやダイレクトメッセージの添付を含む）が送信されます。到達できないプロキシを指定すると画像が表示されなくなります。
+         */
+        "clientDescription": string;
+        /**
+         * 有効な http(s):// のベースURL（256文字以内）を入力してください（ユーザー情報・クエリ・フラグメント・括弧や引用符は使用できません）。
+         */
+        "invalidUrl": string;
+        /**
+         * このサーバー自身のメディアプロキシ（ルート、または /proxy 配下）は指定できません。別ホストか、同じホストでも別パスのベースURLを指定してください。
+         */
+        "selfUrl": string;
+        /**
+         * https のページからは http のメディアプロキシを使用できません。https のURLを指定してください。
+         */
+        "insecureUrl": string;
     };
     "_urlPreviewSetting": {
         /**
@@ -13595,6 +14189,10 @@ export interface Locale extends ILocale {
          * 詳細は下記ページをご確認ください。
          */
         "testSiteKeyMessage": string;
+        /**
+         * Capサーバーで Widget files を有効にし、サイトキーとシークレットキーを入力してください。
+         */
+        "capAssetServerMessage": string;
         "_error": {
             "_requestFailed": {
                 /**
@@ -13968,6 +14566,24 @@ export interface Locale extends ILocale {
      * デフォルトのプリセット
      */
     "defaultPreset": string;
+    "_driveImageEditor": {
+        /**
+         * 編集結果は新しいファイルとして保存されます
+         */
+        "saveAsCopy": string;
+        /**
+         * 画像の読み込みに失敗しました
+         */
+        "failedToLoadImage": string;
+        /**
+         * 画像の編集に失敗しました
+         */
+        "failedToEditImage": string;
+        /**
+         * 編集した画像の保存に失敗しました
+         */
+        "failedToSaveImage": string;
+    };
     "_watermarkEditor": {
         /**
          * 画像にクレジット情報などのウォーターマークを追加できます。
@@ -15143,53 +15759,61 @@ export interface Locale extends ILocale {
     "_llm": {
         "_server": {
             /**
-             * Gemini APIを有効にする
+             * OpenAI互換APIを有効にする
              */
-            "serverGeminiEnabled": string;
+            "serverOpenAIEnabled": string;
             /**
-             * 有効にすることで、サーバーが提供するGemini APIを使用して、LLMを実行できます。
+             * 有効にすることで、サーバーが提供するOpenAI互換APIを使用して、LLMを実行できます。
              */
-            "serverGeminiEnabledDescription": string;
+            "serverOpenAIEnabledDescription": string;
             /**
-             * Gemini APIキー
+             * OpenAI互換APIキー
              */
-            "serverGeminiApiKey": string;
+            "serverOpenAIApiKey": string;
             /**
-             * サーバーが提供するGemini APIのAPIキーを入力します。
+             * サーバーが提供するOpenAI互換APIのAPIキーを入力します。
              */
-            "serverGeminiApiKeyDescription": string;
+            "serverOpenAIApiKeyDescription": string;
             /**
-             * サーバーで提供するGemini APIで使用するモデルを選択します。
+             * OpenAI互換APIベースURL
              */
-            "serverGeminiModelsDescription": string;
+            "serverOpenAIBaseURL": string;
+            /**
+             * OpenAI互換APIのベースURLを入力します（例: https://api.openai.com/v1 ）。空の場合は公式APIを使用します。
+             */
+            "serverOpenAIBaseURLDescription": string;
+            /**
+             * OpenAI互換APIモデル
+             */
+            "serverOpenAIModels": string;
+            /**
+             * サーバーで提供するOpenAI互換APIで使用するモデル名を設定します。
+             */
+            "serverOpenAIModelsDescription": string;
+            /**
+             * モデル一覧の取得に失敗しました。APIキーとベースURLを保存してから再度取得してください。
+             */
+            "serverFetchModelsError": string;
+            /**
+             * サーバー提供モードで送信する生成パラメータです。空欄はプロバイダの既定値を使います。ユーザーのAPIキーで直接呼び出す場合には適用されません。
+             */
+            "serverOpenAIParamsDescription": string;
+            /**
+             * 追加パラメータ (JSON)
+             */
+            "serverOpenAIExtraParams": string;
+            /**
+             * JSONオブジェクトで指定したキーを Chat Completions リクエストへ追加します。同じキーはこちらが優先されます。model / messages / stream は指定できません。
+             */
+            "serverOpenAIExtraParamsDescription": string;
         };
         "_error": {
-            /**
-             * ファイルのダウンロードに失敗しました
-             */
-            "fileDownload": string;
-            /**
-             * ファイルアップロードの初期化に失敗しました
-             */
-            "uploadInit": string;
-            /**
-             * アップロードURLが取得できませんでした
-             */
-            "uploadUrlNotFound": string;
-            /**
-             * ファイルのアップロードに失敗しました
-             */
-            "upload": string;
-            /**
-             * アップロードしたファイルのURIが取得できませんでした
-             */
-            "uploadedFileUri": string;
             /**
              * 操作がキャンセルされました。
              */
             "cancel": string;
             /**
-             * Gemini APIの利用を無効にしました。
+             * LLM APIの利用を無効にしました。
              */
             "disable": string;
             /**
@@ -15205,11 +15829,15 @@ export interface Locale extends ILocale {
              */
             "serverLLMApi": string;
             /**
-             * Gemini API tokenがありません。
+             * OpenAI互換APIトークンがありません。
              */
             "tokenMissing": string;
             /**
-             * Gemini API エラー:
+             * ブラウザから直接APIにアクセスできませんでした (CORS)。プロバイダがCORSを許可しているか、ベースURLが正しいか確認してください。
+             */
+            "cors": string;
+            /**
+             * LLM API エラー:
              */
             "api": string;
             /**
@@ -15225,9 +15853,13 @@ export interface Locale extends ILocale {
              */
             "profileNotFound": string;
             /**
-             * Gemini API のレスポンスフォーマットが不正です。
+             * LLM API のレスポンスフォーマットが不正です。
              */
             "responseFormat": string;
+            /**
+             * 詳細パラメータのJSONが不正です。JSONオブジェクトであること、model / messages / stream を含まないことを確認してください。
+             */
+            "invalidAdvancedParams": string;
             /**
              * プロフィール要約の取得に失敗しました。
              */
@@ -15241,7 +15873,7 @@ export interface Locale extends ILocale {
              */
             "noteMissing": string;
             /**
-             * Gemini API応答の解析に失敗しました。
+             * LLM API応答の解析に失敗しました。
              */
             "responseParse": string;
             /**
@@ -15252,6 +15884,14 @@ export interface Locale extends ILocale {
              * 要約の取得に失敗しました。
              */
             "noteSummaryFetch": string;
+            /**
+             * 投稿前レビューの取得に失敗しました。
+             */
+            "postReview": string;
+            /**
+             * 通知ダイジェストの取得に失敗しました。
+             */
+            "notificationDigest": string;
         };
         /**
          * LLM設定
@@ -15262,7 +15902,7 @@ export interface Locale extends ILocale {
          */
         "useGeminiLLMAPI": string;
         /**
-         * サーバーが提供するGemini APIを使用して、LLMを実行します。
+         * サーバーが提供するOpenAI互換APIを使用して、LLMを実行します。
          */
         "useGeminiLLMAPIDescription": string;
         /**
@@ -15270,23 +15910,11 @@ export interface Locale extends ILocale {
          */
         "useGeminiWithMedia": string;
         /**
-         * ノートにファイルがあれば、Gemini APIにメディアを含めてLLMを実行します。
+         * ノートにファイルがあれば、メディアを含めてLLMを実行します。
          */
         "useGeminiWithMediaDescription": string;
         /**
-         * Geminiトークン
-         */
-        "geminiTokenLabel": string;
-        /**
-         * Gemini API の認証に使用するトークンを設定します。
-         */
-        "geminiTokenCaption": string;
-        /**
-         * Geminiモデル
-         */
-        "geminiModelLabel": string;
-        /**
-         * Geminiシステムプロンプト
+         * LLMシステムプロンプト
          */
         "geminiSystemPromptLabel": string;
         /**
@@ -15294,7 +15922,7 @@ export interface Locale extends ILocale {
          */
         "geminiSystemPromptCaption": string;
         /**
-         * Gemini要約プロンプト
+         * ノート要約プロンプト
          */
         "geminiSummarizePromptLabel": string;
         /**
@@ -15366,13 +15994,191 @@ export interface Locale extends ILocale {
          */
         "geminiNoteCustomText": string;
         /**
-         * 思考トークン数
+         * OpenAI互換APIトークン
          */
-        "geminiThinkingBudgetLabel": string;
+        "openaiTokenLabel": string;
         /**
-         * 思考トークン数を設定します。`-1`を設定することで無制限となります。Proなどは無効にすることは出来ません。より詳細な説明は https://ai.google.dev/gemini-api/docs/thinking をご覧ください。
+         * OpenAI互換APIの認証に使用するトークンを設定します。
          */
-        "geminiThinkingBudgetCaption": string;
+        "openaiTokenCaption": string;
+        /**
+         * OpenAI互換APIベースURL
+         */
+        "openaiBaseUrlLabel": string;
+        /**
+         * OpenAI互換APIのベースURLを設定します（例: https://api.openai.com/v1 ）。未設定の場合は公式APIを使用します。
+         */
+        "openaiBaseUrlCaption": string;
+        /**
+         * OpenAI互換APIモデル
+         */
+        "openaiModelLabel": string;
+        /**
+         * 使用するモデル名を設定します。空の場合は gpt-4o-mini を使用します。
+         */
+        "openaiModelCaption": string;
+        /**
+         * モデル一覧を取得
+         */
+        "fetchModels": string;
+        "_fallback": {
+            /**
+             * LLM API利用方法の選択
+             */
+            "title": string;
+            /**
+             * サーバー提供のLLM APIが有効になっていません。ユーザー指定のAPI tokenを使って生成を継続しますか？ または、LLM API の利用を無効にしますか？
+             */
+            "text": string;
+            /**
+             * ユーザーのAPI tokenを使用する
+             */
+            "useUserToken": string;
+            /**
+             * LLM APIの利用を無効にする
+             */
+            "disable": string;
+        };
+        /**
+         * モデル一覧の取得に失敗しました。APIトークンとベースURLを確認してください。ブラウザからの直接取得がCORSでブロックされている可能性もあります。
+         */
+        "fetchModelsError": string;
+        /**
+         * このモデルは画像入力に対応していると判定されました。
+         */
+        "modelImageSupported": string;
+        /**
+         * このモデルの画像入力対応は不明です。
+         */
+        "modelImageUnknown": string;
+        /**
+         * 画像入力に対応しているものとして扱う
+         */
+        "openaiForceImageInputLabel": string;
+        /**
+         * モデル一覧の自動判定で「不明」になる場合に、画像入力に対応しているものとして扱います。画像対応モデルのはずなのに判定されないときに有効にしてください。
+         */
+        "openaiForceImageInputCaption": string;
+        /**
+         * Temperature
+         */
+        "openaiTemperatureLabel": string;
+        /**
+         * 生成のランダム性 (0.0〜2.0)。要約には低め (0〜0.3) が向きます。空欄の場合はプロバイダの既定値を使います。サーバー提供モードでは無効です。
+         */
+        "openaiTemperatureCaption": string;
+        /**
+         * 詳細パラメータ
+         */
+        "openaiAdvancedParamsLabel": string;
+        /**
+         * ユーザーのAPIキーで直接呼び出す場合だけ送信されます。モデルが対応しないパラメータはAPIエラーになるか無視されることがあります。
+         */
+        "openaiAdvancedParamsCaption": string;
+        /**
+         * 最大出力トークン数
+         */
+        "openaiMaxTokensLabel": string;
+        /**
+         * max_tokens として送信します。空欄の場合はプロバイダの既定値を使います。
+         */
+        "openaiMaxTokensCaption": string;
+        /**
+         * Top-p
+         */
+        "openaiTopPLabel": string;
+        /**
+         * top_p として送信します。空欄の場合はプロバイダの既定値を使います。
+         */
+        "openaiTopPCaption": string;
+        /**
+         * Presence penalty
+         */
+        "openaiPresencePenaltyLabel": string;
+        /**
+         * Frequency penalty
+         */
+        "openaiFrequencyPenaltyLabel": string;
+        /**
+         * Seed
+         */
+        "openaiSeedLabel": string;
+        /**
+         * seed として送信します。対応しているモデルでは再現性が上がります。
+         */
+        "openaiSeedCaption": string;
+        /**
+         * Reasoning effort
+         */
+        "openaiReasoningEffortLabel": string;
+        /**
+         * low / medium / high などを reasoning_effort として送信します。対応値はプロバイダとモデルに依存します。
+         */
+        "openaiReasoningEffortCaption": string;
+        /**
+         * 追加パラメータ (JSON)
+         */
+        "openaiExtraParamsLabel": string;
+        /**
+         * JSONオブジェクトで指定したキーを Chat Completions リクエストへ追加します。同じキーはこちらが優先されます。model / messages / stream は指定できません。
+         */
+        "openaiExtraParamsCaption": string;
+        /**
+         * このモデルはreasoning系パラメータに対応していると判定されました。
+         */
+        "modelReasoningSupported": string;
+        /**
+         * このモデルはreasoning非対応と判定されました。設定するとAPIエラーになるか無視される可能性があります。
+         */
+        "modelReasoningUnsupported": string;
+        /**
+         * このモデルは画像入力に非対応です。メディア付きノートではテキストのみが送られます。
+         */
+        "modelImageUnsupported": string;
+        /**
+         * 投稿前レビュー
+         */
+        "postReview": string;
+        /**
+         * 改善提案
+         */
+        "postReviewSuggestions": string;
+        /**
+         * CWの提案
+         */
+        "postReviewCw": string;
+        /**
+         * CWを適用
+         */
+        "applyCw": string;
+        /**
+         * 画像の代替テキスト
+         */
+        "postReviewAltTexts": string;
+        /**
+         * 代替テキストを適用
+         */
+        "applyAltText": string;
+        /**
+         * 代替テキストを適用しました
+         */
+        "altTextApplied": string;
+        /**
+         * 代替テキストの保存に失敗しました。時間をおいて再試行してください。
+         */
+        "altTextApplyFailed": string;
+        /**
+         * 投稿前に気になる点は見つかりませんでした。
+         */
+        "postReviewNoIssues": string;
+        /**
+         * 通知ダイジェスト
+         */
+        "notificationDigest": string;
+        /**
+         * 重要な通知は見つかりませんでした。
+         */
+        "notificationDigestEmpty": string;
     };
     "_noteSearch": {
         /**
@@ -15407,6 +16213,386 @@ export interface Locale extends ILocale {
              */
             "without": string;
         };
+    };
+    "_tempuraSettings": {
+        /**
+         * Misskey Tempura が独自に追加した機能の設定を行えます。
+         */
+        "banner": string;
+        /**
+         * 見た目とタイムライン
+         */
+        "groupAppearance": string;
+        /**
+         * 投稿とノート
+         */
+        "groupNotes": string;
+        /**
+         * プライバシーとプロフィール
+         */
+        "groupPrivacy": string;
+        /**
+         * AIと通知
+         */
+        "groupIntegration": string;
+        /**
+         * フォロー承認
+         */
+        "privacyFollow": string;
+        /**
+         * 外部に公開する範囲
+         */
+        "privacyOutbound": string;
+        /**
+         * プロフィールでの非表示
+         */
+        "privacyHideOnProfile": string;
+        /**
+         * ダイレクトメッセージ
+         */
+        "privacyDirectMessage": string;
+        /**
+         * 文字とレイアウト
+         */
+        "appearanceTypography": string;
+        /**
+         * 埋め込み
+         */
+        "appearanceEmbed": string;
+        /**
+         * 確認ダイアログ
+         */
+        "notesConfirm": string;
+        /**
+         * インスタンス情報
+         */
+        "notesTicker": string;
+        /**
+         * リアクションといいね
+         */
+        "notesReaction": string;
+        /**
+         * ノート下部のボタン
+         */
+        "notesFooterActions": string;
+        /**
+         * ノート下部に表示するボタンの並び替えができます。項目をクリックすると削除できます。ノートに対して直接実行できる操作のみ追加でき、メニュー自体の表示内容は変わりません。
+         */
+        "notesFooterActionsDescription": string;
+        /**
+         * メニューボタンを非表示にすると、削除や通報など一部の操作へアクセスしにくくなります。削除しますか？
+         */
+        "noteFooterMenuRemoveConfirm": string;
+        /**
+         * 従来のクリップ表示設定で非表示
+         */
+        "noteFooterClipHidden": string;
+        /**
+         * タイムラインとタブの非表示
+         */
+        "timelineHide": string;
+        /**
+         * 閲覧履歴
+         */
+        "timelineRecord": string;
+        /**
+         * 通知の基本
+         */
+        "earthquakeNotification": string;
+        /**
+         * 追加の地震・津波情報
+         */
+        "earthquakeAdditionalFeeds": string;
+        /**
+         * 通知音と読み上げ
+         */
+        "earthquakeSound": string;
+        /**
+         * 地域フィルタリング
+         */
+        "earthquakeRegion": string;
+        /**
+         * 報告のフィルタリング
+         */
+        "earthquakeReport": string;
+        /**
+         * 接続
+         */
+        "earthquakeConnection": string;
+        /**
+         * 接続設定
+         */
+        "llmConnection": string;
+        /**
+         * プロンプト
+         */
+        "llmPrompt": string;
+        /**
+         * TLダイジェスト
+         */
+        "llmTlDigest": string;
+    };
+    "_tlDigest": {
+        /**
+         * 要約に含める公開範囲
+         */
+        "visibilitiesLabel": string;
+        /**
+         * 選択した公開範囲のホームタイムライン投稿のみをLLMに送信します。ダイレクト投稿とローカル限定投稿は常に除外されます。
+         */
+        "visibilitiesCaption": string;
+        /**
+         * フォロワー限定投稿の送信確認
+         */
+        "followersConfirmTitle": string;
+        /**
+         * フォロワー限定の投稿を要約対象に含めると、投稿本文が「{destination}」へ送信されます。信頼できる接続先（ローカルLLMなど）でのみ有効にすることを推奨します。有効にしますか？
+         */
+        "followersConfirmText": ParameterizedString<"destination">;
+        /**
+         * サーバー提供のLLM API
+         */
+        "destinationServer": string;
+        /**
+         * 指定したLLM API ({host})
+         */
+        "destinationDirect": ParameterizedString<"host">;
+        /**
+         * LLMの送信先が変わったため、フォロワー限定の投稿は再確認するまで送信されません。
+         */
+        "followersConsentStale": string;
+        /**
+         * 送信先を確認して有効にする
+         */
+        "followersReconfirm": string;
+        /**
+         * CW付き投稿の扱い
+         */
+        "cwModeLabel": string;
+        /**
+         * CW（閲覧注意）が設定された投稿の送信方法を選択します。
+         */
+        "cwModeCaption": string;
+        /**
+         * CWの注記のみ送信（本文は送らない）
+         */
+        "cwModeCwOnly": string;
+        /**
+         * 要約対象から除外する
+         */
+        "cwModeExclude": string;
+        /**
+         * 本文も含めて送信する
+         */
+        "cwModeInclude": string;
+        /**
+         * TLダイジェストの追加指示
+         */
+        "promptLabel": string;
+        /**
+         * タイムライン要約時に追加する指示を設定します（空欄の場合は既定のトピック抽出プロンプトのみを使用します）。
+         */
+        "promptCaption": string;
+        /**
+         * ユーザー単位の絞り込み
+         */
+        "userFilterModeLabel": string;
+        /**
+         * 特定ユーザーの投稿だけを対象にするか、特定ユーザーを除外します。純リノートはリノートした人と元投稿の作者の両方で判定します。
+         */
+        "userFilterModeCaption": string;
+        /**
+         * 絞り込まない
+         */
+        "userFilterModeOff": string;
+        /**
+         * 指定したユーザーを除外する
+         */
+        "userFilterModeBlock": string;
+        /**
+         * 指定したユーザーだけを対象にする
+         */
+        "userFilterModeAllow": string;
+        /**
+         * 対象ユーザー
+         */
+        "userFilterUsersLabel": string;
+        /**
+         * 絞り込みに使うユーザーを選択します（最大{max}人）。
+         */
+        "userFilterUsersCaption": ParameterizedString<"max">;
+        /**
+         * ユーザーを追加
+         */
+        "userFilterUsersAdd": string;
+        /**
+         * まだユーザーが選択されていません。
+         */
+        "userFilterUsersEmpty": string;
+        /**
+         * 削除
+         */
+        "userFilterUsersRemove": string;
+        /**
+         * ユーザーが選択されていないため、要約対象はありません。
+         */
+        "userFilterUsersIgnored": string;
+        /**
+         * 不在中のお知らせはありません
+         */
+        "idleMessage": string;
+        /**
+         * 直近を要約
+         */
+        "summarizeRecent": string;
+        /**
+         * {duration}ぶり・新着 {count}件
+         */
+        "pendingSummary": ParameterizedString<"duration" | "count">;
+        /**
+         * {duration}ぶり・新着 {count}件以上
+         */
+        "pendingSummaryTruncated": ParameterizedString<"duration" | "count">;
+        /**
+         * {duration}ぶり・直近の確認範囲では対象なし
+         */
+        "pendingSummaryTruncatedZero": ParameterizedString<"duration">;
+        /**
+         * {duration}ぶりの新着を確認中…
+         */
+        "pendingCounting": ParameterizedString<"duration">;
+        /**
+         * {duration}ぶり・新着件数を確認できませんでした
+         */
+        "pendingCountFailed": ParameterizedString<"duration">;
+        /**
+         * まとめる
+         */
+        "summarizeAction": string;
+        /**
+         * 要約を生成中…
+         */
+        "generating": string;
+        /**
+         * 目立った話題は見つかりませんでした。
+         */
+        "noTopics": string;
+        /**
+         * 要約対象のノートがありませんでした。
+         */
+        "noNotesToSummarize": string;
+        /**
+         * 直近の確認範囲では要約対象のノートが見つかりませんでした。
+         */
+        "noNotesInScannedRange": string;
+        /**
+         * 生成中にLLMまたは公開範囲の設定が変更されたため中止しました。もう一度お試しください。
+         */
+        "settingsChanged": string;
+        /**
+         * LLMから有効な応答が得られませんでした。再試行してください。
+         */
+        "invalidResponse": string;
+        /**
+         * {count}件から生成・{time}・AI生成のため不正確な場合があります
+         */
+        "resultFooter": ParameterizedString<"count" | "time">;
+        /**
+         * {count}件から生成・{time}・期間全体ではない可能性・AI生成のため不正確な場合があります
+         */
+        "resultFooterTruncated": ParameterizedString<"count" | "time">;
+        /**
+         * 再生成
+         */
+        "regenerate": string;
+        /**
+         * 他{count}人
+         */
+        "showMoreRefUsers": ParameterizedString<"count">;
+        /**
+         * {n}番目のノート
+         */
+        "refNoteNth": ParameterizedString<"n">;
+        /**
+         * LLM設定を開く
+         */
+        "openLlmSettings": string;
+        /**
+         * {hours}時間{minutes}分
+         */
+        "durationHoursMinutes": ParameterizedString<"hours" | "minutes">;
+        /**
+         * {hours}時間
+         */
+        "durationHours": ParameterizedString<"hours">;
+        /**
+         * {minutes}分
+         */
+        "durationMinutes": ParameterizedString<"minutes">;
+        "_widgetOptions": {
+            /**
+             * 不在判定の間隔
+             */
+            "absenceThreshold": string;
+            /**
+             * 30分
+             */
+            "threshold30m": string;
+            /**
+             * 1時間
+             */
+            "threshold1h": string;
+            /**
+             * 3時間
+             */
+            "threshold3h": string;
+            /**
+             * 6時間
+             */
+            "threshold6h": string;
+            /**
+             * 要約に使う最大件数
+             */
+            "maxNotes": string;
+            /**
+             * {count}件
+             */
+            "notesCount": ParameterizedString<"count">;
+            /**
+             * リノートを含める
+             */
+            "includeRenotes": string;
+            /**
+             * 不在復帰時に自動で要約を生成する
+             */
+            "autoGenerate": string;
+            /**
+             * 有効にすると、不在から戻ったときにボタンを押さず自動でLLM APIを呼び出します。
+             */
+            "autoGenerateDescription": string;
+        };
+    };
+    "_tempuraAdmin": {
+        /**
+         * 登録・参加制御
+         */
+        "groupRegistration": string;
+        /**
+         * 連合・アクセス制御
+         */
+        "groupFederation": string;
+        /**
+         * モデレーション・セキュリティ
+         */
+        "groupModeration": string;
+        /**
+         * LLM・外部連携
+         */
+        "groupIntegrations": string;
+        /**
+         * 見た目・エントランス
+         */
+        "groupAppearance": string;
     };
     "_earthquakeWarning": {
         /**
@@ -15493,34 +16679,6 @@ export interface Locale extends ILocale {
          * 詳細（すべての情報）
          */
         "notificationStyleDetailed": string;
-        /**
-         * 通知音を有効にする
-         */
-        "soundEnable": string;
-        /**
-         * 地震速報受信時に警告音を鳴らします
-         */
-        "soundEnableCaption": string;
-        /**
-         * 通知音のタイプ
-         */
-        "soundType": string;
-        /**
-         * 地震情報の種類に応じた通知音を選択します
-         */
-        "soundTypeCaption": string;
-        /**
-         * 自動（種類に応じて最適な音声）
-         */
-        "soundTypeAuto": string;
-        /**
-         * 緊急地震速報音
-         */
-        "soundTypeEew": string;
-        /**
-         * 地震情報音声
-         */
-        "soundTypeInfo": string;
         /**
          * 有効
          */
@@ -15648,6 +16806,38 @@ export interface Locale extends ILocale {
          */
         "finalOnlyCaption": string;
         /**
+         * 津波警報・注意報を通知
+         */
+        "tsunamiWarning": string;
+        /**
+         * 気象庁の津波警報・注意報を受信したときに通知します
+         */
+        "tsunamiWarningCaption": string;
+        /**
+         * 津波予報も通知
+         */
+        "tsunamiForecastNotification": string;
+        /**
+         * 被害の心配がない若干の海面変動予報まで通知します。通常はオフのままで問題ありません
+         */
+        "tsunamiForecastNotificationCaption": string;
+        /**
+         * 確定した地震情報を通知
+         */
+        "earthquakeInfoNotification": string;
+        /**
+         * 緊急地震速報とは別に、気象庁の確定した震源・震度情報を通知します。震度しきい値の設定を共用します
+         */
+        "earthquakeInfoNotificationCaption": string;
+        /**
+         * 特別地震情報を通知
+         */
+        "specialEqNotification": string;
+        /**
+         * 南海トラフ地震臨時情報や後発地震注意情報など、重要な地震関連情報を通知します
+         */
+        "specialEqNotificationCaption": string;
+        /**
          * 接続
          */
         "connection": string;
@@ -15664,19 +16854,19 @@ export interface Locale extends ILocale {
          */
         "connectionNotifyCaption": string;
         /**
-         * 地震速報APIに接続しました
+         * 地震情報APIに接続しました
          */
         "connectionEstablished": string;
         /**
-         * 地震速報APIから切断されました
+         * 地震情報APIから切断されました
          */
         "connectionClosed": string;
         /**
-         * 地震速報API接続エラー
+         * 地震情報API接続エラー
          */
         "connectionError": string;
         /**
-         * 地震速報APIへの接続に失敗しました
+         * 地震情報APIへの接続に失敗しました
          */
         "connectionFailed": string;
         /**
@@ -15967,7 +17157,7 @@ export interface Locale extends ILocale {
      */
     "hideActivity": string;
     /**
-     * 自分のプロフィールのアクティビティ (概要/アクティビティタブ) を他人が見れないようにします。このオプションを有効にしても、自分であればプロフィールのアクティビティタブから引き続き閲覧できます。
+     * 自分のプロフィールのアクティビティ (概要/アクティビティタブ) を他人が見れないようにします。このオプションを有効にしても、自分であればプロフィールのアクティビティタブから引き続き閲覧できます。なお、アクティビティタブは管理者とモデレーターもこの設定に関わらず閲覧できます。
      */
     "hideActivityDescription": string;
     /**
@@ -16138,9 +17328,17 @@ export interface Locale extends ILocale {
          */
         "reactionStats": string;
         /**
-         * あなたが付けたリアクション、またはサーバー全体のリアクションの統計を表示します。
+         * あなたが付けたリアクション、またはサーバー全体のリアクションの内訳を確認できます。集計はキャッシュされるため、最新のリアクションが反映されるまで時間がかかることがあります。
          */
         "reactionStatsDescription": string;
+        /**
+         * 概要
+         */
+        "summary": string;
+        /**
+         * 上位リアクション
+         */
+        "topReactions": string;
         /**
          * 総リアクション数
          */
@@ -16153,6 +17351,42 @@ export interface Locale extends ILocale {
          * 最多リアクション
          */
         "mostUsedReaction": string;
+        /**
+         * 最終更新
+         */
+        "lastUpdated": string;
+        /**
+         * まだリアクションがありません
+         */
+        "noReactions": string;
+        /**
+         * リアクション統計を読み込めませんでした
+         */
+        "failedToLoad": string;
+        /**
+         * ほか {count} 種類
+         */
+        "hiddenTypes": ParameterizedString<"count">;
+        /**
+         * 表示モード
+         */
+        "displayMode": string;
+        /**
+         * ランキング
+         */
+        "ranking": string;
+        /**
+         * チャート
+         */
+        "chart": string;
+        /**
+         * リアクションの内訳
+         */
+        "reactionBreakdown": string;
+        /**
+         * その他
+         */
+        "otherReactions": string;
     };
     /**
      * センシティブなファイルのみ
@@ -16190,6 +17424,22 @@ export interface Locale extends ILocale {
      * 一度アカウントの作成があってから上記の秒数が経たないと他のユーザーが登録できないようになります。0に設定すると無効になります。招待コードがある場合はこの制限を無視できます。「誰でも新規登録できるようにする」が無効の場合はそちらが優先されます。
      */
     "secondsPerSignupDescription": string;
+    /**
+     * 固定招待コード
+     */
+    "fixedInviteCode": string;
+    /**
+     * 回数制限なく使い放題の招待コードです。設定した文字列は、登録画面の招待コード入力欄に入力されます。通常の招待コードと異なり消費されません。空にすると無効になります。
+     */
+    "fixedInviteCodeDescription": string;
+    /**
+     * 登録用の合言葉
+     */
+    "signupPassphrase": string;
+    /**
+     * 利用規約などを読んだ人に伝えるための合言葉です。設定すると、登録画面の招待コード入力欄に入力することで登録できます。比較は全角半角・大文字小文字の違いを無視し、前後の空白を除き、連続する空白は1つのスペースにまとめて行われます。空にすると無効になります。
+     */
+    "signupPassphraseDescription": string;
     /**
      * 登録が制限されています
      */
@@ -16286,7 +17536,7 @@ export interface Locale extends ILocale {
          */
         "description": string;
         /**
-         * 公開 (Public) の投稿を連合する
+         * 公開 (Public) の投稿をoutboxに含める
          */
         "publicVisibility": string;
         /**
@@ -16294,7 +17544,7 @@ export interface Locale extends ILocale {
          */
         "publicVisibilityDescription": string;
         /**
-         * セミパブリック (Public Non-LTL) の投稿を連合する
+         * セミパブリック (Public Non-LTL) の投稿をoutboxに含める
          */
         "publicNonLtlVisibility": string;
         /**
@@ -16302,7 +17552,7 @@ export interface Locale extends ILocale {
          */
         "publicNonLtlVisibilityDescription": string;
         /**
-         * ホーム (Home) の投稿を連合する
+         * ホーム (Home) の投稿をoutboxに含める
          */
         "homeVisibility": string;
         /**
@@ -16414,6 +17664,22 @@ export interface Locale extends ILocale {
          * 一部のサーバーに非公開
          */
         "deliveryTargetsExclude": string;
+        /**
+         * {count}サーバーのみに配送
+         */
+        "deliverySummaryInclude": ParameterizedString<"count">;
+        /**
+         * {count}サーバーを除外して配送
+         */
+        "deliverySummaryExclude": ParameterizedString<"count">;
+        /**
+         * ほか{count}
+         */
+        "andMore": ParameterizedString<"count">;
+        /**
+         * 解除する
+         */
+        "clearDeliveryTargets": string;
     };
     "_contactForm": {
         "_settings": {
@@ -16755,14 +18021,6 @@ export interface Locale extends ILocale {
          */
         "addExcludeWord": string;
         /**
-         * 開始日時
-         */
-        "sinceDate": string;
-        /**
-         * 終了日時
-         */
-        "untilDate": string;
-        /**
          * 検索の使い方:
          */
         "usageTitle": string;
@@ -16951,6 +18209,78 @@ export interface Locale extends ILocale {
     };
     "_tempuraFutureAntenna": {
         /**
+         * 変更をリセット
+         */
+        "resetAntenna": string;
+        /**
+         * かつ
+         */
+        "keywordAnd": string;
+        /**
+         * または
+         */
+        "keywordOr": string;
+        /**
+         * キーワードを追加
+         */
+        "addKeyword": string;
+        /**
+         * グループを追加
+         */
+        "addGroup": string;
+        /**
+         * このグループを削除
+         */
+        "removeGroup": string;
+        /**
+         * 保存前に試す
+         */
+        "tryConditions": string;
+        /**
+         * 直近の見えるノート(最大200件)に現在の条件を試します。フォロワー限定やダイレクトなど、見えないノートは対象外です。
+         */
+        "tryConditionsDescription": string;
+        /**
+         * 同じグループの中はAND(かつ)、グループ同士はOR(または)でマッチします
+         */
+        "keywordGroupsDescription": string;
+        /**
+         * マッチしたノート
+         */
+        "tryConditionsResult": string;
+        /**
+         * マッチするノートが見つかりませんでした
+         */
+        "tryConditionsNoMatch": string;
+        /**
+         * マッチした条件
+         */
+        "matchReason": string;
+        /**
+         * 減点された条件
+         */
+        "matchReasonExclude": string;
+        /**
+         * 受信中
+         */
+        "receiving": string;
+        /**
+         * 停止中
+         */
+        "stopped": string;
+        /**
+         * 最後に開いた日時
+         */
+        "lastUsedAt": string;
+        /**
+         * このアンテナを複製
+         */
+        "duplicateAntenna": string;
+        /**
+         * このアンテナ内を検索
+         */
+        "searchThisAntenna": string;
+        /**
          * 高度なスコアリング
          */
         "scoringMode": string;
@@ -16963,9 +18293,81 @@ export interface Locale extends ILocale {
          */
         "mustExcludeKeywords": string;
         /**
-         * これらのキーワードのいずれかが一致した場合、スコアに関係なく除外されます。
+         * 同じグループ内のすべてのキーワードが一致した場合、スコアに関係なく除外されます。
          */
         "mustExcludeKeywordsDescription": string;
+        /**
+         * マッチ方式
+         */
+        "keywordMode": string;
+        /**
+         * 通常 (文字列として一致)
+         */
+        "keywordModeLiteral": string;
+        /**
+         * 正規表現
+         */
+        "keywordModeRegex": string;
+        /**
+         * 正規表現モードでは、登録した各項目がそのまま1つの正規表現(RE2構文)として評価されます。改行・空白・「|」では分割されません。後読みなどの一部の構文は使えません。
+         */
+        "regexModeDescription": string;
+        /**
+         * 正規表現として解釈されるようになります。「\d+」のような記号は特別な意味を持つため、通常モードのつもりの語句が別の条件になる場合があります。入力内容は自動では変換されません。
+         */
+        "regexModeWarningToRegex": string;
+        /**
+         * 通常モードに戻すと、登録した式はただの文字列として扱われます。「\d+」や「(abc|def)」のような式はその文字列を含むノートにしか一致しなくなるため、意図しない結果になりやすいです。入力内容は自動では変換されません。
+         */
+        "regexModeWarningToLiteral": string;
+        /**
+         * 正規表現を追加 (例: りんご|みかん)
+         */
+        "addRegexPattern": string;
+        /**
+         * 正規表現を解釈できませんでした。
+         */
+        "invalidRegex": string;
+        /**
+         * 問題のある式: {pattern}
+         */
+        "invalidRegexPattern": ParameterizedString<"pattern">;
+        /**
+         * 正規表現が長すぎます (1項目 {max} 文字まで)。
+         */
+        "invalidRegexTooLong": ParameterizedString<"max">;
+        /**
+         * キーワードが多すぎます。超過分を削除すると保存できます。
+         */
+        "keywordLimitExceeded": string;
+        /**
+         * 既存の超過分はそのまま保存できますが、増やすことはできません。
+         */
+        "keywordLimitGrandfathered": string;
+        /**
+         * {keywordType} の グループ{group}・{index}番目
+         */
+        "keywordErrorPosition": ParameterizedString<"keywordType" | "group" | "index">;
+        /**
+         * 1項目 {max} 文字までです。長い項目を短くしてください。
+         */
+        "keywordLimitTooLong": ParameterizedString<"max">;
+        /**
+         * グループが多すぎます (最大 {max} グループまで)。グループを減らしてください。
+         */
+        "keywordLimitTooManyGroups": ParameterizedString<"max">;
+        /**
+         * 1グループの項目が多すぎます (最大 {max} 件まで)。項目を減らしてください。
+         */
+        "keywordLimitTooManyKeywords": ParameterizedString<"max">;
+        /**
+         * グループが多すぎます (最大 {max} グループまで)。
+         */
+        "invalidRegexTooManyGroups": ParameterizedString<"max">;
+        /**
+         * 1グループの項目が多すぎます (最大 {max} 件まで)。
+         */
+        "invalidRegexTooManyKeywords": ParameterizedString<"max">;
     };
     "_loginRisk": {
         /**
@@ -17178,5 +18580,131 @@ export interface Locale extends ILocale {
              */
             "untrustedIp": string;
         };
+    };
+    "_serverRecommendedPreferences": {
+        /**
+         * サーバー推奨設定
+         */
+        "title": string;
+        /**
+         * このサーバーの管理者が推奨するクライアント設定です。適用する項目は自分で選べます。
+         */
+        "description": string;
+        /**
+         * ユーザーが初期設定やTempura独自機能設定から適用できる、サーバー推奨のクライアント設定を管理します。
+         */
+        "adminDescription": string;
+        /**
+         * 推奨値は公開メタ情報に含まれ、ログインしていない人にも見える場合があります。APIトークンや個人情報は設定できません。
+         */
+        "publicWarning": string;
+        /**
+         * 項目を追加
+         */
+        "add": string;
+        /**
+         * Tempuraおすすめプリセットを投入
+         */
+        "applyPreset": string;
+        /**
+         * 現在の推奨設定にTempuraおすすめプリセットを追加しますか？同じ項目はプリセット値で上書きされます。
+         */
+        "applyPresetConfirm": string;
+        /**
+         * 推奨設定はまだありません
+         */
+        "noItems": string;
+        /**
+         * 推奨値
+         */
+        "recommendedValue": string;
+        /**
+         * 現在の値
+         */
+        "currentValue": string;
+        /**
+         * すべて選択
+         */
+        "selectAll": string;
+        /**
+         * 選択解除
+         */
+        "deselectAll": string;
+        /**
+         * 選択した項目を適用
+         */
+        "applySelected": string;
+        /**
+         * すべて適用
+         */
+        "applyAll": string;
+        /**
+         * 推奨設定を適用しました
+         */
+        "applied": string;
+        /**
+         * 削除
+         */
+        "remove": string;
+        /**
+         * 現在の設定はすべて推奨値と一致しています
+         */
+        "unchanged": string;
+        /**
+         * サーバー推奨設定があります
+         */
+        "updateAvailableTitle": string;
+        /**
+         * 現在の設定と異なる推奨設定があります。内容を確認して適用できます。
+         */
+        "updateAvailableDescription": string;
+        /**
+         * この推奨セットでは表示しない
+         */
+        "neverShow": string;
+        /**
+         * あとで
+         */
+        "later": string;
+        /**
+         * このサーバーのおすすめ設定
+         */
+        "setupTitle": string;
+        /**
+         * このサーバーで推奨されているTempura独自機能や表示設定です。あとから設定画面でも変更できます。
+         */
+        "setupDescription": string;
+        /**
+         * このサーバーで使える独自機能
+         */
+        "featureIntroTitle": string;
+        /**
+         * TempuraにはMisskey標準にない便利な機能があります。使いたい機能は設定画面からいつでも有効にできます。
+         */
+        "featureIntroDescription": string;
+        /**
+         * LLM補助
+         */
+        "featureLlmTitle": string;
+        /**
+         * ノートやプロフィールの要約、文章変換、TLダイジェストを利用できます。
+         */
+        "featureLlmDescription": string;
+        /**
+         * タイムラインとリアクションのカスタマイズ
+         */
+        "featureTimelineTitle": string;
+        /**
+         * タイムライン表示、Renote、リアクション確認、既読Renote管理などを細かく調整できます。
+         */
+        "featureTimelineDescription": string;
+        /**
+         * 地震速報と表示カスタマイズ
+         */
+        "featureNotificationTitle": string;
+        /**
+         * 地震速報の通知や、公開範囲ごとの色分けなどを利用できます。
+         */
+        "featureNotificationDescription": string;
     };
 }

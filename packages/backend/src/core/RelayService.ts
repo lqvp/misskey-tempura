@@ -14,6 +14,8 @@ import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { DI } from '@/di-symbols.js';
 import { deepClone } from '@/misc/clone.js';
 import { bindThis } from '@/decorators.js';
+import { createDeliveryTargetPolicy, normalizeDeliveryTargetHostFromUrl } from '@/misc/delivery-targets.js';
+import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 
 @Injectable()
@@ -65,6 +67,7 @@ export class RelayService {
 		this.queueService.deliver(relayActor, activity, relay.inbox, false);
 
 		await this.relaysRepository.delete(relay.id);
+		this.relaysCache.delete();
 	}
 
 	@bindThis
@@ -91,27 +94,38 @@ export class RelayService {
 		if (actor.inbox !== relay.inbox && actor.sharedInbox !== relay.inbox) return { affected: 0 };
 
 		const result = await this.relaysRepository.update({ id, status: 'requesting' }, { status });
+		this.relaysCache.delete();
 		return { affected: result.affected ?? 0 };
 	}
 
 	@bindThis
-	public async isRelayActor(actor: { inbox: string | null; sharedInbox: string | null }): Promise<boolean> {
+	public async getRelayActor(actor: { inbox: string | null; sharedInbox: string | null }): Promise<MiRelay | null> {
 		const relays = await this.getAcceptedRelays();
-		return relays.some(relay =>
+		return relays.find(relay =>
 			(actor.inbox != null && relay.inbox === actor.inbox)
 			|| (actor.sharedInbox != null && relay.inbox === actor.sharedInbox),
-		);
+		) ?? null;
+	}
+
+	@bindThis
+	public async isRelayActor(actor: { inbox: string | null; sharedInbox: string | null }): Promise<boolean> {
+		return await this.getRelayActor(actor) != null;
+	}
+
+	@bindThis
+	public async listAcceptedRelays(): Promise<MiRelay[]> {
+		return await this.relaysRepository.findBy({
+			status: 'accepted',
+		});
 	}
 
 	@bindThis
 	public async getAcceptedRelays(): Promise<MiRelay[]> {
-		return await this.relaysCache.fetch(() => this.relaysRepository.findBy({
-			status: 'accepted',
-		}));
+		return await this.relaysCache.fetch(() => this.listAcceptedRelays());
 	}
 
 	@bindThis
-	public async deliverToRelays(user: { id: MiUser['id']; host: null; }, activity: any): Promise<void> {
+	public async deliverToRelays(user: { id: MiUser['id']; host: null; }, activity: any, deliveryTargets?: DeliveryTargets | null): Promise<void> {
 		if (activity == null) return;
 
 		const relays = await this.getAcceptedRelays();
@@ -121,8 +135,17 @@ export class RelayService {
 		if (!copy.to) copy.to = ['https://www.w3.org/ns/activitystreams#Public'];
 
 		const signed = await this.apRendererService.attachLdSignature(copy, user);
+		const deliveryTargetPolicy = createDeliveryTargetPolicy(deliveryTargets);
 
 		for (const relay of relays) {
+			// 配送先制御 (deliveryTargets) が指定されている場合、リレーにも適用する。
+			// リレーは受け取ったアクティビティを再配送するため、include モードでは
+			// 指定ホストのリレーのみ、exclude モードでは指定ホストのリレーを除外する。
+			// これを適用しないと、配送先制限付きノートがリレー経由で全サーバーに露出する。
+			if (deliveryTargetPolicy != null) {
+				const relayHost = normalizeDeliveryTargetHostFromUrl(relay.inbox);
+				if (!deliveryTargetPolicy.allowsHost(relayHost)) continue;
+			}
 			this.queueService.deliver(user, signed, relay.inbox, false);
 		}
 	}

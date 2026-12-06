@@ -59,6 +59,7 @@ export const DI = {
 	abuseUserReportsRepository: Symbol('abuseUserReportsRepository'),
 	abuseReportNotificationRecipientRepository: Symbol('abuseReportNotificationRecipientRepository'),
 	llmModerationQueueRepository: Symbol('llmModerationQueueRepository'),
+	llmUsageDailyRepository: Symbol('llmUsageDailyRepository'),
 	registrationTicketsRepository: Symbol('registrationTicketsRepository'),
 	authSessionsRepository: Symbol('authSessionsRepository'),
 	accessTokensRepository: Symbol('accessTokensRepository'),

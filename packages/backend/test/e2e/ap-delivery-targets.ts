@@ -21,9 +21,13 @@ describe('ActivityPub: notes with delivery targets', () => {
 	beforeAll(async () => {
 		alice = await signup({ username: 'dtalice' });
 		await api('admin/update-meta', { federation: 'all' }, alice);
-		includeNote = await post(alice, { text: 'only for allowed', deliveryTargets: { mode: 'include', hosts: ['allowed.example.com'] } });
+		includeNote = await post(alice, { text: 'only for allowed', deliveryTargets: { mode: 'include', hosts: [' ALLOWED.Example.com:443 '] } });
 		publicNote = await post(alice, { text: 'for everyone' });
 	}, 1000 * 60 * 2);
+
+	test('API 入力のホストを正規化して返す', async () => {
+		assert.deepStrictEqual(includeNote.deliveryTargets, { mode: 'include', hosts: ['allowed.example.com'] });
+	});
 
 	test('/notes/:id は署名の無い相手に返さない', async () => {
 		const res = await relativeFetch(`notes/${includeNote.id}`, { headers: { Accept: AP } });

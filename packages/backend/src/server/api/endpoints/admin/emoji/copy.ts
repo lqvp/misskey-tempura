@@ -6,9 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { EmojisRepository } from '@/models/_.js';
-import type { MiDriveFile } from '@/models/DriveFile.js';
 import { DI } from '@/di-symbols.js';
-import { DriveService } from '@/core/DriveService.js';
 import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { EmojiEntityService } from '@/core/entities/EmojiEntityService.js';
 import { ApiError } from '../../../error.js';
@@ -67,7 +65,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private emojisRepository: EmojisRepository,
 		private emojiEntityService: EmojiEntityService,
 		private customEmojiService: CustomEmojiService,
-		private driveService: DriveService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const emoji = await this.emojisRepository.findOneBy({ id: ps.emojiId });
@@ -75,24 +72,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchEmoji);
 			}
 
-			let driveFile: MiDriveFile;
-
-			try {
-				// Create file
-				driveFile = await this.driveService.uploadFromUrl({ url: emoji.originalUrl, user: null, force: true });
-			} catch (_) {
-				// TODO: need to return Drive Error
-				throw new ApiError();
-			}
-
-			// Duplication Check
+			// 重複している場合はダウンロード前に弾く
 			const isDuplicate = await this.customEmojiService.checkDuplicate(emoji.name);
 			if (isDuplicate) throw new ApiError(meta.errors.duplicateName);
-
 			const addedEmoji = await this.customEmojiService.add({
-				originalUrl: driveFile.url,
-				publicUrl: driveFile.webpublicUrl ?? driveFile.url,
-				fileType: driveFile.webpublicType ?? driveFile.type,
+				originalUrl: emoji.originalUrl,
+				publicUrl: emoji.publicUrl,
+				fileType: emoji.type,
 				name: emoji.name,
 				category: emoji.category,
 				aliases: emoji.aliases,

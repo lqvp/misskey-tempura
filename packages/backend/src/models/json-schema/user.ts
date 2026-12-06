@@ -239,6 +239,11 @@ export const packedUserDetailedNotMeOnlySchema = {
 			nullable: false, optional: false,
 			format: 'date-time',
 		},
+		registeredAt: {
+			type: 'string',
+			nullable: true, optional: false,
+			format: 'date-time',
+		},
 		updatedAt: {
 			type: 'string',
 			nullable: true, optional: false,
@@ -285,7 +290,7 @@ export const packedUserDetailedNotMeOnlySchema = {
 			nullable: true, optional: false,
 			example: '2018-03-12',
 		},
-		ListenBrainz: {
+		listenbrainz: {
 			type: "string",
 			nullable: true,
 			optional: false,
@@ -518,6 +523,10 @@ export const packedMeDetailedOnlySchema = {
 			type: 'boolean',
 			nullable: false, optional: false,
 		},
+		isSubModerator: {
+			type: 'boolean',
+			nullable: false, optional: false,
+		},
 		isAdmin: {
 			type: 'boolean',
 			nullable: false, optional: false,
@@ -693,6 +702,14 @@ export const packedMeDetailedOnlySchema = {
 			},
 		},
 		mutedInstances: {
+			type: 'array',
+			nullable: false, optional: false,
+			items: {
+				type: 'string',
+				nullable: false, optional: false,
+			},
+		},
+		blockedInstances: {
 			type: 'array',
 			nullable: false, optional: false,
 			items: {

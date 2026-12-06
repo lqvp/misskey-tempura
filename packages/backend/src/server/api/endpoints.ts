@@ -35,11 +35,20 @@ interface IEndpointMetaBase {
 	readonly requireModerator?: boolean;
 
 	/**
+	 * サブモデレーター (Moderator / MainModerator / Admin ロール) が利用できるか
+	 * requireModerator より緩い階級で許可したいエンドポイントに指定する
+	 */
+	readonly requireSubModerator?: boolean;
+
+	/**
 	 * Administrator権限を必要とするか
 	 */
 	readonly requireAdmin?: boolean;
 
-	readonly requiredRolePolicy?: KeyOf<'RolePolicies'>;
+	/**
+	 * 要求するロールポリシー。配列で指定した場合はすべて満たす必要がある。
+	 */
+	readonly requiredRolePolicy?: KeyOf<'RolePolicies'> | ReadonlyArray<KeyOf<'RolePolicies'>>;
 
 	/**
 	 * 引っ越し済みのユーザーによるリクエストを禁止するか
@@ -113,10 +122,11 @@ interface IEndpointMetaBase {
 	readonly noStoreWhenAnonymous?: boolean;
 }
 
-export type IEndpointMeta = (Omit<IEndpointMetaBase, 'requireCrential' | 'requireModerator' | 'requireAdmin'> & {
+export type IEndpointMeta = (Omit<IEndpointMetaBase, 'requireCrential' | 'requireModerator' | 'requireAdmin' | 'requireSubModerator'> & {
 	requireCredential?: false,
 	requireAdmin?: false,
 	requireModerator?: false,
+	requireSubModerator?: false,
 }) | (Omit<IEndpointMetaBase, 'secure'> & {
 	secure: true,
 }) | (Omit<IEndpointMetaBase, 'requireCredential' | 'kind'> & {

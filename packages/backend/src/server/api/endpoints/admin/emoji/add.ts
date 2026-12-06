@@ -91,6 +91,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const emoji = await this.customEmojiService.add({
 				originalUrl: driveFile.url,
+				fileId: driveFile.id,
 				publicUrl: driveFile.webpublicUrl ?? driveFile.url,
 				fileType: driveFile.webpublicType ?? driveFile.type,
 				name: ps.name,

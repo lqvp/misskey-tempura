@@ -4,11 +4,7 @@
  */
 
 import { prefer } from '@/preferences.js';
-import type { earthquakeSoundTypes } from '@/utility/sound.js';
 
-/**
- * Japanese Shindo scale to description mapping
- */
 export const shindoMap: Record<string, string> = {
 	'1': '1',
 	'2': '2',
@@ -21,99 +17,48 @@ export const shindoMap: Record<string, string> = {
 	'7': '7',
 };
 
-/**
- * 震度の大小比較順
- */
 export const intensityOrder = ['1', '2', '3', '4', '5-', '5+', '6-', '6+', '7'];
 
-/**
- * 震度を比較可能なインデックスに変換する (未知の震度は -1)
- */
-export function getIntensityIndex(intensity: string): number {
-	return intensityOrder.indexOf(intensity);
+export function normalizeIntensity(intensity: string): string {
+	return intensity
+		.trim()
+		.replace(/\s+/g, '')
+		.replace(/^震度/, '')
+		.replace('弱', '-')
+		.replace('強', '+');
 }
 
-/**
- * Get the minimum intensity threshold from user settings
- * Default is 3 if not set
- */
+export function formatIntensity(intensity: string): string {
+	const normalized = normalizeIntensity(intensity);
+	return shindoMap[normalized] || intensity || '不明';
+}
+
+export function getIntensityIndex(intensity: string): number {
+	return intensityOrder.indexOf(normalizeIntensity(intensity));
+}
+
 export function getIntensityThreshold(): string {
 	return prefer.s.earthquakeWarningIntensity || '3';
 }
 
-/**
- * Check if the intensity equals or exceeds the threshold set by the user
- * Returns true if intensity is equal to or greater than threshold
- */
 export function intensityExceedsThreshold(intensity: string): boolean {
 	if (!intensity) return false;
-
-	const thresholdIndex = getIntensityIndex(getIntensityThreshold());
-	const actualIndex = getIntensityIndex(intensity);
-
-	// Using >= to include the threshold value itself
-	return actualIndex >= thresholdIndex;
+	return getIntensityIndex(intensity) >= getIntensityIndex(getIntensityThreshold());
 }
 
-/**
- * 震度から適切な音声ファイルのタイプを決定
- */
-export function getSoundTypeForIntensity(
-	intensity: string,
-	isWarning: boolean,
-	isCancel: boolean,
-): keyof typeof earthquakeSoundTypes {
-	// キャンセル報の場合
-	if (isCancel) {
-		return 'EEW_CANCELED';
-	}
+export function getShindoColor(intensityValue: string | number): { bg: string; fg: string } {
+	if (String(intensityValue).trim() === '不明') return { bg: '#999999', fg: '#FFFFFF' };
 
-	const soundType = prefer.s.earthquakeWarningSoundType || 'auto';
-
-	if (soundType === 'eew') {
-		// EEW音のみ使用
-		return isWarning && getIntensityIndex(intensity) >= getIntensityIndex('5-') ? 'EEW2' : 'EEW1';
-	} else if (soundType === 'info') {
-		// 情報音声のみ使用
-		switch (intensity) {
-			case '1': return 'INFO_1';
-			case '2': return 'INFO_2';
-			case '3': return 'INFO_3';
-			case '4': return 'INFO_4';
-			case '5-': return 'INFO_5_MINUS';
-			case '5+': return 'INFO_5_PLUS';
-			case '6-': return 'INFO_6_MINUS';
-			case '6+': return 'INFO_6_PLUS';
-			case '7': return 'INFO_7';
-			default: return 'INFO_4';
-		}
-	} else {
-		// 自動選択モード
-
-		if (isWarning) {
-			return getIntensityIndex(intensity) >= getIntensityIndex('5-') ? 'EEW2' : 'EEW1';
-		}
-
-		switch (intensity) {
-			case '1': return 'INFO_1';
-			case '2': return 'INFO_2';
-			case '3': return 'INFO_3';
-			case '4': return 'INFO_4';
-			case '5-': return 'INFO_5_MINUS';
-			case '5+': return 'INFO_5_PLUS';
-			case '6-': return 'INFO_6_MINUS';
-			case '6+': return 'INFO_6_PLUS';
-			case '7': return 'INFO_7';
-			default: {
-				const intensityIndex = getIntensityIndex(intensity);
-				if (intensityIndex >= 4) {
-					return 'SHINDO2';
-				} else if (intensityIndex >= 0) {
-					return 'SHINDO1';
-				} else {
-					return 'SHINDO0';
-				}
-			}
-		}
+	switch (normalizeIntensity(String(intensityValue))) {
+		case '1': return { bg: '#6B7878', fg: '#FFFFFF' };
+		case '2': return { bg: '#1E6EE6', fg: '#FFFFFF' };
+		case '3': return { bg: '#32B464', fg: '#FFFFFF' };
+		case '4': return { bg: '#FFE05D', fg: '#080808' };
+		case '5-': return { bg: '#FFAA13', fg: '#080808' };
+		case '5+': return { bg: '#EF700F', fg: '#080808' };
+		case '6-': return { bg: '#E60000', fg: '#FFFFFF' };
+		case '6+': return { bg: '#A00000', fg: '#FFFFFF' };
+		case '7': return { bg: '#5D0090', fg: '#FFFFFF' };
+		default: return { bg: 'var(--MI_THEME-panel)', fg: 'var(--MI_THEME-fg)' };
 	}
 }

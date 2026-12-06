@@ -11,6 +11,7 @@ import type { DriveFilesRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { NoteDeleteService } from '@/core/NoteDeleteService.js';
+import { NoteMakePrivateService } from '@/core/NoteMakePrivateService.js';
 import { DriveService } from '@/core/DriveService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -31,6 +32,7 @@ export class ScheduledNoteDeleteProcessorService {
 		private drivesRepository: DriveFilesRepository,
 
 		private noteDeleteService: NoteDeleteService,
+		private noteMakePrivateService: NoteMakePrivateService,
 		private driveService: DriveService,
 		private queueLoggerService: QueueLoggerService,
 	) {
@@ -50,7 +52,7 @@ export class ScheduledNoteDeleteProcessorService {
 		}
 
 		if (job.data.isScheduledForPrivate) {
-			await this.noteDeleteService.makePrivate(user, note);
+			await this.noteMakePrivateService.makePrivate(user, note);
 			this.logger.info(`Made note ${note.id} private`);
 		} else {
 			await this.noteDeleteService.delete(user, note);
@@ -63,11 +65,23 @@ export class ScheduledNoteDeleteProcessorService {
 					userId: user.id,
 				});
 
+				let deletedCount = 0;
 				for (const file of files) {
+					// 他のノートから参照されているファイル(投稿後に別ノートへ再添付されたものなど)は
+					// 削除するとそのノートから失われるためスキップする
+					// @> 述語は GIN インデックス (array_ops) で利用できる形式にする
+					const referencedCount = await this.notesRepository.createQueryBuilder('note')
+						.where('note.fileIds @> ARRAY[:fileId]::character varying[]', { fileId: file.id })
+						.getCount();
+					if (referencedCount > 0) {
+						this.logger.info(`Skipped deleting file ${file.id}: referenced by ${referencedCount} other note(s)`);
+						continue;
+					}
 					await this.driveService.deleteFileImmediately(file, false, user);
+					deletedCount++;
 				}
 
-				this.logger.info(`Deleted ${files.length} attached files: ${files.map(f => f.id).join(', ')}`);
+				this.logger.info(`Deleted ${deletedCount} attached files: ${files.map(f => f.id).join(', ')}`);
 			}
 		}
 	}

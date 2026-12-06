@@ -63,6 +63,7 @@ export class SignupService {
 		ignorePreservedUsernames?: boolean;
 		reason?: string | null;
 		approved?: boolean;
+		pendingApprovalRoleIds?: string[];
 	}) {
 		const { username, password, passwordHash, host } = opts;
 		let hash = passwordHash;
@@ -160,6 +161,8 @@ export class SignupService {
 				token: secret,
 				signupReason: opts.reason,
 				approved: isTheFirstUser || (opts.approved ?? !this.meta.approvalRequiredForSignup),
+				// 新規アカウントの既定値。管理者がインスタンス設定で変更できる
+				requireSigninToViewContents: this.meta.defaultRequireSigninToViewContents,
 			}));
 
 			await transactionalEntityManager.save(new MiUserKeypair({
@@ -172,6 +175,7 @@ export class SignupService {
 				userId: account.id,
 				autoAcceptFollowed: true,
 				password: hash,
+				pendingApprovalRoleIds: opts.pendingApprovalRoleIds ?? [],
 			}));
 
 			await transactionalEntityManager.save(new MiUsedUsername({
@@ -193,7 +197,7 @@ export class SignupService {
 			];
 
 			await Promise.allSettled(userIdsToFollow.map(async userId => {
-				await this.userFollowingService.follow(account, { id: userId });
+				await this.userFollowingService.follow(account, { id: userId }, { skipRoleCheck: true });
 			}));
 		}
 		//#endregion
@@ -210,7 +214,7 @@ export class SignupService {
 				appAccessTokenId: null,
 				customBody: `新しいユーザー @${account.username} が作成されました。`,
 				customHeader: '[システム] 通知',
-				customIcon: null,
+				customIcon: (await this.metaService.fetch()).iconUrl,
 			});
 		}));
 

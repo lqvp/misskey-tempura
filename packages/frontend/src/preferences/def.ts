@@ -13,6 +13,7 @@ import type { SoundType } from '@/utility/sound.js';
 import type { Plugin } from '@/plugin.js';
 import type { DeviceKind } from '@/utility/device-kind.js';
 import type { DeckProfile } from '@/deck.js';
+import type { CustomTimeline } from '@/timelines.js';
 import type { WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
 import type { ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
 import { genId } from '@/utility/id.js';
@@ -67,6 +68,10 @@ export const PREF_DEF = definePreferences({
 	pinnedUserLists: {
 		accountDependent: true,
 		default: [] as Misskey.entities.UserList[],
+	},
+	customTimelines: {
+		accountDependent: true,
+		default: [] as CustomTimeline[],
 	},
 	uploadFolder: {
 		accountDependent: true,
@@ -345,6 +350,12 @@ export const PREF_DEF = definePreferences({
 			code: false,
 		} as DataSaverStore,
 	},
+	autoplayEmbededPlayerOfUrlPreview: {
+		default: true,
+	},
+	expandUrlPreviewAutomatically: {
+		default: false,
+	},
 	hemisphere: {
 		default: hemisphere as 'N' | 'S',
 	},
@@ -553,6 +564,16 @@ export const PREF_DEF = definePreferences({
 			'hashtags',
 			'plugins',
 			'addMfmFunction',
+			'postReview',
+		],
+	},
+	noteFooterActions: {
+		default: [
+			'reply',
+			'renote',
+			'like',
+			'reaction',
+			'menu',
 		],
 	},
 	defaultScheduledNoteDelete: {
@@ -627,26 +648,17 @@ export const PREF_DEF = definePreferences({
 	useTextAreaAutoSize: {
 		default: false,
 	},
-	specifiedUsers: {
-		default: [] as string[],
-	},
 	useGeminiLLMAPI: {
 		default: false,
 	},
 	useGeminiWithMedia: {
 		default: true,
 	},
-	geminiToken: {
-		default: null as string | null,
-	},
-	geminiModel: {
-		default: 'gemini-2.5-flash' as string | null,
-	},
 	geminiSystemPrompt: {
 		default: 'リスト記法は対応しておらず、パーサーが壊れるため使用禁止です。列挙する場合は「・」を使ってください。' as string | null,
 	},
 	geminiPromptNote: {
-		default: '以下のSNSの投稿をわかりやすく簡潔にユーザーに要約せよ。' as string | null,
+		default: 'あなたはSNS投稿の要約アシスタントです。投稿の要点を3文以内でまとめてください。専門用語や固有名詞はそのまま使います。前置きや説明を出力せず、要約本文のみを出力してください。' as string | null,
 	},
 	geminiPromptProfile: {
 		default: 'プロフィール情報と投稿からこのユーザーの特徴を簡潔に教えて。' as string | null,
@@ -672,8 +684,69 @@ export const PREF_DEF = definePreferences({
 	geminiNoteCustomText: {
 		default: null as string | null,
 	},
-	geminiThinkingBudget: {
-		default: -1 as number,
+	openaiToken: {
+		default: null as string | null,
+	},
+	openaiBaseUrl: {
+		default: 'https://api.openai.com/v1' as string | null,
+	},
+	openaiModel: {
+		default: null as string | null,
+	},
+	openaiForceImageInput: {
+		default: false,
+	},
+	openaiTemperature: {
+		default: null as number | null,
+	},
+	openaiTopP: {
+		default: null as number | null,
+	},
+	openaiMaxTokens: {
+		default: null as number | null,
+	},
+	openaiPresencePenalty: {
+		default: null as number | null,
+	},
+	openaiFrequencyPenalty: {
+		default: null as number | null,
+	},
+	openaiSeed: {
+		default: null as number | null,
+	},
+	openaiReasoningEffort: {
+		default: null as string | null,
+	},
+	openaiExtraParams: {
+		default: null as string | null,
+	},
+	tlDigestVisibilities: {
+		default: ['public', 'home'] as ('public' | 'home' | 'public_non_ltl' | 'followers')[],
+		// フォロワー限定の送信可否はアカウントごとに判断させる
+		accountDependent: true,
+	},
+	// フォロワー限定投稿の送信に同意したときの LLM 送信先 (送信先が変わったら再確認させる)
+	tlDigestFollowersConsent: {
+		default: null as string | null,
+		accountDependent: true,
+	},
+	tlDigestCwMode: {
+		default: 'cwOnly' as 'cwOnly' | 'exclude' | 'include',
+	},
+	tlDigestPrompt: {
+		default: null as string | null,
+	},
+	// ユーザー単位のフィルタ (off: 制限なし / block: 指定ユーザーを除外 / allow: 指定ユーザーだけを対象)
+	tlDigestUserFilterMode: {
+		default: 'off' as 'off' | 'block' | 'allow',
+		// モードが共有されると、別アカウントでの block<->allow の切替が
+		// このアカウントのユーザー一覧の意味を反転させてしまうためアカウントごとに持つ
+		accountDependent: true,
+	},
+	tlDigestUserFilterUserIds: {
+		default: [] as string[],
+		// 対象にしたい相手はアカウントごとに異なる
+		accountDependent: true,
 	},
 	enableEarthquakeWarning: {
 		default: false,
@@ -695,12 +768,6 @@ export const PREF_DEF = definePreferences({
 	},
 	earthquakeWarningNotificationStyle: {
 		default: 'standard', // 'detailed', 'standard', 'simple'
-	},
-	earthquakeWarningSound: {
-		default: true, // 通知音を有効
-	},
-	earthquakeWarningSoundType: {
-		default: 'auto', // 'eew', 'info', 'auto'
 	},
 	earthquakeWarningRegionFilter: {
 		default: [] as string[], // 通知する地域のリスト（空の場合はすべての地域）
@@ -728,6 +795,18 @@ export const PREF_DEF = definePreferences({
 	},
 	earthquakeWarningReportFilterMode: {
 		default: 'any' as 'any' | 'nth' | 'final' | 'both', // フィルタモード
+	},
+	enableTsunamiWarning: {
+		default: true,
+	},
+	enableTsunamiForecastNotification: {
+		default: false,
+	},
+	enableEarthquakeInfoNotification: {
+		default: false,
+	},
+	enableSpecialEqNotification: {
+		default: true,
 	},
 	useNoteVisibilityColoring: {
 		default: false,
@@ -759,7 +838,15 @@ export const PREF_DEF = definePreferences({
 	enableViewedRenotes: {
 		default: false,
 	},
+	serverRecommendedPreferencesDismissedHash: {
+		serverDependent: true,
+		default: null as string | null,
+	},
 	viewedRenotes: {
 		default: [] as string[],
+	},
+	mediaProxy: {
+		// 到達性がブラウザ・ネットワークに依存するため、アカウント別にはせずこのブラウザ共通で保存する
+		default: null as string | null,
 	},
 });

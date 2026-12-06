@@ -4,10 +4,8 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { readAndCompressImage } from '@misskey-dev/browser-image-resizer';
-import isAnimated from 'is-file-animated';
 import { EventEmitter } from 'eventemitter3';
-import { computed, markRaw, onMounted, onUnmounted, ref, triggerRef } from 'vue';
+import { computed, markRaw, onMounted, onUnmounted, ref, triggerRef, watch } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { WatermarkLayers, WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
 import type { ImageFrameParams, ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
@@ -130,6 +128,7 @@ export function useUploader(options: {
 	});
 
 	const items = ref<UploaderItem[]>([]);
+	let uploadAbortVersion = 0;
 
 	function initializeFile(file: File) {
 		const id = genId();
@@ -596,16 +595,31 @@ export function useUploader(options: {
 	}
 
 	async function upload() { // エラーハンドリングなどを考慮してシーケンシャルにやる
-		items.value = items.value.map(item => ({
-			...item,
-			aborted: false,
-			uploadFailed: false,
-			uploading: false,
-		}));
+		const abortVersion = uploadAbortVersion;
+
+		for (const item of items.value) {
+			item.aborted = false;
+			item.uploadFailed = false;
+			item.uploading = false;
+		}
 
 		for (const item of items.value.filter(item => item.uploaded == null)) {
+			while (items.value.some(item => item.preprocessing)) {
+				await new Promise<void>((resolve) => {
+					const stop = watch(() => items.value.some(item => item.preprocessing), (preprocessing) => {
+						if (!preprocessing) {
+							stop();
+							resolve();
+						}
+					});
+				});
+				if (abortVersion !== uploadAbortVersion) return;
+			}
+
+			if (abortVersion !== uploadAbortVersion) return;
+
 			// アップロード処理途中で値が変わる場合（途中で全キャンセルされたりなど）もあるので、Array filterではなくここでチェック
-			if (item.aborted) {
+			if (!items.value.includes(item) || item.aborted) {
 				continue;
 			}
 
@@ -614,6 +628,8 @@ export function useUploader(options: {
 	}
 
 	function abortAll() {
+		uploadAbortVersion++;
+
 		for (const item of items.value) {
 			if (item.uploaded != null) {
 				continue;
@@ -660,63 +676,26 @@ export function useUploader(options: {
 	}
 
 	async function preprocessForImage(item: UploaderItem): Promise<void> {
-		const imageBitmap = await window.createImageBitmap(item.file);
-
 		let preprocessedFile: Blob | File = item.file;
 
 		const needsWatermark = item.watermarkLayers != null && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && $i.policies.watermarkAvailable;
 		if (needsWatermark && item.watermarkLayers != null) {
-			const canvas = window.document.createElement('canvas');
-			const WatermarkRenderer = await import('@/utility/watermark/WatermarkRenderer.js').then(x => x.WatermarkRenderer);
-			const renderer = new WatermarkRenderer({
-				canvas: canvas,
-				renderWidth: imageBitmap.width,
-				renderHeight: imageBitmap.height,
-				image: imageBitmap,
-			});
-
-			await renderer.render(item.watermarkLayers);
-
-			preprocessedFile = await new Promise<Blob>((resolve) => {
-				canvas.toBlob((blob) => {
-					if (blob == null) {
-						throw new Error('Failed to convert canvas to blob');
-					}
-					resolve(blob);
-					renderer.destroy();
-				}, 'image/png');
-			});
+			const { renderWatermarkImage } = await import('@/utility/image-editing.js');
+			preprocessedFile = await renderWatermarkImage(preprocessedFile, item.watermarkLayers);
 		}
 
 		const needsImageFrame = item.imageFrameParams != null && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type);
 		if (needsImageFrame && item.imageFrameParams != null) {
-			const canvas = window.document.createElement('canvas');
-			const ExifReader = await import('exifreader');
-			const exif = await ExifReader.load(await item.file.arrayBuffer());
-			const ImageFrameRenderer = await import('@/utility/image-frame-renderer/ImageFrameRenderer.js').then(x => x.ImageFrameRenderer);
-			const frameRenderer = new ImageFrameRenderer({
-				canvas: canvas,
-				image: await window.createImageBitmap(preprocessedFile),
-				exif,
+			const { renderImageFrame } = await import('@/utility/image-editing.js');
+			preprocessedFile = await renderImageFrame(preprocessedFile, item.imageFrameParams, {
 				caption: item.caption ?? null,
 				filename: item.name,
-			});
-
-			await frameRenderer.render(item.imageFrameParams);
-
-			preprocessedFile = await new Promise<Blob>((resolve) => {
-				canvas.toBlob((blob) => {
-					if (blob == null) {
-						throw new Error('Failed to convert canvas to blob');
-					}
-					resolve(blob);
-					frameRenderer.destroy();
-				}, 'image/png');
+				exifSource: item.file,
 			});
 		}
 
 		const compressionSettings = getCompressionSettings(item.compressionLevel);
-		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await isAnimated(preprocessedFile));
+		const needsCompress = item.compressionLevel !== 0 && compressionSettings && IMAGE_EDITING_SUPPORTED_TYPES.includes(preprocessedFile.type) && !(await import('is-file-animated').then(x => x.default(preprocessedFile)));
 
 		if (needsCompress) {
 			const config = {
@@ -727,6 +706,7 @@ export function useUploader(options: {
 			};
 
 			try {
+				const { readAndCompressImage } = await import('@misskey-dev/browser-image-resizer');
 				const result = await readAndCompressImage(preprocessedFile, config);
 				if (result.size < preprocessedFile.size || preprocessedFile.type === 'image/webp') {
 					// The compression may not always reduce the file size
@@ -742,8 +722,6 @@ export function useUploader(options: {
 			item.compressedSize = null;
 			item.suffix = '';
 		}
-
-		imageBitmap.close();
 
 		updateItemObjectUrls(item, preprocessedFile);
 		item.preprocessedFile = markRaw(preprocessedFile);
@@ -840,4 +818,3 @@ export function useUploader(options: {
 		events,
 	};
 }
-

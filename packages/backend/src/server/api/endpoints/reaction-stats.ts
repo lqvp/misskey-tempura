@@ -3,38 +3,69 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ReactionStatsCacheService } from '@/core/ReactionStatsCacheService.js';
 
 export const meta = {
 	tags: ['meta'],
 
+	description: 'Get reaction statistics for the current user or the entire instance.',
+
 	requireCredential: true,
-	kind: 'read:account',
+	kind: 'read:reactions',
 
 	res: {
-		type: 'array',
-		items: {
-			type: 'object',
-			properties: {
-				reaction: {
-					type: 'string',
-					optional: false,
-				},
-				count: {
-					type: 'number',
-					optional: false,
+		type: 'object',
+		optional: false, nullable: false,
+		properties: {
+			scope: {
+				type: 'string',
+				enum: ['user', 'site'],
+				optional: false, nullable: false,
+			},
+			generatedAt: {
+				type: 'string',
+				optional: false, nullable: false,
+			},
+			totalCount: {
+				type: 'integer',
+				optional: false, nullable: false,
+			},
+			uniqueCount: {
+				type: 'integer',
+				optional: false, nullable: false,
+			},
+			hiddenTypesCount: {
+				type: 'integer',
+				optional: false, nullable: false,
+			},
+			items: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'object',
+					optional: false, nullable: false,
+					properties: {
+						rank: {
+							type: 'integer',
+							optional: false, nullable: false,
+						},
+						reaction: {
+							type: 'string',
+							optional: false, nullable: false,
+						},
+						count: {
+							type: 'integer',
+							optional: false, nullable: false,
+						},
+						percentage: {
+							type: 'number',
+							optional: false, nullable: false,
+						},
+					},
 				},
 			},
-		},
-	},
-
-	errors: {
-		noSuchUser: {
-			message: 'No such user.',
-			code: 'NO_SUCH_USER',
-			id: '27e494ba-2ac2-48e8-893b-10d4d8c2387b',
 		},
 	},
 } as const;
@@ -42,7 +73,9 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		site: { type: 'boolean', default: false },
+		scope: { type: 'string', enum: ['user', 'site'], default: 'user' },
+		limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+		offset: { type: 'integer', minimum: 0, default: 0 },
 	},
 	required: [],
 } as const;
@@ -53,16 +86,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private reactionStatsCache: ReactionStatsCacheService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const cacheKey = ps.site
-				? 'site'
-				: `user:${me.id}`;
+			const snapshot = ps.scope === 'site'
+				? await this.reactionStatsCache.fetchSite()
+				: await this.reactionStatsCache.fetchUser(me.id);
+			const items = snapshot.items.slice(ps.offset, ps.offset + ps.limit);
 
-			try {
-				const res = await this.reactionStatsCache.fetch(cacheKey);
-				return res;
-			} catch (error) {
-				throw new Error(`Failed to fetch reaction stats: ${error}`);
-			}
+			return {
+				scope: ps.scope,
+				generatedAt: snapshot.generatedAt,
+				totalCount: snapshot.totalCount,
+				uniqueCount: snapshot.uniqueCount,
+				hiddenTypesCount: Math.max(snapshot.uniqueCount - ps.offset - items.length, 0),
+				items,
+			};
 		});
 	}
 }

@@ -611,6 +611,24 @@ export type paths = {
          */
         post: operations['admin___llm-moderation___queue___update'];
     };
+    '/admin/llm-usage/overview': {
+        /**
+         * admin/llm-usage/overview
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:llm-usage*
+         */
+        post: operations['admin___llm-usage___overview'];
+    };
+    '/admin/llm-usage/users': {
+        /**
+         * admin/llm-usage/users
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:llm-usage*
+         */
+        post: operations['admin___llm-usage___users'];
+    };
     '/admin/login-risk/diagnose': {
         /**
          * admin/login-risk/diagnose
@@ -1031,6 +1049,16 @@ export type paths = {
          */
         post: operations['admin___system-webhook___update'];
     };
+    '/admin/transfer-root': {
+        /**
+         * admin/transfer-root
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:transfer-root*
+         */
+        post: operations['admin___transfer-root'];
+    };
     '/admin/unset-mfa': {
         /**
          * admin/unset-mfa
@@ -1157,6 +1185,15 @@ export type paths = {
          */
         post: operations['antennas___list'];
     };
+    '/antennas/match-info': {
+        /**
+         * antennas/match-info
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['antennas___match-info'];
+    };
     '/antennas/notes': {
         /**
          * antennas/notes
@@ -1183,6 +1220,15 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:account*
          */
         post: operations['antennas___show'];
+    };
+    '/antennas/test': {
+        /**
+         * antennas/test
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['antennas___test'];
     };
     '/antennas/update': {
         /**
@@ -1670,6 +1716,15 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *write:chat*
          */
         post: operations['chat___messages___unreact'];
+    };
+    '/chat/messages/update': {
+        /**
+         * chat/messages/update
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:chat*
+         */
+        post: operations['chat___messages___update'];
     };
     '/chat/messages/user-timeline': {
         /**
@@ -3337,6 +3392,15 @@ export type paths = {
          */
         post: operations['notes___create'];
     };
+    '/notes/custom-timeline': {
+        /**
+         * notes/custom-timeline
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['notes___custom-timeline'];
+    };
     '/notes/delete': {
         /**
          * notes/delete
@@ -3445,6 +3509,15 @@ export type paths = {
          */
         post: operations['notes___llm-gen'];
     };
+    '/notes/llm-models': {
+        /**
+         * notes/llm-models
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:notes*
+         */
+        post: operations['notes___llm-models'];
+    };
     '/notes/local-timeline': {
         /**
          * notes/local-timeline
@@ -3480,6 +3553,15 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___make-private-many-count'];
+    };
+    '/notes/make-private-many-preview': {
+        /**
+         * notes/make-private-many-preview
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
+         */
+        post: operations['notes___make-private-many-preview'];
     };
     '/notes/mentions': {
         /**
@@ -3827,11 +3909,20 @@ export type paths = {
     '/reaction-stats': {
         /**
          * reaction-stats
+         * @description Get reaction statistics for the current user or the entire instance.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:reactions*
+         */
+        post: operations['reaction-stats'];
+    };
+    '/relays/list': {
+        /**
+         * relays/list
          * @description No description provided.
          *
          *     **Credential required**: *Yes* / **Permission**: *read:account*
          */
-        post: operations['reaction-stats'];
+        post: operations['relays___list'];
     };
     '/remote-emojis/resolve': {
         /**
@@ -4531,6 +4622,8 @@ export type components = {
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
+            registeredAt: string | null;
+            /** Format: date-time */
             updatedAt: string | null;
             /** Format: date-time */
             lastFetchedAt: string | null;
@@ -4547,7 +4640,7 @@ export type components = {
             /** @example 2018-03-12 */
             birthday: string | null;
             /** @example Steve */
-            ListenBrainz: string | null;
+            listenbrainz: string | null;
             /** @example ja-JP */
             lang: string | null;
             fields: {
@@ -4604,6 +4697,7 @@ export type components = {
             bannerId: string | null;
             followedMessage: string | null;
             isModerator: boolean;
+            isSubModerator: boolean;
             isAdmin: boolean;
             injectFeaturedNote: boolean;
             receiveAnnouncementEmail: boolean;
@@ -4648,6 +4742,7 @@ export type components = {
             mutedWords: string[][];
             hardMutedWords: string[][];
             mutedInstances: string[];
+            blockedInstances: string[];
             notificationRecieveConfig: {
                 note?: {
                     /** @enum {string} */
@@ -5052,6 +5147,7 @@ export type components = {
             clippedCount?: number;
             hasPoll?: boolean;
             myReaction?: string | null;
+            myReactions?: string[];
             dontShowOnLtl: boolean;
             deliveryTargets?: {
                 /** @enum {string} */
@@ -5613,6 +5709,7 @@ export type components = {
             skipEmailAuth: boolean;
             skipApproval: boolean;
             description: string | null;
+            roleIds: string[];
         };
         Page: {
             /**
@@ -5739,6 +5836,11 @@ export type components = {
             excludeKeywords: string[][];
             mustExcludeKeywords: string[][];
             expression: string | null;
+            /**
+             * @default literal
+             * @enum {string}
+             */
+            keywordMode: 'literal' | 'regex';
             /** @enum {string} */
             src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist';
             /** Format: id */
@@ -5754,6 +5856,8 @@ export type components = {
             withReplies: boolean;
             withFile: boolean;
             isActive: boolean;
+            /** Format: date-time */
+            lastUsedAt: string;
             /** @default false */
             hasUnreadNote: boolean;
             /** @default false */
@@ -6002,7 +6106,7 @@ export type components = {
             /** @example false */
             isPublic: boolean;
             /** @enum {string} */
-            permissionGroup: 'Admin' | 'MainModerator' | 'Normal' | 'Community';
+            permissionGroup: 'Admin' | 'MainModerator' | 'Moderator' | 'Normal' | 'Community';
             /** @example false */
             isExplorable: boolean;
             /** @example false */
@@ -6026,8 +6130,10 @@ export type components = {
         RolePolicies: {
             gtlAvailable: boolean;
             ltlAvailable: boolean;
+            canCreateNote: boolean;
             canPublicNote: boolean;
             canHomeNote: boolean;
+            canFollow: boolean;
             mentionLimit: number;
             canInvite: boolean;
             inviteLimit: number;
@@ -6048,6 +6154,7 @@ export type components = {
             alwaysMarkNsfw: boolean;
             canUpdateBioMedia: boolean;
             pinLimit: number;
+            reactionsPerNoteLimit: number;
             antennaLimit: number;
             wordMuteLimit: number;
             webhookLimit: number;
@@ -6176,6 +6283,10 @@ export type components = {
             defaultDarkTheme: string | null;
             defaultLightTheme: string | null;
             clientOptions: components['schemas']['MetaClientOptions'];
+            recommendedClientPreferences: {
+                key: string;
+                value: string | number | boolean | null;
+            }[];
             disableRegistration: boolean;
             emailRequiredForSignup: boolean;
             /** @default false */
@@ -6189,6 +6300,9 @@ export type components = {
             recaptchaSiteKey: string | null;
             enableTurnstile: boolean;
             turnstileSiteKey: string | null;
+            enableCap: boolean;
+            capSiteKey: string | null;
+            capInstanceUrl: string | null;
             enableTestcaptcha: boolean;
             googleAnalyticsMeasurementId: string | null;
             swPublickey: string | null;
@@ -6200,6 +6314,7 @@ export type components = {
             notFoundImageUrl: string | null;
             youBlockedImageUrl: string | null;
             customSplashText: string[] | null;
+            offlinePageConfig: string | null;
             iconUrl: string | null;
             enableLongIconUrl: boolean;
             longIconUrl: string | null;
@@ -6311,7 +6426,8 @@ export type components = {
             entranceMarginTop: number;
             /** @default 0 */
             entranceMarginBottom: number;
-            serverGeminiEnabled: boolean;
+            serverOpenAIEnabled: boolean;
+            serverOpenAIDestinationId: string | null;
             customCursorUrl: string | null;
             customCursorPointerUrl: string | null;
             customCursorTextUrl: string | null;
@@ -6331,6 +6447,7 @@ export type components = {
                 hcaptcha: boolean;
                 turnstile: boolean;
                 recaptcha: boolean;
+                cap: boolean;
                 objectStorage: boolean;
                 serviceWorker: boolean;
                 /** @default true */
@@ -6418,6 +6535,8 @@ export type components = {
             id: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
             fromUserId: string;
             fromUser: components['schemas']['UserLite'];
             toUserId?: string | null;
@@ -6437,6 +6556,8 @@ export type components = {
             id: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
             fromUserId: string;
             fromUser?: components['schemas']['UserLite'];
             toUserId?: string | null;
@@ -6453,6 +6574,8 @@ export type components = {
             id: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
             fromUserId: string;
             toUserId: string;
             text?: string | null;
@@ -6466,6 +6589,8 @@ export type components = {
             id: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
             fromUserId: string;
             fromUser: components['schemas']['UserLite'];
             toRoomId: string;
@@ -8285,7 +8410,7 @@ export interface operations {
                 content: {
                     'application/json': {
                         /** @enum {string} */
-                        provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'testcaptcha';
+                        provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'cap' | 'testcaptcha';
                         hcaptcha: {
                             siteKey: string | null;
                             secretKey: string | null;
@@ -8302,6 +8427,11 @@ export interface operations {
                         turnstile: {
                             siteKey: string | null;
                             secretKey: string | null;
+                        };
+                        cap: {
+                            siteKey: string | null;
+                            secretKey: string | null;
+                            instanceUrl: string | null;
                         };
                     };
                 };
@@ -8358,7 +8488,7 @@ export interface operations {
             content: {
                 'application/json': {
                     /** @enum {string} */
-                    provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'testcaptcha';
+                    provider: 'none' | 'hcaptcha' | 'mcaptcha' | 'recaptcha' | 'turnstile' | 'cap' | 'testcaptcha';
                     captchaResult?: string | null;
                     sitekey?: string | null;
                     secret?: string | null;
@@ -10927,6 +11057,8 @@ export interface operations {
                     /** @default false */
                     skipApproval?: boolean;
                     description?: string | null;
+                    /** @default [] */
+                    roleIds?: string[];
                 };
             };
         };
@@ -11272,6 +11404,306 @@ export interface operations {
             };
         };
     };
+    'admin___llm-usage___overview': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    year: number;
+                    month: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        year: number;
+                        month: number;
+                        /** @enum {string} */
+                        timezone: 'UTC';
+                        /** Format: date-time */
+                        startedAt: string;
+                        retentionMonths: number;
+                        summary: {
+                            requests: string;
+                            successes: string;
+                            failures: string;
+                            tokens: {
+                                input: {
+                                    value: string | null;
+                                    samples: string;
+                                };
+                                output: {
+                                    value: string | null;
+                                    samples: string;
+                                };
+                                thinking: {
+                                    value: string | null;
+                                    samples: string;
+                                };
+                                cached: {
+                                    value: string | null;
+                                    samples: string;
+                                };
+                                total: {
+                                    value: string | null;
+                                    samples: string;
+                                };
+                            };
+                        };
+                        uniqueUsers: string;
+                        daily: {
+                            date: string;
+                            counters: {
+                                requests: string;
+                                successes: string;
+                                failures: string;
+                                tokens: {
+                                    input: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    output: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    thinking: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    cached: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    total: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                };
+                            };
+                        }[];
+                        byPurpose: {
+                            purpose: string;
+                            counters: {
+                                requests: string;
+                                successes: string;
+                                failures: string;
+                                tokens: {
+                                    input: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    output: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    thinking: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    cached: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    total: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                };
+                            };
+                        }[];
+                        byModel: {
+                            model: string;
+                            counters: {
+                                requests: string;
+                                successes: string;
+                                failures: string;
+                                tokens: {
+                                    input: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    output: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    thinking: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    cached: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    total: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                };
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___llm-usage___users': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    year: number;
+                    month: number;
+                    /**
+                     * @default totalTokens
+                     * @enum {string}
+                     */
+                    sort?: 'requests' | 'totalTokens';
+                    /** @default 0 */
+                    offset?: number;
+                    /** @default 30 */
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        hasMore: boolean;
+                        items: {
+                            userId: string;
+                            user: components['schemas']['UserLite'] | null;
+                            counters: {
+                                requests: string;
+                                successes: string;
+                                failures: string;
+                                tokens: {
+                                    input: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    output: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    thinking: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    cached: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                    total: {
+                                        value: string | null;
+                                        samples: string;
+                                    };
+                                };
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'admin___login-risk___diagnose': {
         responses: {
             /** @description OK (with results) */
@@ -11449,6 +11881,9 @@ export interface operations {
                         recaptchaSiteKey: string | null;
                         enableTurnstile: boolean;
                         turnstileSiteKey: string | null;
+                        enableCap: boolean;
+                        capSiteKey: string | null;
+                        capInstanceUrl: string | null;
                         enableTestcaptcha: boolean;
                         googleAnalyticsMeasurementId: string | null;
                         swPublickey: string | null;
@@ -11478,6 +11913,7 @@ export interface operations {
                         mcaptchaSecretKey: string | null;
                         recaptchaSecretKey: string | null;
                         turnstileSecretKey: string | null;
+                        capSecretKey: string | null;
                         /** @enum {string} */
                         sensitiveMediaDetection: 'none' | 'all' | 'local' | 'remote';
                         /** @enum {string} */
@@ -11490,6 +11926,8 @@ export interface operations {
                         sensitiveMediaDetectionMaxImagesPerRequest: number;
                         /** Format: id */
                         proxyAccountId: string;
+                        /** Format: id */
+                        rootUserId: string | null;
                         email: string | null;
                         smtpSecure: boolean;
                         smtpHost: string | null;
@@ -11537,6 +11975,10 @@ export interface operations {
                         defaultDarkTheme: string | null;
                         defaultLightTheme: string | null;
                         clientOptions: components['schemas']['MetaClientOptions'];
+                        recommendedClientPreferences: {
+                            key: string;
+                            value: string | number | boolean | null;
+                        }[];
                         description: string | null;
                         disableRegistration: boolean;
                         impressumUrl: string | null;
@@ -11584,6 +12026,7 @@ export interface operations {
                         remoteNotesCleaningMaxProcessingDurationInMinutes: number;
                         showRoleBadgesOfRemoteUsers: boolean;
                         approvalRequiredForSignup: boolean;
+                        defaultRequireSigninToViewContents: boolean;
                         youBlockedImageUrl: string | null;
                         enableLongIconUrl: boolean;
                         longIconUrl: string | null;
@@ -11603,6 +12046,7 @@ export interface operations {
                         loginRiskShowDetailsToUser: boolean;
                         backgroundImageUrls: unknown[] | null;
                         customSplashText: string[];
+                        offlinePageConfig: string | null;
                         blockMentionsFromUnfamiliarRemoteUsers: boolean;
                         validateMinimumUsernameLength: number;
                         useHanaEntrance: boolean;
@@ -11626,6 +12070,9 @@ export interface operations {
                         enableFsTotal: boolean;
                         customFsTotal: number | null;
                         secondsPerSignup: number;
+                        fixedInviteCode: string | null;
+                        fixedInviteCodeRoleIds: string[];
+                        signupPassphrase: string | null;
                         entranceShowTimeLine: boolean;
                         entranceShowFeatured: boolean;
                         entranceShowEmojis: boolean;
@@ -11640,9 +12087,18 @@ export interface operations {
                         entranceMarginRight: number;
                         entranceMarginTop: number;
                         entranceMarginBottom: number;
-                        serverGeminiEnabled: boolean;
-                        serverGeminiApiKey: string | null;
-                        serverGeminiModels: string;
+                        llmUsageRetentionMonths: number;
+                        /** Format: date-time */
+                        llmUsageStartedAt: string;
+                        serverOpenAIEnabled: boolean;
+                        serverOpenAIApiKey: string | null;
+                        serverOpenAIBaseURL: string | null;
+                        serverOpenAIModels: string;
+                        serverOpenAITemperature: number | null;
+                        serverOpenAIMaxTokens: number | null;
+                        serverOpenAITopP: number | null;
+                        serverOpenAIReasoningEffort: string | null;
+                        serverOpenAIExtraParams: string | null;
                         customCursorUrl: string | null;
                         customCursorPointerUrl: string | null;
                         customCursorTextUrl: string | null;
@@ -11660,6 +12116,8 @@ export interface operations {
                         }[];
                         requireSignedApFetch: boolean;
                         allowUnregisteredApSignerVerification: boolean;
+                        /** @enum {string} */
+                        proxyAccountFollowMode: 'always' | 'skipIfFollowed' | 'disabled';
                         allowAnonymousStats: boolean;
                         allowAnonymousOnlineUsersCount: boolean;
                         allowAnonymousChartActiveUsers: boolean;
@@ -11678,6 +12136,7 @@ export interface operations {
                         allowAnonymousFederationInstances: boolean;
                         allowAnonymousFeatured: boolean;
                         allowAnonymousLocalTimeline: boolean;
+                        allowAnonymousReactions: boolean;
                     };
                 };
             };
@@ -13208,7 +13667,7 @@ export interface operations {
                     condFormula: Record<string, never>;
                     isPublic: boolean;
                     /** @enum {string} */
-                    permissionGroup: 'Admin' | 'MainModerator' | 'Normal' | 'Community';
+                    permissionGroup: 'Admin' | 'MainModerator' | 'Moderator' | 'Normal' | 'Community';
                     /** @default false */
                     isExplorable?: boolean;
                     /** @default false */
@@ -13545,7 +14004,7 @@ export interface operations {
                     condFormula?: Record<string, never>;
                     isPublic?: boolean;
                     /** @enum {string} */
-                    permissionGroup?: 'Admin' | 'MainModerator' | 'Normal' | 'Community';
+                    permissionGroup?: 'Admin' | 'MainModerator' | 'Moderator' | 'Normal' | 'Community';
                     isExplorable?: boolean;
                     isRainbow?: boolean;
                     asBadge?: boolean;
@@ -14919,6 +15378,86 @@ export interface operations {
             };
         };
     };
+    'admin___transfer-root': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    userId: string;
+                    password: string;
+                    token?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** Format: misskey:id */
+                        rootUserId: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'admin___unset-mfa': {
         requestBody: {
             content: {
@@ -15268,6 +15807,10 @@ export interface operations {
                         showTimelineForVisitor?: boolean;
                         showActivitiesForVisitor?: boolean;
                     };
+                    recommendedClientPreferences?: {
+                        key: string;
+                        value: string | number | boolean | null;
+                    }[];
                     cacheRemoteFiles?: boolean;
                     cacheRemoteSensitiveFiles?: boolean;
                     emailRequiredForSignup?: boolean;
@@ -15284,6 +15827,10 @@ export interface operations {
                     enableTurnstile?: boolean;
                     turnstileSiteKey?: string | null;
                     turnstileSecretKey?: string | null;
+                    enableCap?: boolean;
+                    capSiteKey?: string | null;
+                    capSecretKey?: string | null;
+                    capInstanceUrl?: string | null;
                     enableTestcaptcha?: boolean;
                     googleAnalyticsMeasurementId?: string | null;
                     /** @enum {string} */
@@ -15388,6 +15935,7 @@ export interface operations {
                     longIconUrl?: string | null;
                     backgroundImageUrls?: unknown[] | null;
                     approvalRequiredForSignup?: boolean;
+                    defaultRequireSigninToViewContents?: boolean;
                     openLlmModerationEnabled?: boolean;
                     openLlmModerationApiKey?: string | null;
                     openLlmModerationIncludeRemote?: boolean;
@@ -15414,6 +15962,8 @@ export interface operations {
                     hanaModeBackground?: string | null;
                     requireSignedApFetch?: boolean;
                     allowUnregisteredApSignerVerification?: boolean;
+                    /** @enum {string} */
+                    proxyAccountFollowMode?: 'always' | 'skipIfFollowed' | 'disabled';
                     allowAnonymousStats?: boolean;
                     allowAnonymousOnlineUsersCount?: boolean;
                     allowAnonymousChartActiveUsers?: boolean;
@@ -15432,7 +15982,9 @@ export interface operations {
                     allowAnonymousFederationInstances?: boolean;
                     allowAnonymousFeatured?: boolean;
                     allowAnonymousLocalTimeline?: boolean;
+                    allowAnonymousReactions?: boolean;
                     customSplashText?: string[] | null;
+                    offlinePageConfig?: string | null;
                     defaultFollowedUsers?: string[] | null;
                     forciblyFollowedUsers?: string[] | null;
                     deeplFreeMode?: boolean;
@@ -15446,6 +15998,9 @@ export interface operations {
                     enableFsTotal?: boolean;
                     customFsTotal?: number | null;
                     secondsPerSignup?: number;
+                    fixedInviteCode?: string | null;
+                    fixedInviteCodeRoleIds?: string[];
+                    signupPassphrase?: string | null;
                     entranceShowTimeLine?: boolean;
                     entranceShowFeatured?: boolean;
                     entranceShowEmojis?: boolean;
@@ -15460,9 +16015,18 @@ export interface operations {
                     entranceMarginRight?: number;
                     entranceMarginTop?: number;
                     entranceMarginBottom?: number;
-                    serverGeminiEnabled?: boolean;
-                    serverGeminiApiKey?: string | null;
-                    serverGeminiModels?: string;
+                    llmUsageRetentionMonths?: number;
+                    expectedLlmUsageRetentionMonths?: number;
+                    expectedLlmUsageStartedAt?: string;
+                    serverOpenAIEnabled?: boolean;
+                    serverOpenAIApiKey?: string | null;
+                    serverOpenAIBaseURL?: string | null;
+                    serverOpenAIModels?: string;
+                    serverOpenAITemperature?: number | null;
+                    serverOpenAIMaxTokens?: number | null;
+                    serverOpenAITopP?: number | null;
+                    serverOpenAIReasoningEffort?: string | null;
+                    serverOpenAIExtraParams?: string | null;
                     customCursorUrl?: string | null;
                     customCursorPointerUrl?: string | null;
                     customCursorTextUrl?: string | null;
@@ -15881,6 +16445,8 @@ export interface operations {
                     excludeKeywords: string[][];
                     mustExcludeKeywords?: string[][];
                     expression?: string | null;
+                    /** @enum {string} */
+                    keywordMode?: 'literal' | 'regex';
                     users: string[];
                     caseSensitive: boolean;
                     localOnly?: boolean;
@@ -16070,6 +16636,78 @@ export interface operations {
             };
         };
     };
+    'antennas___match-info': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    antennaId: string;
+                    noteIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** Format: misskey:id */
+                        noteId: string;
+                        matchedKeywords: string[][];
+                        matchedExcludeKeywords: string[][];
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     antennas___notes: {
         requestBody: {
             content: {
@@ -16084,6 +16722,7 @@ export interface operations {
                     untilId?: string;
                     sinceDate?: number;
                     untilDate?: number;
+                    query?: string | null;
                 };
             };
         };
@@ -16275,6 +16914,99 @@ export interface operations {
             };
         };
     };
+    antennas___test: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @enum {string} */
+                    src: 'home' | 'all' | 'users' | 'list' | 'users_blacklist';
+                    /** Format: misskey:id */
+                    userListId?: string | null;
+                    keywords: string[][];
+                    excludeKeywords: string[][];
+                    mustExcludeKeywords?: string[][];
+                    expression?: string | null;
+                    /** @enum {string} */
+                    keywordMode?: 'literal' | 'regex';
+                    users: string[];
+                    caseSensitive: boolean;
+                    localOnly?: boolean;
+                    excludeBots?: boolean;
+                    withReplies: boolean;
+                    withFile: boolean;
+                    excludeNotesInSensitiveChannel?: boolean;
+                    onlyFollowers?: boolean;
+                    /** @default 10 */
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Note'][];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     antennas___update: {
         requestBody: {
             content: {
@@ -16290,6 +17022,8 @@ export interface operations {
                     excludeKeywords?: string[][];
                     mustExcludeKeywords?: string[][];
                     expression?: string | null;
+                    /** @enum {string} */
+                    keywordMode?: 'literal' | 'regex';
                     users?: string[];
                     caseSensitive?: boolean;
                     localOnly?: boolean;
@@ -20210,6 +20944,84 @@ export interface operations {
             };
         };
     };
+    chat___messages___update: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    messageId: string;
+                    text: string | null;
+                    /** Format: misskey:id */
+                    fileId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ChatMessageLite'];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'chat___messages___user-timeline': {
         requestBody: {
             content: {
@@ -22058,6 +22870,7 @@ export interface operations {
                     'g-recaptcha-response'?: string | null;
                     'cf-turnstile-response'?: string | null;
                     'm-captcha-response'?: string | null;
+                    'cap-response'?: string | null;
                     'testcaptcha-response'?: string | null;
                 };
             };
@@ -27920,7 +28733,6 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
-                        qr: string;
                         url: string;
                         secret: string;
                         label: string;
@@ -29184,6 +29996,9 @@ export interface operations {
                         servers: {
                             host: string;
                             followersCount: number;
+                            name: string | null;
+                            iconUrl: string | null;
+                            faviconUrl: string | null;
                         }[];
                     };
                 };
@@ -31356,6 +32171,7 @@ export interface operations {
                     mutedWords?: (string[] | string)[];
                     hardMutedWords?: (string[] | string)[];
                     mutedInstances?: string[];
+                    blockedInstances?: string[];
                     notificationRecieveConfig?: {
                         note?: {
                             /** @enum {string} */
@@ -33275,6 +34091,143 @@ export interface operations {
             };
         };
     };
+    'notes___custom-timeline': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default false */
+                    useHome?: boolean;
+                    /** @default false */
+                    useLocal?: boolean;
+                    /** @default false */
+                    useSocial?: boolean;
+                    /** @default false */
+                    useGlobal?: boolean;
+                    /** @default [] */
+                    listIds?: string[];
+                    /** @default [] */
+                    relayIds?: string[];
+                    /** @default [] */
+                    includeKeywords?: string[];
+                    /** @default [] */
+                    excludeKeywords?: string[];
+                    /** @default [] */
+                    userIds?: string[];
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    renoteFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default exclude
+                     * @enum {string}
+                     */
+                    replyFilter?: 'include' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    fileFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    localOnlyFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    cwFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    pollFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    quoteFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    channelFilter?: 'all' | 'exclude' | 'only';
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    visibilityFilter?: 'all' | 'public' | 'public_non_ltl' | 'home' | 'followers' | 'specified';
+                    /** @default 10 */
+                    limit?: number;
+                    /** @default false */
+                    allowPartial?: boolean;
+                    /** Format: misskey:id */
+                    sinceId?: string;
+                    /** Format: misskey:id */
+                    untilId?: string;
+                    sinceDate?: number;
+                    untilDate?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Note'][];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     notes___delete: {
         requestBody: {
             content: {
@@ -34122,10 +35075,16 @@ export interface operations {
                 'application/json': {
                     text: string;
                     prompt: string;
-                    fileUris?: {
-                        mimeType: string;
-                        fileUri: string;
-                    }[] | null;
+                    baseUrl?: string | null;
+                    apiKey?: string | null;
+                    model?: string | null;
+                    /**
+                     * @default other
+                     * @enum {string}
+                     */
+                    purpose?: 'note-summary' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'post-review' | 'notification-digest' | 'other';
+                    expectedDestinationId?: string | null;
+                    fileUris?: string[] | null;
                 };
             };
         };
@@ -34134,6 +35093,98 @@ export interface operations {
             204: {
                 headers: {
                     [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'notes___llm-models': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    baseUrl?: string | null;
+                    apiKey?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        models: {
+                            id: string;
+                            input_modalities?: unknown;
+                            inputModalities?: unknown;
+                            modality?: unknown;
+                            type?: unknown;
+                            architecture?: unknown;
+                            capabilities?: unknown;
+                            context_window?: unknown;
+                            contextWindow?: unknown;
+                            max_context_length?: unknown;
+                            maxContextLength?: unknown;
+                            context_length?: unknown;
+                            contextLength?: unknown;
+                            isServerModel?: boolean;
+                        }[];
+                    };
                 };
             };
             /** @description Client error */
@@ -34433,6 +35484,85 @@ export interface operations {
                 };
                 content: {
                     'application/json': number;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'notes___make-private-many-preview': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    untilDate: number;
+                    sinceDate: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        count: number;
+                        newest: components['schemas']['Note'][];
+                        oldest: components['schemas']['Note'][];
+                    };
                 };
             };
             /** @description Client error */
@@ -34917,6 +36047,7 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     noteId: string;
+                    reaction?: string;
                 };
             };
         };
@@ -37210,8 +38341,15 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
-                    /** @default false */
-                    site?: boolean;
+                    /**
+                     * @default user
+                     * @enum {string}
+                     */
+                    scope?: 'user' | 'site';
+                    /** @default 20 */
+                    limit?: number;
+                    /** @default 0 */
+                    offset?: number;
                 };
             };
         };
@@ -37223,8 +38361,83 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
-                        reaction: string;
-                        count: number;
+                        /** @enum {string} */
+                        scope: 'user' | 'site';
+                        generatedAt: string;
+                        totalCount: number;
+                        uniqueCount: number;
+                        hiddenTypesCount: number;
+                        items: {
+                            rank: number;
+                            reaction: string;
+                            count: number;
+                            percentage: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    relays___list: {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** Format: id */
+                        id: string;
+                        /** Format: url */
+                        inbox: string;
+                        /** @enum {string} */
+                        status: 'requesting' | 'accepted' | 'rejected';
                     }[];
                 };
             };
@@ -38425,6 +39638,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

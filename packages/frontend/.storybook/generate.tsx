@@ -411,6 +411,9 @@ function toStories(component: string): Promise<string> {
 		globSync('src/components/MkAutocomplete.vue'),
 		globSync('src/components/MkAvatars.vue'),
 		globSync('src/components/Mk[B-E]*.vue'),
+		globSync('src/components/MkNestedWidgetEditor.vue'),
+		globSync('src/components/MkNoteFooter.vue'),
+		globSync('src/components/MkWidgetSettingsDialog.vue'),
 		globSync('src/components/MkFlashPreview.vue'),
 		globSync('src/components/MkGalleryPostPreview.vue'),
 		globSync('src/components/MkSignupServerRules.vue'),
@@ -425,6 +428,7 @@ function toStories(component: string): Promise<string> {
 		globSync('src/pages/admin/overview.ap-requests.vue'),
 		globSync('src/pages/user/home.vue'),
 		globSync('src/pages/search.vue'),
+		globSync('src/widgets/WidgetTlDigest.vue'),
 	].flat();
 	await Promise.all(components.map(async (component) => {
 		const stories = component.replace(/\.vue$/, '.stories.ts');

@@ -9,7 +9,10 @@ import { PREF_DEF } from '@/preferences/def.js';
 import { getInitialPrefValue } from '@/preferences/manager.js';
 
 let ctx: AudioContext;
-const cache = new Map<string, AudioBuffer>();
+const builtinCache = new Map<string, AudioBuffer>();
+const customCache = new Map<string, AudioBuffer>();
+const CUSTOM_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+let customCacheBytes = 0;
 let canPlay = true;
 
 export const soundsTypes = [
@@ -87,6 +90,28 @@ export type SoundType = typeof soundsTypes[number];
 /** スプライトの種類 */
 export type OperationType = typeof operationTypes[number];
 
+function decodedBytes(buffer: AudioBuffer): number {
+	return buffer.length * buffer.numberOfChannels * Float32Array.BYTES_PER_ELEMENT;
+}
+
+function cacheCustomAudio(url: string, buffer: AudioBuffer): void {
+	const bytes = decodedBytes(buffer);
+	if (bytes > CUSTOM_CACHE_MAX_BYTES) return;
+
+	const previous = customCache.get(url);
+	if (previous) {
+		customCacheBytes -= decodedBytes(previous);
+		customCache.delete(url);
+	}
+	for (const [oldUrl, oldBuffer] of customCache) {
+		if (customCacheBytes + bytes <= CUSTOM_CACHE_MAX_BYTES) break;
+		customCache.delete(oldUrl);
+		customCacheBytes -= decodedBytes(oldBuffer);
+	}
+	customCache.set(url, buffer);
+	customCacheBytes += bytes;
+}
+
 /**
  * 音声を読み込む
  * @param url url
@@ -101,9 +126,16 @@ export async function loadAudio(url: string, options?: { useCache?: boolean; }) 
 			ctx.close();
 		});
 	}
-	if (options?.useCache ?? true) {
-		if (cache.has(url)) {
-			return cache.get(url) as AudioBuffer;
+	const useCache = options?.useCache ?? true;
+	const isBuiltin = url.startsWith('/client-assets/');
+	if (useCache) {
+		const buffer = (isBuiltin ? builtinCache : customCache).get(url);
+		if (buffer) {
+			if (!isBuiltin) {
+				customCache.delete(url);
+				customCache.set(url, buffer);
+			}
+			return buffer;
 		}
 	}
 
@@ -118,8 +150,12 @@ export async function loadAudio(url: string, options?: { useCache?: boolean; }) 
 	const arrayBuffer = await response.arrayBuffer();
 	const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
 
-	if (options?.useCache ?? true) {
-		cache.set(url, audioBuffer);
+	if (useCache) {
+		if (isBuiltin) {
+			builtinCache.set(url, audioBuffer);
+		} else {
+			cacheCustomAudio(url, audioBuffer);
+		}
 	}
 
 	return audioBuffer;
@@ -266,67 +302,3 @@ export function isMute(): boolean {
 	return false;
 }
 
-// 地震関連の音声ファイル
-export const earthquakeSoundTypes = {
-	// 緊急地震速報
-	EEW1: '/client-assets/sounds/earthQuake/EEW1.wav', // 予報（震度4未満）
-	EEW2: '/client-assets/sounds/earthQuake/EEW2.wav', // 警報（震度5弱以上）
-	EEW_CANCELED: '/client-assets/sounds/earthQuake/EEW_canceled.wav', // 取り消し
-
-	// 揺れ検知
-	PGA1: '/client-assets/sounds/earthQuake/PGA1.wav', // 加速度レベル1
-	PGA2: '/client-assets/sounds/earthQuake/PGA2.wav', // 加速度レベル2
-
-	// 震度情報
-	SHINDO0: '/client-assets/sounds/earthQuake/Shindo0.wav', // 震度レベル0（弱い反応）
-	SHINDO1: '/client-assets/sounds/earthQuake/Shindo1.wav', // 震度1以上
-	SHINDO2: '/client-assets/sounds/earthQuake/Shindo2.wav', // 震度4以上
-
-	// 地震情報音声（震度別）
-	INFO_1: '/client-assets/sounds/earthQuake/info/1.wav',
-	INFO_2: '/client-assets/sounds/earthQuake/info/2.wav',
-	INFO_3: '/client-assets/sounds/earthQuake/info/3.wav',
-	INFO_4: '/client-assets/sounds/earthQuake/info/4.wav',
-	INFO_5_MINUS: '/client-assets/sounds/earthQuake/info/5-.wav',
-	INFO_5_PLUS: '/client-assets/sounds/earthQuake/info/5+.wav',
-	INFO_6_MINUS: '/client-assets/sounds/earthQuake/info/6-.wav',
-	INFO_6_PLUS: '/client-assets/sounds/earthQuake/info/6+.wav',
-	INFO_7: '/client-assets/sounds/earthQuake/info/7.wav',
-};
-
-/**
- * 地震関連の音声を再生する
- * @param type 音声の種類
- * @param volume 音量（0-1）
- */
-export async function playEarthquakeSound(type: keyof typeof earthquakeSoundTypes, volume = 1.0): Promise<boolean> {
-	try {
-		const masterVolume = prefer.s['sound.masterVolume'];
-		if (isMute() || masterVolume === 0 || volume === 0) {
-			return true; // ミュート時は成功として扱う
-		}
-
-		const url = earthquakeSoundTypes[type];
-		const buffer = await loadAudio(url, { useCache: true }).catch((error) => {
-			console.error(`Failed to load earthquake sound: ${type}`, error);
-			return undefined;
-		});
-
-		if (!buffer) {
-			console.warn(`Earthquake sound not available: ${type}, falling back to default`);
-			// フォールバック用の音声がある場合はそれを再生
-			if (type.startsWith('EEW') || type.startsWith('PGA') || type.startsWith('SHINDO')) {
-				playUrl('/client-assets/sounds/earthquake-alert.mp3', { volume: volume * masterVolume });
-				return true;
-			}
-			return false;
-		}
-
-		const finalVolume = volume * masterVolume;
-		createSourceNode(buffer, { volume: finalVolume }).soundSource.start();
-		return true;
-	} catch (error) {
-		console.error('Error playing earthquake sound:', error);
-		return false;
-	}
-}

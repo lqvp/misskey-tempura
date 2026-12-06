@@ -33,6 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:ref="(comp) => { mediaComponents.set(media.id, comp as InstanceType<typeof XVideo> | null); }"
 					:class="$style.media"
 					:video="media"
+					:referrerpolicy="referrerpolicy"
 					@mediaClick="onMediaClick(media)"
 				/>
 				<XImage
@@ -44,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:class="$style.media"
 					:image="media"
 					:raw="raw"
+					:referrerpolicy="referrerpolicy"
 					@mediaClick="onMediaClick(media)"
 				/>
 			</template>
@@ -63,6 +65,7 @@ import XImage from '@/components/MkMediaImage.vue';
 import XVideo from '@/components/MkMediaVideo.vue';
 import * as os from '@/os.js';
 import { prefer } from '@/preferences.js';
+import { rewriteProxiedImageUrl, rewriteProxiedImageUrlNullable } from '@/utility/media-proxy.js';
 import { isPreviewable, getType } from '@/utility/lightbox.js';
 import { genId } from '@/utility/id.js';
 
@@ -70,6 +73,8 @@ const props = defineProps<{
 	mediaList: Misskey.entities.DriveFile[];
 	user?: Misskey.entities.User | null; // DriveFileのuserはnullになることがある。その場合に使用する所有者情報
 	raw?: boolean;
+	// 第三者のRefererを拒否する外部CDNのメディアを直接読み込む場合に指定する
+	referrerpolicy?: 'no-referrer';
 }>();
 
 const gallery = useTemplateRef('gallery');
@@ -136,7 +141,14 @@ onUnmounted(() => {
 
 function onMediaClick(file: Misskey.entities.DriveFile) {
 	if (prefer.s.imageNewTab) {
-		window.open(file.url, '_blank');
+		// メディアプロキシは画像専用なので、動画・音声の URL は差し替えない
+		const targetUrl = file.type.startsWith('image') ? rewriteProxiedImageUrl(file.url) : file.url;
+		if (props.referrerpolicy === 'no-referrer') {
+			window.open(targetUrl, '_blank', 'noreferrer');
+		} else {
+			// 外部プロキシが画像の代わりにページを返しても、元のタブを操作されないようにする
+			window.open(targetUrl, '_blank', 'noopener');
+		}
 		return;
 	}
 	openGallery(file.id);
@@ -159,8 +171,10 @@ async function openGallery(id?: string) {
 	const contents = medias.value.previewable.map<Content>(media => ({
 		id: media.id,
 		type: getType(media.type),
-		url: media.url,
-		thumbnailUrl: media.thumbnailUrl,
+		// メディアプロキシは画像専用なので、動画・音声の URL は差し替えない (インライン再生と向き先を揃える)
+		url: media.type.startsWith('image') ? rewriteProxiedImageUrl(media.url) : media.url,
+		thumbnailUrl: rewriteProxiedImageUrlNullable(media.thumbnailUrl),
+		referrerPolicy: props.referrerpolicy,
 		width: media.properties.width,
 		height: media.properties.height,
 		filename: media.name,

@@ -311,6 +311,21 @@ export class ReversiService implements OnApplicationShutdown, OnModuleInit {
 
 	@bindThis
 	private async startGame(game: MiReversiGame) {
+		if (!Reversi.isValidMap(game.map)) {
+			const updatedGame = {
+				...game,
+				user1Ready: false,
+				user2Ready: false,
+			};
+			await this.cacheGame(updatedGame);
+
+			this.globalEventService.publishReversiGameStream(game.id, 'changeReadyStates', {
+				user1: false,
+				user2: false,
+			});
+			return;
+		}
+
 		let bw: number;
 		if (game.bw === 'random') {
 			bw = Math.random() > 0.5 ? 1 : 2;
@@ -414,7 +429,7 @@ export class ReversiService implements OnApplicationShutdown, OnModuleInit {
 	public isValidReversiUpdateValue<K extends typeof reversiUpdateKeys[number]>(key: K, value: unknown): value is MiReversiGame[K] {
 		switch (key) {
 			case 'map':
-				return Array.isArray(value) && value.every(row => typeof row === 'string');
+				return Reversi.isValidMap(value);
 			case 'bw':
 				return typeof value === 'string' && ['random', '1', '2'].includes(value);
 			case 'isLlotheo':
@@ -590,6 +605,7 @@ export class ReversiService implements OnApplicationShutdown, OnModuleInit {
 					updatedAt: parsed.user1.updatedAt != null ? new Date(parsed.user1.updatedAt) : null,
 					lastActiveDate: parsed.user1.lastActiveDate != null ? new Date(parsed.user1.lastActiveDate) : null,
 					lastFetchedAt: parsed.user1.lastFetchedAt != null ? new Date(parsed.user1.lastFetchedAt) : null,
+					registeredAt: parsed.user1.registeredAt != null ? new Date(parsed.user1.registeredAt) : null,
 					movedAt: parsed.user1.movedAt != null ? new Date(parsed.user1.movedAt) : null,
 					suspiciousLoginDetectedAt: parsed.user1.suspiciousLoginDetectedAt != null ? new Date(parsed.user1.suspiciousLoginDetectedAt) : null,
 				} : null,
@@ -600,6 +616,7 @@ export class ReversiService implements OnApplicationShutdown, OnModuleInit {
 					updatedAt: parsed.user2.updatedAt != null ? new Date(parsed.user2.updatedAt) : null,
 					lastActiveDate: parsed.user2.lastActiveDate != null ? new Date(parsed.user2.lastActiveDate) : null,
 					lastFetchedAt: parsed.user2.lastFetchedAt != null ? new Date(parsed.user2.lastFetchedAt) : null,
+					registeredAt: parsed.user2.registeredAt != null ? new Date(parsed.user2.registeredAt) : null,
 					movedAt: parsed.user2.movedAt != null ? new Date(parsed.user2.movedAt) : null,
 					suspiciousLoginDetectedAt: parsed.user2.suspiciousLoginDetectedAt != null ? new Date(parsed.user2.suspiciousLoginDetectedAt) : null,
 				} : null,

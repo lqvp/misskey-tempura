@@ -59,8 +59,8 @@ import MkContainer from '@/components/MkContainer.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
 import * as os from '@/os.js';
-import { store } from '@/store.js';
 import { prefer } from '@/preferences.js';
+import { PREF_DEF } from '@/preferences/def.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
@@ -129,7 +129,7 @@ async function reset() {
 	});
 	if (result.canceled) return;
 
-	items.value = store.def.postFormActions.default.map(x => ({
+	items.value = PREF_DEF.postFormActions.default.map(x => ({
 		id: Math.random().toString(),
 		type: x as keyof typeof bottomItemDef,
 	}));

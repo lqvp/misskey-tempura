@@ -25,8 +25,9 @@ import { CONTEXT } from '@/core/activitypub/misc/contexts.js';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
+import { CacheService } from '@/core/CacheService.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { MiMeta, MiNote, UserProfilesRepository } from '@/models/_.js';
+import { MiMeta, MiNote, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DownloadService } from '@/core/DownloadService.js';
@@ -94,12 +95,15 @@ async function createRandomRemoteUser(
 
 describe('ActivityPub', () => {
 	let userProfilesRepository: UserProfilesRepository;
+	let usersRepository: UsersRepository;
 	let imageService: ApImageService;
 	let noteService: ApNoteService;
 	let personService: ApPersonService;
 	let rendererService: ApRendererService;
 	let jsonLdService: JsonLdService;
 	let resolver: MockResolver;
+	let federatedInstanceService: FederatedInstanceService;
+	let cacheService: CacheService;
 
 	const metaInitial = {
 		cacheRemoteFiles: true,
@@ -146,6 +150,7 @@ describe('ActivityPub', () => {
 		app.enableShutdownHooks();
 
 		userProfilesRepository = app.get(DI.userProfilesRepository);
+		usersRepository = app.get(DI.usersRepository);
 
 		noteService = app.get<ApNoteService>(ApNoteService);
 		personService = app.get<ApPersonService>(ApPersonService);
@@ -154,13 +159,14 @@ describe('ActivityPub', () => {
 		jsonLdService = app.get<JsonLdService>(JsonLdService);
 		resolver = new MockResolver(await app.resolve<LoggerService>(LoggerService));
 
-		// Prevent ApPersonService from fetching instance, as it causes Jest import-after-test error
-		const federatedInstanceService = app.get<FederatedInstanceService>(FederatedInstanceService);
-		vi.spyOn(federatedInstanceService, 'fetch').mockImplementation(() => new Promise(() => { }));
+		federatedInstanceService = app.get<FederatedInstanceService>(FederatedInstanceService);
+		cacheService = app.get<CacheService>(CacheService);
 	});
 
 	beforeEach(() => {
 		resolver.clear();
+		// restoreMocks がテストごとに spy を戻すため、都度張り直す
+		vi.spyOn(federatedInstanceService, 'fetch').mockResolvedValue(null);
 	});
 
 	describe('Parse minimum object', () => {
@@ -267,6 +273,131 @@ describe('ActivityPub', () => {
 
 			const updatedUser = await personService.fetchPerson(actor.id);
 			assert.deepStrictEqual(updatedUser?.alsoKnownAs, [updatedActor.alsoKnownAs]);
+		});
+	});
+
+	describe('actor published', () => {
+		test('createPerson は actor.published を登録日として保存する', async () => {
+			const actor = {
+				...createRandomActor(),
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.registeredAt?.toISOString(), actor.published);
+		});
+
+		test('updatePerson は actor.published を登録日へ反映する', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			assert.strictEqual(user.registeredAt, null);
+
+			const updatedActor = {
+				...actor,
+				published: '2021-02-03T04:05:06.000Z',
+			};
+			resolver.register(actor.id, updatedActor);
+
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), updatedActor.published);
+		});
+
+		test('updatePerson は文字列でない published を無視する', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			await personService.createPerson(actor.id, resolver);
+
+			const updatedActor = {
+				...actor,
+				published: { toString: null },
+			} as unknown as NonTransientIActor;
+			resolver.register(actor.id, updatedActor);
+
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt, null);
+		});
+
+		test('updatePerson で published が省略されても登録日を保持する', async () => {
+			const actor = {
+				...createRandomActor(),
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			resolver.register(actor.id, actor);
+			await personService.createPerson(actor.id, resolver);
+
+			const updatedActor = createRandomActor();
+			updatedActor.id = actor.id;
+			updatedActor.preferredUsername = actor.preferredUsername;
+			updatedActor.inbox = actor.inbox;
+			updatedActor.outbox = actor.outbox;
+			resolver.register(actor.id, updatedActor);
+
+			const updateSpy = vi.spyOn(usersRepository, 'update');
+			const cacheDeleteSpy = vi.spyOn(cacheService.uriPersonCache, 'delete');
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const userUpdates = updateSpy.mock.calls
+				.map(([, updates]) => updates as Record<string, unknown>)
+				.find(updates => updates.lastFetchedAt instanceof Date);
+			assert.ok(userUpdates);
+			assert.strictEqual('registeredAt' in userUpdates, false);
+			assert.ok(cacheDeleteSpy.mock.calls.some(([key]) => key === actor.id));
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), actor.published);
+		});
+	});
+
+	describe('person.url', () => {
+		test('同一ホストの url は更新できる', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+
+			const updated = { ...actor, url: `${host}/@someone` };
+			resolver.register(actor.id, updated);
+
+			await assert.doesNotReject(() => personService.updatePerson(actor.id, resolver, updated));
+
+			const profile = await userProfilesRepository.findOneByOrFail({ userId: user.id });
+			assert.strictEqual(profile.url, updated.url);
+		});
+
+		test('別ホストの url でも更新を止めず、装飾の取得先は actor のホストを使う', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+
+			vi.mocked(federatedInstanceService.fetch).mockClear();
+
+			const updated = { ...actor, url: 'https://profile.example/@someone' };
+			resolver.register(actor.id, updated);
+
+			await assert.doesNotReject(() => personService.updatePerson(actor.id, resolver, updated));
+
+			const profile = await userProfilesRepository.findOneByOrFail({ userId: user.id });
+			assert.strictEqual(profile.url, updated.url);
+			// 装飾取り込みの fetch 先は person.url ではなく actor のホスト
+			assert.ok(vi.mocked(federatedInstanceService.fetch).mock.calls.some(([h]) => h === 'host1.test'));
+			assert.ok(!vi.mocked(federatedInstanceService.fetch).mock.calls.some(([h]) => h === 'profile.example'));
+		});
+
+		test('https でない url は拒否する', async () => {
+			const actor = createRandomActor();
+			resolver.register(actor.id, actor);
+			await personService.createPerson(actor.id, resolver);
+
+			const updated = { ...actor, url: 'ftp://host1.test/@someone' };
+			resolver.register(actor.id, updated);
+
+			await assert.rejects(() => personService.updatePerson(actor.id, resolver, updated), /unexpected schema of person url/);
 		});
 	});
 

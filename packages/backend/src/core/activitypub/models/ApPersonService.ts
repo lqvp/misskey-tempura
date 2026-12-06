@@ -63,6 +63,13 @@ function parseTotalItems(value: unknown): number | undefined {
 	return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
 }
 
+function parseActorPublishedAt(value: unknown): Date | null {
+	if (typeof value !== 'string') return null;
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime()) || date.getTime() > Date.now()) return null;
+	return date;
+}
+
 type CollectionInfo = {
 	isPublic: boolean;
 	totalItems: number | undefined;
@@ -429,6 +436,7 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
+		const registeredAt = parseActorPublishedAt(person.published);
 
 		// Create user
 		let user: MiRemoteUser | null = null;
@@ -450,6 +458,7 @@ export class ApPersonService implements OnModuleInit {
 					avatarId: null,
 					bannerId: null,
 					lastFetchedAt: new Date(),
+					registeredAt,
 					name: truncate(person.name, nameLength),
 					isLocked: person.manuallyApprovesFollowers,
 					movedToUri: person.movedTo,
@@ -492,9 +501,9 @@ export class ApPersonService implements OnModuleInit {
 					tags,
 					isBot,
 					isCat: (person as any).isCat === true,
-					requireSigninToViewContents: (person as any)._misskey_requireSigninToViewContents === true,
-					makeNotesFollowersOnlyBefore: (person as any)._misskey_makeNotesFollowersOnlyBefore ?? null,
-					makeNotesHiddenBefore: (person as any)._misskey_makeNotesHiddenBefore ?? null,
+					requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
+					makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
+					makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
 					emojis,
 				})) as MiRemoteUser;
 
@@ -503,7 +512,7 @@ export class ApPersonService implements OnModuleInit {
 				if (person._misskey_summary) {
 					_description = truncate(person._misskey_summary, summaryLength);
 				} else if (person.summary) {
-					_description = this.apMfmService.htmlToMfm(truncate(person.summary, summaryLength), person.tag);
+					_description = this.apMfmService.htmlToMfm(truncate(person.summary, summaryLength), { tag: person.tag });
 				}
 
 				await transactionalEntityManager.save(new MiUserProfile({
@@ -641,23 +650,27 @@ export class ApPersonService implements OnModuleInit {
 
 		const url = getOneApHrefNullable(person.url);
 
-		let host = null;
+		if (person.id == null) {
+			throw new Error('Refusing to update person without id');
+		}
 
-		if (url && !checkHttps(url)) {
+		if (url != null && !checkHttps(url)) {
 			throw new Error('unexpected schema of person url: ' + url);
 		}
+
+		// person.url は表示用のプロフィールリンクであり、actor と別ホストを指すことがある。
+		// avatarDecorations 取り込みの fetch 先には、署名検証済みの actor URI のホストを使う。
+		const host = this.utilityService.punyHost(uri);
 
 		// 件数は公開範囲の判定と同じ取得結果から読む。取得は resolver を通すので、signToActivityPubGet が有効なら署名付きになる
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
-
-		if (url) {
-			host = new URL(url).host;
-		}
+		const registeredAt = parseActorPublishedAt(person.published);
 
 		const updates = {
 			lastFetchedAt: new Date(),
+			...(registeredAt != null ? { registeredAt } : {}),
 			inbox: person.inbox,
 			sharedInbox: person.sharedInbox ?? person.endpoints?.sharedInbox ?? null,
 			followersUri: person.followers ? getApId(person.followers) : undefined,
@@ -696,9 +709,9 @@ export class ApPersonService implements OnModuleInit {
 			movedToUri: person.movedTo ?? null,
 			alsoKnownAs: person.alsoKnownAs ? toArray(person.alsoKnownAs) : null,
 			isExplorable: person.discoverable,
-			requireSigninToViewContents: (person as any)._misskey_requireSigninToViewContents === true,
-			makeNotesFollowersOnlyBefore: (person as any)._misskey_makeNotesFollowersOnlyBefore ?? null,
-			makeNotesHiddenBefore: (person as any)._misskey_makeNotesHiddenBefore ?? null,
+			requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
+			makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
+			makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
 			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image).catch(() => ({}))),
 		} as Partial<MiRemoteUser> & Pick<MiRemoteUser, 'isBot' | 'isCat' | 'isLocked' | 'movedToUri' | 'alsoKnownAs' | 'isExplorable'>;
 
@@ -739,7 +752,7 @@ export class ApPersonService implements OnModuleInit {
 		if (person._misskey_summary) {
 			_description = truncate(person._misskey_summary, summaryLength);
 		} else if (person.summary) {
-			_description = this.apMfmService.htmlToMfm(truncate(person.summary, summaryLength), person.tag);
+			_description = this.apMfmService.htmlToMfm(truncate(person.summary, summaryLength), { tag: person.tag });
 		}
 
 		await this.userProfilesRepository.update({ userId: exist.id }, {
@@ -769,7 +782,7 @@ export class ApPersonService implements OnModuleInit {
 
 		const updated = { ...exist, ...updates };
 
-		this.cacheService.uriPersonCache.set(uri, updated);
+		this.cacheService.uriPersonCache.delete(uri);
 
 		// 移行処理を行う
 		if (updated.movedAt && (
@@ -873,6 +886,15 @@ export class ApPersonService implements OnModuleInit {
 		});
 	}
 
+	private async findUserFromMaster(where: { id: MiUser['id'] } | { uri: string }): Promise<MiUser | null> {
+		const queryRunner = this.db.createQueryRunner('master');
+		try {
+			return await queryRunner.manager.findOneBy(MiUser, where);
+		} finally {
+			await queryRunner.release();
+		}
+	}
+
 	/**
 	 * リモート由来のアカウント移行処理を行います
 	 * @param src 移行元アカウント（リモートかつupdatePerson後である必要がある、というかこれ自体がupdatePersonで呼ばれる前提）
@@ -889,13 +911,15 @@ export class ApPersonService implements OnModuleInit {
 
 		if (dst && this.userEntityService.isLocalUser(dst)) {
 			// ローカルユーザーの uri は null なので、ID で最新の移行設定を取得する
-			dst = await this.usersRepository.findOneByOrFail({ id: dst.id }) as MiLocalUser;
+			const localDst = await this.findUserFromMaster({ id: dst.id });
+			if (localDst == null) throw new Error('user not found');
+			dst = localDst as MiLocalUser;
 		} else if (dst) {
 			if (movePreventUris.includes(src.movedToUri)) return 'skip: circular move';
 
 			// targetを見つけたことがあるならtargetをupdatePersonする
 			await this.updatePerson(src.movedToUri, undefined, undefined, [...movePreventUris, src.uri]);
-			dst = await this.fetchPerson(src.movedToUri) ?? dst;
+			dst = await this.findUserFromMaster({ uri: src.movedToUri }) as MiRemoteUser | null ?? dst;
 		} else {
 			if (this.utilityService.isUriLocal(src.movedToUri)) {
 				// ローカルユーザーっぽいのにfetchPersonで見つからないということはmovedToUriが間違っている

@@ -6,11 +6,11 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { describe, beforeAll, test, expect, vi } from 'vitest';
+import { describe, beforeAll, afterAll, test, expect, vi } from 'vitest';
 // node-fetch only supports it's own Blob yet
 // https://github.com/node-fetch/node-fetch/pull/1664
 import { Blob } from 'node-fetch';
-import { api, castAsError, initTestDb, post, role, signup, simpleGet, uploadFile } from '../utils.js';
+import { api, castAsError, initTestDb, post, relativeFetch, role, signup, simpleGet, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
 import { MiSignin, MiUser } from '@/models/_.js';
 import { genAidx } from '@/misc/id/aidx.js';
@@ -68,6 +68,45 @@ describe('Endpoints', () => {
 			});
 
 			assert.strictEqual(res.status, 400);
+		});
+	});
+
+	describe('signup-pending', () => {
+		beforeAll(async () => {
+			await api('admin/update-meta', {
+				emailRequiredForSignup: true,
+				enableActiveEmailValidation: false,
+			}, alice);
+		});
+
+		afterAll(async () => {
+			await api('admin/update-meta', {
+				emailRequiredForSignup: false,
+				enableActiveEmailValidation: true,
+			}, alice);
+		});
+
+		test('codeが文字列でない本文では他人の仮登録からアカウントが作成されない', async () => {
+			const pending = await api('signup', {
+				username: 'signuppendingvictim',
+				password: 'test',
+				emailAddress: 'signuppendingvictim@example.com',
+			});
+			assert.strictEqual(pending.status, 204);
+
+			const resEmpty = await relativeFetch('api/signup-pending', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({}),
+			});
+			assert.strictEqual(resEmpty.status, 400);
+
+			const resNull = await relativeFetch('api/signup-pending', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ code: null }),
+			});
+			assert.strictEqual(resNull.status, 400);
 		});
 	});
 
@@ -248,7 +287,7 @@ describe('Endpoints', () => {
 			assert.strictEqual(res.status, 204);
 		});
 
-		test('二重にリアクションすると上書きされる', async () => {
+		test('種類の異なるリアクションは併存する', async () => {
 			const bobPost = await post(bob, { text: 'hi' });
 
 			await api('notes/reactions/create', {
@@ -268,7 +307,7 @@ describe('Endpoints', () => {
 			}, alice);
 
 			assert.strictEqual(resNote.status, 200);
-			assert.deepStrictEqual(resNote.body.reactions, { '🚀': 1 });
+			assert.deepStrictEqual(resNote.body.reactions, { '🚀': 1, '🥰': 1 });
 		});
 
 		test('存在しない投稿にはリアクションできない', async () => {

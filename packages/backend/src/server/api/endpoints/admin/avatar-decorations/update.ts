@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { In, Not } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Config } from '@/config.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
-import type { DriveFilesRepository } from '@/models/_.js';
+import type { AvatarDecorationsRepository } from '@/models/_.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
-import { DriveService } from '@/core/DriveService.js';
+import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
+import type { EnsureSystemDriveFileResult } from '@/core/SystemDriveFileService.js';
 import { validateRemoteUrl } from '@/misc/validate-remote-url.js';
 import { ApiError } from '../../../error.js';
 
@@ -48,48 +48,52 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.driveFilesRepository)
-		private driveFilesRepository: DriveFilesRepository,
+		@Inject(DI.avatarDecorationsRepository)
+		private avatarDecorationsRepository: AvatarDecorationsRepository,
 		@Inject(DI.config)
 		private config: Config,
 		private avatarDecorationService: AvatarDecorationService,
-		private driveService: DriveService,
+		private systemDriveFileService: SystemDriveFileService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			let fileUrl = ps.url;
-			// URLに変更があるか
-			if (typeof ps.url !== 'undefined' || typeof ps.url === 'string' ) {
+			const current = await this.avatarDecorationsRepository.findOneBy({ id: ps.id });
+			let fileUrl: string | undefined;
+			let uploadResult: EnsureSystemDriveFileResult | null = null;
+
+			if (typeof ps.url === 'string' && ps.url !== current?.url) {
 				// SSRFガード: canManageAvatarDecorations ポリシー保持者なら管理者でなくても
 				// 到達できるため、サーバーによる外部URL取得の前にプライベート/ループバック宛を拒否する
 				if (!await validateRemoteUrl(ps.url, this.config)) {
 					throw new ApiError(meta.errors.invalidRemoteUrl);
 				}
-				// システムユーザーとして再アップロード
-				const sysFileData = await this.driveService.uploadFromUrl({
-					url: ps.url,
-					user: null,
-					force: true,
-				});
-				fileUrl = sysFileData.url;
 
-				// 元ファイルの削除（実ファイルで、他所で参照されていなければ削除する）
-				const originalDriveFile = await this.driveFilesRepository.findOneBy({ url: ps.url, id: Not(sysFileData.id) });
-				if (originalDriveFile != null) {
-					const referenceCount = await this.driveFilesRepository.count({
-						where: { url: ps.url, id: Not(In([originalDriveFile.id, sysFileData.id])) },
-					});
-					if (referenceCount === 0) {
-						await this.driveService.deleteFile(originalDriveFile);
-					}
-				}
+				uploadResult = await this.systemDriveFileService.ensureSystemFile({
+					url: ps.url,
+				});
+				fileUrl = uploadResult.file.url;
 			}
-			await this.avatarDecorationService.update(ps.id, {
-				name: ps.name,
-				description: ps.description,
-				url: fileUrl,
-				roleIdsThatCanBeUsedThisDecoration: ps.roleIdsThatCanBeUsedThisDecoration,
-				category: ps.category,
-			}, me);
+			try {
+				await this.avatarDecorationService.update(ps.id, {
+					name: ps.name,
+					description: ps.description,
+					url: fileUrl,
+					roleIdsThatCanBeUsedThisDecoration: ps.roleIdsThatCanBeUsedThisDecoration,
+					category: ps.category,
+				}, me);
+			} catch (err) {
+				if (uploadResult != null) {
+					await this.systemDriveFileService.discardCreatedFile(uploadResult);
+				}
+				throw err;
+			}
+
+			if (uploadResult != null) {
+				await this.systemDriveFileService.commitSystemFileReference(uploadResult);
+			}
+
+			if (uploadResult != null && current != null) {
+				await this.systemDriveFileService.deleteUnreferencedSystemFilesByUrls([current.url]);
+			}
 		});
 	}
 }

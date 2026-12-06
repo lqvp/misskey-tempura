@@ -88,7 +88,8 @@ export const store = markRaw(
 					| 'local'
 					| 'social'
 					| 'global'
-					| `list:${string}`,
+					| `list:${string}`
+					| `custom:${string}`,
 				userList: null as Misskey.entities.UserList | null,
 				filter: {
 					withReplies: true,
@@ -172,14 +173,6 @@ export const store = markRaw(
 		nicknameMap: {
 			where: 'account',
 			default: {} as Record<string, string>,
-		},
-		specifiedUsers: {
-			where: 'account',
-			default: [] as string[],
-		},
-		geminiToken: {
-			where: 'account',
-			default: null as string | null,
 		},
 	}),
 );

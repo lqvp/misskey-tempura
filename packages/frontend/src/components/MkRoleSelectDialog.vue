@@ -65,18 +65,20 @@ const props = withDefaults(defineProps<{
 	infoMessage?: string,
 	title?: string,
 	publicOnly: boolean,
+	manualOnly?: boolean,
 }>(), {
 	initialRoleIds: undefined,
 	infoMessage: undefined,
 	title: undefined,
 	publicOnly: true,
+	manualOnly: false,
 });
 
-const { initialRoleIds, infoMessage, title, publicOnly } = toRefs(props);
+const { initialRoleIds, infoMessage, title, publicOnly, manualOnly } = toRefs(props);
 
 const windowEl = useTemplateRef('windowEl');
 const roles = ref<Misskey.entities.Role[]>([]);
-const selectedRoleIds = ref<string[]>(initialRoleIds.value ?? []);
+const selectedRoleIds = ref<string[]>([...(initialRoleIds.value ?? [])]);
 const fetching = ref(false);
 
 const selectedRoles = computed(() => {
@@ -94,13 +96,15 @@ const selectedRoles = computed(() => {
 async function fetchRoles() {
 	fetching.value = true;
 	const result = await misskeyApi('admin/roles/list', {});
-	roles.value = result.filter(it => publicOnly.value ? it.isPublic : true);
+	roles.value = result
+		.filter(it => publicOnly.value ? it.isPublic : true)
+		.filter(it => manualOnly.value ? it.target === 'manual' : true);
 	fetching.value = false;
 }
 
 async function addRole() {
 	const items = roles.value
-		.filter(r => r.isPublic)
+		.filter(r => publicOnly.value ? r.isPublic : true)
 		.filter(r => !selectedRoleIds.value.includes(r.id))
 		.map(r => ({ label: r.name, value: r.id }));
 

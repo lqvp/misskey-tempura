@@ -11,6 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading/>
 			</div>
 
+			<MkResult v-else-if="fetchError != null" :type="fetchError"/>
+
 			<div v-else-if="messages.length === 0">
 				<div class="_gaps" style="text-align: center;">
 					<div>{{ i18n.ts._chat.noMessagesYet }}</div>
@@ -40,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					tag="div" class="_gaps"
 				>
 					<template v-for="item in timeline.toReversed()" :key="item.id">
-						<XMessage v-if="item.type === 'item'" :message="item.data"/>
+						<XMessage v-if="item.type === 'item'" :message="item.data" editable @edit="startEdit"/>
 						<div v-else-if="item.type === 'date'" :class="$style.dateDivider">
 							<span><i class="ti ti-chevron-up"></i> {{ item.nextText }}</span>
 							<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
@@ -80,7 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</button>
 					</div>
 				</Transition>
-				<XForm v-if="initialized" :user="user" :room="room" :class="$style.form"/>
+				<XForm v-if="initialized" :user="user" :room="room" :editingMessage="editingMessage" :class="$style.form" @endEdit="editingMessage = null"/>
 			</div>
 		</div>
 	</template>
@@ -129,6 +131,7 @@ export type NormalizedChatMessage = Omit<Misskey.entities.ChatMessageLite, 'from
 
 const initializing = ref(false);
 const initialized = ref(false);
+const fetchError = ref<'notFound' | 'error' | null>(null);
 const moreFetching = ref(false);
 const messages = ref<NormalizedChatMessage[]>([]);
 const canFetchMore = ref(false);
@@ -136,6 +139,7 @@ const user = ref<Misskey.entities.UserDetailed | null>(null);
 const room = ref<Misskey.entities.ChatRoom | null>(null);
 const connection = ref<Misskey.IChannelConnection<Misskey.Channels['chatUser']> | Misskey.IChannelConnection<Misskey.Channels['chatRoom']> | null>(null);
 const showIndicator = ref(false);
+const editingMessage = ref<NormalizedChatMessage | null>(null);
 const timelineEl = useTemplateRef('timelineEl');
 const timeline = makeDateSeparatedTimelineComputedRef(messages);
 
@@ -169,6 +173,11 @@ function normalizeMessage(message: Misskey.entities.ChatMessageLite | Misskey.en
 	};
 }
 
+function toFetchError(err: unknown): 'notFound' | 'error' {
+	const code = (err as { code?: string } | null)?.code;
+	return code === 'NO_SUCH_ROOM' || code === 'NO_SUCH_USER' ? 'notFound' : 'error';
+}
+
 async function initialize() {
 	const LIMIT = 20;
 
@@ -176,12 +185,23 @@ async function initialize() {
 
 	initializing.value = true;
 	initialized.value = false;
+	fetchError.value = null;
 
 	if (props.userId) {
-		const [u, m] = await Promise.all([
+		const result = await Promise.all([
 			misskeyApi('users/show', { userId: props.userId }),
 			misskeyApi('chat/messages/user-timeline', { userId: props.userId, limit: LIMIT }),
-		]);
+		]).catch(err => {
+			fetchError.value = toFetchError(err);
+			return null;
+		});
+
+		if (result == null) {
+			initializing.value = false;
+			return;
+		}
+
+		const [u, m] = result;
 
 		user.value = u;
 		messages.value = m.map(x => normalizeMessage(x));
@@ -194,6 +214,7 @@ async function initialize() {
 			otherId: user.value.id,
 		});
 		connection.value.on('message', onMessage);
+		connection.value.on('updated', onUpdated);
 		connection.value.on('deleted', onDeleted);
 		connection.value.on('react', onReact);
 		connection.value.on('unreact', onUnreact);
@@ -204,10 +225,7 @@ async function initialize() {
 		]);
 
 		if (rResult.status === 'rejected') {
-			os.alert({
-				type: 'error',
-				text: i18n.ts.somethingHappened,
-			});
+			fetchError.value = toFetchError(rResult.reason);
 			initializing.value = false;
 			return;
 		}
@@ -232,7 +250,14 @@ async function initialize() {
 			}
 		}
 
-		const m = mResult.status === 'fulfilled' ? mResult.value as Misskey.entities.ChatMessagesRoomTimelineResponse : [];
+		// ルーム情報は取れても、タイムラインの取得だけ失敗することがある（通信エラーなど）
+		if (mResult.status === 'rejected') {
+			fetchError.value = toFetchError(mResult.reason);
+			initializing.value = false;
+			return;
+		}
+
+		const m = mResult.value as Misskey.entities.ChatMessagesRoomTimelineResponse;
 
 		room.value = r;
 		messages.value = m.map(x => normalizeMessage(x));
@@ -245,6 +270,7 @@ async function initialize() {
 			roomId: room.value.id,
 		});
 		connection.value.on('message', onMessage);
+		connection.value.on('updated', onUpdated);
 		connection.value.on('deleted', onDeleted);
 		connection.value.on('react', onReact);
 		connection.value.on('unreact', onUnreact);
@@ -304,11 +330,25 @@ function onMessage(message: Misskey.entities.ChatMessageLite) {
 	}
 }
 
+function onUpdated(message: Misskey.entities.ChatMessageLite) {
+	const index = messages.value.findIndex(m => m.id === message.id);
+	if (index !== -1) {
+		messages.value.splice(index, 1, normalizeMessage(message));
+	}
+}
+
 function onDeleted(id: string) {
 	const index = messages.value.findIndex(m => m.id === id);
 	if (index !== -1) {
 		messages.value.splice(index, 1);
 	}
+	if (editingMessage.value?.id === id) {
+		editingMessage.value = null;
+	}
+}
+
+function startEdit(message: NormalizedChatMessage) {
+	editingMessage.value = message;
 }
 
 function onReact(ctx: Parameters<Misskey.Channels['chatUser']['events']['react']>[0] | Parameters<Misskey.Channels['chatRoom']['events']['react']>[0]) {

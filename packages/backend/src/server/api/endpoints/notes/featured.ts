@@ -13,6 +13,7 @@ import { FeaturedService } from '@/core/FeaturedService.js';
 import { isUserRelated } from '@/misc/is-user-related.js';
 import { CacheService } from '@/core/CacheService.js';
 import { QueryService } from '@/core/QueryService.js';
+import type { Packed } from '@/misc/json-schema.js';
 
 export const meta = {
 	tags: ['notes'],
@@ -91,10 +92,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const [
 				userIdsWhoMeMuting,
 				userIdsWhoBlockingMe,
+				userProfile,
 			] = me ? await Promise.all([
 				this.cacheService.userMutingsCache.fetch(me.id),
 				this.cacheService.userBlockedCache.fetch(me.id),
-			]) : [new Set<string>(), new Set<string>()];
+				this.cacheService.userProfileCache.fetch(me.id),
+			]) : [new Set<string>(), new Set<string>(), null];
 
 			const query = this.notesRepository.createQueryBuilder('note')
 				.where('note.id IN (:...noteIds)', { noteIds: noteIds })
@@ -120,7 +123,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			notes.sort((a, b) => a.id > b.id ? -1 : 1);
 
-			return await this.noteEntityService.packMany(notes.slice(0, ps.limit), me);
+			if ((userProfile?.blockedInstances ?? []).length === 0) {
+				return await this.noteEntityService.packMany(notes.slice(0, ps.limit), me);
+			}
+
+			const packedNotes: Packed<'Note'>[] = [];
+			for (let offset = 0; offset < notes.length && packedNotes.length < ps.limit; offset += ps.limit) {
+				packedNotes.push(...await this.noteEntityService.packMany(notes.slice(offset, offset + ps.limit), me));
+			}
+
+			return packedNotes.slice(0, ps.limit);
 		});
 	}
 }

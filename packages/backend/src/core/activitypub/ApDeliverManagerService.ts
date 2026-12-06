@@ -14,6 +14,8 @@ import { bindThis } from '@/decorators.js';
 import type { IActivity } from '@/core/activitypub/type.js';
 import { ThinUser } from '@/queue/types.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
+import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import type Logger from '@/logger.js';
 
 interface IRecipe {
@@ -26,7 +28,7 @@ interface IFollowersRecipe extends IRecipe {
 
 interface ISelectiveFollowersRecipe extends IRecipe {
 	type: 'SelectiveFollowers';
-	deliveryTargets?: { mode: 'include' | 'exclude'; hosts: string[] } | null;
+	deliveryTargets?: DeliveryTargets | null;
 }
 
 interface IDirectRecipe extends IRecipe {
@@ -94,7 +96,7 @@ class DeliverManager {
 	 * Add recipe for selective followers deliver
 	 */
 	@bindThis
-	public addSelectiveFollowersRecipe(deliveryTargets?: { mode: 'include' | 'exclude'; hosts: string[] } | null): void {
+	public addSelectiveFollowersRecipe(deliveryTargets?: DeliveryTargets | null): void {
 		const deliver: ISelectiveFollowersRecipe = {
 			type: 'SelectiveFollowers',
 			deliveryTargets,
@@ -140,7 +142,7 @@ class DeliverManager {
 		// SelectiveFollowers takes priority over general Followers
 		if (this.recipes.some(r => isSelectiveFollowers(r))) {
 			const recipe = this.recipes.find(r => isSelectiveFollowers(r)) as ISelectiveFollowersRecipe;
-			const deliveryTargets = recipe.deliveryTargets;
+			const deliveryTargets = normalizeDeliveryTargets(recipe.deliveryTargets);
 
 			const whereClause: any = {
 				followeeId: this.actor.id,
@@ -148,14 +150,14 @@ class DeliverManager {
 			};
 
 			if (deliveryTargets) {
-				if (deliveryTargets.mode === 'include') {
+				if (deliveryTargets.mode === 'include' && deliveryTargets.hosts.length > 0) {
 					whereClause.followerHost = In(deliveryTargets.hosts);
-				} else if (deliveryTargets.mode === 'exclude') {
+				} else if (deliveryTargets.mode === 'exclude' && deliveryTargets.hosts.length > 0) {
 					whereClause.followerHost = Not(In(deliveryTargets.hosts));
 				}
 			}
 
-			const followers = await this.followingsRepository.find({
+			const followers = deliveryTargets?.mode === 'include' && deliveryTargets.hosts.length === 0 ? [] : await this.followingsRepository.find({
 				where: whereClause,
 				select: {
 					followerSharedInbox: true,

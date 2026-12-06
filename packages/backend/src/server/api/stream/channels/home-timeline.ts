@@ -21,6 +21,7 @@ export class HomeTimelineChannel extends Channel {
 	public static kind = 'read:account';
 	private withRenotes: boolean;
 	private withFiles: boolean;
+	private withReplies: boolean;
 
 	constructor(
 		@Inject(REQUEST)
@@ -37,6 +38,7 @@ export class HomeTimelineChannel extends Channel {
 	public async init(params: JsonObject) {
 		this.withRenotes = !!(params.withRenotes ?? true);
 		this.withFiles = !!(params.withFiles ?? false);
+		this.withReplies = !!(params.withReplies ?? false);
 
 		this.subscriber.on('notesStream', this.onNote);
 	}
@@ -61,7 +63,7 @@ export class HomeTimelineChannel extends Channel {
 
 		if (note.reply) {
 			const reply = note.reply;
-			if (this.following[note.userId]?.withReplies) {
+			if (this.withReplies || this.following[note.userId]?.withReplies) {
 				// 自分のフォローしていないユーザーの visibility: followers な投稿への返信は弾く
 				if (reply.visibility === 'followers' && !Object.hasOwn(this.following, reply.userId) && reply.userId !== this.user!.id) return;
 			} else {

@@ -10,6 +10,7 @@ import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
+import { anonymousAccessFlagResponseSchemas, extractAnonymousAccessFlagValues } from '@/misc/anonymous-access-settings.js';
 
 const DEFAULT_OPEN_LLM_MODERATION_VISIBILITIES = [
 	'public',
@@ -75,6 +76,18 @@ export const meta = {
 				optional: false, nullable: false,
 			},
 			turnstileSiteKey: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			enableCap: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
+			capSiteKey: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			capInstanceUrl: {
 				type: 'string',
 				optional: false, nullable: true,
 			},
@@ -228,6 +241,10 @@ export const meta = {
 				type: 'string',
 				optional: false, nullable: true,
 			},
+			capSecretKey: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
 			sensitiveMediaDetection: {
 				type: 'string',
 				optional: false, nullable: false,
@@ -265,6 +282,11 @@ export const meta = {
 			proxyAccountId: {
 				type: 'string',
 				optional: false, nullable: false,
+				format: 'id',
+			},
+			rootUserId: {
+				type: 'string',
+				optional: false, nullable: true,
 				format: 'id',
 			},
 			email: {
@@ -454,6 +476,32 @@ export const meta = {
 			clientOptions: {
 				ref: 'MetaClientOptions',
 			},
+			recommendedClientPreferences: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'object',
+					optional: false, nullable: false,
+					properties: {
+						key: {
+							type: 'string',
+							optional: false, nullable: false,
+						},
+						value: {
+							optional: false, nullable: false,
+							anyOf: [{
+								type: 'string',
+							}, {
+								type: 'number',
+							}, {
+								type: 'boolean',
+							}, {
+								type: 'null',
+							}],
+						},
+					},
+				},
+			},
 			description: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -634,6 +682,10 @@ export const meta = {
 				type: 'boolean',
 				optional: false, nullable: false,
 			},
+			defaultRequireSigninToViewContents: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
 			youBlockedImageUrl: {
 				type: 'string',
 				optional: false, nullable: true,
@@ -716,6 +768,10 @@ export const meta = {
 				items: {
 					type: 'string',
 				},
+			},
+			offlinePageConfig: {
+				type: 'string',
+				optional: false, nullable: true,
 			},
 			blockMentionsFromUnfamiliarRemoteUsers: {
 				type: 'boolean',
@@ -815,6 +871,22 @@ export const meta = {
 				type: 'number',
 				optional: false, nullable: false,
 			},
+			fixedInviteCode: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			fixedInviteCodeRoleIds: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'string',
+					optional: false, nullable: false,
+				},
+			},
+			signupPassphrase: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
 			entranceShowTimeLine: {
 				type: 'boolean',
 				optional: false, nullable: false,
@@ -874,17 +946,50 @@ export const meta = {
 				type: 'number',
 				optional: false, nullable: false,
 			},
-			serverGeminiEnabled: {
+			llmUsageRetentionMonths: {
+				type: 'integer',
+				optional: false, nullable: false,
+			},
+			llmUsageStartedAt: {
+				type: 'string',
+				format: 'date-time',
+				optional: false, nullable: false,
+			},
+			serverOpenAIEnabled: {
 				type: 'boolean',
 				optional: false, nullable: false,
 			},
-			serverGeminiApiKey: {
+			serverOpenAIApiKey: {
 				type: 'string',
 				optional: false, nullable: true,
 			},
-			serverGeminiModels: {
+			serverOpenAIBaseURL: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			serverOpenAIModels: {
 				type: 'string',
 				optional: false, nullable: false,
+			},
+			serverOpenAITemperature: {
+				type: 'number',
+				optional: false, nullable: true,
+			},
+			serverOpenAIMaxTokens: {
+				type: 'number',
+				optional: false, nullable: true,
+			},
+			serverOpenAITopP: {
+				type: 'number',
+				optional: false, nullable: true,
+			},
+			serverOpenAIReasoningEffort: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			serverOpenAIExtraParams: {
+				type: 'string',
+				optional: false, nullable: true,
 			},
 			customCursorUrl: {
 				type: 'string',
@@ -956,78 +1061,12 @@ export const meta = {
 				type: 'boolean',
 				optional: false, nullable: false,
 			},
-			allowAnonymousStats: {
-				type: 'boolean',
+			proxyAccountFollowMode: {
+				type: 'string',
 				optional: false, nullable: false,
+				enum: ['always', 'skipIfFollowed', 'disabled'],
 			},
-			allowAnonymousOnlineUsersCount: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousChartActiveUsers: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousChartApRequest: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousChartDrive: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousChartFederation: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousChartInstance: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousChartNotes: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousChartUsers: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousFederationUsers: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousFederationStats: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousShowInstance: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousReplies: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousRenotes: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousQuotes: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousFederationInstances: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousFeatured: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
-			allowAnonymousLocalTimeline: {
-				type: 'boolean',
-				optional: false, nullable: false,
-			},
+			...anonymousAccessFlagResponseSchemas,
 		},
 	},
 } as const;
@@ -1095,6 +1134,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				recaptchaSiteKey: instance.recaptchaSiteKey,
 				enableTurnstile: instance.enableTurnstile,
 				turnstileSiteKey: instance.turnstileSiteKey,
+				enableCap: instance.enableCap,
+				capSiteKey: instance.capSiteKey,
+				capInstanceUrl: instance.capInstanceUrl,
 				enableTestcaptcha: instance.enableTestcaptcha,
 				googleAnalyticsMeasurementId: instance.googleAnalyticsMeasurementId,
 				swPublickey: instance.swPublicKey,
@@ -1112,6 +1154,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				defaultLightTheme: instance.defaultLightTheme,
 				defaultDarkTheme: instance.defaultDarkTheme,
 				clientOptions: instance.clientOptions,
+				recommendedClientPreferences: instance.recommendedClientPreferences,
 				enableEmail: instance.enableEmail,
 				enableServiceWorker: instance.enableServiceWorker,
 				translatorAvailable: instance.deeplAuthKey != null,
@@ -1130,6 +1173,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				mcaptchaSecretKey: instance.mcaptchaSecretKey,
 				recaptchaSecretKey: instance.recaptchaSecretKey,
 				turnstileSecretKey: instance.turnstileSecretKey,
+				capSecretKey: instance.capSecretKey,
 				sensitiveMediaDetection: instance.sensitiveMediaDetection,
 				sensitiveMediaDetectionSensitivity: instance.sensitiveMediaDetectionSensitivity,
 				setSensitiveFlagAutomatically: instance.setSensitiveFlagAutomatically,
@@ -1174,6 +1218,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				enableServerMachineStats: instance.enableServerMachineStats,
 				enableIdenticonGeneration: instance.enableIdenticonGeneration,
 				bannedEmailDomains: instance.bannedEmailDomains,
+				rootUserId: instance.rootUserId,
 				policies: { ...DEFAULT_POLICIES, ...instance.policies },
 				manifestJsonOverride: instance.manifestJsonOverride,
 				enableFanoutTimeline: instance.enableFanoutTimeline,
@@ -1208,6 +1253,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				// tempura: フォーク独自の設定
 				approvalRequiredForSignup: instance.approvalRequiredForSignup,
+				defaultRequireSigninToViewContents: instance.defaultRequireSigninToViewContents,
 				youBlockedImageUrl: instance.youBlockedImageUrl,
 				enableLongIconUrl: instance.enableLongIconUrl,
 				longIconUrl: instance.longIconUrl,
@@ -1230,25 +1276,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				requireSignedApFetch: instance.requireSignedApFetch,
 				allowUnregisteredApSignerVerification:
 					instance.allowUnregisteredApSignerVerification,
-				allowAnonymousStats: instance.allowAnonymousStats,
-				allowAnonymousOnlineUsersCount: instance.allowAnonymousOnlineUsersCount,
-				allowAnonymousChartActiveUsers: instance.allowAnonymousChartActiveUsers,
-				allowAnonymousChartApRequest: instance.allowAnonymousChartApRequest,
-				allowAnonymousChartDrive: instance.allowAnonymousChartDrive,
-				allowAnonymousChartFederation: instance.allowAnonymousChartFederation,
-				allowAnonymousChartInstance: instance.allowAnonymousChartInstance,
-				allowAnonymousChartNotes: instance.allowAnonymousChartNotes,
-				allowAnonymousChartUsers: instance.allowAnonymousChartUsers,
-				allowAnonymousFederationUsers: instance.allowAnonymousFederationUsers,
-				allowAnonymousFederationStats: instance.allowAnonymousFederationStats,
-				allowAnonymousShowInstance: instance.allowAnonymousShowInstance,
-				allowAnonymousReplies: instance.allowAnonymousReplies,
-				allowAnonymousRenotes: instance.allowAnonymousRenotes,
-				allowAnonymousQuotes: instance.allowAnonymousQuotes,
-				allowAnonymousFederationInstances: instance.allowAnonymousFederationInstances,
-				allowAnonymousFeatured: instance.allowAnonymousFeatured,
-				allowAnonymousLocalTimeline: instance.allowAnonymousLocalTimeline,
+				proxyAccountFollowMode: instance.proxyAccountFollowMode,
+				...extractAnonymousAccessFlagValues(instance),
 				customSplashText: instance.customSplashText,
+				offlinePageConfig: instance.offlinePageConfig,
 				blockMentionsFromUnfamiliarRemoteUsers:
 					instance.blockMentionsFromUnfamiliarRemoteUsers,
 				validateMinimumUsernameLength: instance.validateMinimumUsernameLength,
@@ -1273,6 +1304,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				enableFsTotal: instance.enableFsTotal,
 				customFsTotal: instance.customFsTotal,
 				secondsPerSignup: instance.secondsPerSignup,
+				fixedInviteCode: instance.fixedInviteCode,
+				fixedInviteCodeRoleIds: instance.fixedInviteCodeRoleIds,
+				signupPassphrase: instance.signupPassphrase,
 				entranceShowTimeLine: instance.entranceShowTimeLine,
 				entranceShowFeatured: instance.entranceShowFeatured,
 				entranceShowEmojis: instance.entranceShowEmojis,
@@ -1287,9 +1321,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				entranceMarginRight: instance.entranceMarginRight,
 				entranceMarginTop: instance.entranceMarginTop,
 				entranceMarginBottom: instance.entranceMarginBottom,
-				serverGeminiEnabled: instance.serverGeminiEnabled,
-				serverGeminiApiKey: instance.serverGeminiApiKey,
-				serverGeminiModels: instance.serverGeminiModels,
+				llmUsageRetentionMonths: instance.llmUsageRetentionMonths,
+				llmUsageStartedAt: instance.llmUsageStartedAt.toISOString(),
+				serverOpenAIEnabled: instance.serverOpenAIEnabled,
+				serverOpenAIApiKey: instance.serverOpenAIApiKey,
+				serverOpenAIBaseURL: instance.serverOpenAIBaseURL,
+				serverOpenAIModels: instance.serverOpenAIModels,
+				serverOpenAITemperature: instance.serverOpenAITemperature,
+				serverOpenAIMaxTokens: instance.serverOpenAIMaxTokens,
+				serverOpenAITopP: instance.serverOpenAITopP,
+				serverOpenAIReasoningEffort: instance.serverOpenAIReasoningEffort,
+				serverOpenAIExtraParams: instance.serverOpenAIExtraParams,
 				customCursorUrl: instance.customCursorUrl,
 				customCursorPointerUrl: instance.customCursorPointerUrl,
 				customCursorTextUrl: instance.customCursorTextUrl,

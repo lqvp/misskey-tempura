@@ -4,7 +4,6 @@
  */
 
 import * as Misskey from 'misskey-js';
-import { defineAsyncComponent } from 'vue';
 import { selectDriveFolder } from './drive.js';
 import type { MenuItem } from '@/types/menu.js';
 import { i18n } from '@/i18n.js';
@@ -13,6 +12,8 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
+import { $i } from '@/i.js';
+import { editDriveImageFile, isDriveImageEditingSupported } from '@/utility/drive-image-editing.js';
 
 function rename(file: Misskey.entities.DriveFile) {
 	os.inputText({
@@ -99,8 +100,6 @@ async function deleteFile(file: Misskey.entities.DriveFile) {
 
 /** 自分のドライブファイルを操作する際のメニュー */
 export function getDriveFileMenu(file: Misskey.entities.DriveFile, folder?: Misskey.entities.DriveFolder | null): MenuItem[] {
-	const _isImage = file.type.startsWith('image/');
-
 	const menuItems: MenuItem[] = [];
 
 	menuItems.push({
@@ -125,6 +124,68 @@ export function getDriveFileMenu(file: Misskey.entities.DriveFile, folder?: Miss
 		icon: 'ti ti-text-caption',
 		action: () => describe(file),
 	});
+
+	if (isDriveImageEditingSupported(file)) {
+		const imageEditChildren: MenuItem[] = [{
+			icon: 'ti ti-crop',
+			text: i18n.ts.cropImage,
+			action: () => editDriveImageFile(file, 'crop'),
+		}, {
+			icon: 'ti ti-sparkles',
+			text: i18n.ts._imageEffector.title,
+			action: () => editDriveImageFile(file, 'effect'),
+		}];
+
+		if ($i?.policies.watermarkAvailable) {
+			imageEditChildren.push({
+				type: 'parent',
+				icon: 'ti ti-copyright',
+				text: i18n.ts.watermark,
+				children: [{
+					icon: 'ti ti-pencil',
+					text: i18n.ts.edit,
+					action: () => editDriveImageFile(file, 'watermark'),
+				}, {
+					type: 'divider',
+				}, {
+					type: 'label',
+					text: i18n.ts.presets,
+				}, ...prefer.s.watermarkPresets.map(preset => ({
+					icon: 'ti ti-copyright',
+					text: preset.name,
+					action: () => editDriveImageFile(file, 'watermark', { watermarkLayers: preset.layers }),
+				}))],
+			});
+		}
+
+		imageEditChildren.push({
+			type: 'parent',
+			icon: 'ti ti-device-ipad-horizontal',
+			text: i18n.ts.frame,
+			children: [{
+				icon: 'ti ti-pencil',
+				text: i18n.ts.edit,
+				action: () => editDriveImageFile(file, 'frame'),
+			}, {
+				type: 'divider',
+			}, {
+				type: 'label',
+				text: i18n.ts.presets,
+			}, ...prefer.s.imageFramePresets.map(preset => ({
+				icon: 'ti ti-device-ipad-horizontal',
+				text: preset.name,
+				action: () => editDriveImageFile(file, 'frame', { imageFrameParams: preset.params }),
+			}))],
+		});
+
+		menuItems.push({
+			type: 'parent',
+			icon: 'ti ti-photo-edit',
+			text: i18n.ts._uploader.editImage,
+			caption: i18n.ts._driveImageEditor.saveAsCopy,
+			children: imageEditChildren,
+		});
+	}
 
 	menuItems.push({ type: 'divider' }, {
 		text: i18n.ts.createNoteFromTheFile,

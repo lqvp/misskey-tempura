@@ -49,6 +49,7 @@ describe('ユーザー', () => {
 			// BUG isAdmin/isModeratorはUserLiteではなくMeDetailedOnlyに含まれる。
 			isAdmin: undefined,
 			isModerator: undefined,
+			isSubModerator: undefined,
 		});
 	};
 
@@ -62,6 +63,7 @@ describe('ユーザー', () => {
 			movedTo: user.movedTo,
 			alsoKnownAs: user.alsoKnownAs,
 			createdAt: user.createdAt,
+			registeredAt: user.registeredAt,
 			updatedAt: user.updatedAt,
 			lastFetchedAt: user.lastFetchedAt,
 			bannerUrl: user.bannerUrl,
@@ -149,6 +151,7 @@ describe('ユーザー', () => {
 			bannerId: user.bannerId,
 			followedMessage: user.followedMessage,
 			isModerator: user.isModerator,
+			isSubModerator: user.isSubModerator,
 			isAdmin: user.isAdmin,
 			injectFeaturedNote: user.injectFeaturedNote,
 			receiveAnnouncementEmail: user.receiveAnnouncementEmail,
@@ -180,6 +183,7 @@ describe('ユーザー', () => {
 			mutedWords: user.mutedWords,
 			hardMutedWords: user.hardMutedWords,
 			mutedInstances: user.mutedInstances,
+			blockedInstances: user.blockedInstances,
 			// @ts-expect-error 後方互換性
 			mutingNotificationTypes: user.mutingNotificationTypes,
 			notificationRecieveConfig: user.notificationRecieveConfig,
@@ -363,7 +367,7 @@ describe('ユーザー', () => {
 		assert.strictEqual(response.name, null);
 		assert.strictEqual(response.username, 'zoe');
 		assert.strictEqual(response.host, null);
-		response.avatarUrl && assert.match(response.avatarUrl, /^[-a-zA-Z0-9@:%._\+~#&?=\/]+$/);
+		if (response.avatarUrl) assert.match(response.avatarUrl, /^[-a-zA-Z0-9@:%._\+~#&?=\/]+$/);
 		assert.strictEqual(response.avatarBlurhash, null);
 		assert.deepStrictEqual(response.avatarDecorations, []);
 		assert.strictEqual(response.isBot, false);
@@ -438,6 +442,7 @@ describe('ユーザー', () => {
 		assert.deepStrictEqual(response.unreadAnnouncements, []);
 		assert.deepStrictEqual(response.mutedWords, []);
 		assert.deepStrictEqual(response.mutedInstances, []);
+		assert.deepStrictEqual(response.blockedInstances, []);
 		// @ts-expect-error 後方互換のため
 		assert.deepStrictEqual(response.mutingNotificationTypes, []);
 		assert.deepStrictEqual(response.notificationRecieveConfig, {});
@@ -529,6 +534,8 @@ describe('ユーザー', () => {
 		{ parameters: () => ({ mutedWords: [] }) },
 		{ parameters: () => ({ mutedInstances: ['xxxx.xxxxx'] }) },
 		{ parameters: () => ({ mutedInstances: [] }) },
+		{ parameters: () => ({ blockedInstances: ['remote.example'] }) },
+		{ parameters: () => ({ blockedInstances: [] }) },
 		{ parameters: () => ({ notificationRecieveConfig: { mention: { type: 'following' } } }) },
 		{ parameters: () => ({ notificationRecieveConfig: {} }) },
 		{ parameters: () => ({ emailNotificationTypes: ['mention', 'reply', 'quote', 'follow', 'receiveFollowRequest'] }) },

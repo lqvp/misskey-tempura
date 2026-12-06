@@ -74,6 +74,32 @@ export const packedMetaLiteSchema = {
 		clientOptions: {
 			ref: 'MetaClientOptions',
 		},
+		recommendedClientPreferences: {
+			type: 'array',
+			optional: false, nullable: false,
+			items: {
+				type: 'object',
+				optional: false, nullable: false,
+				properties: {
+					key: {
+						type: 'string',
+						optional: false, nullable: false,
+					},
+					value: {
+						optional: false, nullable: false,
+						anyOf: [{
+							type: 'string',
+						}, {
+							type: 'number',
+						}, {
+							type: 'boolean',
+						}, {
+							type: 'null',
+						}],
+					},
+				},
+			},
+		},
 		disableRegistration: {
 			type: 'boolean',
 			optional: false, nullable: false,
@@ -122,6 +148,18 @@ export const packedMetaLiteSchema = {
 			type: 'string',
 			optional: false, nullable: true,
 		},
+		enableCap: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		capSiteKey: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
+		capInstanceUrl: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
 		enableTestcaptcha: {
 			type: 'boolean',
 			optional: false, nullable: false,
@@ -165,6 +203,10 @@ export const packedMetaLiteSchema = {
 			items: {
 				type: 'string',
 			},
+		},
+		offlinePageConfig: {
+			type: 'string',
+			optional: false, nullable: true,
 		},
 		iconUrl: {
 			type: 'string',
@@ -463,9 +505,13 @@ export const packedMetaLiteSchema = {
 			optional: false, nullable: false,
 			default: 0,
 		},
-		serverGeminiEnabled: {
+		serverOpenAIEnabled: {
 			type: 'boolean',
 			optional: false, nullable: false,
+		},
+		serverOpenAIDestinationId: {
+			type: 'string',
+			optional: false, nullable: true,
 		},
 		customCursorUrl: {
 			type: 'string',
@@ -539,6 +585,10 @@ export const packedMetaDetailedOnlySchema = {
 					optional: false, nullable: false,
 				},
 				recaptcha: {
+					type: 'boolean',
+					optional: false, nullable: false,
+				},
+				cap: {
 					type: 'boolean',
 					optional: false, nullable: false,
 				},

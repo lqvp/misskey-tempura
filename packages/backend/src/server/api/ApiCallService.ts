@@ -16,6 +16,7 @@ import type { MiMeta, UserIpsRepository } from '@/models/_.js';
 import { createTemp } from '@/misc/create-temp.js';
 import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
+import { canUseRolePolicy, satisfiesModerationRequirement } from '@/core/RoleAuthorizationPolicy.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import { MetaService } from '@/core/MetaService.js';
 import type { Config } from '@/config.js';
@@ -33,6 +34,13 @@ const accessDenied = {
 	code: 'ACCESS_DENIED',
 	id: '56f35758-7dd5-468b-8439-5d6fb8ec9b8e',
 };
+
+function isAbortError(err: unknown, signal?: AbortSignal): boolean {
+	if (signal?.aborted && err === signal.reason) return true;
+	if (err instanceof Error && err.name === 'AbortError') return true;
+	if (typeof DOMException !== 'undefined' && err instanceof DOMException && err.name === 'AbortError') return true;
+	return false;
+}
 
 /**
  * multipartのpartを一時ファイルへ書き出す。
@@ -192,8 +200,35 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 	}
 
+	#watchClientDisconnect(reply: FastifyReply): {
+		signal: AbortSignal;
+		isClientDisconnected: () => boolean;
+		cleanup: () => void;
+	} {
+		// POST の JSON ボディは Fastify がハンドラ到達前に読み切るため request.raw の 'close' は
+		// 通常完了でも発火する。クライアント切断の検知には reply.raw の 'close' のみを使う。
+		const abortController = new AbortController();
+		const onClose = () => {
+			if (!reply.raw?.writableEnded) {
+				abortController.abort();
+			}
+		};
+		reply.raw?.on('close', onClose);
+		if (reply.raw?.destroyed && !reply.raw?.writableEnded) {
+			abortController.abort();
+		}
+
+		return {
+			signal: abortController.signal,
+			isClientDisconnected: () => abortController.signal.aborted || Boolean(reply.raw?.destroyed && !reply.raw?.writableEnded),
+			cleanup: () => {
+				reply.raw?.off('close', onClose);
+			},
+		};
+	}
+
 	@bindThis
-	public handleRequest(
+	public async handleRequest(
 		endpoint: IEndpoint & { exec: any },
 		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
 		reply: FastifyReply,
@@ -208,33 +243,47 @@ export class ApiCallService implements OnApplicationShutdown {
 			: body?.['i'];
 		if (token != null && typeof token !== 'string') {
 			reply.code(400);
-			return Promise.resolve();
+			return;
 		}
 
-		return this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
-			const call = this.call(endpoint, user, app, body, null, request).then((res) => {
-				if (request.method === 'GET' && !token && !user) {
-					if (endpoint.meta.noStoreWhenAnonymous) {
-						// 匿名公開の可否を設定で切り替えるエンドポイントは、設定変更直後から
-						// 意図しない応答が配信され続けないようキャッシュさせない
-						reply.header('Cache-Control', 'no-store');
-					} else if (endpoint.meta.cacheSec) {
-						reply.header('Cache-Control', `public, max-age=${endpoint.meta.cacheSec}`);
+		const { signal, isClientDisconnected, cleanup } = this.#watchClientDisconnect(reply);
+
+		try {
+			if (isClientDisconnected()) return;
+
+			await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
+				if (isClientDisconnected()) return;
+
+				const call = this.call(endpoint, user, app, body, null, request, signal).then((res) => {
+					if (isClientDisconnected()) return;
+
+					if (request.method === 'GET' && !token && !user) {
+						if (endpoint.meta.noStoreWhenAnonymous) {
+							// 匿名公開の可否を設定で切り替えるエンドポイントは、設定変更直後から
+							// 意図しない応答が配信され続けないようキャッシュさせない
+							reply.header('Cache-Control', 'no-store');
+						} else if (endpoint.meta.cacheSec) {
+							reply.header('Cache-Control', `public, max-age=${endpoint.meta.cacheSec}`);
+						}
 					}
+					this.send(reply, res);
+				}).catch((err: unknown) => {
+					if (isClientDisconnected()) return;
+					this.#sendApiError(reply, err as ApiError);
+				});
+
+				if (user) {
+					this.logIp(request, user);
 				}
-				this.send(reply, res);
-			}).catch((err: ApiError) => {
-				this.#sendApiError(reply, err);
-			});
 
-			if (user) {
-				this.logIp(request, user);
-			}
-
-			return call;
-		}).catch(err => {
-			this.#sendAuthenticationError(reply, err);
-		}));
+				return call;
+			}).catch(err => {
+				if (isClientDisconnected()) return;
+				this.#sendAuthenticationError(reply, err);
+			}));
+		} finally {
+			cleanup();
+		}
 	}
 
 	@bindThis
@@ -287,24 +336,37 @@ export class ApiCallService implements OnApplicationShutdown {
 				return;
 			}
 
-			return await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
-				const call = this.call(endpoint, user, app, fields, {
-					name: multipartData.filename,
-					path: path,
-				}, request).then((res) => {
-					this.send(reply, res);
-				}).catch((err: ApiError) => {
-					this.#sendApiError(reply, err);
-				});
+			const { signal, isClientDisconnected, cleanup: cleanupDisconnect } = this.#watchClientDisconnect(reply);
 
-				if (user) {
-					this.logIp(request, user);
-				}
+			try {
+				if (isClientDisconnected()) return;
 
-				return call;
-			}).catch(err => {
-				this.#sendAuthenticationError(reply, err);
-			}));
+				return await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
+					if (isClientDisconnected()) return;
+
+					const call = this.call(endpoint, user, app, fields, {
+						name: multipartData.filename,
+						path: path,
+					}, request, signal).then((res) => {
+						if (isClientDisconnected()) return;
+						this.send(reply, res);
+					}).catch((err: unknown) => {
+						if (isClientDisconnected()) return;
+						this.#sendApiError(reply, err as ApiError);
+					});
+
+					if (user) {
+						this.logIp(request, user);
+					}
+
+					return call;
+				}).catch(err => {
+					if (isClientDisconnected()) return;
+					this.#sendAuthenticationError(reply, err);
+				}));
+			} finally {
+				cleanupDisconnect();
+			}
 		} finally {
 			cleanup();
 		}
@@ -366,6 +428,7 @@ export class ApiCallService implements OnApplicationShutdown {
 			path: string;
 		} | null,
 		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
+		signal?: AbortSignal,
 	) {
 		const isSecure = user != null && token == null;
 
@@ -414,7 +477,7 @@ export class ApiCallService implements OnApplicationShutdown {
 			}
 		}
 
-		if (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin) {
+		if (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin || ep.meta.requireSubModerator) {
 			if (user == null) {
 				throw new ApiError({
 					message: 'Credential required.',
@@ -473,7 +536,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 
 		if (token && ((ep.meta.kind && !token.permission.some(p => p === ep.meta.kind))
-			|| (!ep.meta.kind && (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin)))) {
+			|| (!ep.meta.kind && (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin || ep.meta.requireSubModerator)))) {
 			throw new ApiError({
 				message: 'Your app does not have the necessary permissions to use this endpoint.',
 				code: 'PERMISSION_DENIED',
@@ -482,17 +545,21 @@ export class ApiCallService implements OnApplicationShutdown {
 			});
 		}
 
-		if ((ep.meta.requireModerator || ep.meta.requireAdmin ) && (this.meta.rootUserId !== user!.id)) {
-			const myRoles = await this.roleService.getUserRoles(user!.id);
-			if (ep.meta.requireModerator && !myRoles.some(r => r.permissionGroup === 'MainModerator' || r.permissionGroup === 'Admin')) {
+		if (ep.meta.requireModerator || ep.meta.requireAdmin || ep.meta.requireSubModerator) {
+			const moderationTier = await this.roleService.getModerationTier(user ?? null);
+			// 階級: Admin > MainModerator > Moderator
+			// - requireSubModerator: Moderator / MainModerator / Admin ロールいずれかが必要
+			// - requireModerator:    MainModerator / Admin ロールいずれかが必要
+			// - requireAdmin:        Admin ロールが必要
+			if (ep.meta.requireSubModerator && !satisfiesModerationRequirement(moderationTier, 'subModeratorOrAbove')) {
 				throw new ApiError({
-					message: 'You are not assigned to a emoji moderator role.',
+					message: 'You are not assigned to a moderator role.',
 					code: 'ROLE_PERMISSION_DENIED',
 					kind: 'permission',
-					id: '',
+					id: 'a1c2f4b8-6e5d-4a3b-9c8d-7e6f5a4b3c2d',
 				});
 			}
-			if (ep.meta.requireModerator && !myRoles.some(r => r.permissionGroup === 'MainModerator' || r.permissionGroup === 'Admin')) {
+			if (ep.meta.requireModerator && !satisfiesModerationRequirement(moderationTier, 'mainModeratorOrAbove')) {
 				throw new ApiError({
 					message: 'You are not assigned to a main moderator role.',
 					code: 'ROLE_PERMISSION_DENIED',
@@ -500,7 +567,7 @@ export class ApiCallService implements OnApplicationShutdown {
 					id: 'd33d5333-db36-423d-a8f9-1a2b9549da41',
 				});
 			}
-			if (ep.meta.requireAdmin && !myRoles.some(r => r.permissionGroup === 'Admin')) {
+			if (ep.meta.requireAdmin && !satisfiesModerationRequirement(moderationTier, 'administrator')) {
 				throw new ApiError({
 					message: 'You are not assigned to an administrator role.',
 					code: 'ROLE_PERMISSION_DENIED',
@@ -512,9 +579,12 @@ export class ApiCallService implements OnApplicationShutdown {
 
 		// 未ログイン時は既定ポリシーで判定 (upstream 2026.10.1 に追従。tempura の匿名ガード ff0e9ca2b は upstream の修正で不要になったため撤廃)
 		if (ep.meta.requiredRolePolicy != null && (user == null || this.meta.rootUserId !== user.id)) {
-			const myRoles = user != null ? await this.roleService.getUserRoles(user.id) : [];
 			const policies = await this.roleService.getUserPolicies(user?.id ?? null);
-			if (!policies[ep.meta.requiredRolePolicy] && !myRoles.some(r => r.permissionGroup === 'Admin')) {
+			const moderationTier = await this.roleService.getModerationTier(user ?? null);
+			const requiredRolePolicies = typeof ep.meta.requiredRolePolicy === 'string'
+				? [ep.meta.requiredRolePolicy]
+				: ep.meta.requiredRolePolicy;
+			if (requiredRolePolicies.some(requiredRolePolicy => !canUseRolePolicy(policies[requiredRolePolicy], moderationTier))) {
 				throw new ApiError({
 					message: 'You are not assigned to a required role.',
 					code: 'ROLE_PERMISSION_DENIED',
@@ -525,7 +595,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		}
 
 		if (token && ((ep.meta.kind && !token.permission.some(p => p === ep.meta.kind))
-			|| (!ep.meta.kind && (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin)))) {
+			|| (!ep.meta.kind && (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin || ep.meta.requireSubModerator)))) {
 			throw new ApiError({
 				message: 'Your app does not have the necessary permissions to use this endpoint.',
 				code: 'PERMISSION_DENIED',
@@ -555,10 +625,19 @@ export class ApiCallService implements OnApplicationShutdown {
 			}
 		}
 
+		if (signal?.aborted) {
+			return;
+		}
+
 		// The API span starts in handleRequest/handleMultipartRequest so it also covers
 		// authentication, rate limiting, and parameter validation.
-		return await ep.exec(data, user, token, file, request.ip, request.headers)
-			.catch((err: Error) => this.#onExecError(ep, data, err, user?.id));
+		return await ep.exec(data, user, token, file, request.ip, request.headers, signal)
+			.catch((err: Error) => {
+				if (signal?.aborted && isAbortError(err, signal)) {
+					throw err;
+				}
+				this.#onExecError(ep, data, err, user?.id);
+			});
 	}
 
 	@bindThis

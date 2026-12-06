@@ -4,13 +4,13 @@
 
 ```ts
 
-import type { AuthenticationResponseJSON } from '@simplewebauthn/browser';
+import type { AuthenticationResponseJSON as AuthenticationResponseJSON_2 } from '@simplewebauthn/browser';
 import { EventEmitter } from 'eventemitter3';
 import { Options } from 'reconnecting-websocket';
 import type { PublicKeyCredentialCreationOptionsJSON as PublicKeyCredentialCreationOptionsJSON_2 } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON as PublicKeyCredentialRequestOptionsJSON_2 } from '@simplewebauthn/browser';
 import _ReconnectingWebSocket from 'reconnecting-websocket';
-import type { RegistrationResponseJSON } from '@simplewebauthn/browser';
+import type { RegistrationResponseJSON as RegistrationResponseJSON_2 } from '@simplewebauthn/browser';
 
 // Warning: (ae-forgotten-export) The symbol "components" needs to be exported by the entry point index.d.ts
 //
@@ -334,6 +334,18 @@ type AdminLlmModerationQueueUpdateRequest_2 = {
 };
 
 // @public (undocumented)
+type AdminLlmUsageOverviewRequest = operations['admin___llm-usage___overview']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminLlmUsageOverviewResponse = operations['admin___llm-usage___overview']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminLlmUsageUsersRequest = operations['admin___llm-usage___users']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminLlmUsageUsersResponse = operations['admin___llm-usage___users']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminLoginRiskDiagnoseResponse = operations['admin___login-risk___diagnose']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -523,6 +535,12 @@ type AdminSystemWebhookUpdateRequest = operations['admin___system-webhook___upda
 type AdminSystemWebhookUpdateResponse = operations['admin___system-webhook___update']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminTransferRootRequest = operations['admin___transfer-root']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminTransferRootResponse = operations['admin___transfer-root']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminUnsetMfaRequest = operations['admin___unset-mfa']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -588,6 +606,12 @@ type AntennasDeleteRequest = operations['antennas___delete']['requestBody']['con
 type AntennasListResponse = operations['antennas___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AntennasMatchInfoRequest = operations['antennas___match-info']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AntennasMatchInfoResponse = operations['antennas___match-info']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AntennasNotesRequest = operations['antennas___notes']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -601,6 +625,12 @@ type AntennasShowRequest = operations['antennas___show']['requestBody']['content
 
 // @public (undocumented)
 type AntennasShowResponse = operations['antennas___show']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AntennasTestRequest = operations['antennas___test']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AntennasTestResponse = operations['antennas___test']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AntennasUpdateRequest = operations['antennas___update']['requestBody']['content']['application/json'];
@@ -804,6 +834,7 @@ export type Channels = {
         params: {
             withRenotes?: boolean;
             withFiles?: boolean;
+            withReplies?: boolean;
         };
         events: {
             note: (payload: Note) => void;
@@ -847,6 +878,7 @@ export type Channels = {
             listId: string;
             withFiles?: boolean;
             withRenotes?: boolean;
+            withReplies?: boolean;
         };
         events: {
             note: (payload: Note) => void;
@@ -871,12 +903,26 @@ export type Channels = {
         };
         receives: null;
     };
+    relayTimeline: {
+        params: {
+            relayId: string;
+        };
+        events: {
+            note: (payload: Note) => void;
+        };
+        receives: null;
+    };
     antenna: {
         params: {
             antennaId: string;
         };
         events: {
             note: (payload: Note) => void;
+            noteMatched: (payload: {
+                noteId: Note['id'];
+                matchedKeywords: string[][];
+                matchedExcludeKeywords: string[][];
+            }) => void;
         };
         receives: null;
     };
@@ -1017,6 +1063,7 @@ export type Channels = {
         };
         events: {
             message: (payload: ChatMessageLite) => void;
+            updated: (payload: ChatMessageLite) => void;
             deleted: (payload: ChatMessageLite['id']) => void;
             react: (payload: {
                 reaction: string;
@@ -1041,6 +1088,7 @@ export type Channels = {
         };
         events: {
             message: (payload: ChatMessageLite) => void;
+            updated: (payload: ChatMessageLite) => void;
             deleted: (payload: ChatMessageLite['id']) => void;
             react: (payload: {
                 reaction: string;
@@ -1258,6 +1306,12 @@ type ChatMessagesShowResponse = operations['chat___messages___show']['responses'
 
 // @public (undocumented)
 type ChatMessagesUnreactRequest = operations['chat___messages___unreact']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type ChatMessagesUpdateRequest = operations['chat___messages___update']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type ChatMessagesUpdateResponse = operations['chat___messages___update']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type ChatMessagesUserTimelineRequest = operations['chat___messages___user-timeline']['requestBody']['content']['application/json'];
@@ -1795,6 +1849,10 @@ declare namespace entities {
         AdminInviteCreateResponse,
         AdminInviteListRequest,
         AdminInviteListResponse,
+        AdminLlmUsageOverviewRequest,
+        AdminLlmUsageOverviewResponse,
+        AdminLlmUsageUsersRequest,
+        AdminLlmUsageUsersResponse,
         AdminLoginRiskDiagnoseResponse,
         AdminLoginRiskUserFootprintsRequest,
         AdminLoginRiskUserFootprintsResponse,
@@ -1858,6 +1916,8 @@ declare namespace entities {
         AdminSystemWebhookTestRequest,
         AdminSystemWebhookUpdateRequest,
         AdminSystemWebhookUpdateResponse,
+        AdminTransferRootRequest,
+        AdminTransferRootResponse,
         AdminUnsetMfaRequest,
         AdminUnsetUserAvatarRequest,
         AdminUnsetUserBannerRequest,
@@ -1876,11 +1936,15 @@ declare namespace entities {
         AntennasCreateResponse,
         AntennasDeleteRequest,
         AntennasListResponse,
+        AntennasMatchInfoRequest,
+        AntennasMatchInfoResponse,
         AntennasNotesRequest,
         AntennasNotesResponse,
         AntennasRemoveNoteRequest,
         AntennasShowRequest,
         AntennasShowResponse,
+        AntennasTestRequest,
+        AntennasTestResponse,
         AntennasUpdateRequest,
         AntennasUpdateResponse,
         ApGetRequest,
@@ -1973,6 +2037,8 @@ declare namespace entities {
         ChatMessagesShowRequest,
         ChatMessagesShowResponse,
         ChatMessagesUnreactRequest,
+        ChatMessagesUpdateRequest,
+        ChatMessagesUpdateResponse,
         ChatMessagesUserTimelineRequest,
         ChatMessagesUserTimelineResponse,
         ChatRoomsCreateRequest,
@@ -2250,6 +2316,8 @@ declare namespace entities {
         NotesConversationResponse,
         NotesCreateRequest,
         NotesCreateResponse,
+        NotesCustomTimelineRequest,
+        NotesCustomTimelineResponse,
         NotesDeleteRequest,
         NotesDraftsCountResponse,
         NotesDraftsCreateRequest,
@@ -2268,12 +2336,16 @@ declare namespace entities {
         NotesHybridTimelineRequest,
         NotesHybridTimelineResponse,
         NotesLlmGenRequest,
+        NotesLlmModelsRequest,
+        NotesLlmModelsResponse,
         NotesLocalTimelineRequest,
         NotesLocalTimelineResponse,
         NotesMakePrivateRequest,
         NotesMakePrivateManyRequest,
         NotesMakePrivateManyCountRequest,
         NotesMakePrivateManyCountResponse,
+        NotesMakePrivateManyPreviewRequest,
+        NotesMakePrivateManyPreviewResponse,
         NotesMentionsRequest,
         NotesMentionsResponse,
         NotesPollsRecommendationRequest,
@@ -2328,10 +2400,7 @@ declare namespace entities {
         QuoteMuteListResponse,
         ReactionStatsRequest,
         ReactionStatsResponse,
-        RemoteEmojisResolveRequest,
-        RemoteEmojisResolveResponse,
-        RemoteEmojisSearchRequest,
-        RemoteEmojisSearchResponse,
+        RelaysListResponse,
         RenoteMuteCreateRequest,
         RenoteMuteDeleteRequest,
         RenoteMuteListRequest,
@@ -2793,7 +2862,7 @@ type I2faKeyDoneRequest_2 = {
     password: string;
     token?: string | null;
     name: string;
-    credential: RegistrationResponseJSON;
+    credential: RegistrationResponseJSON_2;
 };
 
 // @public (undocumented)
@@ -3258,6 +3327,12 @@ type NotesCreateRequest = operations['notes___create']['requestBody']['content']
 type NotesCreateResponse = operations['notes___create']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type NotesCustomTimelineRequest = operations['notes___custom-timeline']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesCustomTimelineResponse = operations['notes___custom-timeline']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type NotesDeleteRequest = operations['notes___delete']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3312,6 +3387,12 @@ type NotesHybridTimelineResponse = operations['notes___hybrid-timeline']['respon
 type NotesLlmGenRequest = operations['notes___llm-gen']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type NotesLlmModelsRequest = operations['notes___llm-models']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesLlmModelsResponse = operations['notes___llm-models']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type NotesLocalTimelineRequest = operations['notes___local-timeline']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3322,6 +3403,12 @@ type NotesMakePrivateManyCountRequest = operations['notes___make-private-many-co
 
 // @public (undocumented)
 type NotesMakePrivateManyCountResponse = operations['notes___make-private-many-count']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type NotesMakePrivateManyPreviewRequest = operations['notes___make-private-many-preview']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesMakePrivateManyPreviewResponse = operations['notes___make-private-many-preview']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type NotesMakePrivateManyRequest = operations['notes___make-private-many']['requestBody']['content']['application/json'];
@@ -3510,7 +3597,7 @@ type PartialRolePolicyOverride = Partial<{
 }>;
 
 // @public (undocumented)
-export const permissions: readonly ["read:account", "write:account", "read:blocks", "write:blocks", "read:drive", "write:drive", "read:favorites", "write:favorites", "read:following", "write:following", "read:messaging", "write:messaging", "read:mutes", "write:mutes", "read:notes", "write:notes", "read:notifications", "write:notifications", "read:reactions", "write:reactions", "write:votes", "read:pages", "write:pages", "write:page-likes", "read:page-likes", "read:user-groups", "write:user-groups", "read:channels", "write:channels", "read:gallery", "write:gallery", "read:gallery-likes", "write:gallery-likes", "read:flash", "write:flash", "read:flash-likes", "write:flash-likes", "read:admin:abuse-user-reports", "read:admin:llm-moderation", "write:admin:delete-account", "write:admin:delete-all-files-of-a-user", "write:admin:approve-account", "write:admin:decline-account", "read:admin:index-stats", "read:admin:table-stats", "read:admin:user-ips", "read:admin:meta", "write:admin:reset-password", "write:admin:regenerate-user-token", "write:admin:resolve-abuse-user-report", "write:admin:llm-moderation", "write:admin:send-email", "read:admin:server-info", "read:admin:show-moderation-log", "read:admin:show-user", "write:admin:suspend-user", "write:admin:unset-mfa", "write:admin:unset-user-avatar", "write:admin:unset-user-banner", "write:admin:unsuspend-user", "write:admin:clear-suspicious-login-flag", "write:admin:meta", "write:admin:user-name", "write:admin:user-note", "write:admin:send-notification", "write:admin:user-avatar", "write:admin:user-banner", "write:admin:user-mutual-link", "write:admin:roles", "read:admin:roles", "write:admin:relays", "read:admin:relays", "write:admin:invite-codes", "read:admin:invite-codes", "write:admin:announcements", "read:admin:announcements", "write:admin:avatar-decorations", "read:admin:avatar-decorations", "write:admin:federation", "write:admin:account", "read:admin:account", "write:admin:emoji", "read:admin:emoji", "write:admin:queue", "read:admin:queue", "write:admin:promo", "write:admin:drive", "read:admin:drive", "write:admin:ad", "read:admin:ad", "write:invite-codes", "read:invite-codes", "write:clip-favorite", "read:clip-favorite", "read:federation", "write:report-abuse", "write:chat", "read:chat", "read:achievements", "read:announcements", "read:stats", "read:clip", "write:community-role", "write:admin:drop-all-notes", "write:admin:contact-form", "read:admin:contact-form", "read:admin:federation"];
+export const permissions: readonly ["read:account", "write:account", "read:blocks", "write:blocks", "read:drive", "write:drive", "read:favorites", "write:favorites", "read:following", "write:following", "read:messaging", "write:messaging", "read:mutes", "write:mutes", "read:notes", "write:notes", "read:notifications", "write:notifications", "read:reactions", "write:reactions", "write:votes", "read:pages", "write:pages", "write:page-likes", "read:page-likes", "read:user-groups", "write:user-groups", "read:channels", "write:channels", "read:gallery", "write:gallery", "read:gallery-likes", "write:gallery-likes", "read:flash", "write:flash", "read:flash-likes", "write:flash-likes", "read:admin:abuse-user-reports", "read:admin:llm-moderation", "read:admin:llm-usage", "write:admin:delete-account", "write:admin:delete-all-files-of-a-user", "write:admin:approve-account", "write:admin:decline-account", "read:admin:index-stats", "read:admin:table-stats", "read:admin:user-ips", "read:admin:meta", "write:admin:reset-password", "write:admin:regenerate-user-token", "write:admin:resolve-abuse-user-report", "write:admin:llm-moderation", "write:admin:send-email", "read:admin:server-info", "read:admin:show-moderation-log", "read:admin:show-user", "write:admin:suspend-user", "write:admin:unset-mfa", "write:admin:unset-user-avatar", "write:admin:unset-user-banner", "write:admin:unsuspend-user", "write:admin:clear-suspicious-login-flag", "write:admin:meta", "write:admin:user-name", "write:admin:user-note", "write:admin:send-notification", "write:admin:user-avatar", "write:admin:user-banner", "write:admin:user-mutual-link", "write:admin:roles", "read:admin:roles", "write:admin:relays", "read:admin:relays", "write:admin:invite-codes", "read:admin:invite-codes", "write:admin:announcements", "read:admin:announcements", "write:admin:avatar-decorations", "read:admin:avatar-decorations", "write:admin:federation", "write:admin:account", "read:admin:account", "write:admin:emoji", "read:admin:emoji", "write:admin:queue", "read:admin:queue", "write:admin:promo", "write:admin:drive", "read:admin:drive", "write:admin:ad", "read:admin:ad", "write:invite-codes", "read:invite-codes", "write:clip-favorite", "read:clip-favorite", "read:federation", "write:report-abuse", "write:chat", "read:chat", "read:achievements", "read:announcements", "read:stats", "read:clip", "write:community-role", "write:admin:drop-all-notes", "write:admin:contact-form", "read:admin:contact-form", "read:admin:federation"];
 
 // @public (undocumented)
 type PingResponse = operations['ping']['responses']['200']['content']['application/json'];
@@ -3584,16 +3671,7 @@ type ReactionStatsRequest = operations['reaction-stats']['requestBody']['content
 type ReactionStatsResponse = operations['reaction-stats']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type RemoteEmojisResolveRequest = operations['remote-emojis___resolve']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
-type RemoteEmojisResolveResponse = operations['remote-emojis___resolve']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
-type RemoteEmojisSearchRequest = operations['remote-emojis___search']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
-type RemoteEmojisSearchResponse = operations['remote-emojis___search']['responses']['200']['content']['application/json'];
+type RelaysListResponse = operations['relays___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type RenoteMuteCreateRequest = operations['renote-mute___create']['requestBody']['content']['application/json'];
@@ -3695,7 +3773,7 @@ type RoleLite = components['schemas']['RoleLite'];
 type RolePolicies = components['schemas']['RolePolicies'];
 
 // @public (undocumented)
-export const rolePolicies: readonly ["gtlAvailable", "ltlAvailable", "canPublicNote", "canHomeNote", "mentionLimit", "canInvite", "inviteLimit", "inviteLimitCycle", "inviteExpirationTime", "canManageCustomEmojis", "canEmojiDeletion", "canManageAvatarDecorations", "canUseRemoteIconDecorations", "canSearchNotes", "canSearchUsers", "canUseTranslator", "canHideAds", "canCreateChannel", "driveCapacityMb", "maxFileSizeMb", "alwaysMarkNsfw", "canUpdateBioMedia", "pinLimit", "antennaLimit", "wordMuteLimit", "webhookLimit", "clipLimit", "noteEachClipsLimit", "userListLimit", "userEachUserListsLimit", "rateLimitFactor", "avatarDecorationLimit", "canImportAntennas", "canImportBlocking", "canImportFollowing", "canImportMuting", "canImportUserLists", "chatAvailability", "uploadableFileTypes", "noteDraftLimit", "scheduledNoteLimit", "watermarkAvailable", "canAddRoles", "canCreateRole", "canUseUnFollowNotification", "canUseBlockedNotification", "canUseUnBlockedNotification", "canPublicNonLtlNote", "canReadFollowHistory", "canAutoFollowBack", "canUseTruncate", "canUseMakePrivate", "canUpdateCounters", "canUseGeminiLLMAPI", "canSkipInviteEmailAuth", "canSkipInviteApproval"];
+export const rolePolicies: readonly ["gtlAvailable", "ltlAvailable", "canCreateNote", "canPublicNote", "canHomeNote", "canFollow", "mentionLimit", "canInvite", "inviteLimit", "inviteLimitCycle", "inviteExpirationTime", "canManageCustomEmojis", "canEmojiDeletion", "canManageAvatarDecorations", "canUseRemoteIconDecorations", "canSearchNotes", "canSearchUsers", "canUseTranslator", "canHideAds", "canCreateChannel", "driveCapacityMb", "maxFileSizeMb", "alwaysMarkNsfw", "canUpdateBioMedia", "pinLimit", "reactionsPerNoteLimit", "antennaLimit", "wordMuteLimit", "webhookLimit", "clipLimit", "noteEachClipsLimit", "userListLimit", "userEachUserListsLimit", "rateLimitFactor", "avatarDecorationLimit", "canImportAntennas", "canImportBlocking", "canImportFollowing", "canImportMuting", "canImportUserLists", "chatAvailability", "uploadableFileTypes", "noteDraftLimit", "scheduledNoteLimit", "watermarkAvailable", "canAddRoles", "canCreateRole", "canUseUnFollowNotification", "canUseBlockedNotification", "canUseUnBlockedNotification", "canPublicNonLtlNote", "canReadFollowHistory", "canAutoFollowBack", "canUseTruncate", "canUseMakePrivate", "canUpdateCounters", "canUseGeminiLLMAPI", "canSkipInviteEmailAuth", "canSkipInviteApproval"];
 
 // @public (undocumented)
 type RolesAddRequest = operations['roles___add']['requestBody']['content']['application/json'];
@@ -3770,7 +3848,7 @@ type SigninFlowRequest = {
     username: string;
     password?: string;
     token?: string;
-    credential?: AuthenticationResponseJSON;
+    credential?: AuthenticationResponseJSON_2;
     deviceToken?: string;
     challengeId?: string;
     emailCode?: string;
@@ -3778,6 +3856,7 @@ type SigninFlowRequest = {
     'g-recaptcha-response'?: string | null;
     'turnstile-response'?: string | null;
     'm-captcha-response'?: string | null;
+    'cap-response'?: string | null;
     'testcaptcha-response'?: string | null;
 };
 
@@ -3808,7 +3887,7 @@ type SigninWithPasskeyInitResponse = {
 
 // @public (undocumented)
 type SigninWithPasskeyRequest = {
-    credential?: AuthenticationResponseJSON;
+    credential?: AuthenticationResponseJSON_2;
     context?: string;
     deviceToken?: string;
 };
@@ -3844,6 +3923,7 @@ type SignupRequest = {
     'g-recaptcha-response'?: string | null;
     'turnstile-response'?: string | null;
     'm-captcha-response'?: string | null;
+    'cap-response'?: string | null;
     'testcaptcha-response'?: string | null;
 };
 
@@ -4142,8 +4222,8 @@ type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:57:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:242:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:257:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:256:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:271:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

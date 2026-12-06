@@ -33,92 +33,38 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
+import { anonymousAccessFlagDefs, anonymousAccessGroupKeys } from '../anonymous-access.js';
+import type { AnonymousAccessFlagKey, AnonymousAccessGroupKey } from '../anonymous-access.js';
 
 const props = defineProps<{ meta: Misskey.Endpoints['admin/meta']['res'] }>();
 
-type FlagKey =
-	| 'allowAnonymousStats'
-	| 'allowAnonymousOnlineUsersCount'
-	| 'allowAnonymousChartActiveUsers'
-	| 'allowAnonymousChartApRequest'
-	| 'allowAnonymousChartDrive'
-	| 'allowAnonymousChartFederation'
-	| 'allowAnonymousChartInstance'
-	| 'allowAnonymousChartNotes'
-	| 'allowAnonymousChartUsers'
-	| 'allowAnonymousFederationUsers'
-	| 'allowAnonymousFederationInstances'
-	| 'allowAnonymousFederationStats'
-	| 'allowAnonymousShowInstance'
-	| 'allowAnonymousReplies'
-	| 'allowAnonymousRenotes'
-	| 'allowAnonymousQuotes'
-	| 'allowAnonymousFeatured'
-	| 'allowAnonymousLocalTimeline';
-
-type FlagDef = { key: FlagKey; label: string; caption: string };
+type FlagDef = { key: AnonymousAccessFlagKey; label: string; caption: string };
 
 const S = i18n.ts._serverSettings;
 
-const groups: { key: string; label: string; flags: FlagDef[] }[] = [
-	{
-		key: 'stats',
-		label: S.anonymousVisitorAccessStats,
-		flags: [
-			{ key: 'allowAnonymousStats', label: S.allowAnonymousStats, caption: S.allowAnonymousStats_description },
-			{ key: 'allowAnonymousOnlineUsersCount', label: S.allowAnonymousOnlineUsersCount, caption: S.allowAnonymousOnlineUsersCount_description },
-			{ key: 'allowAnonymousChartActiveUsers', label: S.allowAnonymousChartActiveUsers, caption: S.allowAnonymousChartActiveUsers_description },
-			{ key: 'allowAnonymousChartApRequest', label: S.allowAnonymousChartApRequest, caption: S.allowAnonymousChartApRequest_description },
-			{ key: 'allowAnonymousChartDrive', label: S.allowAnonymousChartDrive, caption: S.allowAnonymousChartDrive_description },
-			{ key: 'allowAnonymousChartFederation', label: S.allowAnonymousChartFederation, caption: S.allowAnonymousChartFederation_description },
-			{ key: 'allowAnonymousChartInstance', label: S.allowAnonymousChartInstance, caption: S.allowAnonymousChartInstance_description },
-			{ key: 'allowAnonymousChartNotes', label: S.allowAnonymousChartNotes, caption: S.allowAnonymousChartNotes_description },
-			{ key: 'allowAnonymousChartUsers', label: S.allowAnonymousChartUsers, caption: S.allowAnonymousChartUsers_description },
-		],
-	},
-	{
-		key: 'federation',
-		label: S.anonymousVisitorAccessFederation,
-		flags: [
-			{ key: 'allowAnonymousFederationUsers', label: S.allowAnonymousFederationUsers, caption: S.allowAnonymousFederationUsers_description },
-			{ key: 'allowAnonymousFederationInstances', label: S.allowAnonymousFederationInstances, caption: S.allowAnonymousFederationInstances_description },
-			{ key: 'allowAnonymousFederationStats', label: S.allowAnonymousFederationStats, caption: S.allowAnonymousFederationStats_description },
-			{ key: 'allowAnonymousShowInstance', label: S.allowAnonymousShowInstance, caption: S.allowAnonymousShowInstance_description },
-		],
-	},
-	{
-		key: 'notes',
-		label: S.anonymousVisitorAccessNotes,
-		flags: [
-			{ key: 'allowAnonymousReplies', label: S.allowAnonymousReplies, caption: S.allowAnonymousReplies_description },
-			{ key: 'allowAnonymousRenotes', label: S.allowAnonymousRenotes, caption: S.allowAnonymousRenotes_description },
-			{ key: 'allowAnonymousQuotes', label: S.allowAnonymousQuotes, caption: S.allowAnonymousQuotes_description },
-			{ key: 'allowAnonymousFeatured', label: S.allowAnonymousFeatured, caption: S.allowAnonymousFeatured_description },
-			{ key: 'allowAnonymousLocalTimeline', label: S.allowAnonymousLocalTimeline, caption: S.allowAnonymousLocalTimeline_description },
-		],
-	},
-];
+const groupLabels: Record<AnonymousAccessGroupKey, string> = {
+	stats: S.anonymousVisitorAccessStats,
+	federation: S.anonymousVisitorAccessFederation,
+	notes: S.anonymousVisitorAccessNotes,
+};
 
-const flagValues = reactive<Record<FlagKey, boolean>>({
-	allowAnonymousStats: props.meta.allowAnonymousStats ?? false,
-	allowAnonymousOnlineUsersCount: props.meta.allowAnonymousOnlineUsersCount ?? false,
-	allowAnonymousChartActiveUsers: props.meta.allowAnonymousChartActiveUsers ?? false,
-	allowAnonymousChartApRequest: props.meta.allowAnonymousChartApRequest ?? false,
-	allowAnonymousChartDrive: props.meta.allowAnonymousChartDrive ?? false,
-	allowAnonymousChartFederation: props.meta.allowAnonymousChartFederation ?? false,
-	allowAnonymousChartInstance: props.meta.allowAnonymousChartInstance ?? false,
-	allowAnonymousChartNotes: props.meta.allowAnonymousChartNotes ?? false,
-	allowAnonymousChartUsers: props.meta.allowAnonymousChartUsers ?? false,
-	allowAnonymousFederationUsers: props.meta.allowAnonymousFederationUsers ?? false,
-	allowAnonymousFederationInstances: props.meta.allowAnonymousFederationInstances ?? false,
-	allowAnonymousFederationStats: props.meta.allowAnonymousFederationStats ?? false,
-	allowAnonymousShowInstance: props.meta.allowAnonymousShowInstance ?? false,
-	allowAnonymousReplies: props.meta.allowAnonymousReplies ?? false,
-	allowAnonymousRenotes: props.meta.allowAnonymousRenotes ?? false,
-	allowAnonymousQuotes: props.meta.allowAnonymousQuotes ?? false,
-	allowAnonymousFeatured: props.meta.allowAnonymousFeatured ?? false,
-	allowAnonymousLocalTimeline: props.meta.allowAnonymousLocalTimeline ?? false,
-});
+const flagDefs = (Object.keys(anonymousAccessFlagDefs) as AnonymousAccessFlagKey[]).map((key) => ({
+	key,
+	group: anonymousAccessFlagDefs[key].group,
+	label: S[key],
+	caption: S[`${key}_description`],
+}));
+
+const groups = anonymousAccessGroupKeys.map((group) => ({
+	key: group,
+	label: groupLabels[group],
+	flags: flagDefs.filter((flag) => flag.group === group),
+}));
+
+const initialFlagValues = Object.fromEntries(
+	flagDefs.map(({ key }) => [key, props.meta[key] ?? false]),
+) as Record<AnonymousAccessFlagKey, boolean>;
+const flagValues = reactive(initialFlagValues);
 
 type GroupState = 'allOn' | 'allOff' | 'custom';
 
@@ -136,13 +82,13 @@ function groupState(group: { flags: FlagDef[] }): GroupState {
 }
 
 // 保存が確認できた最新の値。保存失敗時の復元は(表示上の楽観値ではなく)こちらを使う
-const confirmedValues: Record<FlagKey, boolean> = { ...flagValues };
+const confirmedValues: Record<AnonymousAccessFlagKey, boolean> = { ...flagValues };
 
 // フラグ毎の変更世代。保存失敗時のロールバックは、自分より後の変更が無い場合だけ行う
 // (値の等しさでは世代を区別できない: 同じ値への連続変更があり得るため)
-const flagRevisions: Partial<Record<FlagKey, number>> = {};
+const flagRevisions: Partial<Record<AnonymousAccessFlagKey, number>> = {};
 
-function bumpRevision(key: FlagKey): number {
+function bumpRevision(key: AnonymousAccessFlagKey): number {
 	const rev = (flagRevisions[key] ?? 0) + 1;
 	flagRevisions[key] = rev;
 	return rev;
@@ -150,7 +96,7 @@ function bumpRevision(key: FlagKey): number {
 
 let saveQueue: Promise<void> = Promise.resolve();
 
-async function save(partial: Partial<Record<FlagKey, boolean>>) {
+async function save(partial: Partial<Record<AnonymousAccessFlagKey, boolean>>) {
 	// admin/update-meta の要求を直列化し、後の要求が先に保存される競合を防ぐ。
 	// 失敗しても後続の保存は続行できるようにする。
 	const request = saveQueue.then(async () => {
@@ -168,7 +114,7 @@ async function save(partial: Partial<Record<FlagKey, boolean>>) {
 	await request;
 }
 
-async function onFlagChange(key: FlagKey, value: boolean) {
+async function onFlagChange(key: AnonymousAccessFlagKey, value: boolean) {
 	flagValues[key] = value;
 	const rev = bumpRevision(key);
 	try {
@@ -183,8 +129,8 @@ async function onGroupChange(group: { flags: FlagDef[] }, state: GroupState) {
 	// custom は表示上の状態なので、選択しても個別フラグは変更しない
 	if (state === 'custom') return;
 	const value = state === 'allOn';
-	const partial: Partial<Record<FlagKey, boolean>> = {};
-	const revs: Partial<Record<FlagKey, number>> = {};
+	const partial: Partial<Record<AnonymousAccessFlagKey, boolean>> = {};
+	const revs: Partial<Record<AnonymousAccessFlagKey, number>> = {};
 	for (const flag of group.flags) {
 		flagValues[flag.key] = value;
 		partial[flag.key] = value;

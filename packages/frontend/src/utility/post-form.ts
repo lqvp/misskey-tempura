@@ -50,6 +50,10 @@ export const bottomItemDef = {
 		title: i18n.ts._llm.notesTransformation,
 		icon: 'ti ti-notes',
 	},
+	postReview: {
+		title: i18n.ts._llm.postReview,
+		icon: 'ti ti-sparkles',
+	},
 	deliveryTargets: {
 		title: i18n.ts._deliveryTargetControl.deliveryTargetControl,
 		icon: 'ti-server-2',
@@ -67,7 +71,7 @@ export function isPostFormActionKey(value: string | null | undefined): value is 
 export function normalizePostFormActions(actions: readonly string[]): PostFormActionKey[] {
 	const normalized: PostFormActionKey[] = [];
 	for (const action of actions) {
-		if (isPostFormActionKey(action)) {
+		if (isPostFormActionKey(action) && !normalized.includes(action)) {
 			normalized.push(action);
 		}
 	}

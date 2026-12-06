@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { createHmac } from 'node:crypto';
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import JSON5 from 'json5';
@@ -15,6 +16,20 @@ import { SystemAccountService } from '@/core/SystemAccountService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
+
+/**
+ * サーバー提供 LLM の接続先を識別する値 (接続先 URL 自体は公開しない)。
+ * クライアントは接続先が変わったことを検知して、送信同意を再確認するために使う。
+ * 公開値から既知の接続先 URL を照合されないよう、サーバー固有の非公開の鍵を使った HMAC にする
+ * (API キーの更新だけでは変わらない)
+ */
+export function computeServerOpenAIDestinationId(
+	instance: Pick<MiMeta, 'serverOpenAIEnabled' | 'serverOpenAIBaseURL' | 'serverOpenAIDestinationKey'>,
+): string | null {
+	if (!instance.serverOpenAIEnabled || instance.serverOpenAIDestinationKey == null) return null;
+	const baseURL = (instance.serverOpenAIBaseURL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+	return createHmac('sha256', instance.serverOpenAIDestinationKey).update(baseURL).digest('hex').slice(0, 16);
+}
 
 @Injectable()
 export class MetaEntityService {
@@ -95,6 +110,9 @@ export class MetaEntityService {
 			recaptchaSiteKey: instance.recaptchaSiteKey,
 			enableTurnstile: instance.enableTurnstile,
 			turnstileSiteKey: instance.turnstileSiteKey,
+			enableCap: instance.enableCap,
+			capSiteKey: instance.capSiteKey,
+			capInstanceUrl: instance.capInstanceUrl,
 			enableTestcaptcha: instance.enableTestcaptcha,
 			googleAnalyticsMeasurementId: instance.googleAnalyticsMeasurementId,
 			swPublickey: instance.swPublicKey,
@@ -106,6 +124,7 @@ export class MetaEntityService {
 			notFoundImageUrl: instance.notFoundImageUrl,
 			youBlockedImageUrl: instance.youBlockedImageUrl,
 			customSplashText: instance.customSplashText,
+			offlinePageConfig: instance.offlinePageConfig,
 			iconUrl: instance.iconUrl,
 			enableLongIconUrl: instance.enableLongIconUrl,
 			longIconUrl: instance.longIconUrl,
@@ -116,6 +135,7 @@ export class MetaEntityService {
 			defaultLightTheme,
 			defaultDarkTheme,
 			clientOptions: instance.clientOptions,
+			recommendedClientPreferences: instance.recommendedClientPreferences,
 			ads: ads.map(ad => ({
 				id: ad.id,
 				url: ad.url,
@@ -164,7 +184,8 @@ export class MetaEntityService {
 			entranceMarginRight: instance.entranceMarginRight,
 			entranceMarginTop: instance.entranceMarginTop,
 			entranceMarginBottom: instance.entranceMarginBottom,
-			serverGeminiEnabled: instance.serverGeminiEnabled,
+			serverOpenAIEnabled: instance.serverOpenAIEnabled,
+			serverOpenAIDestinationId: computeServerOpenAIDestinationId(instance),
 			customCursorUrl: instance.customCursorUrl,
 			customCursorPointerUrl: instance.customCursorPointerUrl,
 			customCursorTextUrl: instance.customCursorTextUrl,
@@ -205,6 +226,7 @@ export class MetaEntityService {
 				hcaptcha: instance.enableHcaptcha,
 				recaptcha: instance.enableRecaptcha,
 				turnstile: instance.enableTurnstile,
+				cap: instance.enableCap,
 				objectStorage: instance.useObjectStorage,
 				serviceWorker: instance.enableServiceWorker,
 				miauth: true,

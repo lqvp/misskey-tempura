@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="[$style.headerLeft, {[$style.headerFixedBasis]: fixed}]">
 			<button v-if="!fixed" :class="$style.cancel" class="_button" @click="cancel"><i class="ti ti-x"></i></button>
 			<button ref="accountMenuEl" v-click-anime v-tooltip="i18n.ts.account" class="_button" @click="openAccountMenu">
-				<img :class="$style.avatar" :src="(postAccount ?? $i).avatarUrl" style="border-radius: 100%;"/>
+				<img :class="$style.avatar" :src="rewriteProxiedImageUrl((postAccount ?? $i).avatarUrl)" style="border-radius: 100%;"/>
 			</button>
 		</div>
 		<div :class="$style.headerRight">
@@ -34,8 +34,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.headerRightButtonText">{{ targetChannel.name }}</span>
 				</button>
 			</template>
-			<button v-if="visibility === 'specified'" v-click-anime v-tooltip="i18n.ts.save" class="_button" :class="$style.headerRightItem" @click="saveCurrentUsers"><i class="ti ti-device-floppy"></i></button>
-			<button v-if="visibility === 'specified'" v-click-anime v-tooltip="i18n.ts.load" class="_button" :class="$style.headerRightItem" @click="loadSavedUsers"><i class="ti ti-users"></i></button>
 			<button v-if="visibility !== 'specified'" v-tooltip="i18n.ts._visibility.disableFederation" class="_button" :class="[$style.headerRightItem, { [$style.danger]: localOnly }]" :disabled="targetChannel != null" @click="toggleLocalOnly">
 				<span v-if="!localOnly"><i class="ti ti-rocket"></i></span>
 				<span v-else><i class="ti ti-rocket-off"></i></span>
@@ -67,6 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkInfo v-if="!store.r.tips.value.postForm" :class="$style.showHowToUse" closable @close="closeTip('postForm')">
 		<button class="_textButton" @click="showTour">{{ i18n.ts._postForm.showHowToUse }}</button>
 	</MkInfo>
+	<MkInfo v-if="!canCreateNote" warn>{{ i18n.ts.noteCreationNotAllowed }}</MkInfo>
 	<MkInfo v-if="scheduledAt != null" :class="$style.scheduledAt">
 		<I18n :src="i18n.ts.scheduleToPostOnX" tag="span">
 			<template #x>
@@ -94,7 +93,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<MkPollEditor v-if="poll" v-model="poll" @destroyed="poll = null"/>
 	<MkDeleteScheduleEditor v-if="scheduledNoteDelete" v-model="scheduledNoteDelete" @destroyed="scheduledNoteDelete = null"/>
-	<MkDeliveryTargetEditor v-if="deliveryTargets" v-model="deliveryTargets" @destroyed="deliveryTargets = null"/>
+	<button v-if="deliverySummary != null" class="_button" :class="$style.deliverySummary" @click="openDeliveryTargetsDialog">
+		<i class="ti" style="flex-shrink: 0;" :class="deliverySummary.mode === 'include' ? 'ti-list-check' : 'ti-list-details'"></i>
+		<span :class="$style.deliverySummaryText"><span :class="$style.deliverySummaryFixed">{{ deliverySummary.base }}</span><span v-if="deliverySummary.host" :class="$style.deliverySummaryHost">{{ deliverySummary.host }}</span><span :class="$style.deliverySummaryFixed">{{ deliverySummary.suffix }}</span></span>
+		<i class="ti ti-chevron-right" style="margin-left: auto; flex-shrink: 0;"></i>
+	</button>
 	<MkNotePreview v-if="showPreview" :class="$style.preview" :text="text" :files="files" :poll="poll ?? undefined" :useCw="useCw" :cw="cw" :user="postAccount ?? $i"/>
 	<!-- <div v-if="showingOptions" style="padding: 8px 16px;">
 	</div> -->
@@ -125,12 +128,11 @@ import { toASCII } from 'punycode.js';
 import { host, url } from '@@/js/config.js';
 import MkUploaderItems from './MkUploaderItems.vue';
 import type { ShallowRef } from 'vue';
-import type { PostFormProps } from '@/types/post-form.js';
+import type { PostFormFooterActionRegistry, PostFormProps } from '@/types/post-form.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { PollEditorModelValue } from '@/components/MkPollEditor.vue';
 import type { UploaderItem } from '@/composables/use-uploader.js';
 import type { DeleteScheduleEditorModelValue } from '@/components/MkDeleteScheduleEditor.vue';
-import type { DeliveryTargetEditorModelValue } from '@/components/MkDeliveryTargetEditor.vue';
 import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
@@ -138,6 +140,7 @@ import MkPollEditor from '@/components/MkPollEditor.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
 import MkDeleteScheduleEditor from '@/components/MkDeleteScheduleEditor.vue';
 import { erase, unique } from '@/utility/array.js';
+import { rewriteProxiedImageUrl } from '@/utility/media-proxy.js';
 import { extractMentions } from '@/utility/extract-mentions.js';
 import { formatTimeString } from '@/utility/format-time-string.js';
 import { Autocomplete } from '@/utility/autocomplete.js';
@@ -157,8 +160,9 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { emojiPicker } from '@/utility/emoji-picker.js';
 import { mfmFunctionPicker } from '@/utility/mfm-function-picker.js';
 import { bottomItemDef, normalizePostFormActions } from '@/utility/post-form.js';
-import MkDeliveryTargetEditor from '@/components/MkDeliveryTargetEditor.vue';
-import { transformTextWithGemini } from '@/utility/tempura-script/text-transformations.js';
+import { transformTextWithLLM } from '@/utility/tempura-script/text-transformations.js';
+import { hasPostReviewableContent, reviewPostDraft } from '@/utility/tempura-script/post-review.js';
+import { displayLlmError } from '@/utils/errorHandler.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { DI } from '@/di.js';
@@ -168,6 +172,8 @@ import { useUploader } from '@/composables/use-uploader.js';
 import { startTour } from '@/utility/tour.js';
 import { closeTip } from '@/tips.js';
 import MkVisibilityColoring from '@/components/MkVisibilityColoring.vue';
+import { usePostFormDeliveryTargets } from '@/composables/use-post-form-delivery-targets.js';
+import { usePostFormScheduledNoteDelete } from '@/composables/use-post-form-scheduled-note-delete.js';
 
 const $i = ensureSignin();
 
@@ -210,7 +216,7 @@ const posted = ref(false);
 const text = ref(props.initialText ?? '');
 const files = ref(props.initialFiles ?? []);
 const poll = ref<PollEditorModelValue | null>(null);
-const scheduledNoteDelete = ref<DeleteScheduleEditorModelValue | null>(prefer.s.defaultScheduledNoteDelete ? { deleteAt: null, deleteAfter: prefer.s.defaultScheduledNoteDeleteTime, isValid: true, isScheduledForPrivate: false } : null);
+const { scheduledNoteDelete, isScheduledNoteDeleteValid, toggleScheduledNoteDelete } = usePostFormScheduledNoteDelete();
 const useCw = ref<boolean>(!!props.initialCw);
 const showPreview = ref(store.s.showPreview);
 watch(showPreview, () => store.set('showPreview', showPreview.value));
@@ -219,7 +225,7 @@ watch(showAddMfmFunction, () => prefer.commit('enableQuickAddMfmFunction', showA
 const cw = ref<string | null>(props.initialCw ?? null);
 const localOnly = ref(props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility ? store.s.localOnly : prefer.s.defaultNoteLocalOnly));
 const visibility = ref(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
-const visibleUsers = ref<Misskey.entities.UserDetailed[]>([]);
+const visibleUsers = ref<Misskey.entities.UserLite[]>([]);
 if (props.initialVisibleUsers) {
 	props.initialVisibleUsers.forEach(u => pushVisibleUser(u));
 }
@@ -233,7 +239,13 @@ const imeText = ref('');
 const showingOptions = ref(false);
 const textAreaReadOnly = ref(false);
 const justEndedComposition = ref(false);
-const deliveryTargets = ref<DeliveryTargetEditorModelValue | null>(null);
+const {
+	deliveryTargets,
+	deliverySummary,
+	postableDeliveryTargets,
+	openDeliveryTargetsDialog,
+	disposeDeliveryTargetsDialog,
+} = usePostFormDeliveryTargets();
 
 const renoteTargetNote: ShallowRef<PostFormProps['renote'] | null> = shallowRef(props.renote);
 const replyTargetNote: ShallowRef<PostFormProps['reply'] | null> = shallowRef(props.reply);
@@ -324,9 +336,16 @@ const cwTextLength = computed((): number => {
 
 const maxCwTextLength = 100;
 
-const canPost = computed((): boolean => {
+const postAccount = ref<Misskey.entities.MeDetailed | null>(null);
+
+const canCreateNote = computed((): boolean => {
+	const postingUser = postAccount.value ?? $i;
+	return (postingUser.isAdmin ?? false) || postingUser.policies.canCreateNote;
+});
+
+const hasPostableContent = computed((): boolean => {
 	return !props.mock && !posting.value && !posted.value && !uploader.uploading.value && (uploader.items.value.length === 0 || uploader.readyForUpload.value) &&
-		(scheduledNoteDelete.value == null || scheduledNoteDelete.value.isValid) &&
+		isScheduledNoteDeleteValid.value &&
 		(
 			1 <= textLength.value ||
 			1 <= files.value.length ||
@@ -344,20 +363,20 @@ const canPost = computed((): boolean => {
 		(!poll.value || poll.value.choices.length >= 2);
 });
 
+const canPost = computed((): boolean => {
+	return canCreateNote.value && hasPostableContent.value;
+});
+
 // cannot save pure renote as draft
 const canSaveAsServerDraft = computed((): boolean => {
-	return canPost.value && (textLength.value > 0 || files.value.length > 0 || poll.value != null);
+	return hasPostableContent.value && (textLength.value > 0 || files.value.length > 0 || poll.value != null);
 });
 
 const withHashtags = store.model('postFormWithHashtags');
 const hashtags = store.model('postFormHashtags');
-const geminiToken = store.model('geminiToken');
+const openaiToken = prefer.model('openaiToken');
 
-const bottomItemActionDef: Record<keyof typeof bottomItemDef, {
-	hide?: boolean;
-	active?: any;
-	action?: any;
-}> = reactive({
+const bottomItemActionDef: PostFormFooterActionRegistry = reactive({
 	attachFileUpload: {
 		action: postFormFileUpload,
 	},
@@ -395,18 +414,85 @@ const bottomItemActionDef: Record<keyof typeof bottomItemDef, {
 		action: clear,
 	},
 	notesTransformation: {
-		hide: computed(() => !($i.policies.canUseGeminiLLMAPI || geminiToken.value)),
+		hide: computed(() => !($i.policies.canUseGeminiLLMAPI || openaiToken.value)),
 		action: () => {
-			transformTextWithGemini(text.value, (newText: string) => {
+			transformTextWithLLM(text.value, (newText: string) => {
 				text.value = newText;
 			});
 		},
 	},
+	postReview: {
+		hide: computed(() => !($i.policies.canUseGeminiLLMAPI || openaiToken.value)),
+		action: reviewDraftWithLLM,
+	},
 	deliveryTargets: {
 		active: deliveryTargets,
-		action: toggleDeliveryTargets,
+		action: openDeliveryTargetsDialog,
 	},
 });
+
+async function reviewDraftWithLLM() {
+	if (uploader.items.value.some(x => x.uploaded == null)) {
+		await uploadFiles();
+
+		// アップロード失敗したものがあるとレビュー対象から漏れるため中止
+		if (uploader.items.value.some(x => x.uploaded == null)) {
+			return;
+		}
+	}
+
+	if (!hasPostReviewableContent({
+		text: text.value,
+		cw: useCw.value ? cw.value : null,
+		files: files.value,
+	})) {
+		os.alert({ type: 'error', text: i18n.ts._llm._error.noteMissing });
+		return;
+	}
+
+	const waitingState: { done?: ReturnType<typeof os.waiting> } = {};
+	let review: Awaited<ReturnType<typeof reviewPostDraft>>;
+	try {
+		review = await reviewPostDraft({
+			text: text.value,
+			cw: useCw.value ? cw.value : null,
+			files: files.value,
+			beforeSend: (_destination, sending) => {
+				if (sending) waitingState.done ??= os.waiting();
+			},
+		});
+	} catch (error) {
+		waitingState.done?.();
+		displayLlmError(error as Error, i18n.ts._llm._error.postReview);
+		return;
+	}
+
+	waitingState.done?.({ success: true });
+	// 読込失敗は popupAsyncWithDialog が通知するため、ここでは重複表示しない
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
+		review,
+		files: files.value,
+	}, {
+		applyCw: (value: string) => {
+			useCw.value = true;
+			cw.value = value;
+		},
+		applyAlt: (fileIndex: number, value: string) => {
+			const file = files.value[fileIndex - 1];
+			if (file == null) return;
+			misskeyApi('drive/files/update', {
+				fileId: file.id,
+				comment: value,
+			}).then(() => {
+				file.comment = value;
+				os.toast(i18n.ts._llm.altTextApplied);
+			}).catch(() => {
+				os.alert({ type: 'error', text: i18n.ts._llm.altTextApplyFailed });
+			});
+		},
+		closed: () => dispose(),
+	}).catch(() => ({ dispose: () => {} }));
+}
 
 watch(text, () => {
 	checkMissingMention();
@@ -481,9 +567,7 @@ if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTa
 		}
 
 		if (replyTargetNote.value.userId !== $i.id) {
-			misskeyApi('users/show', { userId: replyTargetNote.value.userId }).then(user => {
-				pushVisibleUser(user);
-			});
+			pushVisibleUser(replyTargetNote.value.user);
 		}
 	}
 }
@@ -560,30 +644,6 @@ function togglePoll() {
 			multiple: false,
 			expiresAt: null,
 			expiredAfter: null,
-		};
-	}
-}
-
-function toggleScheduledNoteDelete() {
-	if (scheduledNoteDelete.value) {
-		scheduledNoteDelete.value = null;
-	} else {
-		scheduledNoteDelete.value = {
-			deleteAt: null,
-			deleteAfter: prefer.s.defaultScheduledNoteDeleteTime,
-			isScheduledForPrivate: false,
-			isValid: true,
-		};
-	}
-}
-
-function toggleDeliveryTargets() {
-	if (deliveryTargets.value) {
-		deliveryTargets.value = null;
-	} else {
-		deliveryTargets.value = {
-			mode: 'include',
-			hosts: [],
 		};
 	}
 }
@@ -823,7 +883,7 @@ function showOtherSettings() {
 }
 //#endregion
 
-function pushVisibleUser(user: Misskey.entities.UserDetailed) {
+function pushVisibleUser(user: Misskey.entities.UserLite) {
 	if (!visibleUsers.value.some(u => u.username === user.username && u.host === user.host)) {
 		visibleUsers.value.push(user);
 	}
@@ -1048,6 +1108,7 @@ function deleteDraft() {
 
 async function saveServerDraft(options: {
 	isActuallyScheduled?: boolean;
+	token?: string;
 } = {}) {
 	return await os.apiWithDialog(serverDraftId.value == null ? 'notes/drafts/create' : 'notes/drafts/update', {
 		...(serverDraftId.value == null ? {} : { draftId: serverDraftId.value }),
@@ -1065,7 +1126,7 @@ async function saveServerDraft(options: {
 		reactionAcceptance: reactionAcceptance.value,
 		scheduledAt: scheduledAt.value,
 		isActuallyScheduled: options.isActuallyScheduled ?? false,
-	});
+	}, options.token);
 }
 
 function isAnnoying(text: string): boolean {
@@ -1083,6 +1144,22 @@ async function uploadFiles() {
 		files.value.push(uploadedItem.uploaded!);
 		uploader.removeItem(uploadedItem);
 	}
+}
+
+async function getPostAccountToken(): Promise<string | undefined | null> {
+	if (!postAccount.value) return undefined;
+
+	const storedAccounts = await getAccounts();
+	const storedAccount = storedAccounts.find(x => x.id === postAccount.value?.id);
+	if (storedAccount && storedAccount.token != null) {
+		return storedAccount.token;
+	}
+
+	await os.alert({
+		type: 'error',
+		text: 'cannot find the token of the selected account.',
+	});
+	return null;
 }
 
 async function post(ev?: PointerEvent) {
@@ -1109,8 +1186,9 @@ async function post(ev?: PointerEvent) {
 			}
 		}
 
-		await postAsScheduled();
-		clear();
+		if (await postAsScheduled()) {
+			clear();
+		}
 		return;
 	}
 
@@ -1165,7 +1243,7 @@ async function post(ev?: PointerEvent) {
 		visibility: visibility.value,
 		visibleUserIds: visibility.value === 'specified' ? visibleUsers.value.map(u => u.id) : undefined,
 		reactionAcceptance: reactionAcceptance.value,
-		deliveryTargets: deliveryTargets.value && !(deliveryTargets.value.mode === 'exclude' && deliveryTargets.value.hosts.length === 0) ? deliveryTargets.value : undefined,
+		deliveryTargets: postableDeliveryTargets.value,
 	};
 
 	if (withHashtags.value && hashtags.value && hashtags.value.trim() !== '') {
@@ -1195,21 +1273,8 @@ async function post(ev?: PointerEvent) {
 		}
 	}
 
-	let token: string | undefined = undefined;
-
-	if (postAccount.value) {
-		const storedAccounts = await getAccounts();
-		const storedAccount = storedAccounts.find(x => x.id === postAccount.value?.id);
-		if (storedAccount && storedAccount.token != null) {
-			token = storedAccount.token;
-		} else {
-			await os.alert({
-				type: 'error',
-				text: 'cannot find the token of the selected account.',
-			});
-			return;
-		}
-	}
+	const token = await getPostAccountToken();
+	if (token === null) return;
 
 	posting.value = true;
 	misskeyApi('notes/create', postData, token).then((res) => {
@@ -1290,12 +1355,17 @@ async function post(ev?: PointerEvent) {
 	emit('posting');
 }
 
-async function postAsScheduled() {
-	if (props.mock) return;
+async function postAsScheduled(): Promise<boolean> {
+	if (props.mock) return true;
+
+	const token = await getPostAccountToken();
+	if (token === null) return false;
 
 	await saveServerDraft({
 		isActuallyScheduled: true,
+		token,
 	});
+	return true;
 }
 
 function cancel() {
@@ -1343,7 +1413,7 @@ async function insertEmoji(ev: PointerEvent) {
 	);
 }
 
-async function insertMfmFunction(ev: PointerEvent) {
+async function insertMfmFunction(ev: MouseEvent) {
 	if (textareaEl.value == null) return;
 	let pos = textareaEl.value.selectionStart ?? 0;
 	let posEnd = textareaEl.value.selectionEnd ?? text.value.length;
@@ -1371,7 +1441,7 @@ async function insertMfmFunction(ev: PointerEvent) {
 	);
 }
 
-function showActions(ev: PointerEvent) {
+function showActions(ev: MouseEvent) {
 	os.popupMenu(postFormActions.map(action => ({
 		text: action.title,
 		action: () => {
@@ -1386,8 +1456,6 @@ function showActions(ev: PointerEvent) {
 		},
 	})), ev.currentTarget ?? ev.target);
 }
-
-const postAccount = ref<Misskey.entities.UserDetailed | null>(null);
 
 async function openAccountMenu(ev: PointerEvent) {
 	if (props.mock) return;
@@ -1417,7 +1485,8 @@ async function openAccountMenu(ev: PointerEvent) {
 						};
 					});
 				}
-				if (draft.visibleUserIds) {
+				visibleUsers.value = [];
+				if (draft.visibleUserIds != null && draft.visibleUserIds.length > 0) {
 					misskeyApi('users/show', { userIds: draft.visibleUserIds }).then(users => {
 						users.forEach(u => pushVisibleUser(u));
 					});
@@ -1428,15 +1497,6 @@ async function openAccountMenu(ev: PointerEvent) {
 				reactionAcceptance.value = draft.reactionAcceptance;
 				scheduledAt.value = draft.scheduledAt ?? null;
 				if (draft.channel) targetChannel.value = draft.channel as unknown as Misskey.entities.Channel;
-
-				visibleUsers.value = [];
-				draft.visibleUserIds?.forEach(uid => {
-					if (!visibleUsers.value.some(u => u.id === uid)) {
-						misskeyApi('users/show', { userId: uid }).then(user => {
-							pushVisibleUser(user);
-						});
-					}
-				});
 
 				serverDraftId.value = draft.id;
 			},
@@ -1453,10 +1513,10 @@ async function openAccountMenu(ev: PointerEvent) {
 		withExtraOperation: false,
 		includeCurrentAccount: true,
 		active: postAccount.value != null ? postAccount.value.id : $i.id,
-		onChoose: (account) => {
+		onChoose: (account, isRefresh = false) => {
 			if (account.id === $i.id) {
-				postAccount.value = null;
-			} else {
+				if (!isRefresh) postAccount.value = null;
+			} else if (!isRefresh || postAccount.value?.id === account.id) {
 				postAccount.value = account;
 			}
 		},
@@ -1542,26 +1602,6 @@ function showTour() {
 	});
 }
 
-function saveCurrentUsers() {
-	store.set('specifiedUsers', visibleUsers.value.map(user => user.id));
-	os.success();
-}
-
-async function loadSavedUsers() {
-	const savedUsers = prefer.s.specifiedUsers;
-	if (savedUsers && savedUsers.length > 0) {
-		visibleUsers.value = [];
-		const users = await misskeyApi('users/show', { userIds: savedUsers });
-		users.forEach(user => pushVisibleUser(user));
-		os.success();
-	} else {
-		os.alert({
-			type: 'info',
-			text: i18n.ts.noSavedUsers.toString(),
-		});
-	}
-}
-
 onMounted(() => {
 	if (props.autofocus) {
 		focus();
@@ -1635,6 +1675,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
 	uploader.abortAll();
+	disposeDeliveryTargetsDialog();
 	if (textAutocomplete) {
 		textAutocomplete.detach();
 	}
@@ -1994,6 +2035,35 @@ html[data-color-scheme=light] .preview {
 	grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
 	grid-auto-rows: 40px;
 	direction: rtl;
+}
+
+.deliverySummary {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 16px 8px;
+	padding: 7px 10px;
+	border-radius: 8px;
+	font-size: 0.85em;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	text-align: left;
+}
+
+.deliverySummaryText {
+	display: flex;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.deliverySummaryFixed {
+	flex-shrink: 0;
+}
+
+.deliverySummaryHost {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
 }
 
 .footerButton {

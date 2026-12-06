@@ -3,65 +3,160 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-/**
- * Interface for earthquake alert data from jma_eew WebSocket API
- */
+/** Wolfx aggregate WebSocket で扱う日本向け feed。 */
+export type WolfxJmaFeedType = 'jma_eew' | 'jma_tsunami' | 'jma_eqlist' | 'jma_special_eq';
+export type WolfxControlType = 'heartbeat' | 'pong';
+export type WolfxPayloadType = WolfxJmaFeedType | WolfxControlType;
+
+/** Wolfx `jma_eew` WebSocket API の正規化済みデータ。 */
 export interface EarthquakeAlertData {
-	type: string; // jma_eew
-	Title: string; // EEW发报报头
-	CodeType: string; // EEW发报说明
+	type: 'jma_eew';
+	Title: string;
+	CodeType: string;
 	Issue: {
-		Source: string; // EEW发报机构位置
-		Status: string; // EEW发报状态
+		Source: string;
+		Status: string;
 	};
-	EventID: string; // EEW发报ID
-	Serial: string; // EEW发报数
-	AnnouncedTime: string; // EEW发报时间(UTC+9)
-	OriginTime: string; // 发震时间(UTC+9)
-	Hypocenter: string; // 震源地
-	Latitude: number; // 震源地纬度
-	Longitude: number; // 震源地经度
-	magnitude: number; // 震级
-	Depth: number; // 震源深度
-	MaxIntensity: string; // 最大震度
+	EventID: string;
+	Serial: number;
+	AnnouncedTime: string;
+	OriginTime: string;
+	Hypocenter: string;
+	Latitude: number;
+	Longitude: number;
+	/** 推奨フィールド。Wolfx 2026-11 時点では Magunitude と同じ値が入る。 */
+	Magnitude?: number;
+	/** Wolfx 互換フィールド。将来削除される可能性がある。 */
+	Magunitude?: number;
+	Depth: number;
+	MaxIntensity: string;
 	Accuracy: {
-		Epicenter: string; // 震中精度说明
-		Depth: string; // 深度精度说明
-		Magnitude: string; // 震级精度说明
+		Epicenter: string;
+		Depth: string;
+		Magnitude: string;
 	};
 	MaxIntChange: {
-		String: string; // 最大震度变更说明
-		Reason: string; // 最大震度变更原因
+		String: string;
+		Reason: string;
 	};
 	WarnArea: {
-		Chiiki: string; // 警报区域
-		Shindo1: string; // 区域最大震度
-		Shindo2: string; // 区域最小震度
-		Time: string; // 区域警报时间
-		Type: string; // 区域发报类型，分为 "予報" 和 "警報"
-		Arrive: boolean; // 区域地震波是否已到达
-	};
-	isSea: boolean; // 是否为海域地震
-	isTraining: boolean; // 是否为训练报
-	isAssumption: boolean; // 是否为推定震源（PLUM/レベル/IPF法）
-	isWarn: boolean; // 是否为警报
-	isFinal: boolean; // 是否为最终报
-	isCancel: boolean; // 是否为取消报
-	OriginalText: string; // JMA气象厅原电文
+		Chiiki: string;
+		Shindo1: string;
+		Shindo2: string;
+		Time: string;
+		Type: string;
+		Arrive: string;
+	}[];
+	isSea: boolean;
+	isTraining: boolean;
+	isAssumption: boolean;
+	isWarn: boolean;
+	isFinal: boolean;
+	isCancel: boolean;
+	OriginalText: string;
 }
 
-/**
- * 接続イベントログのエントリ
- */
+export interface WolfxHeartbeatData {
+	type: 'heartbeat';
+	ver?: number;
+	id?: string;
+	timestamp?: number | string;
+}
+
+/** Wolfx `jma_eqlist` の `No1`〜`No50` に入る確定済み地震情報。 */
+export interface EarthquakeListEntry {
+	Title: string;
+	EventID: string;
+	time: string;
+	time_full: string;
+	location: string;
+	magnitude: string;
+	shindo: string;
+	max_lpgm?: string;
+	depth: string;
+	latitude: string;
+	longitude: string;
+	info: string;
+}
+
+export interface WolfxTsunamiWave {
+	time?: string | null;
+	height?: number | null;
+	text?: string;
+	condition?: string;
+	heightCondition?: string;
+	revise?: string;
+}
+
+export interface WolfxTsunamiArea {
+	code?: string;
+	name: string;
+	level: string;
+	kind?: string;
+	previousKind?: string;
+	firstWave?: WolfxTsunamiWave;
+	maxWave?: WolfxTsunamiWave;
+}
+
+/** Wolfx `jma_tsunami` の全国スナップショット。 */
+export interface WolfxTsunamiData {
+	type: 'jma_tsunami';
+	status: 'uninitialized' | 'unknown' | 'active' | 'forecast_only' | 'cleared' | 'expired' | 'none_reported' | string;
+	reason?: string;
+	trusted?: boolean;
+	validUntil?: string | null;
+	report?: {
+		id?: string;
+		product?: string;
+		time?: string;
+		status?: string;
+		issuedAt?: string;
+		title?: string;
+		validUntil?: string;
+		eventIds?: string[];
+	} | null;
+	areas?: WolfxTsunamiArea[];
+	observations?: unknown[];
+	comments?: {
+		forecast?: string;
+		warning?: string;
+		note?: string;
+		text?: string;
+	};
+	text?: string;
+	md5?: string;
+}
+
+export interface WolfxSpecialEqReport {
+	id?: string;
+	product?: string;
+	time?: string | null;
+	status?: string;
+	eventIds?: string[];
+	kind?: string;
+	code?: string;
+	label?: string;
+	title?: string;
+	text?: string;
+	notice?: string;
+	next?: string;
+	appendix?: number;
+}
+
+/** Wolfx `jma_special_eq` の最新スナップショット。 */
+export interface WolfxSpecialEqData {
+	type: 'jma_special_eq';
+	reports?: WolfxSpecialEqReport[];
+	appendices?: string[];
+	md5?: string;
+}
+
 export interface ConnectionLogEntry {
 	type: 'info' | 'error' | 'warning';
 	timestamp: Date;
 	message: string;
 }
 
-/**
- * 受信データログのエントリ
- */
 export interface DataLogEntry {
 	type: 'received' | 'processed' | 'error';
 	timestamp: Date;

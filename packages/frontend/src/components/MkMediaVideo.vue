@@ -25,16 +25,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<img
 			v-if="video.thumbnailUrl"
 			:class="$style.video"
-			:src="video.thumbnailUrl"
+			:src="rewriteProxiedImageUrl(video.thumbnailUrl)"
+			:referrerpolicy="referrerpolicy"
 			:alt="video.comment ?? undefined"
 		/>
 		<video
 			v-else
 			:class="$style.video"
 			:alt="video.comment"
+			:referrerpolicy="referrerpolicy"
 			preload="metadata"
 		>
-			<source :src="video.url">
+			<source :src="video.url" :referrerpolicy="referrerpolicy">
 		</video>
 		<div :class="$style.playIconWrapper">
 			<div :class="$style.playIcon">
@@ -56,10 +58,12 @@ import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 import { getFileMenu } from '@/utility/get-file-menu.js';
+import { rewriteProxiedImageUrl } from '@/utility/media-proxy.js';
 import { shouldHideFileByDefault, canRevealFile } from '@/utility/sensitive-file.js';
 
 const props = defineProps<{
 	video: Misskey.entities.DriveFile;
+	referrerpolicy?: 'no-referrer';
 }>();
 
 const emit = defineEmits<{

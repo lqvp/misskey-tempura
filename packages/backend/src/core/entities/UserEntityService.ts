@@ -517,6 +517,9 @@ export class UserEntityService implements OnModuleInit {
 			null;
 
 		const isModerator = isMe && isDetailed ? this.roleService.isModerator(user) : undefined;
+		// サブモデレーターにもコントロールパネル (通報処理など) を出すための値。
+		// isModerator に含めると、他人のノート削除などサブモデレーターに許されない操作まで表示されてしまう
+		const isSubModerator = isMe && isDetailed ? this.roleService.isSubModeratorOrAbove(user) : undefined;
 		const isAdmin = isMe && isDetailed ? this.roleService.isAdministrator(user) : undefined;
 		const unreadAnnouncements = isMe && isDetailed ?
 			(await this.announcementService.getUnreadAnnouncements(user)).map((announcement) => ({
@@ -584,6 +587,7 @@ export class UserEntityService implements OnModuleInit {
 				.then(xs => xs.length === 0 ? null : xs.filter(x => x != null))
 				: null,
 				createdAt: this.idService.parse(user.id).date.toISOString(),
+				registeredAt: this.isLocalUser(user) ? this.idService.parse(user.id).date.toISOString() : user.registeredAt ? user.registeredAt.toISOString() : null,
 				updatedAt: user.updatedAt ? user.updatedAt.toISOString() : null,
 				lastFetchedAt: user.lastFetchedAt ? user.lastFetchedAt.toISOString() : null,
 				bannerUrl: user.bannerId == null ? null : user.bannerUrl,
@@ -655,6 +659,7 @@ export class UserEntityService implements OnModuleInit {
 				bannerId: user.bannerId,
 				followedMessage: profile!.followedMessage,
 				isModerator: isModerator,
+				isSubModerator: isSubModerator,
 				isAdmin: isAdmin,
 				injectFeaturedNote: profile!.injectFeaturedNote,
 				receiveAnnouncementEmail: profile!.receiveAnnouncementEmail,
@@ -689,6 +694,7 @@ export class UserEntityService implements OnModuleInit {
 				mutedWords: profile!.mutedWords,
 				hardMutedWords: profile!.hardMutedWords,
 				mutedInstances: profile!.mutedInstances,
+				blockedInstances: profile!.blockedInstances,
 				mutingNotificationTypes: [], // 後方互換性のため
 				notificationRecieveConfig: profile!.notificationRecieveConfig,
 				emailNotificationTypes: profile!.emailNotificationTypes,
@@ -762,16 +768,17 @@ export class UserEntityService implements OnModuleInit {
 		let userMemos: Map<MiUser['id'], string | null> = new Map();
 		let pinNotes: Map<MiUser['id'], MiUserNotePining[]> = new Map();
 
-		if (options?.schema !== 'UserLite') {
+		const schema = (options?.schema ?? 'UserLite') as S;
+		if (schema !== 'UserLite') {
 			profilesMap = await this.userProfilesRepository.findBy({ userId: In(_userIds) })
 				.then(profiles => new Map(profiles.map(p => [p.userId, p])));
 
 			const meId = me ? me.id : null;
 			if (meId) {
-				userMemos = await this.userMemosRepository.findBy({ userId: meId })
-					.then(memos => new Map(memos.map(memo => [memo.targetUserId, memo.memo])));
-
 				if (_userIds.length > 0) {
+					userMemos = await this.userMemosRepository.findBy({ userId: meId, targetUserId: In(_userIds) })
+						.then(memos => new Map(memos.map(memo => [memo.targetUserId, memo.memo])));
+
 					userRelations = await this.getRelations(meId, _userIds);
 					pinNotes = await this.userNotePiningsRepository.createQueryBuilder('pin')
 						.where('pin.userId IN (:...userIds)', { userIds: _userIds })
@@ -800,6 +807,7 @@ export class UserEntityService implements OnModuleInit {
 				me,
 				{
 					...options,
+					schema,
 					userProfile: profilesMap?.get(u.id),
 					userRelations: userRelations,
 					userMemos: userMemos,

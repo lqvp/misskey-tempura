@@ -178,11 +178,19 @@ export const packedRolePoliciesSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		canCreateNote: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
 		canPublicNote: {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
 		canHomeNote: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		canFollow: {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
@@ -267,6 +275,10 @@ export const packedRolePoliciesSchema = {
 			optional: false, nullable: false,
 		},
 		pinLimit: {
+			type: 'integer',
+			optional: false, nullable: false,
+		},
+		reactionsPerNoteLimit: {
 			type: 'integer',
 			optional: false, nullable: false,
 		},
@@ -490,7 +502,7 @@ export const packedRoleSchema = {
 				permissionGroup: {
 					type: 'string',
 					optional: false, nullable: false,
-					enum: ['Admin', 'MainModerator', 'Normal', 'Community'],
+					enum: ['Admin', 'MainModerator', 'Moderator', 'Normal', 'Community'],
 				},
 				isExplorable: {
 					type: 'boolean',

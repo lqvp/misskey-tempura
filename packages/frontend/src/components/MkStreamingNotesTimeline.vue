@@ -36,15 +36,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
 						<span>{{ getSeparatorInfo(paginator.items.value[i -1].createdAt, note.createdAt)?.nextText }} <i class="ti ti-chevron-down"></i></span>
 					</div>
+					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
 					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
 				</div>
 				<div v-else-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
+					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
 					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<MkNote v-else :class="$style.note" :note="note" :withHardMute="true" :data-scroll-anchor="note.id"/>
+				<div v-else :data-scroll-anchor="note.id">
+					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
+					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
+				</div>
 			</template>
 		</component>
 		<button v-show="paginator.canFetchOlder.value" key="_more_" v-appear="prefer.s.enableInfiniteScroll ? paginator.fetchOlder : null" :disabled="paginator.fetchingOlder.value" class="_button" :class="$style.more" @click="paginator.fetchOlder">
@@ -56,12 +61,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, watch, onUnmounted, provide, useTemplateRef, TransitionGroup, onMounted, shallowRef, ref, markRaw } from 'vue';
+import { computed, watch, onUnmounted, provide, inject, useTemplateRef, TransitionGroup, onMounted, shallowRef, ref, markRaw } from 'vue';
+import type { Ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { useInterval } from '@@/js/use-interval.js';
 import { useDocumentVisibility } from '@@/js/use-document-visibility.js';
 import { getScrollContainer, scrollToTop } from '@@/js/scroll.js';
-import type { BasicTimelineType } from '@/timelines.js';
+import { customTimelineFileFilter, customTimelineRenoteFilter, customTimelineReplyFilter } from '@/timelines.js';
+import type { BasicTimelineType, CustomTimeline } from '@/timelines.js';
 import type { SoundStore } from '@/preferences/def.js';
 import type { IPaginator, MisskeyEntity } from '@/utility/paginator.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
@@ -72,6 +79,8 @@ import { instance } from '@/instance.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import MkNote from '@/components/MkNote.vue';
+import MkAntennaMatchReason from '@/components/MkAntennaMatchReason.vue';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
@@ -80,11 +89,12 @@ import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-sep
 import { Paginator } from '@/utility/paginator.js';
 
 const props = withDefaults(defineProps<{
-	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role';
+	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role' | 'custom';
 	list?: string;
 	antenna?: string;
 	channel?: string;
 	role?: string;
+	customTimeline?: CustomTimeline;
 	sound?: boolean;
 	customSound?: SoundStore | null;
 	withRenotes?: boolean;
@@ -106,7 +116,32 @@ provide(DI.inChannel, computed(() => props.src === 'channel' ? props.channel ?? 
 
 let paginator: IPaginator<Misskey.entities.Note>;
 
-if (props.src === 'antenna') {
+if (props.src === 'custom') {
+	paginator = markRaw(new Paginator('notes/custom-timeline', {
+		computedParams: computed(() => ({
+			useHome: props.customTimeline?.useHome ?? false,
+			useLocal: props.customTimeline?.useLocal ?? false,
+			useSocial: props.customTimeline?.useSocial ?? false,
+			useGlobal: props.customTimeline?.useGlobal ?? false,
+			listIds: props.customTimeline?.listIds ?? [],
+			relayIds: props.customTimeline?.relayIds ?? [],
+			includeKeywords: props.customTimeline?.includeKeywords ?? [],
+			excludeKeywords: props.customTimeline?.excludeKeywords ?? [],
+			userIds: props.customTimeline?.userIds ?? [],
+			renoteFilter: customTimelineRenoteFilter(props.customTimeline),
+			replyFilter: customTimelineReplyFilter(props.customTimeline),
+			fileFilter: customTimelineFileFilter(props.customTimeline),
+			localOnlyFilter: props.customTimeline?.localOnlyFilter ?? 'all',
+			cwFilter: props.customTimeline?.cwFilter ?? 'all',
+			pollFilter: props.customTimeline?.pollFilter ?? 'all',
+			quoteFilter: props.customTimeline?.quoteFilter ?? 'all',
+			channelFilter: props.customTimeline?.channelFilter ?? 'all',
+			visibilityFilter: props.customTimeline?.visibilityFilter ?? 'all',
+		})),
+		useShallowRef: true,
+		useDateCursorWhenEmpty: true,
+	}));
+} else if (props.src === 'antenna') {
 	paginator = markRaw(new Paginator('antennas/notes', {
 		computedParams: computed(() => ({
 			antennaId: props.antenna!,
@@ -282,7 +317,55 @@ function releaseQueue() {
 	scrollToTop(rootEl.value!);
 }
 
+function customTimelineNoteText(note: Misskey.entities.Note): string {
+	return [note.text, note.cw, note.renote?.text, note.renote?.cw].filter((x): x is string => x != null).join('\n').toLowerCase();
+}
+
+function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
+	if (props.src !== 'custom' || props.customTimeline == null) return true;
+	const text = customTimelineNoteText(note);
+	const includes = props.customTimeline.includeKeywords.map(x => x.trim().toLowerCase()).filter(x => x !== '');
+	const excludes = props.customTimeline.excludeKeywords.map(x => x.trim().toLowerCase()).filter(x => x !== '');
+	if (includes.length > 0 && !includes.some(x => text.includes(x))) return false;
+	if (excludes.some(x => text.includes(x))) return false;
+	const userIds = props.customTimeline.userIds ?? [];
+	if (userIds.length > 0 && !userIds.includes(note.userId)) return false;
+	const contentSensitiveFiltering = includes.length > 0 || excludes.length > 0 ||
+		customTimelineRenoteFilter(props.customTimeline) !== 'all' ||
+		customTimelineFileFilter(props.customTimeline) !== 'all' ||
+		(props.customTimeline.cwFilter ?? 'all') !== 'all' ||
+		(props.customTimeline.pollFilter ?? 'all') !== 'all' ||
+		(props.customTimeline.quoteFilter ?? 'all') !== 'all';
+	if (note.isHidden && contentSensitiveFiltering) return false;
+	const hasFiles = note.fileIds != null && note.fileIds.length > 0;
+	const isPureRenote = Misskey.note.isPureRenote(note);
+	const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
+	if (renoteFilter === 'exclude' && isPureRenote) return false;
+	if (renoteFilter === 'only' && !isPureRenote) return false;
+	const replyFilter = customTimelineReplyFilter(props.customTimeline);
+	const isReplyToOther = note.replyId != null && note.reply?.userId !== note.userId;
+	if (replyFilter === 'exclude' && isReplyToOther) return false;
+	if (replyFilter === 'only' && note.replyId == null) return false;
+	const fileFilter = customTimelineFileFilter(props.customTimeline);
+	if (fileFilter === 'exclude' && hasFiles) return false;
+	if (fileFilter === 'only' && !hasFiles) return false;
+	const matchTriState = (value: 'all' | 'exclude' | 'only' | undefined, target: boolean) => !(value === 'exclude' && target) && !(value === 'only' && !target);
+	if (!matchTriState(props.customTimeline.localOnlyFilter, note.localOnly === true)) return false;
+	if (!matchTriState(props.customTimeline.cwFilter, note.cw != null)) return false;
+	if (!matchTriState(props.customTimeline.pollFilter, note.poll != null)) return false;
+	if (!matchTriState(props.customTimeline.channelFilter, note.channelId != null)) return false;
+	const isQuote = note.renoteId != null && !isPureRenote;
+	if (!matchTriState(props.customTimeline.quoteFilter, isQuote)) return false;
+	const visibilityFilter = props.customTimeline.visibilityFilter ?? 'all';
+	if (visibilityFilter === 'public_non_ltl' && note.dontShowOnLtl !== true) return false;
+	if (visibilityFilter === 'public' && (note.visibility !== 'public' || note.dontShowOnLtl === true)) return false;
+	if (!['all', 'public', 'public_non_ltl'].includes(visibilityFilter) && note.visibility !== visibilityFilter) return false;
+	return true;
+}
+
 function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+	if (props.src === 'custom' && paginator.getRetainedIds().has(note.id)) return;
+	if (!matchesCustomTimeline(note)) return;
 	adInsertionCounter++;
 
 	if (instance.notesPerOneAd > 0 && adInsertionCounter % instance.notesPerOneAd === 0) {
@@ -293,6 +376,7 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 		paginator.prepend(note);
 	} else {
 		paginator.enqueue(note);
+		if (props.src === 'antenna') pruneAntennaMatchInfo();
 	}
 
 	if (props.sound) {
@@ -302,6 +386,76 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 			sound.playMisskeySfx($i && (note.userId === $i.id) ? 'noteMy' : 'note');
 		}
 	}
+}
+
+type AntennaMatchInfo = { matchedKeywords: string[][]; matchedExcludeKeywords: string[][] };
+const antennaMatchInfo = shallowRef<Record<string, AntennaMatchInfo>>({});
+
+function pruneAntennaMatchInfo() {
+	const retainedIds = paginator.getRetainedIds();
+	const expired = Object.keys(antennaMatchInfo.value).filter(id => !retainedIds.has(id));
+	if (expired.length === 0) return;
+	const next = { ...antennaMatchInfo.value };
+	for (const id of expired) delete next[id];
+	antennaMatchInfo.value = next;
+}
+
+// マッチ理由の表示をモードに合わせるため、アンテナのマッチ方式だけ別に持つ。
+// アンテナページ/デッキのカラムは取得済みのアンテナを provide しているので、それを優先して余計なリクエストを避ける
+const currentAntenna = inject<Ref<Misskey.entities.Antenna | null> | null>('currentAntenna', null);
+const antennaKeywordMode = ref<'literal' | 'regex'>('literal');
+if (props.src === 'antenna') {
+	// デッキのカラムではインスタンスが再利用されるので、アンテナが変わったら取り直す。
+	// watch の中で watch を作ると、setup 外で実行された分がコンポーネントのスコープに
+	// 紐づかず停止されないため、監視対象を1つの watch にまとめる
+	watch(
+		[() => props.antenna, () => currentAntenna?.value ?? null],
+		([antennaId, provided]) => {
+			if (currentAntenna != null) {
+				// provide されたアンテナが切り替わったら、その値をそのまま使う
+				antennaKeywordMode.value = provided != null && provided.id === antennaId ? provided.keywordMode : 'literal';
+				return;
+			}
+			antennaKeywordMode.value = 'literal';
+			if (antennaId == null) return;
+			misskeyApi('antennas/show', { antennaId }).then(antenna => {
+				// 取得中にアンテナが切り替わっていたら捨てる
+				if (antennaId !== props.antenna) return;
+				antennaKeywordMode.value = antenna.keywordMode;
+			}).catch(() => {
+				// 取得できなくてもTL表示は継続する (既定のliteral表示のまま)
+			});
+		},
+		{ immediate: true },
+	);
+}
+
+if (props.src === 'antenna') {
+	// 表示中のノートのマッチ理由を現在の条件で再計算して取得する(受信当時の理由の復元ではない)
+	// デッキのカラムではインスタンスが再利用されるため、アンテナが変わったらキャッシュを破棄する
+	watch(() => props.antenna, () => {
+		antennaMatchInfo.value = {};
+	});
+
+	watch(() => paginator.items.value.map(note => note.id), async (ids) => {
+		pruneAntennaMatchInfo();
+		const antennaId = props.antenna;
+		const missing = ids.filter(id => !(id in antennaMatchInfo.value)).slice(0, 100); // antennas/match-info の noteIds 上限
+		if (missing.length === 0 || antennaId == null) return;
+		try {
+			const res = await misskeyApi('antennas/match-info', { antennaId, noteIds: missing });
+			if (antennaId !== props.antenna) return; // アンテナ切り替え後に届いた古い応答は捨てる
+			const retainedIds = paginator.getRetainedIds();
+			const next = { ...antennaMatchInfo.value };
+			for (const x of res) {
+				if (!retainedIds.has(x.noteId) || x.noteId in next) continue;
+				next[x.noteId] = { matchedKeywords: x.matchedKeywords, matchedExcludeKeywords: x.matchedExcludeKeywords };
+			}
+			antennaMatchInfo.value = next;
+		} catch {
+			// マッチ理由の取得に失敗してもTL表示自体は継続する
+		}
+	}, { immediate: true });
 }
 
 const stream = store.s.realtimeMode ? useStream() : null;
@@ -318,14 +472,42 @@ const connections = {
 	roleTimeline: null as Misskey.IChannelConnection<Misskey.Channels['roleTimeline']> | null,
 };
 
+const customConnections: { dispose(): void }[] = [];
+
 function connectChannel() {
 	if (stream == null) return;
-	if (props.src === 'antenna') {
+	if (props.src === 'custom') {
+		if (props.customTimeline == null) return;
+		type NoteConnection = { dispose(): void; on(event: 'note', callback: (note: Misskey.entities.Note) => void): void };
+		const register = (connection: NoteConnection) => {
+			connection.on('note', prepend);
+			customConnections.push(connection);
+		};
+		const renoteFilter = customTimelineRenoteFilter(props.customTimeline);
+		const replyFilter = customTimelineReplyFilter(props.customTimeline);
+		const fileFilter = customTimelineFileFilter(props.customTimeline);
+		const params = { withRenotes: renoteFilter !== 'exclude', withFiles: fileFilter === 'only' ? true : undefined };
+		const withReplies = replyFilter !== 'exclude';
+		const ltlAvailable = $i?.policies.ltlAvailable ?? false;
+		const useHomeSource = props.customTimeline.useHome;
+		const useLocalSource = props.customTimeline.useLocal && ltlAvailable;
+		const useSocialSource = props.customTimeline.useSocial && ltlAvailable;
+		if (useHomeSource && !useSocialSource) register(stream.useChannel('homeTimeline', { ...params, withReplies }));
+		if (useLocalSource && !useSocialSource) register(stream.useChannel('localTimeline', { ...params, withReplies }));
+		if (useSocialSource) register(stream.useChannel('hybridTimeline', { ...params, withReplies }));
+		if (props.customTimeline.useGlobal && ($i?.policies.gtlAvailable ?? false)) register(stream.useChannel('globalTimeline', params));
+		for (const listId of props.customTimeline.listIds) register(stream.useChannel('userList', { ...params, listId, withReplies }));
+		for (const relayId of props.customTimeline.relayIds) register(stream.useChannel('relayTimeline', { relayId }));
+	} else if (props.src === 'antenna') {
 		if (props.antenna == null) return;
 		connections.antenna = stream.useChannel('antenna', {
 			antennaId: props.antenna,
 		});
 		connections.antenna.on('note', prepend);
+		connections.antenna.on('noteMatched', (payload) => {
+			if (!paginator.getRetainedIds().has(payload.noteId)) return;
+			antennaMatchInfo.value = { ...antennaMatchInfo.value, [payload.noteId]: { matchedKeywords: payload.matchedKeywords, matchedExcludeKeywords: payload.matchedExcludeKeywords } };
+		});
 	} else if (props.src === 'home') {
 		connections.homeTimeline = stream.useChannel('homeTimeline', {
 			withRenotes: props.withRenotes,
@@ -387,6 +569,7 @@ function connectChannel() {
 }
 
 function disconnectChannel() {
+	while (customConnections.length > 0) customConnections.pop()?.dispose();
 	for (const key in connections) {
 		const conn = connections[key as keyof typeof connections];
 		if (conn != null) {

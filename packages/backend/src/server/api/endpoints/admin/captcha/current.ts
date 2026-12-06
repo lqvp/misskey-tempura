@@ -52,6 +52,14 @@ export const meta = {
 					secretKey: { type: 'string', nullable: true },
 				},
 			},
+			cap: {
+				type: 'object',
+				properties: {
+					siteKey: { type: 'string', nullable: true },
+					secretKey: { type: 'string', nullable: true },
+					instanceUrl: { type: 'string', nullable: true },
+				},
+			},
 		},
 	},
 } as const;

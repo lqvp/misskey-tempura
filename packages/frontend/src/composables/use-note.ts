@@ -18,7 +18,7 @@ import * as sound from '@/utility/sound.js';
 import * as os from '@/os.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
-import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu } from '@/utility/get-note-menu.js';
+import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getAbuseNoteMenu, getCopyNoteLinkMenu, performDefaultRenote, runNoteFooterMenuAction } from '@/utility/get-note-menu.js';
 import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
@@ -26,9 +26,10 @@ import { claimAchievement } from '@/utility/achievements.js';
 import { showMovedDialog } from '@/utility/show-moved-dialog.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { normalizeNote } from '@/utility/normalize-note.js';
-import { directRenote } from '@/utility/direct-renote.js';
 import { useViewedRenotes } from '@/composables/useViewedRenotes.js';
 import { prefer } from '@/preferences.js';
+import { canRenoteNote, getEffectiveNoteFooterActions } from '@/utility/note-footer.js';
+import { updateCachedClipNotesCount } from '@/cache.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
@@ -37,6 +38,7 @@ import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { notePage } from '@@/js/note.js';
+import { normalizeReactionForCompare } from '@@/js/emoji-name.js';
 import type { DI as DIType } from '@/di.js';
 import type { ExtractInjectedType } from '@/types/misc.js';
 import type { MenuItem } from '@/types/menu.js';
@@ -167,7 +169,7 @@ export function useNote(
 	const urls = parsed ? extractUrlFromMfm(parsed).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null;
 	const isLong = shouldCollapsed(appearNote, urls ?? []);
 	const collapsed = ref(appearNote.cw == null && isLong);
-	const canRenote = ['public', 'home'].includes(appearNote.visibility) || (appearNote.visibility === 'followers' && appearNote.userId === $i?.id);
+	const canRenote = canRenoteNote(appearNote, $i?.id);
 	const showTicker = (prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
 	// 閲覧済みリノートは collapseRenotes とは独立した設定なので、collapseRenotes が OFF でも折りたたむ
 	const renoteCollapsed = ref(isRenote && (
@@ -237,8 +239,9 @@ export function useNote(
 		showMovedDialog();
 		if (els.renoteButton == null) return;
 
-		if (prefer.s.directRenote) {
-			directRenote({
+		const quoteFooterActionEnabled = getEffectiveNoteFooterActions(prefer.s.noteFooterActions, prefer.s.showClipButtonInNoteFooter).includes('quote');
+		if (prefer.s.directRenote && quoteFooterActionEnabled) {
+			performDefaultRenote({
 				note: rawNote,
 				renoteButton: els.renoteButton,
 				mock: props.mock,
@@ -342,7 +345,6 @@ export function useNote(
 			noteId: appearNote.id,
 			reaction: prefer.s.selectReaction,
 		}).then(() => {
-			$appearNote.myReaction = prefer.s.selectReaction;
 			noteEvents.emit(`reacted:${appearNote.id}`, {
 				userId: $i!.id,
 				reaction: prefer.s.selectReaction,
@@ -381,36 +383,44 @@ export function useNote(
 		});
 	}
 
-	function undoReact(): void {
-		const oldReaction = $appearNote.myReaction;
+	function undoReact(reaction?: string): void {
+		const oldReaction = reaction ?? $appearNote.myReaction;
 		if (!oldReaction) return;
 		if (props.mock) return;
-		misskeyApi('notes/reactions/delete', { noteId: appearNote.id }).then(() => {
+		misskeyApi('notes/reactions/delete', { noteId: appearNote.id, reaction: oldReaction }).then(() => {
 			noteEvents.emit(`unreacted:${appearNote.id}`, { userId: $i!.id, reaction: oldReaction });
 		});
 	}
 
 	function toggleReact(customMockCallback?: (reaction: string) => void) {
-		if ($appearNote.myReaction == null) {
-			react(customMockCallback);
-		} else {
+		const myReactions = $appearNote.myReactions ?? [];
+		if (appearNote.reactionAcceptance === 'likeOnly' && myReactions.length === 1) {
 			if (props.mock && customMockCallback) {
-				customMockCallback($appearNote.myReaction);
+				customMockCallback(myReactions[0]);
 			} else {
-				undoReact();
+				undoReact(myReactions[0]);
 			}
+		} else {
+			react(customMockCallback);
 		}
 	}
 
 	function toggleHeartReact(customMockCallback?: (reaction: string) => void) {
-		if ($appearNote.myReaction == null) {
-			heartReact(customMockCallback);
-		} else {
+		const myReactions = $appearNote.myReactions ?? [];
+		// 件数ではなくクイックいいねで使う絵文字が既に付いているかで分岐する。
+		// 付いていればそのリアクションだけを取り消し、付いていなければ追加する
+		// likeOnly のノートではどの絵文字も ❤ に変換されて保存されるため、❤ を照合する
+		const selectReaction = appearNote.reactionAcceptance === 'likeOnly' ? '❤' : prefer.s.selectReaction;
+		const target = normalizeReactionForCompare(selectReaction);
+		const matched = myReactions.find(myReaction => normalizeReactionForCompare(myReaction) === target);
+		if (matched != null) {
 			if (props.mock && customMockCallback) {
-				customMockCallback($appearNote.myReaction);
+				customMockCallback(matched);
 			} else {
-				undoReact();
+				undoReact(matched);
 			}
+		} else {
+			heartReact(customMockCallback);
 		}
 	}
 
@@ -448,10 +458,29 @@ export function useNote(
 
 	async function clip(): Promise<void> {
 		if (props.mock) return;
+		const activeClip = currentClip?.value;
+		if (activeClip != null && $i != null && activeClip.userId === $i.id) {
+			await os.apiWithDialog('clips/remove-note', { clipId: activeClip.id, noteId: appearNote.id });
+			updateCachedClipNotesCount(activeClip.id, -1);
+			globalEvents.emit('noteRemovedFromClip', activeClip.id, appearNote.id);
+			focus();
+			return;
+		}
 		os.popupMenu(await getNoteClipMenu({
 			note: rawNote,
 			currentClip: currentClip?.value,
 		}), els.clipButton?.value).then(focus);
+	}
+
+	async function runFooterMenuAction(action: string, ev: MouseEvent): Promise<void> {
+		if (props.mock) return;
+		await runNoteFooterMenuAction({
+			note: rawNote,
+			translating,
+			translation,
+			currentClip: currentClip?.value,
+			currentAntenna: currentAntenna?.value ?? undefined,
+		}, action, ev);
 	}
 
 	async function showRenoteMenu() {
@@ -541,6 +570,7 @@ export function useNote(
 		onContextmenu,
 		showMenu,
 		clip,
+		runFooterMenuAction,
 		showRenoteMenu,
 		focus,
 		blur,

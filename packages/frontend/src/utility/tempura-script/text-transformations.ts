@@ -7,19 +7,20 @@ import { defineAsyncComponent } from 'vue';
 import { store } from '@/store.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
-import { generateGeminiSummary, extractCandidateText } from '@/utility/tempura-script/llm.js';
+import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
+import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { displayLlmError } from '@/utils/errorHandler.js';
 import { i18n } from '@/i18n.js';
 
 /**
- * 指定されたテキストに対して、Gemini API による変換を実行します。
+ * 指定されたテキストに対して、LLM API による変換を実行します。
  * ユーザーは変換スタイル（geminiNoteLongText, geminiNoteShortText, etc.）を選択し、
  * 変換結果に対して「決定」「再生成」「キャンセル」を選べ、決定時は onApplied コールバックが呼ばれます。
  *
  * @param noteText 変換対象のテキスト
  * @param onApplied 変換結果を適用する際のコールバック（例：PostFormのテキスト置換）
  */
-export async function transformTextWithGemini(noteText: string, onApplied: (newText: string) => void): Promise<void> {
+export async function transformTextWithLLM(noteText: string, onApplied: (newText: string) => void): Promise<void> {
 	// 利用可能な変換スタイルの一覧
 	const styles = [
 		{ key: 'geminiNoteLongText', label: '長文' },
@@ -47,7 +48,8 @@ export async function transformTextWithGemini(noteText: string, onApplied: (newT
 
 		let result: any;
 		try {
-			const data = await generateGeminiSummary({
+			const data = await generateLLMResponse({
+				usagePurpose: 'text-transform',
 				userContent: noteText,
 				systemInstruction: stylePrompt,
 			});
@@ -59,9 +61,14 @@ export async function transformTextWithGemini(noteText: string, onApplied: (newT
 
 		let transformedText: string;
 		try {
-			transformedText = extractCandidateText(result);
+			transformedText = extractLLMText(result);
 		} catch (error: any) {
 			displayLlmError(error, i18n.ts._llm._error.transformResult);
+		}
+		// 空の変換結果で投稿本文を消さないようにする
+		if (!transformedText) {
+			displayLlmError(new Error(i18n.ts._llm._error.transformResult), i18n.ts._llm._error.transformResult);
+			return;
 		}
 
 		// 結果の確認ダイアログを表示（MkDialog.vue を利用）
@@ -88,3 +95,6 @@ export async function transformTextWithGemini(noteText: string, onApplied: (newT
 		// 'regenerate'の場合はループで再生成
 	}
 }
+
+/** Gemini 時代の公開関数名。新規コードでは transformTextWithLLM を使う。 */
+export { transformTextWithLLM as transformTextWithGemini };

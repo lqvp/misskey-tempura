@@ -5,7 +5,7 @@
 
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { In, IsNull, Not } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import { EmojiEntityService } from '@/core/entities/EmojiEntityService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
@@ -13,14 +13,13 @@ import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import { MemoryKVCache, RedisSingleCache } from '@/misc/cache.js';
-import { NOTE_EMOJI_ALIAS_REGEXP } from '@/misc/note-emoji-alias.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
-import type { DriveFilesRepository, EmojisRepository, MiRole, MiUser } from '@/models/_.js';
+import type { EmojisRepository, MiRole, MiUser } from '@/models/_.js';
 import type { MiEmoji } from '@/models/Emoji.js';
-import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { Serialized } from '@/types.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { DriveService } from '@/core/DriveService.js';
+import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
+import type { EnsureSystemDriveFileResult } from '@/core/SystemDriveFileService.js';
 import Logger from '@/logger.js';
 import { LoggerService } from './LoggerService.js';
 
@@ -73,14 +72,12 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		private redisClient: Redis.Redis,
 		@Inject(DI.emojisRepository)
 		private emojisRepository: EmojisRepository,
-		@Inject(DI.driveFilesRepository)
-		private driveFilesRepository: DriveFilesRepository,
 		private utilityService: UtilityService,
 		private idService: IdService,
 		private emojiEntityService: EmojiEntityService,
 		private moderationLogService: ModerationLogService,
 		private globalEventService: GlobalEventService,
-		private driveService: DriveService,
+		private systemDriveFileService: SystemDriveFileService,
 		loggerService: LoggerService,
 	) {
 		this.logger = loggerService.getLogger('customEmojiService');
@@ -107,17 +104,9 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	 * @returns バリデーション結果
 	 */
 	@bindThis
-	private validateEmojiName(emojiName: string, allowReservedAliasName = false): boolean {
+	private validateEmojiName(emojiName: string): boolean {
 		// 絵文字名の基本的なバリデーション
 		if (!emojiName || typeof emojiName !== 'string') {
-			return false;
-		}
-
-		// tempura: ノート用リモート絵文字参照 (エイリアス) 形式の名前は予約済み。
-		// 既発行エイリアスの参照が後発のローカル絵文字で上書き (shadow) されるのを防ぐ。
-		// allowReservedAliasName: 既存絵文字のシステム再アップロード時など、
-		// 新規命名でない経路では予約名の既存データを壊さないように true を渡す。
-		if (!allowReservedAliasName && NOTE_EMOJI_ALIAS_REGEXP.test(emojiName)) {
 			return false;
 		}
 
@@ -138,8 +127,9 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	@bindThis
 	public async add(data: {
 		originalUrl: string;
+		fileId?: string;
 		publicUrl: string;
-		fileType: string;
+		fileType: string | null;
 		name: string;
 		category: string | null;
 		aliases: string[];
@@ -154,15 +144,21 @@ export class CustomEmojiService implements OnApplicationShutdown {
 			throw new Error(`Invalid emoji name: ${data.name}`);
 		}
 
-		// システムとして再アップロードする
-		const uploadResult = await this.systemReupload(data.originalUrl, data.name);
+		// システム所有のファイルを用意する。ユーザー所有の元ファイルは残す。
+		const uploadResult = await this.systemDriveFileService.ensureSystemFile({
+			fileId: data.fileId,
+			url: data.originalUrl,
+			sensitive: data.isSensitive,
+		});
 
 		// data の更新 - ファイルのURLを使用
-		data.originalUrl = uploadResult.url;
-		data.publicUrl = uploadResult.webpublicUrl ?? uploadResult.url;
-		data.fileType = uploadResult.webpublicType ?? uploadResult.type;
+		data.originalUrl = uploadResult.file.url;
+		data.publicUrl = uploadResult.file.webpublicUrl ?? uploadResult.file.url;
+		data.fileType = uploadResult.file.webpublicType ?? uploadResult.file.type;
 
-		const emoji = await this.emojisRepository.insertOne({
+		let emoji: MiEmoji;
+		try {
+			emoji = await this.emojisRepository.insertOne({
 			id: this.idService.gen(),
 			updatedAt: new Date(),
 			name: data.name,
@@ -176,7 +172,13 @@ export class CustomEmojiService implements OnApplicationShutdown {
 			isSensitive: data.isSensitive,
 			localOnly: data.localOnly,
 			roleIdsThatCanBeUsedThisEmojiAsReaction: data.roleIdsThatCanBeUsedThisEmojiAsReaction,
-		});
+			});
+		} catch (err) {
+			await this.systemDriveFileService.discardCreatedFile(uploadResult);
+			throw err;
+		}
+
+		await this.systemDriveFileService.commitSystemFileReference(uploadResult);
 
 		if (data.host == null) {
 			this.localEmojisCache.refresh();
@@ -196,111 +198,12 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		return emoji;
 	}
 
-	/**
-	 * システムユーザーとして絵文字ファイルを再アップロードする
-	 * @param originalUrl 元のファイルURL
-	 * @param emojiName 絵文字名（ログ用）
-	 * @returns アップロードされたファイル情報
-	 */
-	@bindThis
-	private async systemReupload(originalUrl: string, emojiName: string): Promise<MiDriveFile> {
-		// 絵文字名のバリデーション (tempura: 既存絵文字の再アップロードなのでエイリアス予約名は許容する。
-		// 新規命名の拒否は add()/update() 側で行われる)
-		if (!this.validateEmojiName(emojiName, true)) {
-			throw new Error(`Invalid emoji name for system reupload: ${emojiName}`);
-		}
-
-		const MAX_RETRY_COUNT = 3;
-		let retryCount = 0;
-		let copyDriveFile: MiDriveFile | undefined;
-		const errors: string[] = [];
-
-		// 元のURLを保存しておく
-		const originalSourceUrl = originalUrl;
-
-		while (retryCount < MAX_RETRY_COUNT) {
-			try {
-				// システムとして再アップロードする
-				copyDriveFile = await this.driveService.uploadFromUrl({
-					url: originalSourceUrl,
-					user: null,
-					force: true,
-				});
-
-				// アップロード成功したらループ終了
-				break;
-			} catch (e) {
-				retryCount++;
-				this.logger.warn(`Failed to upload custom emoji (attempt ${retryCount}/${MAX_RETRY_COUNT})`, {
-					error: e instanceof Error ? e.message : String(e),
-					stack: e instanceof Error ? e.stack : undefined,
-					originalUrl: originalSourceUrl,
-					name: emojiName,
-				});
-
-				errors.push(e instanceof Error ? e.message : String(e));
-
-				// 最大リトライ回数に達したらエラーを投げる
-				if (retryCount >= MAX_RETRY_COUNT) {
-					this.logger.error('Maximum retry count reached for custom emoji upload', {
-						error: e instanceof Error ? e.message : String(e),
-						originalUrl: originalSourceUrl,
-						name: emojiName,
-					});
-					throw new Error(`Failed to process custom emoji upload after ${MAX_RETRY_COUNT} attempts: ${errors.join('; ')}`);
-				}
-
-				// 少し待ってからリトライ
-				await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
-			}
-		}
-
-		// この時点でcopyDriveFileは必ず存在するはず
-		if (!copyDriveFile) {
-			throw new Error('Emoji upload succeeded but drive file is undefined. This should never happen.');
-		}
-
-		// オリジナルのファイル削除処理は元のURLとの比較が必要な場合のみ行う
-		if (originalSourceUrl !== copyDriveFile.url) {
-			try {
-				const originalDriveFile = await this.driveFilesRepository.findOneBy({ url: originalSourceUrl });
-				if (originalDriveFile && originalDriveFile.id !== copyDriveFile.id) {
-					// 別のファイルなので削除を検討
-					const referenceCount = await this.driveFilesRepository.count({
-						where: { url: originalSourceUrl, id: Not(originalDriveFile.id) },
-					});
-
-					// 参照カウントが0（このファイルのみ）なら削除
-					if (referenceCount === 0) {
-						await this.driveService.deleteFile(originalDriveFile);
-						this.logger.info('Deleted original emoji file as it\'s no longer referenced', {
-							fileId: originalDriveFile.id,
-							url: originalSourceUrl,
-						});
-					} else {
-						this.logger.info(`Skipped deleting original emoji file as it has ${referenceCount} references`, {
-							fileId: originalDriveFile.id,
-							url: originalSourceUrl,
-						});
-					}
-				}
-			} catch (e) {
-				// 元ファイルの削除に失敗しても処理は続行
-				this.logger.warn('Failed to delete original emoji file', {
-					error: e instanceof Error ? e.message : String(e),
-					originalUrl: originalSourceUrl,
-				});
-			}
-		}
-
-		return copyDriveFile;
-	}
-
 	@bindThis
 	public async update(data: (
 		{ id: MiEmoji['id'], name?: string; } | { name: string; id?: MiEmoji['id'], }
 		) & {
 			originalUrl?: string;
+			fileId?: string;
 			publicUrl?: string;
 			fileType?: string;
 			category?: string | null;
@@ -334,13 +237,18 @@ export class CustomEmojiService implements OnApplicationShutdown {
 
 		// ファイルのURLが変更される場合、システムとして再アップロードする
 		let fileUpdateData: any = {};
+		let uploadResult: EnsureSystemDriveFileResult | null = null;
 		if (data.originalUrl && data.originalUrl !== emoji.originalUrl) {
 			try {
-				const uploadResult = await this.systemReupload(data.originalUrl, emoji.name);
+				uploadResult = await this.systemDriveFileService.ensureSystemFile({
+					fileId: data.fileId,
+					url: data.originalUrl,
+					sensitive: data.isSensitive ?? emoji.isSensitive,
+				});
 				fileUpdateData = {
-					originalUrl: uploadResult.url,
-					publicUrl: uploadResult.webpublicUrl ?? uploadResult.url,
-					type: uploadResult.webpublicType ?? uploadResult.type,
+					originalUrl: uploadResult.file.url,
+					publicUrl: uploadResult.file.webpublicUrl ?? uploadResult.file.url,
+					type: uploadResult.file.webpublicType ?? uploadResult.file.type,
 				};
 			} catch (e) {
 				this.logger.error('Failed to reupload emoji file during update', {
@@ -353,17 +261,29 @@ export class CustomEmojiService implements OnApplicationShutdown {
 			}
 		}
 
-		await this.emojisRepository.update(emoji.id, {
-			updatedAt: new Date(),
-			name: data.name,
-			category: data.category,
-			aliases: data.aliases,
-			license: data.license,
-			isSensitive: data.isSensitive,
-			localOnly: data.localOnly,
-			...fileUpdateData,
-			roleIdsThatCanBeUsedThisEmojiAsReaction: data.roleIdsThatCanBeUsedThisEmojiAsReaction ?? undefined,
-		});
+		try {
+			await this.emojisRepository.update(emoji.id, {
+				updatedAt: new Date(),
+				name: data.name,
+				category: data.category,
+				aliases: data.aliases,
+				license: data.license,
+				isSensitive: data.isSensitive,
+				localOnly: data.localOnly,
+				...fileUpdateData,
+				roleIdsThatCanBeUsedThisEmojiAsReaction: data.roleIdsThatCanBeUsedThisEmojiAsReaction ?? undefined,
+			});
+		} catch (err) {
+			if (uploadResult != null) {
+				await this.systemDriveFileService.discardCreatedFile(uploadResult);
+			}
+			throw err;
+		}
+
+		if (uploadResult != null) {
+			await this.systemDriveFileService.commitSystemFileReference(uploadResult);
+			await this.systemDriveFileService.deleteUnreferencedSystemFilesByUrls([emoji.originalUrl, emoji.publicUrl]);
+		}
 
 		this.localEmojisCache.refresh();
 
@@ -487,6 +407,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		const emoji = await this.emojisRepository.findOneByOrFail({ id: id });
 
 		await this.emojisRepository.delete(emoji.id);
+		await this.systemDriveFileService.deleteUnreferencedSystemFilesByUrls([emoji.originalUrl, emoji.publicUrl]);
 
 		this.localEmojisCache.refresh();
 
@@ -510,6 +431,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 
 		for (const emoji of emojis) {
 			await this.emojisRepository.delete(emoji.id);
+			await this.systemDriveFileService.deleteUnreferencedSystemFilesByUrls([emoji.originalUrl, emoji.publicUrl]);
 
 			if (moderator) {
 				this.moderationLogService.log(moderator, 'deleteCustomEmoji', {
@@ -572,7 +494,10 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		const emoji = await this.emojisCache.fetch(`${name} ${host}`, queryOrNull);
 
 		if (emoji == null) return null;
-		return emoji.publicUrl || emoji.originalUrl; // || emoji.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
+		const url = emoji.publicUrl || emoji.originalUrl; // || emoji.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
+		// 過去に保存された相対URLなどはクライアントで自サーバーのパスとして解釈されてしまうため返さない
+		if (!/^https?:\/\//i.test(url)) return null;
+		return url;
 	}
 
 	/**

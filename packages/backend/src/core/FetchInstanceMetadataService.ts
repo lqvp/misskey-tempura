@@ -7,7 +7,7 @@ import { URL } from 'node:url';
 import { Inject, Injectable } from '@nestjs/common';
 import tinycolor from 'tinycolor2';
 import * as Redis from 'ioredis';
-import * as htmlParser from 'node-html-parser';
+import type * as htmlParser from 'node-html-parser';
 import type { MiInstance } from '@/models/Instance.js';
 import type Logger from '@/logger.js';
 import { DI } from '@/di-symbols.js';
@@ -15,6 +15,7 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { bindThis } from '@/decorators.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 
 type NodeInfo = {
 	openRegistrations?: unknown;
@@ -32,6 +33,7 @@ type NodeInfo = {
 			email?: unknown;
 		};
 		themeColor?: unknown;
+		features?: unknown;
 	};
 };
 
@@ -115,6 +117,7 @@ export class FetchInstanceMetadataService {
 				updates.softwareName = typeof info.software?.name === 'string' ? info.software.name.toLowerCase() : '?';
 				updates.softwareVersion = info.software?.version;
 				updates.openRegistrations = info.openRegistrations;
+				updates.supportsMultipleReactions = Array.isArray(info.metadata?.features) && info.metadata.features.includes('multiple_reactions');
 				updates.maintainerName = info.metadata ? info.metadata.maintainer ? (info.metadata.maintainer.name ?? null) : null : null;
 				updates.maintainerEmail = info.metadata ? info.metadata.maintainer ? (info.metadata.maintainer.email ?? null) : null : null;
 			}
@@ -187,7 +190,7 @@ export class FetchInstanceMetadataService {
 
 		const html = await this.httpRequestService.getHtml(url);
 
-		const doc = htmlParser.parse(html);
+		const doc = parseUntrustedHtml(html);
 
 		return doc;
 	}

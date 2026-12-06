@@ -86,6 +86,7 @@ export const paramDef = {
 		'g-recaptcha-response': { type: 'string', nullable: true },
 		'cf-turnstile-response': { type: 'string', nullable: true },
 		'm-captcha-response': { type: 'string', nullable: true },
+		'cap-response': { type: 'string', nullable: true },
 		'testcaptcha-response': { type: 'string', nullable: true },
 	},
 	required: ['subject', 'content', 'replyMethod'],
@@ -139,6 +140,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {	// eslint-
 				if (instance.enableTurnstile && instance.turnstileSecretKey) {
 					await this.captchaService.verifyTurnstile(instance.turnstileSecretKey, ps['cf-turnstile-response']).catch(err => {
 						console.error('turnstile verification failed', err);
+						throw new ApiError(meta.errors.captchaFailed);
+					});
+				}
+
+				if (instance.enableCap && instance.capSecretKey && instance.capSiteKey && instance.capInstanceUrl) {
+					await this.captchaService.verifyCap(instance.capSecretKey, instance.capSiteKey, instance.capInstanceUrl, ps['cap-response']).catch(err => {
+						console.error('cap verification failed', err);
 						throw new ApiError(meta.errors.captchaFailed);
 					});
 				}

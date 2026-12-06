@@ -35,3 +35,51 @@ export function genSearchIndexes(generated: GeneratedSearchIndexItem[]): SearchI
 
 	return generated;
 }
+
+export function excludeSearchIndexByPath(items: SearchIndexItem[], excludedPaths: readonly string[]): SearchIndexItem[] {
+	if (excludedPaths.length === 0) return items;
+	const excludedSet = new Set(excludedPaths);
+	const byId = new Map(items.map(item => [item.id, item]));
+
+	const isExcluded = (item: SearchIndexItem): boolean => {
+		const visited = new Set<string>();
+		let current: SearchIndexItem | undefined = item;
+		while (current != null) {
+			if (current.path != null && excludedSet.has(current.path)) {
+				return true;
+			}
+			if (current.parentId == null || visited.has(current.id)) {
+				return false;
+			}
+			visited.add(current.id);
+			current = byId.get(current.parentId);
+		}
+		return false;
+	};
+
+	return items.filter(item => !isExcluded(item));
+}
+
+export function excludeSearchIndexById(items: SearchIndexItem[], excludedIds: readonly string[]): SearchIndexItem[] {
+	if (excludedIds.length === 0) return items;
+	const excludedSet = new Set(excludedIds);
+	const byId = new Map(items.map(item => [item.id, item]));
+
+	const isExcluded = (item: SearchIndexItem): boolean => {
+		const visited = new Set<string>();
+		let current: SearchIndexItem | undefined = item;
+		while (current != null) {
+			if (excludedSet.has(current.id)) {
+				return true;
+			}
+			if (current.parentId == null || visited.has(current.id)) {
+				return false;
+			}
+			visited.add(current.id);
+			current = byId.get(current.parentId);
+		}
+		return false;
+	};
+
+	return items.filter(item => !isExcluded(item));
+}

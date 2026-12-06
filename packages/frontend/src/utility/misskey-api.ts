@@ -7,7 +7,47 @@ import * as Misskey from 'misskey-js';
 import { ref } from 'vue';
 import { apiUrl } from '@@/js/config.js';
 import { $i } from '@/i.js';
+import { globalEvents } from '@/events.js';
 export const pendingApiRequestsCount = ref(0);
+
+/**
+ * Misskey API の業務エラーを Error として保持する。
+ *
+ * API 応答の plain object をそのまま throw すると、Sentry/Rustrak では
+ * "Object captured as exception" 扱いになり code ごとの分類や検索ができない。
+ * code/name/message/info は従来の object と同じプロパティとして参照できるようにする。
+ */
+export class MisskeyApiError extends Error {
+	public readonly id?: string;
+	public readonly code?: string;
+	public readonly kind?: Misskey.api.APIError['kind'];
+	public readonly info?: Misskey.api.APIError['info'];
+	public readonly endpoint: string;
+
+	constructor(error: Partial<Misskey.api.APIError>, endpoint: string) {
+		super(error.message ?? error.code ?? 'Misskey API error');
+		this.name = error.code || 'MisskeyApiError';
+		this.id = error.id;
+		this.code = error.code;
+		this.kind = error.kind;
+		this.info = error.info;
+		this.endpoint = endpoint;
+	}
+}
+
+function toApiError(body: unknown, endpoint: string): Error {
+	const error = body != null && typeof body === 'object'
+		? (body as { error?: Partial<Misskey.api.APIError> }).error
+		: undefined;
+	if (error != null && (
+		typeof error.message === 'string' ||
+		typeof error.code === 'string' ||
+		typeof error.id === 'string'
+	)) {
+		return new MisskeyApiError(error, endpoint);
+	}
+	return new Error(`Misskey API error: ${endpoint}`);
+}
 
 // Implements Misskey.api.ApiClient.request
 export function misskeyApi<
@@ -46,13 +86,19 @@ export function misskeyApi<
 			signal,
 		}).then(async (res) => {
 			const body = res.status === 204 ? null : await res.json();
+			if ((res.status === 200 || res.status === 204) && $i && payload.i === $i.token && (
+				endpoint === 'mute/create' || endpoint === 'mute/delete' ||
+				endpoint === 'blocking/create' || endpoint === 'blocking/delete'
+			)) {
+				globalEvents.emit('userRelationsChanged');
+			}
 
 			if (res.status === 200) {
 				resolve(body as R);
 			} else if (res.status === 204) {
 				resolve(undefined as R); // void -> undefined
 			} else {
-				reject(body.error);
+				reject(toApiError(body, endpoint));
 			}
 		}).catch(reject);
 	});
@@ -106,7 +152,7 @@ export function misskeyApiGet<
 			} else if (res.status === 204) {
 				resolve(undefined as R); // void -> undefined
 			} else {
-				reject(body.error);
+				reject(toApiError(body, endpoint));
 			}
 		}).catch(reject);
 	});

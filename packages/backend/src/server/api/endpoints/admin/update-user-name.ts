@@ -76,7 +76,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			}
 
 			// 管理者以外は、自分以外のモデレーター・管理者の名前を変えられないようにする (admin/suspend-user と同じ考え方)
-			if (me.id !== user.id && await this.roleService.isModerator(user) && !await this.roleService.isAdministrator(me)) {
+			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'updateUserAccount')) {
 				throw new ApiError(meta.errors.accessDenied);
 			}
 

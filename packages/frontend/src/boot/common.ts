@@ -149,7 +149,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	// 一斉リロード
 	reloadChannel.addEventListener('message', path => {
-		if (path !== null) window.location.href = path;
+		if (path.data !== null) window.location.href = path.data;
 		else window.location.reload();
 	});
 
@@ -404,5 +404,12 @@ function removeSplash() {
 		window.setTimeout(() => {
 			splash.remove();
 		}, 1000);
+	}
+
+	// MissRirica のように #splash を持たないシェルへ loader だけ埋め込まれた場合、
+	// boot.js が生成した #tty だけが残るため成功時には除去する
+	const tty = window.document.getElementById('tty');
+	if (tty != null && tty.closest('#splash') == null) {
+		tty.remove();
 	}
 }

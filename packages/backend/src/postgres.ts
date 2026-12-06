@@ -14,6 +14,7 @@ import { bindThis } from '@/decorators.js';
 import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { MiAbuseReportNotificationRecipient } from '@/models/AbuseReportNotificationRecipient.js';
 import { MiLlmModerationQueue } from '@/models/LlmModerationQueue.js';
+import { MiLlmUsageDaily } from '@/models/LlmUsageDaily.js';
 import { MiAccessToken } from '@/models/AccessToken.js';
 import { MiAd } from '@/models/Ad.js';
 import { MiAnnouncement } from '@/models/Announcement.js';
@@ -237,6 +238,7 @@ export const entities = [
 	MiAbuseUserReport,
 	MiAbuseReportNotificationRecipient,
 	MiLlmModerationQueue,
+	MiLlmUsageDaily,
 	MiRegistrationTicket,
 	MiSignin,
 	MiModerationLog,

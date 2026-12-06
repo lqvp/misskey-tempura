@@ -93,6 +93,10 @@ import type {
 	AdminLlmModerationQueueResponse,
 	AdminLlmModerationQueueResolveRequest,
 	AdminLlmModerationQueueUpdateRequest,
+	AdminLlmUsageOverviewRequest,
+	AdminLlmUsageOverviewResponse,
+	AdminLlmUsageUsersRequest,
+	AdminLlmUsageUsersResponse,
 	AdminLoginRiskDiagnoseResponse,
 	AdminLoginRiskUserFootprintsRequest,
 	AdminLoginRiskUserFootprintsResponse,
@@ -156,6 +160,8 @@ import type {
 	AdminSystemWebhookTestRequest,
 	AdminSystemWebhookUpdateRequest,
 	AdminSystemWebhookUpdateResponse,
+	AdminTransferRootRequest,
+	AdminTransferRootResponse,
 	AdminUnsetMfaRequest,
 	AdminUnsetUserAvatarRequest,
 	AdminUnsetUserBannerRequest,
@@ -174,11 +180,15 @@ import type {
 	AntennasCreateResponse,
 	AntennasDeleteRequest,
 	AntennasListResponse,
+	AntennasMatchInfoRequest,
+	AntennasMatchInfoResponse,
 	AntennasNotesRequest,
 	AntennasNotesResponse,
 	AntennasRemoveNoteRequest,
 	AntennasShowRequest,
 	AntennasShowResponse,
+	AntennasTestRequest,
+	AntennasTestResponse,
 	AntennasUpdateRequest,
 	AntennasUpdateResponse,
 	ApGetRequest,
@@ -271,6 +281,8 @@ import type {
 	ChatMessagesShowRequest,
 	ChatMessagesShowResponse,
 	ChatMessagesUnreactRequest,
+	ChatMessagesUpdateRequest,
+	ChatMessagesUpdateResponse,
 	ChatMessagesUserTimelineRequest,
 	ChatMessagesUserTimelineResponse,
 	ChatRoomsCreateRequest,
@@ -550,6 +562,8 @@ import type {
 	NotesConversationResponse,
 	NotesCreateRequest,
 	NotesCreateResponse,
+	NotesCustomTimelineRequest,
+	NotesCustomTimelineResponse,
 	NotesDeleteRequest,
 	NotesDraftsCountResponse,
 	NotesDraftsCreateRequest,
@@ -568,12 +582,16 @@ import type {
 	NotesHybridTimelineRequest,
 	NotesHybridTimelineResponse,
 	NotesLlmGenRequest,
+	NotesLlmModelsRequest,
+	NotesLlmModelsResponse,
 	NotesLocalTimelineRequest,
 	NotesLocalTimelineResponse,
 	NotesMakePrivateRequest,
 	NotesMakePrivateManyRequest,
 	NotesMakePrivateManyCountRequest,
 	NotesMakePrivateManyCountResponse,
+	NotesMakePrivateManyPreviewRequest,
+	NotesMakePrivateManyPreviewResponse,
 	NotesMentionsRequest,
 	NotesMentionsResponse,
 	NotesPollsRecommendationRequest,
@@ -628,10 +646,7 @@ import type {
 	QuoteMuteListResponse,
 	ReactionStatsRequest,
 	ReactionStatsResponse,
-	RemoteEmojisResolveRequest,
-	RemoteEmojisResolveResponse,
-	RemoteEmojisSearchRequest,
-	RemoteEmojisSearchResponse,
+	RelaysListResponse,
 	RenoteMuteCreateRequest,
 	RenoteMuteDeleteRequest,
 	RenoteMuteListRequest,
@@ -805,6 +820,8 @@ export type Endpoints = {
 	'admin/llm-moderation/queue': { req: AdminLlmModerationQueueRequest; res: AdminLlmModerationQueueResponse };
 	'admin/llm-moderation/queue/resolve': { req: AdminLlmModerationQueueResolveRequest; res: EmptyResponse };
 	'admin/llm-moderation/queue/update': { req: AdminLlmModerationQueueUpdateRequest; res: EmptyResponse };
+	'admin/llm-usage/overview': { req: AdminLlmUsageOverviewRequest; res: AdminLlmUsageOverviewResponse };
+	'admin/llm-usage/users': { req: AdminLlmUsageUsersRequest; res: AdminLlmUsageUsersResponse };
 	'admin/login-risk/diagnose': { req: EmptyRequest; res: AdminLoginRiskDiagnoseResponse };
 	'admin/login-risk/user-footprints': { req: AdminLoginRiskUserFootprintsRequest; res: AdminLoginRiskUserFootprintsResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
@@ -851,6 +868,7 @@ export type Endpoints = {
 	'admin/system-webhook/show': { req: AdminSystemWebhookShowRequest; res: AdminSystemWebhookShowResponse };
 	'admin/system-webhook/test': { req: AdminSystemWebhookTestRequest; res: EmptyResponse };
 	'admin/system-webhook/update': { req: AdminSystemWebhookUpdateRequest; res: AdminSystemWebhookUpdateResponse };
+	'admin/transfer-root': { req: AdminTransferRootRequest; res: AdminTransferRootResponse };
 	'admin/unset-mfa': { req: AdminUnsetMfaRequest; res: EmptyResponse };
 	'admin/unset-user-avatar': { req: AdminUnsetUserAvatarRequest; res: EmptyResponse };
 	'admin/unset-user-banner': { req: AdminUnsetUserBannerRequest; res: EmptyResponse };
@@ -865,9 +883,11 @@ export type Endpoints = {
 	'antennas/create': { req: AntennasCreateRequest; res: AntennasCreateResponse };
 	'antennas/delete': { req: AntennasDeleteRequest; res: EmptyResponse };
 	'antennas/list': { req: EmptyRequest; res: AntennasListResponse };
+	'antennas/match-info': { req: AntennasMatchInfoRequest; res: AntennasMatchInfoResponse };
 	'antennas/notes': { req: AntennasNotesRequest; res: AntennasNotesResponse };
 	'antennas/remove-note': { req: AntennasRemoveNoteRequest; res: EmptyResponse };
 	'antennas/show': { req: AntennasShowRequest; res: AntennasShowResponse };
+	'antennas/test': { req: AntennasTestRequest; res: AntennasTestResponse };
 	'antennas/update': { req: AntennasUpdateRequest; res: AntennasUpdateResponse };
 	'ap/get': { req: ApGetRequest; res: ApGetResponse };
 	'ap/show': { req: ApShowRequest; res: ApShowResponse };
@@ -922,6 +942,7 @@ export type Endpoints = {
 	'chat/messages/search': { req: ChatMessagesSearchRequest; res: ChatMessagesSearchResponse };
 	'chat/messages/show': { req: ChatMessagesShowRequest; res: ChatMessagesShowResponse };
 	'chat/messages/unreact': { req: ChatMessagesUnreactRequest; res: EmptyResponse };
+	'chat/messages/update': { req: ChatMessagesUpdateRequest; res: ChatMessagesUpdateResponse };
 	'chat/messages/user-timeline': { req: ChatMessagesUserTimelineRequest; res: ChatMessagesUserTimelineResponse };
 	'chat/read-all': { req: EmptyRequest; res: EmptyResponse };
 	'chat/rooms/create': { req: ChatRoomsCreateRequest; res: ChatRoomsCreateResponse };
@@ -1103,6 +1124,7 @@ export type Endpoints = {
 	'notes/clips': { req: NotesClipsRequest; res: NotesClipsResponse };
 	'notes/conversation': { req: NotesConversationRequest; res: NotesConversationResponse };
 	'notes/create': { req: NotesCreateRequest; res: NotesCreateResponse };
+	'notes/custom-timeline': { req: NotesCustomTimelineRequest; res: NotesCustomTimelineResponse };
 	'notes/delete': { req: NotesDeleteRequest; res: EmptyResponse };
 	'notes/drafts/count': { req: EmptyRequest; res: NotesDraftsCountResponse };
 	'notes/drafts/create': { req: NotesDraftsCreateRequest; res: NotesDraftsCreateResponse };
@@ -1115,10 +1137,12 @@ export type Endpoints = {
 	'notes/global-timeline': { req: NotesGlobalTimelineRequest; res: NotesGlobalTimelineResponse };
 	'notes/hybrid-timeline': { req: NotesHybridTimelineRequest; res: NotesHybridTimelineResponse };
 	'notes/llm-gen': { req: NotesLlmGenRequest; res: EmptyResponse };
+	'notes/llm-models': { req: NotesLlmModelsRequest; res: NotesLlmModelsResponse };
 	'notes/local-timeline': { req: NotesLocalTimelineRequest; res: NotesLocalTimelineResponse };
 	'notes/make-private': { req: NotesMakePrivateRequest; res: EmptyResponse };
 	'notes/make-private-many': { req: NotesMakePrivateManyRequest; res: EmptyResponse };
 	'notes/make-private-many-count': { req: NotesMakePrivateManyCountRequest; res: NotesMakePrivateManyCountResponse };
+	'notes/make-private-many-preview': { req: NotesMakePrivateManyPreviewRequest; res: NotesMakePrivateManyPreviewResponse };
 	'notes/mentions': { req: NotesMentionsRequest; res: NotesMentionsResponse };
 	'notes/polls/recommendation': { req: NotesPollsRecommendationRequest; res: NotesPollsRecommendationResponse };
 	'notes/polls/vote': { req: NotesPollsVoteRequest; res: EmptyResponse };
@@ -1158,8 +1182,7 @@ export type Endpoints = {
 	'quote-mute/delete': { req: QuoteMuteDeleteRequest; res: EmptyResponse };
 	'quote-mute/list': { req: QuoteMuteListRequest; res: QuoteMuteListResponse };
 	'reaction-stats': { req: ReactionStatsRequest; res: ReactionStatsResponse };
-	'remote-emojis/resolve': { req: RemoteEmojisResolveRequest; res: RemoteEmojisResolveResponse };
-	'remote-emojis/search': { req: RemoteEmojisSearchRequest; res: RemoteEmojisSearchResponse };
+	'relays/list': { req: EmptyRequest; res: RelaysListResponse };
 	'renote-mute/create': { req: RenoteMuteCreateRequest; res: EmptyResponse };
 	'renote-mute/delete': { req: RenoteMuteDeleteRequest; res: EmptyResponse };
 	'renote-mute/list': { req: RenoteMuteListRequest; res: RenoteMuteListResponse };

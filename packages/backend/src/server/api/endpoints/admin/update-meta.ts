@@ -6,12 +6,17 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
+import type { RolesRepository } from '@/models/_.js';
+import { In } from 'typeorm';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MetaService } from '@/core/MetaService.js';
+import { MetaService, MetaUpdateConflictError } from '@/core/MetaService.js';
 import { QueueService } from '@/core/QueueService.js';
+import { parseOpenAiCompatibleLlmExtraParamsJson } from '@/core/OpenAiCompatibleLlmService.js';
 import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
+import { normalizeSignupPassphrase } from '@/misc/normalize-signup-passphrase.js';
+import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from '@/misc/anonymous-access-settings.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -21,6 +26,16 @@ export const meta = {
 	kind: 'write:admin:meta',
 
 	errors: {
+		noSuchRole: {
+			message: 'No such role.',
+			code: 'NO_SUCH_ROLE',
+			id: '5f6e7d8c-9b0a-4c1d-8e2f-3a4b5c6d7e03',
+		},
+		roleNotAssignable: {
+			message: 'Only manual roles can be assigned.',
+			code: 'ROLE_NOT_ASSIGNABLE',
+			id: '6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c04',
+		},
 		followedUserDuplicated: {
 			message: 'Some items in "defaultFollowedUsers" and "forciblyFollowedUsers" are duplicated.',
 			code: 'FOLLOWED_USER_DUPLICATED',
@@ -30,6 +45,16 @@ export const meta = {
 			message: 'loginRiskNotifyThreshold must be less than loginRiskStepUpThreshold.',
 			code: 'INVALID_LOGIN_RISK_THRESHOLDS',
 			id: '0b4b9a0e-6f0d-4c8e-9d3a-5f2f7a1c8e41',
+		},
+		conflictingLlmUsageRetention: {
+			message: 'LLM usage retention settings were changed concurrently. Reload and try again.',
+			code: 'CONFLICTING_LLM_USAGE_RETENTION',
+			id: '8f08a41f-6c70-4d76-a3f9-33eb2f2b78d2',
+		},
+		invalidServerOpenAIExtraParams: {
+			message: 'serverOpenAIExtraParams must be a JSON object without model, messages, or stream.',
+			code: 'INVALID_SERVER_OPENAI_EXTRA_PARAMS',
+			id: 'b59dcb43-a91e-4b79-83e0-0b062e937261',
 		},
 	},
 } as const;
@@ -92,6 +117,25 @@ export const paramDef = {
 				showActivitiesForVisitor: { type: 'boolean', nullable: false },
 			},
 		},
+		recommendedClientPreferences: {
+			type: 'array',
+			maxItems: 100,
+			items: {
+				type: 'object',
+				properties: {
+					key: { type: 'string', minLength: 1, maxLength: 128 },
+					value: {
+						anyOf: [
+							{ type: 'string', maxLength: 8192 },
+							{ type: 'number' },
+							{ type: 'boolean' },
+							{ type: 'null' },
+						],
+					},
+				},
+				required: ['key', 'value'],
+			},
+		},
 		cacheRemoteFiles: { type: 'boolean' },
 		cacheRemoteSensitiveFiles: { type: 'boolean' },
 		emailRequiredForSignup: { type: 'boolean' },
@@ -108,6 +152,10 @@ export const paramDef = {
 		enableTurnstile: { type: 'boolean' },
 		turnstileSiteKey: { type: 'string', nullable: true },
 		turnstileSecretKey: { type: 'string', nullable: true },
+		enableCap: { type: 'boolean' },
+		capSiteKey: { type: 'string', nullable: true },
+		capSecretKey: { type: 'string', nullable: true },
+		capInstanceUrl: { type: 'string', nullable: true },
 		enableTestcaptcha: { type: 'boolean' },
 		googleAnalyticsMeasurementId: { type: 'string', nullable: true },
 		sensitiveMediaDetection: { type: 'string', enum: ['none', 'all', 'local', 'remote'] },
@@ -250,6 +298,7 @@ export const paramDef = {
 		longIconUrl: { type: 'string', nullable: true },
 		backgroundImageUrls: { type: 'array', nullable: true },
 		approvalRequiredForSignup: { type: 'boolean' },
+		defaultRequireSigninToViewContents: { type: 'boolean' },
 		openLlmModerationEnabled: { type: 'boolean' },
 		openLlmModerationApiKey: { type: 'string', nullable: true },
 		openLlmModerationIncludeRemote: { type: 'boolean' },
@@ -282,27 +331,12 @@ export const paramDef = {
 		hanaModeBackground: { type: 'string', nullable: true },
 		requireSignedApFetch: { type: 'boolean' },
 		allowUnregisteredApSignerVerification: { type: 'boolean' },
-		allowAnonymousStats: { type: 'boolean' },
-		allowAnonymousOnlineUsersCount: { type: 'boolean' },
-		allowAnonymousChartActiveUsers: { type: 'boolean' },
-		allowAnonymousChartApRequest: { type: 'boolean' },
-		allowAnonymousChartDrive: { type: 'boolean' },
-		allowAnonymousChartFederation: { type: 'boolean' },
-		allowAnonymousChartInstance: { type: 'boolean' },
-		allowAnonymousChartNotes: { type: 'boolean' },
-		allowAnonymousChartUsers: { type: 'boolean' },
-		allowAnonymousFederationUsers: { type: 'boolean' },
-		allowAnonymousFederationStats: { type: 'boolean' },
-		allowAnonymousShowInstance: { type: 'boolean' },
-		allowAnonymousReplies: { type: 'boolean' },
-		allowAnonymousRenotes: { type: 'boolean' },
-		allowAnonymousQuotes: { type: 'boolean' },
-		allowAnonymousFederationInstances: { type: 'boolean' },
-		allowAnonymousFeatured: { type: 'boolean' },
-		allowAnonymousLocalTimeline: { type: 'boolean' },
+		proxyAccountFollowMode: { type: 'string', enum: ['always', 'skipIfFollowed', 'disabled'] },
+		...anonymousAccessFlagParamSchemas,
 		customSplashText: { type: 'array', nullable: true, items: {
 			type: 'string',
 		} },
+		offlinePageConfig: { type: 'string', nullable: true },
 		defaultFollowedUsers: {
 			type: 'array', nullable: true, items: {
 				type: 'string',
@@ -326,6 +360,13 @@ export const paramDef = {
 		enableFsTotal: { type: 'boolean' },
 		customFsTotal: { type: 'integer', nullable: true },
 		secondsPerSignup: { type: 'integer' },
+		fixedInviteCode: { type: 'string', nullable: true, maxLength: 128 },
+		fixedInviteCodeRoleIds: {
+			type: 'array',
+			items: { type: 'string', format: 'misskey:id' },
+			maxItems: 32,
+		},
+		signupPassphrase: { type: 'string', nullable: true, maxLength: 256 },
 		entranceShowTimeLine: { type: 'boolean' },
 		entranceShowFeatured: { type: 'boolean' },
 		entranceShowEmojis: { type: 'boolean' },
@@ -340,9 +381,18 @@ export const paramDef = {
 		entranceMarginRight: { type: 'integer' },
 		entranceMarginTop: { type: 'integer' },
 		entranceMarginBottom: { type: 'integer' },
-		serverGeminiEnabled: { type: 'boolean' },
-		serverGeminiApiKey: { type: 'string', nullable: true },
-		serverGeminiModels: { type: 'string', nullable: false },
+		llmUsageRetentionMonths: { type: 'integer', minimum: 0, maximum: 1200 },
+		expectedLlmUsageRetentionMonths: { type: 'integer', minimum: 0, maximum: 1200 },
+		expectedLlmUsageStartedAt: { type: 'string', maxLength: 64 },
+		serverOpenAIEnabled: { type: 'boolean' },
+		serverOpenAIApiKey: { type: 'string', nullable: true, maxLength: 1024 },
+		serverOpenAIBaseURL: { type: 'string', nullable: true, maxLength: 512 },
+		serverOpenAIModels: { type: 'string', nullable: false, maxLength: 512 },
+		serverOpenAITemperature: { type: 'number', nullable: true },
+		serverOpenAIMaxTokens: { type: 'integer', nullable: true, minimum: 1 },
+		serverOpenAITopP: { type: 'number', nullable: true },
+		serverOpenAIReasoningEffort: { type: 'string', nullable: true, maxLength: 64 },
+		serverOpenAIExtraParams: { type: 'string', nullable: true, maxLength: 8192 },
 		customCursorUrl: { type: 'string', nullable: true },
 		customCursorPointerUrl: { type: 'string', nullable: true },
 		customCursorTextUrl: { type: 'string', nullable: true },
@@ -375,6 +425,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		@Inject(DI.meta)
 		private serverSettings: MiMeta,
+
+		@Inject(DI.rolesRepository)
+		private rolesRepository: RolesRepository,
 
 		private metaService: MetaService,
 		private moderationLogService: ModerationLogService,
@@ -496,6 +549,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				};
 			}
 
+			if (ps.recommendedClientPreferences !== undefined) {
+				const keys = ps.recommendedClientPreferences.map(x => x.key);
+				set.recommendedClientPreferences = ps.recommendedClientPreferences.filter((x, i) => keys.indexOf(x.key) === i);
+			}
+
 			if (ps.cacheRemoteFiles !== undefined) {
 				set.cacheRemoteFiles = ps.cacheRemoteFiles;
 			}
@@ -558,6 +616,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.turnstileSecretKey !== undefined) {
 				set.turnstileSecretKey = ps.turnstileSecretKey;
+			}
+
+			if (ps.enableCap !== undefined) {
+				set.enableCap = ps.enableCap;
+			}
+
+			if (ps.capSiteKey !== undefined) {
+				set.capSiteKey = ps.capSiteKey;
+			}
+
+			if (ps.capSecretKey !== undefined) {
+				set.capSecretKey = ps.capSecretKey;
+			}
+
+			if (ps.capInstanceUrl !== undefined) {
+				set.capInstanceUrl = ps.capInstanceUrl;
 			}
 
 			if (ps.enableTestcaptcha !== undefined) {
@@ -954,6 +1028,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.approvalRequiredForSignup = ps.approvalRequiredForSignup;
 			}
 
+			if (ps.defaultRequireSigninToViewContents !== undefined) {
+				set.defaultRequireSigninToViewContents = ps.defaultRequireSigninToViewContents;
+			}
+
 			if (ps.openLlmModerationEnabled !== undefined) {
 				set.openLlmModerationEnabled = ps.openLlmModerationEnabled;
 			}
@@ -1032,80 +1110,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.allowUnregisteredApSignerVerification = ps.allowUnregisteredApSignerVerification;
 			}
 
-			if (ps.allowAnonymousStats !== undefined) {
-				set.allowAnonymousStats = ps.allowAnonymousStats;
+			if (ps.proxyAccountFollowMode !== undefined) {
+				set.proxyAccountFollowMode = ps.proxyAccountFollowMode;
 			}
 
-			if (ps.allowAnonymousOnlineUsersCount !== undefined) {
-				set.allowAnonymousOnlineUsersCount = ps.allowAnonymousOnlineUsersCount;
-			}
-
-			if (ps.allowAnonymousChartActiveUsers !== undefined) {
-				set.allowAnonymousChartActiveUsers = ps.allowAnonymousChartActiveUsers;
-			}
-
-			if (ps.allowAnonymousChartApRequest !== undefined) {
-				set.allowAnonymousChartApRequest = ps.allowAnonymousChartApRequest;
-			}
-
-			if (ps.allowAnonymousChartDrive !== undefined) {
-				set.allowAnonymousChartDrive = ps.allowAnonymousChartDrive;
-			}
-
-			if (ps.allowAnonymousChartFederation !== undefined) {
-				set.allowAnonymousChartFederation = ps.allowAnonymousChartFederation;
-			}
-
-			if (ps.allowAnonymousChartInstance !== undefined) {
-				set.allowAnonymousChartInstance = ps.allowAnonymousChartInstance;
-			}
-
-			if (ps.allowAnonymousChartNotes !== undefined) {
-				set.allowAnonymousChartNotes = ps.allowAnonymousChartNotes;
-			}
-
-			if (ps.allowAnonymousChartUsers !== undefined) {
-				set.allowAnonymousChartUsers = ps.allowAnonymousChartUsers;
-			}
-
-			if (ps.allowAnonymousFederationUsers !== undefined) {
-				set.allowAnonymousFederationUsers = ps.allowAnonymousFederationUsers;
-			}
-
-			if (ps.allowAnonymousFederationStats !== undefined) {
-				set.allowAnonymousFederationStats = ps.allowAnonymousFederationStats;
-			}
-
-			if (ps.allowAnonymousShowInstance !== undefined) {
-				set.allowAnonymousShowInstance = ps.allowAnonymousShowInstance;
-			}
-
-			if (ps.allowAnonymousReplies !== undefined) {
-				set.allowAnonymousReplies = ps.allowAnonymousReplies;
-			}
-
-			if (ps.allowAnonymousRenotes !== undefined) {
-				set.allowAnonymousRenotes = ps.allowAnonymousRenotes;
-			}
-
-			if (ps.allowAnonymousQuotes !== undefined) {
-				set.allowAnonymousQuotes = ps.allowAnonymousQuotes;
-			}
-
-			if (ps.allowAnonymousFederationInstances !== undefined) {
-				set.allowAnonymousFederationInstances = ps.allowAnonymousFederationInstances;
-			}
-
-			if (ps.allowAnonymousFeatured !== undefined) {
-				set.allowAnonymousFeatured = ps.allowAnonymousFeatured;
-			}
-
-			if (ps.allowAnonymousLocalTimeline !== undefined) {
-				set.allowAnonymousLocalTimeline = ps.allowAnonymousLocalTimeline;
-			}
+			applyAnonymousAccessFlagUpdates(set, ps);
 
 			if (Array.isArray(ps.customSplashText)) {
 				set.customSplashText = ps.customSplashText.filter(Boolean);
+			}
+
+			if (ps.offlinePageConfig !== undefined) {
+				set.offlinePageConfig = ps.offlinePageConfig;
 			}
 
 			if (ps.blockMentionsFromUnfamiliarRemoteUsers !== undefined) {
@@ -1212,6 +1228,35 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.secondsPerSignup = ps.secondsPerSignup;
 			}
 
+			if (ps.fixedInviteCode !== undefined) {
+				// 招待コードの入力欄は前後の空白を除いて照合するため、保存時にも除いておく
+				const fixedInviteCode = ps.fixedInviteCode?.trim() ?? null;
+				set.fixedInviteCode = fixedInviteCode === '' ? null : fixedInviteCode;
+			}
+
+			if (ps.fixedInviteCodeRoleIds !== undefined) {
+				const roleIds = [...new Set(ps.fixedInviteCodeRoleIds)];
+				if (roleIds.length > 0) {
+					const roles = await this.rolesRepository.findBy({
+						id: In(roleIds),
+					});
+					if (roles.length !== roleIds.length) {
+						throw new ApiError(meta.errors.noSuchRole);
+					}
+					if (roles.some(role => role.target !== 'manual')) {
+						throw new ApiError(meta.errors.roleNotAssignable);
+					}
+				}
+				set.fixedInviteCodeRoleIds = roleIds;
+			}
+
+			if (ps.signupPassphrase !== undefined) {
+				// 正規化して空になる合言葉 (空白のみ等) は無効扱いにする
+				set.signupPassphrase = (ps.signupPassphrase != null && normalizeSignupPassphrase(ps.signupPassphrase) === '')
+					? null
+					: ps.signupPassphrase;
+			}
+
 			if (ps.entranceShowTimeLine !== undefined) {
 				set.entranceShowTimeLine = ps.entranceShowTimeLine;
 			}
@@ -1268,16 +1313,47 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.entranceMarginBottom = ps.entranceMarginBottom;
 			}
 
-			if (ps.serverGeminiEnabled !== undefined) {
-				set.serverGeminiEnabled = ps.serverGeminiEnabled;
+			if (ps.llmUsageRetentionMonths !== undefined) {
+				set.llmUsageRetentionMonths = ps.llmUsageRetentionMonths;
 			}
 
-			if ( ps.serverGeminiApiKey !== undefined) {
-				set.serverGeminiApiKey = ps.serverGeminiApiKey;
+			if (ps.serverOpenAIEnabled !== undefined) {
+				set.serverOpenAIEnabled = ps.serverOpenAIEnabled;
 			}
 
-			if ( ps.serverGeminiModels !== undefined) {
-				set.serverGeminiModels = ps.serverGeminiModels;
+			if (ps.serverOpenAIApiKey !== undefined) {
+				set.serverOpenAIApiKey = ps.serverOpenAIApiKey;
+			}
+
+			if (ps.serverOpenAIBaseURL !== undefined) {
+				set.serverOpenAIBaseURL = ps.serverOpenAIBaseURL;
+			}
+
+			if (ps.serverOpenAIModels !== undefined) {
+				set.serverOpenAIModels = ps.serverOpenAIModels;
+			}
+
+			if (ps.serverOpenAITemperature !== undefined) {
+				set.serverOpenAITemperature = ps.serverOpenAITemperature;
+			}
+
+			if (ps.serverOpenAIMaxTokens !== undefined) {
+				set.serverOpenAIMaxTokens = ps.serverOpenAIMaxTokens;
+			}
+
+			if (ps.serverOpenAITopP !== undefined) {
+				set.serverOpenAITopP = ps.serverOpenAITopP;
+			}
+
+			if (ps.serverOpenAIReasoningEffort !== undefined) {
+				set.serverOpenAIReasoningEffort = ps.serverOpenAIReasoningEffort;
+			}
+
+			if (ps.serverOpenAIExtraParams !== undefined) {
+				if (!parseOpenAiCompatibleLlmExtraParamsJson(ps.serverOpenAIExtraParams).ok) {
+					throw new ApiError(meta.errors.invalidServerOpenAIExtraParams);
+				}
+				set.serverOpenAIExtraParams = ps.serverOpenAIExtraParams;
 			}
 
 			if (ps.customCursorUrl !== undefined) {
@@ -1338,14 +1414,31 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			const before = await this.metaService.fetch(true);
+			const expectsLlmUsageRetention = ps.expectedLlmUsageRetentionMonths !== undefined || ps.expectedLlmUsageStartedAt !== undefined;
+			if (expectsLlmUsageRetention && (ps.expectedLlmUsageRetentionMonths === undefined || ps.expectedLlmUsageStartedAt === undefined)) {
+				throw new ApiError(meta.errors.conflictingLlmUsageRetention);
+			}
 
-			await this.metaService.update(set);
+			try {
+				await this.metaService.update(set, expectsLlmUsageRetention ? {
+					llmUsageRetentionMonths: ps.expectedLlmUsageRetentionMonths,
+					llmUsageStartedAt: new Date(ps.expectedLlmUsageStartedAt as string),
+				} : undefined);
+			} catch (error) {
+				if (error instanceof MetaUpdateConflictError) {
+					throw new ApiError(meta.errors.conflictingLlmUsageRetention);
+				}
+				throw error;
+			}
 
 			const after = await this.metaService.fetch(true);
 
+			// 接続先 ID 用の非公開鍵や CAPTCHA のシークレットキーは監査ログにも残さない
+			const { serverOpenAIDestinationKey: _beforeKey, capSecretKey: _beforeCapSecretKey, ...beforeForLog } = before;
+			const { serverOpenAIDestinationKey: _afterKey, capSecretKey: _afterCapSecretKey, ...afterForLog } = after;
 			this.moderationLogService.log(me, 'updateServerSettings', {
-				before,
-				after,
+				before: beforeForLog,
+				after: afterForLog,
 			});
 
 			// 無効から有効に切り替えたら、03:30 を待たずにデータを取得する。失敗しても設定の更新は成功させる

@@ -6,7 +6,7 @@
 import { defineAsyncComponent } from 'vue';
 import type { AsyncComponentLoader } from 'vue';
 import type { RouteDef } from '@/lib/nirax.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmModerator, iAmSubModerator } from '@/i.js';
 import MkLoading from '@/pages/_loading_.vue';
 import MkError from '@/pages/_error_.vue';
 import PageTimeline from '@/pages/timeline.vue';
@@ -241,9 +241,12 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/about-misskey-tempura.vue')),
 	hash: 'initialTab',
 }, {
-	path: '/tempura-changelog',
+	path: '/tempura-diff',
 	component: page(() => import('@/pages/tempura-changelog.vue')),
-	hash: 'initialTab',
+}, {
+	// Legacy Compatibility
+	path: '/tempura-changelog',
+	redirect: '/tempura-diff',
 }, {
 	path: '/contact',
 	component: page(() => import('@/pages/contact.vue')),
@@ -293,6 +296,11 @@ export const ROUTE_DEF = [{
 		hasCw: 'hasCw',
 		hasReply: 'hasReply',
 		hasPoll: 'hasPoll',
+		searchOperator: 'searchOperator',
+		excludeWords: 'excludeWords',
+		rangeStartAt: 'rangeStartAt',
+		rangeEndAt: 'rangeEndAt',
+		advancedSyntax: 'advancedSyntax',
 	},
 }, {
 	// Legacy Compatibility
@@ -429,13 +437,13 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/admin/user/:userId',
-	component: iAmModerator ? page(() => import('@/pages/admin-user.vue')) : page(() => import('@/pages/not-found.vue')),
+	component: iAmSubModerator ? page(() => import('@/pages/admin-user.vue')) : page(() => import('@/pages/not-found.vue')),
 }, {
 	path: '/admin/file/:fileId',
 	component: iAmModerator ? page(() => import('@/pages/admin-file.vue')) : page(() => import('@/pages/not-found.vue')),
 }, {
 	path: '/admin',
-	component: iAmModerator ? page(() => import('@/pages/admin/index.vue')) : page(() => import('@/pages/not-found.vue')),
+	component: iAmSubModerator ? page(() => import('@/pages/admin/index.vue')) : page(() => import('@/pages/not-found.vue')),
 	children: [{
 		path: '/overview',
 		name: 'overview',
@@ -508,6 +516,10 @@ export const ROUTE_DEF = [{
 		path: '/llm-moderation',
 		name: 'llmModeration',
 		component: page(() => import('@/pages/admin/llm-moderation.vue')),
+	}, {
+		path: '/llm-usage',
+		name: 'llmUsage',
+		component: page(() => import('@/pages/admin/llm-usage.vue')),
 	}, {
 		path: '/modlog',
 		name: 'modlog',

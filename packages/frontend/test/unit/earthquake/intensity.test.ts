@@ -8,7 +8,6 @@ import { prefer } from '@/preferences.js';
 import {
 	getIntensityIndex,
 	getIntensityThreshold,
-	getSoundTypeForIntensity,
 	intensityExceedsThreshold,
 	shindoMap,
 } from '@/utility/tempura-script/earthquake/intensity.js';
@@ -20,7 +19,6 @@ function setPref(key: string, value: unknown): void {
 describe('earthquake/intensity', () => {
 	beforeEach(() => {
 		setPref('earthquakeWarningIntensity', '3');
-		setPref('earthquakeWarningSoundType', 'auto');
 	});
 
 	describe('shindoMap', () => {
@@ -39,6 +37,11 @@ describe('earthquake/intensity', () => {
 			expect(getIntensityIndex('5-')).toBe(4);
 			expect(getIntensityIndex('5+')).toBe(5);
 			expect(getIntensityIndex('7')).toBe(8);
+		});
+
+		it('日本語表記と震度 prefix を canonical 表記として比較できる', () => {
+			expect(getIntensityIndex('5弱')).toBe(4);
+			expect(getIntensityIndex('震度6強')).toBe(7);
 		});
 
 		it('未知の震度は -1 を返す', () => {
@@ -74,41 +77,6 @@ describe('earthquake/intensity', () => {
 
 		it('空文字は false', () => {
 			expect(intensityExceedsThreshold('')).toBe(false);
-		});
-	});
-
-	describe('getSoundTypeForIntensity', () => {
-		it('キャンセル報は EEW_CANCELED', () => {
-			expect(getSoundTypeForIntensity('7', true, true)).toBe('EEW_CANCELED');
-		});
-
-		it('eew モードは警報強度で EEW1 / EEW2 を選ぶ', () => {
-			setPref('earthquakeWarningSoundType', 'eew');
-			expect(getSoundTypeForIntensity('3', true, false)).toBe('EEW1');
-			expect(getSoundTypeForIntensity('5-', true, false)).toBe('EEW2');
-			expect(getSoundTypeForIntensity('5-', false, false)).toBe('EEW1');
-		});
-
-		it('info モードは震度ごとの情報音声を返す', () => {
-			setPref('earthquakeWarningSoundType', 'info');
-			expect(getSoundTypeForIntensity('1', false, false)).toBe('INFO_1');
-			expect(getSoundTypeForIntensity('4', false, false)).toBe('INFO_4');
-			expect(getSoundTypeForIntensity('5-', false, false)).toBe('INFO_5_MINUS');
-			expect(getSoundTypeForIntensity('7', false, false)).toBe('INFO_7');
-		});
-
-		it('自動選択モードは警報なら EEW1 / EEW2 を使う', () => {
-			expect(getSoundTypeForIntensity('3', true, false)).toBe('EEW1');
-			expect(getSoundTypeForIntensity('5+', true, false)).toBe('EEW2');
-		});
-
-		it('自動選択モードで警報でなければ情報音声を使う', () => {
-			expect(getSoundTypeForIntensity('2', false, false)).toBe('INFO_2');
-			expect(getSoundTypeForIntensity('6+', false, false)).toBe('INFO_6_PLUS');
-		});
-
-		it('未知の震度は SHINDO 系にフォールバックする', () => {
-			expect(getSoundTypeForIntensity('unknown', false, false)).toBe('SHINDO0');
 		});
 	});
 });

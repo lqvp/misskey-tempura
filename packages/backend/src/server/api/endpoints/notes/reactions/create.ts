@@ -42,6 +42,12 @@ export const meta = {
 			code: 'CANNOT_REACT_TO_RENOTE',
 			id: 'eaccdc08-ddef-43fe-908f-d108faad57f5',
 		},
+
+		tooManyReactions: {
+			message: 'You cannot add more reactions to that note.',
+			code: 'TOO_MANY_REACTIONS',
+			id: 'd56bc3e5-fe42-4af8-9574-3205ae89c023',
+		},
 	},
 } as const;
 
@@ -69,6 +75,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (err.id === '51c42bb4-931a-456b-bff7-e5a8a70dd298') throw new ApiError(meta.errors.alreadyReacted);
 				if (err.id === 'e70412a4-7197-4726-8e74-f3e0deb92aa7') throw new ApiError(meta.errors.youHaveBeenBlocked);
 				if (err.id === '12c35529-3c79-4327-b1cc-e2cf63a71925') throw new ApiError(meta.errors.cannotReactToRenote);
+				if (err.id === '861849e9-da09-4f9c-8d78-1ca4a979fba8') throw new ApiError(meta.errors.tooManyReactions);
 				throw err;
 			});
 			return;

@@ -10,6 +10,7 @@ import type { RoleAssignmentsRepository, RolesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { RoleService } from '@/core/RoleService.js';
+import { getCommunityRoleLeaveRejection } from '@/core/RoleAuthorizationPolicy.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 
 export const meta = {
@@ -63,10 +64,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.noSuchRole);
 			}
 
-			if (role.permissionGroup !== 'Community') {
-				throw new ApiError(meta.errors.accessDenied);
-			}
-
 			// キャラーがこのロールに実際にアサインされているかを確認する
 			// （これがないと、唯一のメンバーを持つロールに第三者がjoin→unassign→join済み扱いで
 			//  自動削除分岐に入り、他人のロールを削除できてしまう）
@@ -74,7 +71,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				roleId: role.id,
 				userId: me.id,
 			});
-			if (myAssign == null) {
+			if (myAssign == null || getCommunityRoleLeaveRejection(role, myAssign != null) != null) {
 				throw new ApiError(meta.errors.accessDenied);
 			}
 

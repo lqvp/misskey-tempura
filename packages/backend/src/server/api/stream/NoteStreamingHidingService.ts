@@ -43,15 +43,21 @@ export class NoteStreamingHidingService {
 	 */
 	@bindThis
 	public async filter(note: Packed<'Note'>, meId: MiUser['id'] | null): Promise<Packed<'Note'> | null> {
-		if (meId == null) {
-			const meta = await this.metaService.fetch();
+		const meta = meId == null ? await this.metaService.fetch() : null;
+		if (meta != null) {
 			if (meta.ugcVisibilityForVisitor === 'none') return null;
 			if (meta.ugcVisibilityForVisitor === 'local' && note.user.host != null) return null;
+			if (!meta.allowAnonymousLocalTimeline && note.user.host == null) return null;
 		}
 
+		const shouldHideAnonymousLocal = (packedNote: Packed<'Note'>) =>
+			meta != null && !meta.allowAnonymousLocalTimeline && packedNote.user.host == null;
+
 		const renoteChain = this.collectRenoteChain(note);
-		const shouldHide = await Promise.all(renoteChain.map(n => this.noteEntityService.shouldHideNote(n, meId)));
-		const shouldHideReply = await Promise.all(renoteChain.map(n => n.reply ? this.noteEntityService.shouldHideNote(n.reply, meId) : false));
+		const shouldHide = await Promise.all(renoteChain.map(async n =>
+			shouldHideAnonymousLocal(n) || await this.noteEntityService.shouldHideNote(n, meId)));
+		const shouldHideReply = await Promise.all(renoteChain.map(async n =>
+			n.reply ? shouldHideAnonymousLocal(n.reply) || await this.noteEntityService.shouldHideNote(n.reply, meId) : false));
 		// REST の notes/reactions は me なしでは [] を返すため、匿名配信では
 		// reactionAndUserPairCache（userId/reaction ペア）も隠す。
 		const stripReactionCache = meId == null;
@@ -67,8 +73,12 @@ export class NoteStreamingHidingService {
 			return stripped;
 		}
 
-		if (shouldHide.some(h => h) && renoteChain.some(n => isRenotePacked(n) && !isQuotePacked(n))) {
-			// 純粋リノートの場合は配信をスキップする
+		const shouldSuppressRenote = isRenotePacked(note) && !isQuotePacked(note) &&
+			(shouldHide[0] || shouldHide[1] === true);
+
+		if (shouldSuppressRenote) {
+			// 外側が純粋リノートで、リノート自身または直接の対象が隠れる場合は配信をスキップする。
+			// 引用の内側にあるリノートは、その部分だけを隠して外側の引用本文を配信する。
 			return null;
 		}
 

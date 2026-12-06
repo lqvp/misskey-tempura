@@ -12,6 +12,7 @@ import type { Config } from '@/config.js';
 import type { MiPartialLocalUser, MiLocalUser, MiPartialRemoteUser, MiRemoteUser, MiUser } from '@/models/User.js';
 import type { IMentionedRemoteUsers, MiNote } from '@/models/Note.js';
 import type { MiBlocking } from '@/models/Blocking.js';
+import type { MiFollowRequest } from '@/models/FollowRequest.js';
 import type { MiRelay } from '@/models/Relay.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import type { MiNoteReaction } from '@/models/NoteReaction.js';
@@ -281,6 +282,11 @@ export class ApRendererService {
 	}
 
 	@bindThis
+	public getLocalFollowRequestActivityId(request: Pick<MiFollowRequest, 'id' | 'requestId'>): string {
+		return request.requestId ?? `${this.config.url}/follows/${request.id}`;
+	}
+
+	@bindThis
 	public renderHashtag(tag: string): IApHashtag {
 		return {
 			type: 'Hashtag',
@@ -349,22 +355,24 @@ export class ApRendererService {
 		const reaction = noteReaction.reaction;
 
 		const custom = reaction.match(/^:([\w+-]+)(?:@([\w.-]+))?:$/);
-		const sendReaction = reaction;
+		// 本家はホスト付きリアクションをカスタム絵文字として解釈しないため、_misskey_reactionはホストなしにする。
+		// contentはホスト付きのままにし、tempuraでは受信時に同名ペアならそちらを優先する。
+		const misskeyReaction = custom?.[2] ? `:${custom[1]}:` : reaction;
 
 		const object: ILike = {
 			type: 'Like',
 			id: `${this.config.url}/likes/${noteReaction.id}`,
 			actor: `${this.config.url}/users/${noteReaction.userId}`,
 			object: note.uri ? note.uri : `${this.config.url}/notes/${noteReaction.noteId}`,
-			content: sendReaction,
-			_misskey_reaction: sendReaction,
+			content: reaction,
+			_misskey_reaction: misskeyReaction,
 		};
 
 		if (custom) {
 			const name = custom[1];
 			const host = custom[2] === '.' ? null : custom[2];
 			const emoji = host == null
-				? (await this.customEmojiService.localEmojisCache.fetch()).get(name)
+				? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
 				: await this.emojisRepository.findOneBy({
 					host: host,
 					name,
@@ -597,6 +605,7 @@ export class ApRendererService {
 		const person: any = {
 			type: isSystem ? 'Application' : user.isBot ? 'Service' : 'Person',
 			id,
+			published: this.idService.parse(user.id).date.toISOString(),
 			inbox: `${id}/inbox`,
 			outbox: `${id}/outbox`,
 			followers: `${id}/followers`,
