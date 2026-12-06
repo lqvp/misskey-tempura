@@ -37,7 +37,7 @@ export const IP_INTEL_SOURCES: readonly {
 	url: string;
 	fileName: string;
 	format: IpIntelSourceFormat;
-	/** sha256 の照合先 (sapics のみ) */
+	/** sha256 の照合先 (sapics のみ)。upstream の更新が非原子的なので、古い checksum の不一致は警告扱いにする */
 	checksumUrl?: string;
 }[] = [
 	{ name: 'country', url: `${SAPICS_BASE}/latest/user-country.mmdb`, fileName: 'user-country.mmdb', format: 'mmdb', checksumUrl: `${SAPICS_BASE}/checksum/user-country.mmdb.sha256` },
@@ -66,6 +66,12 @@ type LoadedSource = {
 	data: ParsedSource;
 	version: string;
 	updatedAt: Date;
+};
+
+type DownloadedSource = {
+	loaded: LoadedSource;
+	/** 現行データの再利用ではなく、今回の取得内容を実際に採用したか */
+	applied: boolean;
 };
 
 function sha256(buf: Buffer): string {
@@ -188,12 +194,17 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		try {
 			const normalized = normalizeIp(ip);
 			if (normalized != null) {
-				const country = this.getReader('country')?.get(normalized) as CountryRecord | null | undefined;
-				if (typeof country?.country_code === 'string') intel.country = country.country_code;
+				try {
+					const country = this.getReader('country')?.get(normalized) as CountryRecord | null | undefined;
+					if (typeof country?.country_code === 'string') intel.country = country.country_code;
 
-				const asn = this.getReader('asn')?.get(normalized) as AsnRecord | null | undefined;
-				if (typeof asn?.autonomous_system_number === 'number') intel.asn = asn.autonomous_system_number;
-				if (typeof asn?.autonomous_system_organization === 'string') intel.asnOrg = asn.autonomous_system_organization;
+					const asn = this.getReader('asn')?.get(normalized) as AsnRecord | null | undefined;
+					if (typeof asn?.autonomous_system_number === 'number') intel.asn = asn.autonomous_system_number;
+					if (typeof asn?.autonomous_system_organization === 'string') intel.asnOrg = asn.autonomous_system_organization;
+				} catch (err) {
+					// MMDB の一部レコードが壊れていても、CIDR リスト側の判定は残す
+					this.logger.warn(`mmdb lookup failed for ${ip}: ${err}`);
+				}
 
 				intel.tor = this.inRanges('tor', normalized);
 				intel.spamhausDrop = this.inRanges('spamhausDropV4', normalized)
@@ -237,8 +248,14 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 			const failed: IpIntelSourceName[] = [];
 			for (const source of IP_INTEL_SOURCES) {
 				try {
-					const loaded = await this.downloadAndApply(source);
-					await this.redisClient.hset(VERSIONS_KEY, source.name, `${loaded.version}|${loaded.updatedAt.toISOString()}`);
+					const { loaded, applied } = await this.downloadAndApply(source);
+					const record = `${loaded.version}|${loaded.updatedAt.toISOString()}`;
+					if (applied) {
+						await this.redisClient.hset(VERSIONS_KEY, source.name, record);
+					} else {
+						// 再利用版は既存の共有版を上書きしないが、未登録なら他ノードが同期できるよう登録する
+						await this.redisClient.hsetnx(VERSIONS_KEY, source.name, record);
+					}
 				} catch (err) {
 					failed.push(source.name);
 					this.logger.warn(`failed to update ${source.name}, keeping the current data: ${err}`);
@@ -370,24 +387,41 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		this.apply(source, buf, mtime);
 	}
 
-	private async download(url: string): Promise<Buffer> {
+	private async download(url: string): Promise<{ body: Buffer; lastModified: number | null }> {
 		const res = await this.httpRequestService.send(url, DOWNLOAD_OPTIONS);
-		return Buffer.from(await res.arrayBuffer());
+		const body = Buffer.from(await res.arrayBuffer());
+		const lastModifiedHeader = res.headers.get('last-modified');
+		const lastModified = lastModifiedHeader == null ? NaN : Date.parse(lastModifiedHeader);
+		return { body, lastModified: Number.isNaN(lastModified) ? null : lastModified };
 	}
 
-	private async downloadAndApply(source: typeof IP_INTEL_SOURCES[number]): Promise<LoadedSource> {
-		const buf = await this.download(source.url);
+	private async downloadAndApply(source: typeof IP_INTEL_SOURCES[number]): Promise<DownloadedSource> {
+		const data = await this.download(source.url);
 
 		if (source.checksumUrl) {
-			const expected = (await this.download(source.checksumUrl)).toString('utf-8').trim().split(/\s+/)[0].toLowerCase();
-			const actual = sha256(buf);
-			if (expected !== actual) throw new Error(`sha256 mismatch (expected ${expected}, got ${actual})`);
+			const checksum = await this.download(source.checksumUrl);
+			const expected = checksum.body.toString('utf-8').trim().split(/\s+/)[0].toLowerCase();
+			const actual = sha256(data.body);
+			if (expected !== actual) {
+				const checksumIsStale = data.lastModified != null && checksum.lastModified != null && checksum.lastModified < data.lastModified;
+				if (!checksumIsStale) throw new Error(`sha256 mismatch (expected ${expected}, got ${actual})`);
+
+				// sapics は data release と checksum release を別々に更新するため、上流更新直後は
+				// checksum だけが一世代古いことがある。健全な現行データは mismatch で上書きせず、
+				// 未取得のときだけ新しい MMDB を parse 検証のうえで採用する。
+				const current = this.sources.get(source.name);
+				if (current != null) {
+					this.logger.warn(`stale sha256 mismatch for ${source.name} (expected ${expected}, got ${actual}), keeping the current data`);
+					return { loaded: current, applied: false };
+				}
+				this.logger.warn(`stale sha256 mismatch for ${source.name} (expected ${expected}, got ${actual}), accepting the downloaded data`);
+			}
 		}
 
-		// 検証を通ったものだけを保存・反映する
-		const loaded = this.apply(source, buf, new Date());
-		await this.save(source.fileName, buf);
-		return loaded;
+		// parse 検証を通ったものだけを保存・反映する
+		const loaded = this.apply(source, data.body, new Date());
+		await this.save(source.fileName, data.body);
+		return { loaded, applied: true };
 	}
 
 	/** 一時ファイルに書いてから rename する。書けなければメモリにだけ持つ */
