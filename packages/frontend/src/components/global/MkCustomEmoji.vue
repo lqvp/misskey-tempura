@@ -73,6 +73,8 @@ const isLocal = computed(() => isLocalCustomEmojiName(customEmojiName.value, pro
 const emojiCodeToMute = computed(() => makeEmojiMuteKey(props));
 const isMuted = checkEmojiMuted(emojiCodeToMute);
 const shouldMute = computed(() => !props.ignoreMuted && isMuted.value);
+const isReference = computed(() => isRemoteEmojiReferenceName(customEmojiName.value));
+const canManageLocalEmoji = computed(() => isLocal.value && !isReference.value);
 
 const rawUrl = computed(() => {
 	if (props.url) {
@@ -81,7 +83,7 @@ const rawUrl = computed(() => {
 	if (isLocal.value) {
 		// リモート絵文字参照はローカル絵文字一覧には載らないため、/emoji/ ルートへ解決を委ねる
 		return customEmojisMap.get(customEmojiName.value)?.url
-			?? (isRemoteEmojiReferenceName(customEmojiName.value) ? getCustomEmojiImagePath(customEmojiName.value, null) : null);
+			?? (isReference.value ? getCustomEmojiImagePath(customEmojiName.value, null) : null);
 	}
 	return getCustomEmojiImagePath(customEmojiName.value, props.host);
 });
@@ -90,7 +92,7 @@ const url = computed(() => {
 	if (rawUrl.value == null) return undefined;
 
 	const proxied =
-		(isCustomEmojiImagePath(rawUrl.value) || (props.useOriginalSize && isLocal.value))
+		(isCustomEmojiImagePath(rawUrl.value) || (props.useOriginalSize && isLocal.value && !isReference.value))
 			? rawUrl.value
 			: getProxiedImageUrl(
 				rawUrl.value,
@@ -158,7 +160,7 @@ function onClick(ev: PointerEvent) {
 			});
 		}
 
-		if (isLocal.value) {
+		if (canManageLocalEmoji.value) {
 			menuItems.push({
 				type: 'divider',
 			}, {
@@ -204,7 +206,7 @@ function onClick(ev: PointerEvent) {
 			});
 		}
 
-		if (($i?.isModerator ?? $i?.isAdmin) && isLocal.value) {
+		if (($i?.isModerator ?? $i?.isAdmin) && canManageLocalEmoji.value) {
 			menuItems.push({
 				type: 'divider',
 			}, {

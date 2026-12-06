@@ -179,7 +179,8 @@ const props = withDefaults(defineProps<{
 	maxHeight?: number;
 	asDrawer?: boolean;
 	asWindow?: boolean;
-	asReactionPicker?: boolean; // 今は使われてないが将来的に使いそう
+	asReactionPicker?: boolean;
+	useRemoteEmojiReference?: boolean;
 	targetNote?: Misskey.entities.Note | null;
 }>(), {
 	showPinned: true,
@@ -282,6 +283,7 @@ watch(q, () => {
 	if (q.value === '') {
 		searchResultCustom.value = [];
 		searchResultUnicode.value = [];
+		searchResultRemote.value = [];
 		return;
 	}
 
@@ -406,11 +408,7 @@ watch(q, () => {
 	searchResultUnicode.value = Array.from(searchUnicode());
 
 	// tempura: リモート絵文字検索 (debounce 付き)
-	if (q.value === '') {
-		searchResultRemote.value = [];
-	} else {
-		scheduleRemoteSearch();
-	}
+	scheduleRemoteSearch();
 });
 
 // tempura: リモート絵文字検索。`name@host` 形式でホストを絞り込める。
@@ -467,10 +465,10 @@ async function chooseRemoteByName(name: string, host: string, ev?: PointerEvent)
 }
 
 function chosenRemote(emoji: { id: string; name: string; host: string; }, ev?: PointerEvent): void {
-	if (props.asReactionPicker) {
-		chosen(`:${emoji.name}@${emoji.host}:`, ev);
-	} else {
+	if (props.useRemoteEmojiReference && !props.asReactionPicker) {
 		chosen(`:re_${emoji.id}:`, ev);
+	} else {
+		chosen(`:${emoji.name}@${emoji.host}:`, ev);
 	}
 }
 
@@ -544,7 +542,7 @@ function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, 
 	const key = getKey(emoji);
 
 	// tempura: ノート本文用途で `:name@host:` が選択された場合はリモート絵文字参照に変換してから挿入する
-	if (!props.asReactionPicker && key.startsWith(':') && key.includes('@') && !key.includes('@.')) {
+	if (props.useRemoteEmojiReference && !props.asReactionPicker && key.startsWith(':') && key.includes('@') && !key.includes('@.')) {
 		const remoteMatch = key.match(/^:([\w+-]+)@([\w.-]+):$/);
 		if (remoteMatch != null) {
 			void chooseRemoteByName(remoteMatch[1], remoteMatch[2], ev);
