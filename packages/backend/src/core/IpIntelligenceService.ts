@@ -68,6 +68,12 @@ type LoadedSource = {
 	updatedAt: Date;
 };
 
+type DownloadedSource = {
+	loaded: LoadedSource;
+	/** 現行データの再利用ではなく、今回の取得内容を実際に採用したか */
+	applied: boolean;
+};
+
 function sha256(buf: Buffer): string {
 	return createHash('sha256').update(buf).digest('hex');
 }
@@ -242,8 +248,10 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 			const failed: IpIntelSourceName[] = [];
 			for (const source of IP_INTEL_SOURCES) {
 				try {
-					const loaded = await this.downloadAndApply(source);
-					await this.redisClient.hset(VERSIONS_KEY, source.name, `${loaded.version}|${loaded.updatedAt.toISOString()}`);
+					const { loaded, applied } = await this.downloadAndApply(source);
+					if (applied) {
+						await this.redisClient.hset(VERSIONS_KEY, source.name, `${loaded.version}|${loaded.updatedAt.toISOString()}`);
+					}
 				} catch (err) {
 					failed.push(source.name);
 					this.logger.warn(`failed to update ${source.name}, keeping the current data: ${err}`);
@@ -383,7 +391,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		return { body, lastModified: Number.isNaN(lastModified) ? null : lastModified };
 	}
 
-	private async downloadAndApply(source: typeof IP_INTEL_SOURCES[number]): Promise<LoadedSource> {
+	private async downloadAndApply(source: typeof IP_INTEL_SOURCES[number]): Promise<DownloadedSource> {
 		const data = await this.download(source.url);
 
 		if (source.checksumUrl) {
@@ -400,7 +408,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 				const current = this.sources.get(source.name);
 				if (current != null) {
 					this.logger.warn(`stale sha256 mismatch for ${source.name} (expected ${expected}, got ${actual}), keeping the current data`);
-					return current;
+					return { loaded: current, applied: false };
 				}
 				this.logger.warn(`stale sha256 mismatch for ${source.name} (expected ${expected}, got ${actual}), accepting the downloaded data`);
 			}
@@ -409,7 +417,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		// parse 検証を通ったものだけを保存・反映する
 		const loaded = this.apply(source, data.body, new Date());
 		await this.save(source.fileName, data.body);
-		return loaded;
+		return { loaded, applied: true };
 	}
 
 	/** 一時ファイルに書いてから rename する。書けなければメモリにだけ持つ */
