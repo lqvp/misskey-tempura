@@ -249,8 +249,12 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 			for (const source of IP_INTEL_SOURCES) {
 				try {
 					const { loaded, applied } = await this.downloadAndApply(source);
+					const record = `${loaded.version}|${loaded.updatedAt.toISOString()}`;
 					if (applied) {
-						await this.redisClient.hset(VERSIONS_KEY, source.name, `${loaded.version}|${loaded.updatedAt.toISOString()}`);
+						await this.redisClient.hset(VERSIONS_KEY, source.name, record);
+					} else {
+						// 再利用版は既存の共有版を上書きしないが、未登録なら他ノードが同期できるよう登録する
+						await this.redisClient.hsetnx(VERSIONS_KEY, source.name, record);
 					}
 				} catch (err) {
 					failed.push(source.name);

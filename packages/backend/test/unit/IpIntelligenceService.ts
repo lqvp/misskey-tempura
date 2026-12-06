@@ -315,7 +315,7 @@ describe('IpIntelligenceService', () => {
 			expect(versions.tor).toBeDefined();
 		});
 
-		test('keeps the current mmdb and shared version when the checksum is stale', async () => {
+		test('keeps the current mmdb, preserves a newer shared version, and registers a missing version', async () => {
 			svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB, asn: MINIMAL_EMPTY_MMDB });
 			const warn = vi.spyOn((svc as any).logger, 'warn');
 			const defaultImplementation = http.send.getMockImplementation()!;
@@ -333,8 +333,9 @@ describe('IpIntelligenceService', () => {
 			await expect(svc.updateAll()).resolves.toBeUndefined();
 
 			const versions = await redis.hgetall(VERSIONS_KEY);
+			const currentSha = createHash('sha256').update(MINIMAL_EMPTY_MMDB).digest('hex');
 			expect(versions.country.split('|')[0]).toBe(newerSha);
-			expect(versions.asn).toBeUndefined();
+			expect(versions.asn.split('|')[0]).toBe(currentSha);
 			expect(warn).toHaveBeenCalledWith(expect.stringContaining('keeping the current data'));
 		});
 
