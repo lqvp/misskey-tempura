@@ -14,7 +14,7 @@ import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import { MemoryKVCache, RedisSingleCache } from '@/misc/cache.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
-import { parseRemoteEmojiReferenceId } from '@/misc/remote-emoji-reference.js';
+import { isRemoteEmojiReferenceName, parseRemoteEmojiReferenceId } from '@/misc/remote-emoji-reference.js';
 import type { EmojisRepository, MiRole, MiUser } from '@/models/_.js';
 import type { MiEmoji } from '@/models/Emoji.js';
 import type { Serialized } from '@/types.js';
@@ -533,11 +533,23 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	@bindThis
 	public async populateEmojis(emojiNames: string[], noteUserHost: string | null): Promise<Record<string, string>> {
 		const emojis = await Promise.all(emojiNames.map(x => this.populateEmoji(x, noteUserHost)));
+		const referenceTargets = await Promise.all(emojiNames.map(async x => {
+			const { name, host } = this.parseEmojiStr(x, noteUserHost);
+			if (name == null || host != null || noteUserHost != null || !isRemoteEmojiReferenceName(name)) return null;
+			if ((await this.localEmojisCache.fetch()).has(name)) return null;
+			return await this.resolveRemoteEmojiReference(name);
+		}));
 		const res = {} as Record<string, string>;
 		for (let i = 0; i < emojiNames.length; i++) {
 			const resolvedEmoji = emojis[i];
 			if (resolvedEmoji != null) {
 				res[emojiNames[i]] = resolvedEmoji;
+
+				const referenceTarget = referenceTargets[i];
+				// 参照表示を正規の `:name@host:` として扱えるよう、同じURLを canonical key にも載せる
+				if (referenceTarget?.host != null) {
+					res[`${referenceTarget.name}@${referenceTarget.host}`] = resolvedEmoji;
+				}
 			}
 		}
 		return res;

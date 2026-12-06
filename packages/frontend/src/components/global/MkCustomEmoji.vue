@@ -75,6 +75,7 @@ const isMuted = checkEmojiMuted(emojiCodeToMute);
 const shouldMute = computed(() => !props.ignoreMuted && isMuted.value);
 const isReference = computed(() => isRemoteEmojiReferenceName(customEmojiName.value));
 const canManageLocalEmoji = computed(() => isLocal.value && !isReference.value);
+const customEmojiKey = computed(() => `:${customEmojiName.value}${props.host != null && !customEmojiName.value.includes('@') ? `@${props.host}` : ''}:`);
 
 const rawUrl = computed(() => {
 	if (props.url) {
@@ -128,7 +129,7 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.copy,
 				icon: 'ti ti-copy',
 				action: () => {
-					copyToClipboard(`:${props.name}:`);
+					copyToClipboard(customEmojiKey.value);
 				},
 			});
 		}
@@ -138,13 +139,13 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.doReaction,
 				icon: 'ti ti-plus',
 				action: () => {
-					react(`:${props.name}:`);
+					react(customEmojiKey.value);
 				},
 			});
 		}
 
 		const reactionEmojiPalette = prefer.s.emojiPaletteForReaction == null ? prefer.s.emojiPalettes[0] : prefer.s.emojiPalettes.find(palette => palette.id === prefer.s.emojiPaletteForReaction);
-		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(`:${props.name}:`)) {
+		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(customEmojiKey.value)) {
 			menuItems.push({
 				text: i18n.ts.addToEmojiPicker,
 				icon: 'ti ti-plus',
@@ -153,7 +154,7 @@ function onClick(ev: PointerEvent) {
 						if (palette.id !== reactionEmojiPalette.id) return palette;
 						return {
 							...palette,
-							emojis: [...palette.emojis, `:${props.name}:`],
+							emojis: [...palette.emojis, customEmojiKey.value],
 						};
 					}));
 				},
@@ -201,7 +202,7 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.addToEmojiPalette,
 				icon: 'ti ti-palette',
 				action: () => {
-					addToEmojiPalette(`:${props.name}:`);
+					addToEmojiPalette(customEmojiKey.value);
 				},
 			});
 		}

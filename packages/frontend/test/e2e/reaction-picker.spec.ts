@@ -19,13 +19,13 @@ const TEST_REMOTE_EMOJI = {
 	id: 'pickerremote001',
 	name: 'pickerremote',
 	host: 'remote.example',
-	url: 'https://remote.example/pickerremote.png',
+	url: 'http://localhost:61812/client-assets/dummy.png',
 };
 
 const TEST_LOCAL_EMOJI = {
 	id: 'pickerlocal001',
 	name: 'pickerlocal',
-	url: 'https://remote.example/pickerlocal.png',
+	url: 'http://localhost:61812/client-assets/dummy.png',
 };
 
 async function insertEmojiFixtures(): Promise<void> {
@@ -61,11 +61,14 @@ async function insertEmojiFixtures(): Promise<void> {
 }
 
 test.describe('reaction picker remote emoji search', () => {
+	let aliceToken: string;
+
 	test.beforeEach(async () => {
 		await resetState();
 		await insertEmojiFixtures();
 		await registerUser('admin', 'pass', true);
 		const alice = await registerUser('alice', 'alice1234');
+		aliceToken = alice.token;
 		await api(BASE_URL, 'notes/create', {
 			i: alice.token,
 			text: 'reaction picker remote emoji target',
@@ -100,6 +103,46 @@ test.describe('reaction picker remote emoji search', () => {
 		await remoteRow.click();
 		await reactionResponse;
 
-		await expect(page.locator(`img[alt=":${TEST_REMOTE_EMOJI.name}@${TEST_REMOTE_EMOJI.host}:"]`).first()).toBeVisible();
+		await expect(page.getByRole('button', { name: `:${TEST_REMOTE_EMOJI.name}@${TEST_REMOTE_EMOJI.host}: 1` })).toBeVisible();
+	});
+
+	test('inserts a remote emoji reference from the note composer picker', async ({ page }) => {
+		await signIn(page, 'alice', 'alice1234');
+		await closeUserSetupDialog(page);
+
+		const understoodButton = page.getByRole('button', { name: 'わかった', exact: true }).last();
+		if (await understoodButton.isVisible()) {
+			await understoodButton.click();
+		}
+		await page.getByTestId('open-post-form').click();
+
+		const textArea = page.getByTestId('post-form-text');
+		await expect(textArea).toBeVisible();
+		await textArea.click();
+		await page.locator('button:has(i.ti-mood-happy)').first().click();
+
+		const searchInput = page.locator('.omfetrab input.search');
+		await expect(searchInput).toBeVisible();
+		await searchInput.click();
+
+		const searchResponse = waitApiResponse(page, '/api/remote-emojis/search');
+		await searchInput.fill(TEST_REMOTE_EMOJI.name);
+		await searchResponse;
+
+		const remoteRow = page.locator(`button.remoteRow[title=":${TEST_REMOTE_EMOJI.name}@${TEST_REMOTE_EMOJI.host}:"]`);
+		await expect(remoteRow).toBeVisible();
+		await remoteRow.click();
+
+		await expect(textArea).toHaveValue(`:re_${TEST_REMOTE_EMOJI.id}:`);
+
+		const created = await api(BASE_URL, 'notes/create', {
+			i: aliceToken,
+			text: `:re_${TEST_REMOTE_EMOJI.id}:`,
+		}) as { createdNote: { id: string } };
+		await page.goto(`${BASE_URL}/notes/${created.createdNote.id}`);
+
+		const renderedEmoji = page.locator(`img[alt=":${TEST_REMOTE_EMOJI.name}@${TEST_REMOTE_EMOJI.host}:"]`)
+			.or(page.getByText(`:${TEST_REMOTE_EMOJI.name}:`, { exact: true }));
+		await expect(renderedEmoji.first()).toBeVisible();
 	});
 });
