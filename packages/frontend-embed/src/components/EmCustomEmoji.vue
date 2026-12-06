@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, inject, ref } from 'vue';
-import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath } from '@@/js/emoji-name.js';
+import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath, isRemoteEmojiReferenceName } from '@@/js/emoji-name.js';
 import { customEmojisMap } from '@/custom-emojis.js';
 
 import { DI } from '@/di.js';
@@ -44,6 +44,7 @@ const props = defineProps<{
 
 const customEmojiName = computed(() => normalizeCustomEmojiName(props.name));
 const isLocal = computed(() => isLocalCustomEmojiName(customEmojiName.value, props.host));
+const isReference = computed(() => isRemoteEmojiReferenceName(customEmojiName.value));
 
 const rawUrl = computed(() => {
 	if (props.url) {
@@ -59,7 +60,7 @@ const url = computed(() => {
 	if (rawUrl.value == null) return undefined;
 
 	const proxied =
-		(isCustomEmojiImagePath(rawUrl.value) || (props.useOriginalSize && isLocal.value))
+		(isCustomEmojiImagePath(rawUrl.value) || (props.useOriginalSize && isLocal.value && !isReference.value))
 			? rawUrl.value
 			: mediaProxy.getProxiedImageUrl(
 				rawUrl.value,
