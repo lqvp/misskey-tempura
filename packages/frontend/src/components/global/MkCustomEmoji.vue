@@ -79,7 +79,7 @@ const referenceTarget = computed(() => {
 });
 const canManageLocalEmoji = computed(() => isLocal.value && !isReference.value);
 const insertionEmojiKey = computed(() => `:${customEmojiName.value}${props.host != null && !customEmojiName.value.includes('@') ? `@${props.host}` : ''}:`);
-const reactionEmojiKey = computed(() => referenceTarget.value != null ? `:${referenceTarget.value.name}@${referenceTarget.value.host}:` : insertionEmojiKey.value);
+const canonicalEmojiKey = computed(() => referenceTarget.value != null ? `:${referenceTarget.value.name}@${referenceTarget.value.host}:` : insertionEmojiKey.value);
 const displayEmojiName = computed(() => referenceTarget.value?.name ?? customEmojiName.value);
 const emojiCodeToMute = computed(() => referenceTarget.value != null
 	? `:${referenceTarget.value.name}@${referenceTarget.value.host}:`
@@ -149,13 +149,13 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.doReaction,
 				icon: 'ti ti-plus',
 				action: () => {
-					react(reactionEmojiKey.value);
+					react(canonicalEmojiKey.value);
 				},
 			});
 		}
 
 		const reactionEmojiPalette = prefer.s.emojiPaletteForReaction == null ? prefer.s.emojiPalettes[0] : prefer.s.emojiPalettes.find(palette => palette.id === prefer.s.emojiPaletteForReaction);
-		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(insertionEmojiKey.value)) {
+		if (reactionEmojiPalette != null && !reactionEmojiPalette.emojis.includes(canonicalEmojiKey.value)) {
 			menuItems.push({
 				text: i18n.ts.addToEmojiPicker,
 				icon: 'ti ti-plus',
@@ -164,7 +164,7 @@ function onClick(ev: PointerEvent) {
 						if (palette.id !== reactionEmojiPalette.id) return palette;
 						return {
 							...palette,
-							emojis: [...palette.emojis, insertionEmojiKey.value],
+							emojis: [...palette.emojis, canonicalEmojiKey.value],
 						};
 					}));
 				},
@@ -212,7 +212,7 @@ function onClick(ev: PointerEvent) {
 				text: i18n.ts.addToEmojiPalette,
 				icon: 'ti ti-palette',
 				action: () => {
-					addToEmojiPalette(insertionEmojiKey.value);
+					addToEmojiPalette(canonicalEmojiKey.value);
 				},
 			});
 		}
