@@ -152,7 +152,7 @@ export class ReactionService {
 						// 配送元が受信側サーバーの絵文字を明示して再利用した場合は、
 						// actor側cacheへフォールバックする前にローカル絵文字として集約する。
 						// ただしノート本文用の参照ショートコードは後段で元絵文字へ解決する。
-						hostsToSearch = isRemoteEmojiReferenceName(name) ? [null] : [null, noteHost, reacterHost];
+						hostsToSearch = isRemoteEmojiReferenceName(name) ? [null] : [null, reacterHost, noteHost];
 					} else if (resolvedDeclaratedHost !== undefined) {
 						// 第三者ホストの絵文字でも、配送に添付されたtagはactor側ホストの
 						// cacheとして登録されるため、宣言ホストで見つからなければactor側も見る。
@@ -164,36 +164,44 @@ export class ReactionService {
 
 				const hosts = [...new Set(hostsToSearch.filter((x): x is string | null => x !== undefined))];
 
+				// ノート本文用のリモート絵文字参照でリアクションされた場合は、
+				// 参照先の通常のリモート絵文字リアクション (`:name@host:`) に正規化する。
+				// 自ホスト明示 (`:re_x@.:` / `:re_id@selfhost:`) でも参照として扱う。
+				const shouldResolveReference = resolvedDeclaratedHost === null || (!reacterHost && resolvedDeclaratedHost === undefined);
+				let referenceResolutionAttempted = false;
+				const resolveReference = async () => {
+					if (!shouldResolveReference || referenceResolutionAttempted) return;
+					referenceResolutionAttempted = true;
+
+					const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+					if (referencedEmoji != null) {
+						emoji = referencedEmoji;
+						name = referencedEmoji.name;
+					}
+				};
+
 				for (const host of hosts) {
+					if (emoji == null && host !== null) await resolveReference();
+					if (emoji) break;
+
 					emoji = host == null
 						? (await this.customEmojiService.localEmojisCache.fetch()).get(name) ?? await this.customEmojiService.getEmojiByName(name)
 						: await this.emojisRepository.findOneBy({
 							host: host,
 							name,
 						});
-
-					if (emoji) break;
 				}
 
-				// ノート本文用のリモート絵文字参照でリアクションされた場合は、
-				// 参照先の通常のリモート絵文字リアクション (`:name@host:`) に正規化する。
-				// 自ホスト明示 (`:re_x@.:` / `:re_id@selfhost:`) でも参照として扱う。
-				const shouldResolveReference = resolvedDeclaratedHost === null || (!reacterHost && resolvedDeclaratedHost === undefined);
-				if (emoji == null && shouldResolveReference) {
-					const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
-					if (referencedEmoji != null) {
-						emoji = referencedEmoji;
-						name = referencedEmoji.name;
-					}
-				}
+				if (emoji == null) await resolveReference();
 
-				if (emoji) {
+				const resolvedEmoji = emoji;
+				if (resolvedEmoji) {
 					const canUseLocalOnlyEmoji = note.userHost === reacterHost && (note.renoteUserHost == null || note.renoteUserHost === reacterHost);
 
-					if ((!emoji.localOnly || canUseLocalOnlyEmoji) && (emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => emoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
-						reaction = emoji.host ? `:${name}@${emoji.host}:` : `:${name}:`;
+					if ((!resolvedEmoji.localOnly || canUseLocalOnlyEmoji) && (resolvedEmoji.roleIdsThatCanBeUsedThisEmojiAsReaction.length === 0 || (await this.roleService.getUserRoles(user.id)).some(r => resolvedEmoji.roleIdsThatCanBeUsedThisEmojiAsReaction.includes(r.id)))) {
+						reaction = resolvedEmoji.host ? `:${name}@${resolvedEmoji.host}:` : `:${name}:`;
 
-						if ((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && emoji.isSensitive) {
+						if ((note.reactionAcceptance === 'nonSensitiveOnly' || note.reactionAcceptance === 'nonSensitiveOnlyForLocalLikeOnlyForRemote') && resolvedEmoji.isSensitive) {
 							reaction = FALLBACK;
 						}
 

@@ -65,6 +65,7 @@ export type FetchEmojisSortKeys = typeof fetchEmojisSortKeys[number];
 @Injectable()
 export class CustomEmojiService implements OnApplicationShutdown {
 	private emojisCache: MemoryKVCache<MiEmoji | null>;
+	private remoteEmojiReferenceCache: MemoryKVCache<MiEmoji | null>;
 	public localEmojisCache: RedisSingleCache<Map<string, MiEmoji>>;
 	private readonly logger: Logger;
 
@@ -84,6 +85,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		this.logger = loggerService.getLogger('customEmojiService');
 
 		this.emojisCache = new MemoryKVCache<MiEmoji | null>(1000 * 60 * 60 * 12); // 12h
+		this.remoteEmojiReferenceCache = new MemoryKVCache<MiEmoji | null>(1000 * 60 * 60 * 12, 1000); // 12h, 1000件
 
 		this.localEmojisCache = new RedisSingleCache<Map<string, MiEmoji>>(this.redisClient, 'localEmojis', {
 			lifetime: 1000 * 60 * 30, // 30m
@@ -484,7 +486,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		const emojiId = parseRemoteEmojiReferenceId(name);
 		if (emojiId == null) return null;
 
-		return await this.emojisCache.fetch(`reference ${emojiId}`, async () => (await this.emojisRepository.findOneBy({
+		return await this.remoteEmojiReferenceCache.fetch(`reference ${emojiId}`, async () => (await this.emojisRepository.findOneBy({
 			id: emojiId,
 			host: Not(IsNull()),
 		})) ?? null);
@@ -737,6 +739,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	@bindThis
 	public dispose(): void {
 		this.emojisCache.dispose();
+		this.remoteEmojiReferenceCache.dispose();
 	}
 
 	@bindThis

@@ -115,6 +115,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
+			if (this.serverSettings.mediaSilencedHosts.length > 0) {
+				queryBuilder.andWhere('LOWER(emoji.host) NOT IN (:...mediaSilencedHosts)', {
+					mediaSilencedHosts: this.serverSettings.mediaSilencedHosts,
+				});
+			}
+
 			let emojis = await queryBuilder.getMany();
 
 			// メディアサイレンスされたホストは除外
