@@ -25,6 +25,8 @@ const baseConfig = loadConfig();
 const VERSIONS_KEY = 'loginRisk:ipdata:versions';
 
 const EMPTY_INTEL = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false };
+// node_count=0 の最小MMDB。形式検証だけ必要なテストで使う
+const MINIMAL_EMPTY_MMDB = Buffer.from('AAAAAAAAAAAAAAAAAAAAAKvN701heE1pbmQuY29t6VtiaW5hcnlfZm9ybWF0X21ham9yX3ZlcnNpb26hAltiaW5hcnlfZm9ybWF0X21pbm9yX3ZlcnNpb26gS2J1aWxkX2Vwb2NowE1kYXRhYmFzZV90eXBlRHRlc3RLZGVzY3JpcHRpb27gSmlwX3ZlcnNpb26hBElsYW5ndWFnZXMABEpub2RlX2NvdW50wEtyZWNvcmRfc2l6ZaEY', 'base64');
 
 async function createService(loginRisk: Partial<Config['loginRisk']>) {
 	const app = await Test.createTestingModule({
@@ -210,9 +212,15 @@ describe('IpIntelligenceService', () => {
 		let redis: Redis.Redis;
 		let dataDir: string;
 
-		const bodies: Record<string, string> = {
+		const bodies: Record<string, string | Buffer> = {
+			'https://github.com/sapics/ip-location-db/releases/download/latest/user-country.mmdb': MINIMAL_EMPTY_MMDB,
+			'https://github.com/sapics/ip-location-db/releases/download/latest/origin-asn.mmdb': MINIMAL_EMPTY_MMDB,
 			'https://check.torproject.org/torbulkexitlist': '171.25.193.25\n',
+			'https://www.spamhaus.org/drop/drop_v4.json': '{"cidr":"1.10.16.0/20"}\n',
+			'https://www.spamhaus.org/drop/drop_v6.json': '{"cidr":"2001:db8::/32"}\n',
+			'https://www.spamhaus.org/drop/asndrop.json': '{"asn":64500}\n',
 			'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt': '198.51.100.0/24\n',
+			'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt': '192.0.2.0/24\n',
 		};
 
 		beforeAll(async () => {
@@ -234,7 +242,8 @@ describe('IpIntelligenceService', () => {
 				}
 				const body = bodies[url];
 				if (body == null) throw new Error('404');
-				return { arrayBuffer: async () => new TextEncoder().encode(body).buffer } as any;
+				if (typeof body === 'string') return { arrayBuffer: async () => new TextEncoder().encode(body).buffer } as any;
+				return { arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) } as any;
 			});
 		});
 
@@ -243,8 +252,13 @@ describe('IpIntelligenceService', () => {
 			await app.close();
 		});
 
-		test('downloads, saves, records versions and notifies', async () => {
-			await expect(svc.updateAll()).rejects.toThrow();
+		test('downloads, saves, records versions and notifies even when the checksum is stale', async () => {
+			// checksum は常に不一致を返すが、MMDB の形式自体は正しいので取り込まれる
+			const warn = vi.spyOn((svc as any).logger, 'warn');
+			await expect(svc.updateAll()).resolves.toBeUndefined();
+
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('sha256 mismatch for country'));
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('sha256 mismatch for asn'));
 
 			expect(fs.readFileSync(join(dataDir, 'torbulkexitlist'), 'utf-8')).toBe('171.25.193.25\n');
 			expect(fs.readFileSync(join(dataDir, 'x4bnet-datacenter-ipv4.txt'), 'utf-8').length).toBeGreaterThan(0);
@@ -253,11 +267,13 @@ describe('IpIntelligenceService', () => {
 
 			const versions = await redis.hgetall(VERSIONS_KEY);
 			const torSha = createHash('sha256').update('171.25.193.25\n').digest('hex');
+			const mmdbSha = createHash('sha256').update(MINIMAL_EMPTY_MMDB).digest('hex');
 			expect(versions.tor.split('|')[0]).toBe(torSha);
-			// 検証に失敗した mmdb と取得できなかったソースは記録しない
-			expect(versions.country).toBeUndefined();
-			expect(versions.spamhausDropV4).toBeUndefined();
-			expect(fs.existsSync(join(dataDir, 'user-country.mmdb'))).toBe(false);
+			expect(versions.country.split('|')[0]).toBe(mmdbSha);
+			expect(versions.asn.split('|')[0]).toBe(mmdbSha);
+			expect(versions.spamhausDropV4).toBeDefined();
+			expect(fs.existsSync(join(dataDir, 'user-country.mmdb'))).toBe(true);
+			expect(svc.getStatus().find(s => s.name === 'country')!.loaded).toBe(true);
 
 			expect(events.publishInternalEvent).toHaveBeenCalledWith('ipIntelligenceUpdated', {});
 		});
@@ -270,7 +286,7 @@ describe('IpIntelligenceService', () => {
 			http2.send.mockImplementation(http.send.getMockImplementation()!);
 			try {
 				const svc2 = app2.get(IpIntelligenceService);
-				await expect(svc2.updateAll()).rejects.toThrow();
+				await expect(svc2.updateAll()).resolves.toBeUndefined();
 				expect(svc2.lookup('171.25.193.25', {}).tor).toBe(true);
 			} finally {
 				await app2.close();
@@ -292,7 +308,7 @@ describe('IpIntelligenceService', () => {
 			const brokenDir = join(tmpDir, 'broken');
 			fs.mkdirSync(brokenDir, { recursive: true });
 			fs.writeFileSync(join(brokenDir, 'torbulkexitlist'), 'garbage\n');
-			const good = bodies['https://check.torproject.org/torbulkexitlist'];
+			const good = bodies['https://check.torproject.org/torbulkexitlist'] as string;
 			await redis.hset(VERSIONS_KEY, 'tor', `${createHash('sha256').update(good).digest('hex')}|${new Date().toISOString()}`);
 
 			const app3 = await createService({ dataDir: brokenDir, autoUpdate: true });

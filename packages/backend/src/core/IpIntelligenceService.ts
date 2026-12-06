@@ -37,7 +37,7 @@ export const IP_INTEL_SOURCES: readonly {
 	url: string;
 	fileName: string;
 	format: IpIntelSourceFormat;
-	/** sha256 の照合先 (sapics のみ) */
+	/** sha256 の照合先 (sapics のみ)。upstream の更新が非原子的なので不一致は警告扱いにする */
 	checksumUrl?: string;
 }[] = [
 	{ name: 'country', url: `${SAPICS_BASE}/latest/user-country.mmdb`, fileName: 'user-country.mmdb', format: 'mmdb', checksumUrl: `${SAPICS_BASE}/checksum/user-country.mmdb.sha256` },
@@ -381,10 +381,14 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		if (source.checksumUrl) {
 			const expected = (await this.download(source.checksumUrl)).toString('utf-8').trim().split(/\s+/)[0].toLowerCase();
 			const actual = sha256(buf);
-			if (expected !== actual) throw new Error(`sha256 mismatch (expected ${expected}, got ${actual})`);
+			if (expected !== actual) {
+				// sapics は data release と checksum release を別々に更新するため、上流更新直後は
+				// checksum だけが一世代古いことがある。MMDB 自体は parse 検証するので取り込む。
+				this.logger.warn(`sha256 mismatch for ${source.name} (expected ${expected}, got ${actual}), accepting the downloaded data`);
+			}
 		}
 
-		// 検証を通ったものだけを保存・反映する
+		// parse 検証を通ったものだけを保存・反映する
 		const loaded = this.apply(source, buf, new Date());
 		await this.save(source.fileName, buf);
 		return loaded;
