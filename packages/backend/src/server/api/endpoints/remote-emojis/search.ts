@@ -98,7 +98,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.andWhere('(emoji.name ILIKE :query OR :exact = ANY(emoji.aliases))', {
 					query: `%${sqlLikeEscape(ps.query)}%`,
 					exact: ps.query,
+					exactName: sqlLikeEscape(ps.query),
+					prefixName: `${sqlLikeEscape(ps.query)}%`,
 				})
+				.addOrderBy('CASE WHEN emoji.name ILIKE :exactName THEN 0 WHEN emoji.name ILIKE :prefixName THEN 1 ELSE 2 END', 'ASC')
+				.addOrderBy('emoji.name', 'ASC')
+				.addOrderBy('emoji.host', 'ASC')
 				.take(100);
 
 			if (host != null) {
