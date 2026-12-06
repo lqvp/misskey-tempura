@@ -38,9 +38,9 @@ function createRendererService(emoji: MiEmoji | null, localEmoji: MiEmoji | null
 
 describe('ApRendererService', () => {
 	describe('renderLike', () => {
-		test('リモートカスタム絵文字はcontentにホスト付き、_misskey_reactionに本家互換のホストなしを入れる', async () => {
+		test('リモートカスタム絵文字は送信側参照ショートコードに包んで配送する', async () => {
 			const emoji = {
-				id: 'emoji-id',
+				id: 'reftest0001',
 				name: 'remote_emoji',
 				host: 'b.test',
 				uri: 'https://b.test/emojis/remote_emoji',
@@ -64,11 +64,12 @@ describe('ApRendererService', () => {
 				reaction: ':remote_emoji@b.test:',
 			} as never, { uri: 'https://b.test/notes/note-id' });
 
-			assert.strictEqual(like.content, ':remote_emoji@b.test:');
-			assert.strictEqual(like._misskey_reaction, ':remote_emoji:');
+			assert.strictEqual(like.content, ':re_reftest0001:');
+			assert.strictEqual(like._misskey_reaction, ':re_reftest0001:');
 			assert.strictEqual(Array.isArray(like.tag), true);
 			if (Array.isArray(like.tag)) {
-				assert.strictEqual(like.tag[0]?.name, ':remote_emoji:');
+				assert.strictEqual(like.tag[0]?.name, ':re_reftest0001:');
+				assert.strictEqual(like.tag[0]?.id, 'https://a.test/emojis/re_reftest0001');
 			}
 		});
 

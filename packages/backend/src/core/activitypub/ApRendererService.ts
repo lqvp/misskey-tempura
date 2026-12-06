@@ -362,7 +362,19 @@ export class ApRendererService {
 					name,
 				});
 
-			if (emoji && !emoji.localOnly) object.tag = [this.renderEmoji(emoji)];
+			if (emoji && !emoji.localOnly) {
+				if (emoji.host != null) {
+					// 第三者ホストの絵文字をそのまま `name@host` で配信しても、受信側は
+					// actor ホストの絵文字としてしか cache できず解決に失敗する。
+					// そのためAP上は送信側が解決できる参照ショートコードに包み直す。
+					const referenceName = getRemoteEmojiReferenceName(emoji.id);
+					object.content = `:${referenceName}:`;
+					object._misskey_reaction = object.content;
+					object.tag = [this.renderRemoteEmojiReference(emoji)];
+				} else {
+					object.tag = [this.renderEmoji(emoji)];
+				}
+			}
 		}
 
 		return object;

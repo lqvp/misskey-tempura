@@ -169,7 +169,9 @@ export class ReactionService {
 
 				// ノート本文用のリモート絵文字参照でリアクションされた場合は、
 				// 参照先の通常のリモート絵文字リアクション (`:name@host:`) に正規化する。
-				if (emoji == null && !reacterHost && resolvedDeclaratedHost === undefined) {
+				// 自ホスト明示 (`:re_x@.:` / `:re_id@selfhost:`) でも参照として扱う。
+				const shouldResolveReference = resolvedDeclaratedHost === null || (!reacterHost && resolvedDeclaratedHost === undefined);
+				if (emoji == null && shouldResolveReference) {
 					const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
 					if (referencedEmoji != null) {
 						emoji = referencedEmoji;
