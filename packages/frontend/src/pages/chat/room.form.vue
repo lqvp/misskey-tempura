@@ -362,6 +362,7 @@ async function insertEmoji(ev: MouseEvent) {
 			textareaReadOnly.value = false;
 			nextTick(() => focus());
 		},
+		{ useRemoteEmojiReference: true },
 	);
 }
 

@@ -1410,7 +1410,7 @@ async function insertEmoji(ev: PointerEvent) {
 				}
 			});
 		},
-		true,
+		{ useRemoteEmojiReference: true },
 	);
 }
 
