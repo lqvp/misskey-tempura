@@ -818,11 +818,11 @@ describe('CustomEmojiService', () => {
 	});
 
 	describe('resolveRemoteEmojiReference', () => {
-		async function insertEmoji(id: string, host: string | null): Promise<void> {
+		async function insertEmoji(id: string, host: string | null, name = 'remote_emoji'): Promise<void> {
 			await emojisRepository.insert({
 				id,
 				updatedAt: new Date(),
-				name: 'remote_emoji',
+				name,
 				host,
 				category: null,
 				originalUrl: 'https://example.com/remote_emoji.png',
@@ -873,6 +873,18 @@ describe('CustomEmojiService', () => {
 			const fresh = await service.resolveRemoteEmojiReferenceFresh(`re_${id}`);
 			expect(fresh?.isSensitive).toBe(true);
 			expect(fresh?.roleIdsThatCanBeUsedThisEmojiAsReaction).toEqual(['role001']);
+		});
+
+		test('populateEmojis resolves dotted and plus-containing remote emoji names', async () => {
+			const dottedId = idService.gen();
+			const plusId = idService.gen();
+			await insertEmoji(dottedId, 'example.com', 'foo.bar');
+			await insertEmoji(plusId, 'example.com', 'foo+bar');
+
+			const actual = await service.populateEmojis(['foo.bar@example.com', 'foo+bar@example.com'], null);
+
+			expect(actual['foo.bar@example.com']).toBe('https://example.com/remote_emoji.png');
+			expect(actual['foo+bar@example.com']).toBe('https://example.com/remote_emoji.png');
 		});
 
 		test('populateEmojis exposes remote emoji reference target metadata', async () => {

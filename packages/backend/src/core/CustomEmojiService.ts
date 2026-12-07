@@ -24,7 +24,7 @@ import type { EnsureSystemDriveFileResult } from '@/core/SystemDriveFileService.
 import Logger from '@/logger.js';
 import { LoggerService } from './LoggerService.js';
 
-const parseEmojiStrRegexp = /^([-\w]+)(?:@([\w.-]+))?$/;
+const parseEmojiStrRegexp = /^([-\w+.]+)(?:@([\w.-]+))?$/;
 
 export const fetchEmojisHostTypes = [
 	'local',
