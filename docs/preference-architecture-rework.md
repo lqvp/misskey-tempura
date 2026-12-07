@@ -6,7 +6,7 @@ Status: implementation in progress
 
 ## Current implementation status
 
-このPR時点で実装済みなのは、backend registry revision/CAS/bulk detail、bootloader 分離、AuthBook の IndexedDB 正本化、AuthBook memory hydrate、複数 tab 間の AuthBook memory 反映、invalid token の非破壊退避、account 単位 logout と端末初期化の分離、Preference v2 の Profile/Overlay/SyncManifest document 永続化、IndexedDB 正本 + memory hydrate、明示的な `SyncLink` を使う profile sync、document 別 cloud backup、manual export bundle である。`localStorage` / Pizzax / `prefer.s.accounts` は互換 mirror として残っている。`PreferencesManager` は移行期間中は legacy-shaped profile を操作し、永続化層が v2 document へ分解する transitional architecture である。Pizzax state の `clientState` 移行、logical clock/tombstone を使った完全な entry merge、profile 切替 UI、multi-host owner sync は未実装である。
+このPR時点で実装済みなのは、backend registry revision/CAS/bulk detail、bootloader 分離、AuthBook の IndexedDB 正本化、AuthBook memory hydrate、複数 tab 間の AuthBook memory 反映、invalid token の非破壊退避、account 単位 logout と端末初期化の分離、Preference v2 の Profile/Overlay/SyncManifest document 永続化、IndexedDB 正本 + memory hydrate、明示的な `SyncLink` を使う profile sync、document 別 cloud backup、manual export bundle、配列項目の削除を表す部分的な item tombstone である。`localStorage` / Pizzax / `prefer.s.accounts` は互換 mirror として残っている。`PreferencesManager` は移行期間中は legacy-shaped profile を操作し、永続化層が v2 document へ分解する transitional architecture である。Pizzax state の `clientState` 移行、logical clock を使った完全な entry merge、profile 切替 UI、multi-host owner sync は未実装である。
 
 ## 背景
 
