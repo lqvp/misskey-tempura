@@ -49,7 +49,7 @@ describe('Registry', () => {
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
 		assert.strictEqual(castAsError(res.body).error.info.current.revision, 1);
-		assert.deepStrictEqual(castAsError(res.body).error.info.current.value, { version: 1 });
+		assert.strictEqual('value' in castAsError(res.body).error.info.current, false);
 	});
 
 	test('expectedRevisionが一致すれば更新できる', async () => {
@@ -78,7 +78,7 @@ describe('Registry', () => {
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
 		assert.strictEqual(castAsError(res.body).error.info.current.revision, 2);
-		assert.deepStrictEqual(castAsError(res.body).error.info.current.value, { version: 2 });
+		assert.strictEqual('value' in castAsError(res.body).error.info.current, false);
 	});
 
 	test('expectedRevision省略時は従来通りupsertできる', async () => {

@@ -455,7 +455,6 @@ conflict error:
 		current: null | {
 			revision: number;
 			updatedAt: string;
-			value: unknown;
 		}
 	}
 }
@@ -564,7 +563,7 @@ remote revision だけでは local に未 push 変更があるか分からない
 3. remote があれば entry ごとに local/remote merge
 4. merged が local と違えば local へ適用
 5. merged が remote と違えば expectedRevision:<remote.revision> で CAS write
-6. conflict なら error.info.current を使って再 merge
+6. conflict なら read 権限のある client は get-detail で現在値を取り直して再 merge
 7. 上限回数まで retry、超えたら backoff
 ```
 

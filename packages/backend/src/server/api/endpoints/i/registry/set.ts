@@ -68,7 +68,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						current: err.current == null ? null : {
 							revision: err.current.revision,
 							updatedAt: err.current.updatedAt.toISOString(),
-							value: err.current.value,
 						},
 					});
 				}
