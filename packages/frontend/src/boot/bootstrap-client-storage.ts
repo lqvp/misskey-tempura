@@ -140,29 +140,31 @@ async function migrateAuthBook(): Promise<void> {
 		pendingWrites.set(key, next);
 	}
 
-	let legacyOrder = 0;
-	for (const [key, token] of Object.entries(tokens)) {
-		const split = splitAccountKey(key);
-		if (split == null || typeof token !== 'string') continue;
-		const [accountHost, accountId] = split;
-		const userCache = infos[key] as { username?: string } | undefined;
-		mergeLegacyAccount(key, {
-			host: accountHost,
-			accountId,
-			username: userCache?.username ?? accountId,
-			token,
-			userCache,
-			order: legacyOrder++,
-		});
-	}
+	if (!alreadyMigrated) {
+		let legacyOrder = 0;
+		for (const [key, token] of Object.entries(tokens)) {
+			const split = splitAccountKey(key);
+			if (split == null || typeof token !== 'string') continue;
+			const [accountHost, accountId] = split;
+			const userCache = infos[key] as { username?: string } | undefined;
+			mergeLegacyAccount(key, {
+				host: accountHost,
+				accountId,
+				username: userCache?.username ?? accountId,
+				token,
+				userCache,
+				order: legacyOrder++,
+			});
+		}
 
-	for (const [index, [accountHost, user]] of extractLegacyPreferenceAccounts().entries()) {
-		mergeLegacyAccount(authAccountKey(accountHost, user.id), {
-			host: accountHost,
-			accountId: user.id,
-			username: user.username,
-			order: index,
-		});
+		for (const [index, [accountHost, user]] of extractLegacyPreferenceAccounts().entries()) {
+			mergeLegacyAccount(authAccountKey(accountHost, user.id), {
+				host: accountHost,
+				accountId: user.id,
+				username: user.username,
+				order: index,
+			});
+		}
 	}
 
 	const currentAccount = readJson('account') as { id?: string; username?: string; token?: string } | undefined;
@@ -206,7 +208,7 @@ async function recoverCurrentAuthAccount(): Promise<void> {
 	if ((recoveryControl?.value as { suppressed?: boolean } | undefined)?.suppressed === true) return;
 
 	const nextAccount = getAuthAccountsSnapshot()
-		.filter(account => account.host === host && account.token != null && account.status !== 'invalid')
+		.filter(account => account.host === host && account.token != null && account.status !== 'invalid' && account.userCache != null && typeof account.userCache === 'object' && !Array.isArray(account.userCache))
 		.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.key.localeCompare(b.key))[0];
 
 	await setCurrentAuthAccountKey(nextAccount?.key ?? null);

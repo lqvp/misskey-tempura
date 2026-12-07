@@ -53,7 +53,15 @@ function showMenu(host: string, id: string, ev: PointerEvent) {
 		text: i18n.ts.remove,
 		icon: 'ti ti-trash',
 		action: async () => {
-			await removeAccount(host, id);
+			try {
+				await removeAccount(host, id);
+			} catch (err) {
+				console.error('Failed to remove account', err);
+				await os.alert({
+					type: 'error',
+					title: i18n.ts.somethingHappened,
+				});
+			}
 			await refreshAccounts();
 		},
 	}];

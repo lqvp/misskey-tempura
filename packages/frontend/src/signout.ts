@@ -7,7 +7,7 @@ import { apiUrl, host } from '@@/js/config.js';
 import { CLIENT_STORAGE_DB_NAME } from '@@/js/client-storage.js';
 import { cloudBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
-import { waiting } from '@/os.js';
+import { alert, waiting } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { clear, del } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
@@ -18,6 +18,7 @@ import { getAccounts, removeAccount } from '@/accounts.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
+import { i18n } from '@/i18n.js';
 
 async function getPushSubscription(): Promise<PushSubscription | null> {
 	if (!('serviceWorker' in navigator) || navigator.serviceWorker.controller == null) return null;
@@ -25,24 +26,37 @@ async function getPushSubscription(): Promise<PushSubscription | null> {
 	return registration.pushManager.getSubscription();
 }
 
-async function unregisterCurrentAccountPush(): Promise<PushSubscription | null> {
-	try {
-		const push = await getPushSubscription();
-		if (push == null) return null;
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+	return Promise.race([
+		promise,
+		new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error('operation timed out')), timeoutMs)),
+	]);
+}
 
+async function unregisterCurrentAccountPush(): Promise<PushSubscription | null> {
+	let push: PushSubscription | null = null;
+	try {
+		push = await withTimeout(getPushSubscription(), 5000);
+	} catch (err) {
+		console.error('Failed to read push subscription', err);
+		return null;
+	}
+	if (push == null) return null;
+
+	try {
 		// ブラウザの購読はアカウント間で共有されるため、ここではサーバー側の
 		// 現在アカウント分だけを解除する。ブラウザ側の購読解除は、有効な
 		// アカウントが残っていない場合に限る。
-		await misskeyApi('sw/unregister', {
+		await withTimeout(misskeyApi('sw/unregister', {
 			endpoint: push.endpoint,
 			auth: encodePushSubscriptionKey(push.getKey('auth')),
 			publickey: encodePushSubscriptionKey(push.getKey('p256dh')),
-		});
-		return push;
+		}), 5000);
 	} catch (err) {
 		console.error('Failed to unregister push subscription for the current account', err);
-		return null;
 	}
+
+	return push;
 }
 
 async function removeCurrentAccountState(userId: string): Promise<void> {
@@ -61,9 +75,7 @@ async function removeCurrentAccountState(userId: string): Promise<void> {
 export async function signout(showWaiting = true) {
 	if (!$i) return;
 
-	if (showWaiting) {
-		waiting();
-	}
+	const doneWaiting = showWaiting ? waiting() : null;
 
 	if (store.s.enablePreferencesAutoCloudBackup) {
 		try {
@@ -79,9 +91,23 @@ export async function signout(showWaiting = true) {
 	if (prefer.s.openaiToken != null) {
 		prefer.commit('openaiToken', null);
 	}
-	await scrubPreferenceValues(['openaiToken']);
+	try {
+		await scrubPreferenceValues(['openaiToken']);
+	} catch (err) {
+		console.error('Failed to scrub preference values during signout', err);
+	}
 
-	await removeAccount(host, userId);
+	try {
+		await removeAccount(host, userId);
+	} catch (err) {
+		console.error('Failed to remove account credentials during signout', err);
+		doneWaiting?.();
+		await alert({
+			type: 'error',
+			title: i18n.ts.somethingHappened,
+		});
+		return;
+	}
 	miLocalStorage.removeItem('account');
 	await removeCurrentAccountState(userId);
 

@@ -4,6 +4,7 @@
  */
 
 import {
+	CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY,
 	CLIENT_STORAGE_DB_NAME,
 	CLIENT_STORAGE_DB_VERSION,
 	CLIENT_STORAGE_STORES,
@@ -223,21 +224,33 @@ export async function putAuthAccount(account: ClientStorageAuthAccount): Promise
 	authBookSyncChannel.postMessage({ type: 'put', account });
 }
 
-export async function deleteAuthAccount(key: string): Promise<void> {
-	authBookAccounts.delete(key);
-	if (currentAuthAccountKeyMemory === key) {
-		currentAuthAccountKeyMemory = null;
-	}
+export async function deleteAuthAccount(key: string, options: { suppressBootRecovery?: boolean } = {}): Promise<void> {
+	const wasCurrent = currentAuthAccountKeyMemory === key;
 	const db = await openClientStorageDb();
 	const transaction = db.transaction([
 		CLIENT_STORAGE_STORES.authAccounts,
 		CLIENT_STORAGE_STORES.authMeta,
+		CLIENT_STORAGE_STORES.meta,
 	], 'readwrite');
 	transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).delete(key);
-	if (currentAuthAccountKeyMemory == null) {
+	if (wasCurrent) {
 		transaction.objectStore(CLIENT_STORAGE_STORES.authMeta).put({ key: 'currentAccountKey', value: null });
 	}
+	if (options.suppressBootRecovery === true) {
+		transaction.objectStore(CLIENT_STORAGE_STORES.meta).put({
+			key: CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY,
+			value: {
+				suppressed: true,
+				updatedAt: Date.now(),
+			},
+		});
+	}
 	await transactionDone(transaction);
+
+	authBookAccounts.delete(key);
+	if (wasCurrent) {
+		currentAuthAccountKeyMemory = null;
+	}
 	authBookSyncChannel.postMessage({ type: 'delete', key });
 }
 

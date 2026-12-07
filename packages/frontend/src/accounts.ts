@@ -28,6 +28,7 @@ async function putAuthBookAccount(accountHost: string, user: Misskey.entities.Me
 	const key = authAccountKey(accountHost, user.id);
 	const existing = getAuthAccountSnapshot(key);
 	if (existing == null && opts?.create !== true) return;
+	if (existing?.status === 'invalid' && opts?.create !== true) return;
 	const order = existing?.order ?? Math.max(-1, ...getAuthAccountsSnapshot().map(account => account.order ?? -1)) + 1;
 
 	await putAuthAccount({
@@ -146,11 +147,14 @@ async function addAccount(host: string, user: Misskey.entities.MeDetailed, token
 export async function removeAccount(host: string, id: AccountWithToken['id']) {
 	const key = authAccountKey(host, id);
 	const wasCurrent = isAuthBookHydrated() && getCurrentAuthAccountKeySnapshot() === key;
+	let authBookError: unknown = null;
 	if (isAuthBookHydrated()) {
-		await deleteAuthAccount(key);
-	}
-	if (wasCurrent) {
-		await setAuthBootRecoverySuppressed(true);
+		try {
+			await deleteAuthAccount(key, { suppressBootRecovery: wasCurrent });
+		} catch (err) {
+			authBookError = err;
+			console.error('Failed to delete AuthBook account', err);
+		}
 	}
 
 	const tokens = JSON.parse(JSON.stringify(store.s.accountTokens));
@@ -173,6 +177,8 @@ export async function removeAccount(host: string, id: AccountWithToken['id']) {
 			console.error(result.reason);
 		}
 	}
+
+	if (authBookError != null) throw authBookError;
 }
 
 type AccountFetchFailure = {
@@ -299,15 +305,22 @@ export async function refreshCurrentAccount() {
 		const key = authAccountKey(host, me.id);
 		await invalidateAuthAccount(host, me.id, me);
 
-		const nextAccount = (await getAccounts()).find(account => (
+		const nextAccounts = (await getAccounts()).filter(account => (
 			account.host === host &&
 			authAccountKey(account.host, account.id) !== key &&
 			account.token != null
 		));
 
-		if (nextAccount?.token != null) {
-			void login(nextAccount.token).catch(err => console.error('Failed to fall back to another account', err));
-			return;
+		for (const nextAccount of nextAccounts) {
+			if (nextAccount.token == null) continue;
+			try {
+				await login(nextAccount.token);
+				return;
+			} catch (err) {
+				console.error('Failed to fall back to another account', err);
+				if (!shouldInvalidateAccount(err)) return;
+				await invalidateAuthAccount(nextAccount.host, nextAccount.id, nextAccount.user ?? undefined);
+			}
 		}
 
 		if (isAuthBookHydrated()) {
