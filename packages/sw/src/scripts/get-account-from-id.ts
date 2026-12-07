@@ -35,10 +35,10 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 	});
 }
 
-async function getAuthBookAccount(host: string, id: string): Promise<ClientStorageAuthAccount | undefined> {
+async function getAuthBookAccount(host: string, id: string): Promise<ClientStorageAuthAccount | undefined | null> {
 	const db = await openClientStorageDb();
 	try {
-		if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authAccounts)) return undefined;
+		if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authAccounts)) return null;
 		const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readonly');
 		return await requestToPromise(transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).get(authAccountKey(host, id)));
 	} finally {
@@ -46,10 +46,10 @@ async function getAuthBookAccount(host: string, id: string): Promise<ClientStora
 	}
 }
 
-async function getAuthBookAccounts(host: string): Promise<ClientStorageAuthAccount[]> {
+async function getAuthBookAccounts(host: string): Promise<ClientStorageAuthAccount[] | null> {
 	const db = await openClientStorageDb();
 	try {
-		if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authAccounts)) return [];
+		if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authAccounts)) return null;
 		const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readonly');
 		const accounts = await requestToPromise(transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).getAll());
 		return accounts.filter(account => account.host === host);
@@ -63,12 +63,13 @@ export async function getAccounts(): Promise<StoredAccount[]> {
 
 	try {
 		const accounts = await getAuthBookAccounts(host);
-		const activeAccounts = accounts.filter(account => account.status !== 'invalid' && account.token != null);
-		if (activeAccounts.length > 0) {
-			return activeAccounts.map(account => ({
-				id: account.accountId,
-				token: account.token!,
-			}));
+		if (accounts != null) {
+			return accounts
+				.filter(account => account.status !== 'invalid' && account.token != null)
+				.map(account => ({
+					id: account.accountId,
+					token: account.token!,
+				}));
 		}
 	} catch (err) {
 		console.warn('Failed to read AuthBook accounts', err);
@@ -87,11 +88,11 @@ export async function getAccountFromId(id: string): Promise<StoredAccount | unde
 
 	try {
 		const account = await getAuthBookAccount(host, id);
-		if (account?.status === 'invalid') {
+		if (account !== null) {
+			if (account?.status !== 'invalid' && account?.token != null) {
+				return { id, token: account.token };
+			}
 			return undefined;
-		}
-		if (account?.token) {
-			return { id, token: account.token };
 		}
 	} catch (err) {
 		console.warn('Failed to read AuthBook account', err);
