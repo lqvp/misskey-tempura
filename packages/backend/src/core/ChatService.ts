@@ -130,6 +130,29 @@ export class ChatService {
 	}
 
 	@bindThis
+	private async normalizeCustomEmojiReactionCandidatesForUnreact(reaction: string): Promise<string[] | null> {
+		const custom = reaction.match(customEmojiReactionRegexp);
+		if (custom == null) return null;
+
+		const name = custom[1];
+		const declaredHost = custom[2];
+		const isLocalDeclared = declaredHost == null || declaredHost === '.' || this.utilityService.isSelfHost(declaredHost);
+
+		if (isLocalDeclared) {
+			const candidates = [`:${name}:`];
+			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+			if (referencedEmoji?.host != null) {
+				const canonical = `:${referencedEmoji.name}@${referencedEmoji.host}:`;
+				if (!candidates.includes(canonical)) candidates.push(canonical);
+			}
+			return candidates;
+		}
+
+		const host = this.utilityService.toPuny(declaredHost);
+		return [`:${name}@${host}:`];
+	}
+
+	@bindThis
 	public async getChatAvailability(userId: MiUser['id']): Promise<{ read: boolean; write: boolean; }> {
 		const policies = await this.roleService.getUserPolicies(userId);
 
@@ -1039,11 +1062,13 @@ export class ChatService {
 	@bindThis
 	public async unreact(messageId: MiChatMessage['id'], userId: MiUser['id'], reaction_: string) {
 		// 削除されたカスタム絵文字のリアクションを削除したいかもしれないので絵文字の存在チェックはしない
-		const customEmojiReaction = await this.normalizeCustomEmojiReaction(reaction_, false);
-		const reaction = customEmojiReaction ?? normalizeEmojiString(reaction_);
+		const customEmojiReactionCandidates = await this.normalizeCustomEmojiReactionCandidatesForUnreact(reaction_);
+		const reactionCandidates = customEmojiReactionCandidates ?? [normalizeEmojiString(reaction_)];
 
 		const message = await this.chatMessagesRepository.findOneBy({ id: messageId });
 		if (message == null) throw new ChatMessageAccessError('no such message');
+
+		const reaction = reactionCandidates.find(candidate => message.reactions.includes(`${userId}/${candidate}`)) ?? reactionCandidates[0];
 
 		const room = message.toRoomId ? await this.chatRoomsRepository.findOneByOrFail({ id: message.toRoomId }) : null;
 

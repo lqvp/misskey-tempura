@@ -45,6 +45,13 @@ describe('chat custom emoji reaction normalization', () => {
 		await expect(normalize.call(service, ':re_pickerremote001:', false)).resolves.toBe(':re_pickerremote001:');
 	});
 
+	test('参照の取り消し候補にはローカル形式と canonical 形式を含める', async () => {
+		const service = createService({ referencedEmoji: { name: 'foo.bar', host: 'remote.example' } });
+		const normalize = (service as unknown as { normalizeCustomEmojiReactionCandidatesForUnreact(reaction: string): Promise<string[] | null> }).normalizeCustomEmojiReactionCandidatesForUnreact;
+
+		await expect(normalize.call(service, ':re_pickerremote001:')).resolves.toEqual([':re_pickerremote001:', ':foo.bar@remote.example:']);
+	});
+
 	test('ドットを含む canonical なリモート絵文字を受け付ける', async () => {
 		const service = createService({ remoteEmoji: { name: 'foo.bar', host: 'remote.example' } });
 		const normalize = (service as unknown as { normalizeCustomEmojiReaction(reaction: string, checkExists: boolean): Promise<string | null> }).normalizeCustomEmojiReaction;
