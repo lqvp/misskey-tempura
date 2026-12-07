@@ -6,6 +6,7 @@
 import { customRef, ref, watch, onScopeDispose } from 'vue';
 import { EventEmitter } from 'eventemitter3';
 import { host, version } from '@@/js/config.js';
+import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import { PREF_DEF } from './def.js';
 import type { Ref } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
@@ -202,6 +203,16 @@ function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfi
 
 			data[key] = records;
 		}
+	}
+
+	for (const key in data) {
+		if (!LOCAL_ONLY_PREFERENCE_KEYS.has(key)) continue;
+		data[key] = data[key].map(record => {
+			if (record[2].sync !== true) return record;
+			const meta = { ...record[2] };
+			delete meta.sync;
+			return [record[0], record[1], meta];
+		});
 	}
 
 	return data as PreferencesProfile['preferences'];
@@ -541,6 +552,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	}
 
 	public async enableSync<K extends keyof PREF>(key: K): Promise<{ enabled: boolean; } | null> {
+		if (LOCAL_ONLY_PREFERENCE_KEYS.has(key)) return { enabled: false };
 		if (this.isSyncEnabled(key)) return Promise.resolve(null);
 
 		// undefined ... cancel
@@ -676,7 +688,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			}
 		});
 
-		return [{
+		const menu: MenuItem[] = [{
 			icon: 'ti ti-copy',
 			text: i18n.ts.copyPreferenceId,
 			action: () => {
@@ -696,11 +708,17 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			icon: 'ti ti-user-cog',
 			text: i18n.ts.overrideByAccount,
 			ref: overrideByAccount,
-		}, {
-			type: 'switch',
-			icon: 'ti ti-cloud-cog',
-			text: i18n.ts.syncBetweenDevices,
-			ref: sync,
 		}];
+
+		if (!LOCAL_ONLY_PREFERENCE_KEYS.has(key)) {
+			menu.push({
+				type: 'switch',
+				icon: 'ti ti-cloud-cog',
+				text: i18n.ts.syncBetweenDevices,
+				ref: sync,
+			});
+		}
+
+		return menu;
 	}
 }

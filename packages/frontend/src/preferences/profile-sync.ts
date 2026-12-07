@@ -67,11 +67,20 @@ function clone<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value));
 }
 
-function stripLocalOnlyValues(document: ClientStoragePreferenceProfileDocument): ClientStoragePreferenceProfileDocument {
+function isKeySyncControlled(key: string, manifest?: ClientStorageSyncManifest): boolean {
+	return manifest?.policies[serializeSyncSubject(key, {})]?.enabled === true;
+}
+
+function stripNonPortableValues(
+	document: ClientStoragePreferenceProfileDocument,
+	manifest?: ClientStorageSyncManifest,
+): ClientStoragePreferenceProfileDocument {
 	return {
 		...clone(document),
 		baseValues: Object.fromEntries(
-			Object.entries(document.baseValues).filter(([key]) => !LOCAL_ONLY_PREFERENCE_KEYS.has(key)),
+			Object.entries(document.baseValues).filter(([key]) =>
+				!LOCAL_ONLY_PREFERENCE_KEYS.has(key) && !isKeySyncControlled(key, manifest),
+			),
 		),
 	};
 }
@@ -86,6 +95,35 @@ function stableStringify(value: unknown): string {
 	return JSON.stringify(value) ?? 'undefined';
 }
 
+function includesDeepValue(values: unknown[], expected: unknown): boolean {
+	return values.some(value => deepEqual(value as any, expected as any));
+}
+
+function mergeItemTombstones(
+	local: ClientStorageValueEntry,
+	remote: ClientStorageValueEntry,
+): NonNullable<ClientStorageValueEntry['itemTombstones']> {
+	const merged: NonNullable<ClientStorageValueEntry['itemTombstones']> = [];
+	for (const tombstone of [...(local.itemTombstones ?? []), ...(remote.itemTombstones ?? [])]) {
+		const existing = merged.find(candidate => deepEqual(candidate.value as any, tombstone.value as any));
+		if (existing == null) {
+			merged.push(clone(tombstone));
+		} else if (tombstone.updatedAt > existing.updatedAt) {
+			existing.updatedAt = tombstone.updatedAt;
+		}
+	}
+	return merged;
+}
+
+function isReaddedAfterTombstone(
+	entry: ClientStorageValueEntry,
+	tombstone: NonNullable<ClientStorageValueEntry['itemTombstones']>[number],
+): boolean {
+	if (!Array.isArray(entry.value) || !includesDeepValue(entry.value, tombstone.value)) return false;
+	if ((entry.itemTombstones ?? []).some(candidate => deepEqual(candidate.value as any, tombstone.value as any))) return false;
+	return entry.updatedAt >= tombstone.updatedAt;
+}
+
 function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: ClientStorageValueEntry): {
 	entry: ClientStorageValueEntry;
 	localChanged: boolean;
@@ -93,6 +131,13 @@ function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: C
 } {
 	if (deepEqual(local.value as any, remote.value as any)) {
 		const entry = local.updatedAt >= remote.updatedAt ? clone(local) : clone(remote);
+		const itemTombstones = mergeItemTombstones(local, remote);
+		entry.updatedAt = Math.max(local.updatedAt, remote.updatedAt);
+		if (itemTombstones.length > 0) {
+			entry.itemTombstones = itemTombstones;
+		} else {
+			delete entry.itemTombstones;
+		}
 		return {
 			entry,
 			localChanged: !deepEqual(entry as any, local as any),
@@ -103,10 +148,25 @@ function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: C
 	const mergeStrategy = (PREF_DEF as Record<string, { mergeStrategy?: (a: any, b: any) => any } | undefined>)[key]?.mergeStrategy;
 	if (mergeStrategy != null) {
 		try {
-			const mergedValue = mergeStrategy(clone(local.value), clone(remote.value));
+			let mergedValue = mergeStrategy(clone(local.value), clone(remote.value));
+			let itemTombstones = mergeItemTombstones(local, remote);
+			if (Array.isArray(mergedValue)) {
+				const readdedValues: unknown[] = [];
+				mergedValue = mergedValue.filter(item => {
+					const tombstone = itemTombstones.find(candidate => deepEqual(candidate.value as any, item as any));
+					if (tombstone == null) return true;
+					const readded = isReaddedAfterTombstone(local, tombstone) || isReaddedAfterTombstone(remote, tombstone);
+					if (readded) readdedValues.push(item);
+					return readded;
+				});
+				itemTombstones = itemTombstones.filter(tombstone =>
+					!readdedValues.some(item => deepEqual(item as any, tombstone.value as any)),
+				);
+			}
 			const entry: ClientStorageValueEntry = {
 				value: mergedValue,
 				updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+				...(itemTombstones.length > 0 ? { itemTombstones } : {}),
 			};
 			return {
 				entry,
@@ -144,7 +204,7 @@ export function mergeProfileDocuments(
 	const mergedValues: Record<string, ClientStorageValueEntry> = {};
 	let localChanged = false;
 	let remoteChanged = false;
-	const isKeySyncControlled = (key: string) => manifest?.policies[serializeSyncSubject(key, {})]?.enabled === true;
+	const keySyncControlled = (key: string) => isKeySyncControlled(key, manifest);
 
 	for (const key of new Set([...Object.keys(local.baseValues), ...Object.keys(remote.baseValues)])) {
 		const localEntry = local.baseValues[key];
@@ -153,9 +213,8 @@ export function mergeProfileDocuments(
 			if (localEntry != null) mergedValues[key] = clone(localEntry);
 			continue;
 		}
-		if (isKeySyncControlled(key)) {
-			const preservedEntry = localEntry ?? remoteEntry;
-			if (preservedEntry != null) mergedValues[key] = clone(preservedEntry);
+		if (keySyncControlled(key)) {
+			if (localEntry != null) mergedValues[key] = clone(localEntry);
 			continue;
 		}
 		if (localEntry == null && remoteEntry != null) {
@@ -183,13 +242,13 @@ export function mergeProfileDocuments(
 	};
 
 	const comparableValues = (values: Record<string, ClientStorageValueEntry>) => Object.fromEntries(
-		Object.entries(values).filter(([key]) => !isKeySyncControlled(key) && !LOCAL_ONLY_PREFERENCE_KEYS.has(key)),
+		Object.entries(values).filter(([key]) => !keySyncControlled(key) && !LOCAL_ONLY_PREFERENCE_KEYS.has(key)),
 	);
 	if (!deepEqual(comparableValues(local.baseValues) as any, comparableValues(mergedValues) as any) || local.name !== merged.name || local.version !== merged.version) {
 		localChanged = true;
 	}
-	const remoteHasLocalOnlyValues = Object.keys(remote.baseValues).some(key => LOCAL_ONLY_PREFERENCE_KEYS.has(key));
-	if (!deepEqual(comparableValues(remote.baseValues) as any, comparableValues(mergedValues) as any) || remote.name !== merged.name || remote.version !== merged.version || remoteHasLocalOnlyValues) {
+	const remoteHasNonPortableValues = Object.keys(remote.baseValues).some(key => LOCAL_ONLY_PREFERENCE_KEYS.has(key) || keySyncControlled(key));
+	if (!deepEqual(comparableValues(remote.baseValues) as any, comparableValues(mergedValues) as any) || remote.name !== merged.name || remote.version !== merged.version || remoteHasNonPortableValues) {
 		remoteChanged = true;
 	}
 
@@ -226,9 +285,8 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 	}
 
 	for (let attempt = 0; attempt < 3; attempt++) {
-		const documents = getPreferenceDocumentsSnapshot();
-		if (documents == null || documents.profileDocument.id !== link.profileId) return;
-		const localDocument = documents.profileDocument;
+		const initialDocuments = getPreferenceDocumentsSnapshot();
+		if (initialDocuments == null || initialDocuments.profileDocument.id !== link.profileId) return;
 
 		let remoteRevision: number | null = null;
 		let remoteDocument: ClientStoragePreferenceProfileDocument | null = null;
@@ -246,6 +304,10 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 			if ((err as { code?: string }).code !== 'NO_SUCH_KEY') throw err;
 		}
 
+		const documents = getPreferenceDocumentsSnapshot();
+		if (documents == null || documents.profileDocument.id !== link.profileId) return;
+		const localDocument = documents.profileDocument;
+
 		if (remoteDocument == null) {
 			try {
 				await misskeyApi('i/registry/set', {
@@ -253,7 +315,7 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 					key: registryKey(link.profileId),
 					value: {
 						schemaVersion: 2,
-						profileDocument: stripLocalOnlyValues(localDocument),
+						profileDocument: stripNonPortableValues(localDocument, documents.manifest),
 					} satisfies RemoteProfileReplica,
 					expectedRevision: null,
 				}, token);
@@ -286,7 +348,7 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 				key: registryKey(link.profileId),
 				value: {
 					schemaVersion: 2,
-					profileDocument: stripLocalOnlyValues(merge.merged),
+					profileDocument: stripNonPortableValues(merge.merged, documents.manifest),
 				} satisfies RemoteProfileReplica,
 				expectedRevision: remoteRevision,
 			}, token);

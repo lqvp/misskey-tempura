@@ -52,6 +52,10 @@ export type ClientStorageValueEntry = {
 	updatedAt: number;
 	clock?: unknown;
 	tombstone?: boolean;
+	itemTombstones?: {
+		value: unknown;
+		updatedAt: number;
+	}[];
 };
 
 export type ClientStoragePreferenceProfileDocument = {
