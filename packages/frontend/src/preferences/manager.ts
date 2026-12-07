@@ -187,21 +187,24 @@ function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfi
 			}
 			continue;
 		} else {
-			if (account && isAccountDependentKey(key as keyof typeof PREF_DEF) && !records.some(([scope]) => parseScope(scope).server === host && parseScope(scope).account === account.id)) {
-				data[key] = records.concat([[makeScope({
+			let normalizedRecords = records;
+			if (account && isAccountDependentKey(key as keyof typeof PREF_DEF) && !normalizedRecords.some(([scope]) => parseScope(scope).server === host && parseScope(scope).account === account.id)) {
+				normalizedRecords = normalizedRecords.concat([[makeScope({
 					server: host,
 					account: account.id,
 				}), getInitialPrefValue(key as keyof typeof PREF_DEF), {}]]);
-				continue;
 			}
-			if (account && isServerDependentKey(key as keyof typeof PREF_DEF) && !records.some(([scope]) => parseScope(scope).server === host)) {
-				data[key] = records.concat([[makeScope({
+			if (account && isServerDependentKey(key as keyof typeof PREF_DEF) && !normalizedRecords.some(([scope]) => parseScope(scope).server === host)) {
+				normalizedRecords = normalizedRecords.concat([[makeScope({
 					server: host,
 				}), getInitialPrefValue(key as keyof typeof PREF_DEF), {}]]);
-				continue;
 			}
 
-			data[key] = records;
+			if (!normalizedRecords.some(([scope]) => parseScope(scope).account == null)) {
+				normalizedRecords = normalizedRecords.concat([[makeScope({}), getInitialPrefValue(key as keyof typeof PREF_DEF), {}]]);
+			}
+
+			data[key] = normalizedRecords;
 		}
 	}
 
