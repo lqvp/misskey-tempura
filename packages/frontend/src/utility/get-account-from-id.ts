@@ -11,6 +11,9 @@ import { get } from '@/utility/idb-proxy.js';
 export async function getAccountFromId(id: string): Promise<{ id: string; token: string } | undefined> {
 	try {
 		const account = await getAuthAccount(authAccountKey(host, id));
+		if (account?.status === 'invalid') {
+			return undefined;
+		}
 		if (account?.token) {
 			return { id, token: account.token };
 		}

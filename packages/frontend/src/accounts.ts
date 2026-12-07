@@ -15,30 +15,29 @@ import { unisonReload, reloadChannel } from '@/utility/unison-reload.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { $i } from '@/i.js';
-import { signout } from '@/signout.js';
 import { authAccountKey } from '@@/js/client-storage.js';
-import { deleteAuthAccount, putAuthAccount, setCurrentAuthAccountKey } from '@/client-storage/db.js';
+import { deleteAuthAccount, getAuthAccountSnapshot, getAuthAccountsSnapshot, isAuthBookHydrated, putAuthAccount, setCurrentAuthAccountKey } from '@/client-storage/db.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
 
 async function putAuthBookAccount(accountHost: string, user: Misskey.entities.MeDetailed, token?: string): Promise<void> {
-	try {
-		const userCache = JSON.parse(JSON.stringify(user)) as Partial<AccountWithToken>;
-		delete userCache.token;
+	const userCache = JSON.parse(JSON.stringify(user)) as Partial<AccountWithToken>;
+	delete userCache.token;
+	const key = authAccountKey(accountHost, user.id);
+	const existing = getAuthAccountSnapshot(key);
+	const order = existing?.order ?? Math.max(-1, ...getAuthAccountsSnapshot().map(account => account.order ?? -1)) + 1;
 
-		await putAuthAccount({
-			key: authAccountKey(accountHost, user.id),
-			host: accountHost,
-			accountId: user.id,
-			username: user.username,
-			token,
-			userCache,
-			status: 'active',
-			updatedAt: Date.now(),
-		});
-	} catch (err) {
-		console.error('Failed to write AuthBook account', err);
-	}
+	await putAuthAccount({
+		key,
+		host: accountHost,
+		accountId: user.id,
+		username: user.username,
+		token: token ?? existing?.token,
+		userCache,
+		status: 'active',
+		updatedAt: Date.now(),
+		order,
+	});
 }
 
 async function setAuthBookCurrentAccount(accountHost: string, id: string): Promise<void> {
@@ -49,6 +48,38 @@ async function setAuthBookCurrentAccount(accountHost: string, id: string): Promi
 	}
 }
 
+async function invalidateAuthAccount(accountHost: string, id: string, user?: Misskey.entities.MeDetailed): Promise<void> {
+	const key = authAccountKey(accountHost, id);
+	const existing = getAuthAccountSnapshot(key);
+	const userCache = user == null ? existing?.userCache : JSON.parse(JSON.stringify(user)) as Partial<AccountWithToken>;
+	if (userCache != null && typeof userCache === 'object') {
+		delete (userCache as Partial<AccountWithToken>).token;
+	}
+
+	try {
+		await putAuthAccount({
+			key,
+			host: existing?.host ?? accountHost,
+			accountId: id,
+			username: existing?.username ?? user?.username ?? id,
+			userCache,
+			status: 'invalid',
+			updatedAt: Date.now(),
+			order: existing?.order,
+		});
+	} catch (err) {
+		console.error('Failed to mark AuthBook account invalid', err);
+	}
+
+	try {
+		const tokens = { ...store.s.accountTokens };
+		delete tokens[key];
+		await store.set('accountTokens', tokens);
+	} catch (err) {
+		console.error('Failed to remove invalid legacy token mirror', err);
+	}
+}
+
 export async function getAccounts(): Promise<{
 	host: string;
 	id: Misskey.entities.User['id'];
@@ -56,72 +87,74 @@ export async function getAccounts(): Promise<{
 	user?: Misskey.entities.MeDetailed | null;
 	token: string | null;
 }[]> {
-	const tokens = store.s.accountTokens;
-	const accountInfos = store.s.accountInfos;
-	const accounts = prefer.s.accounts;
-	return accounts.map(([host, user]) => ({
-		host,
-		id: user.id,
-		username: user.username,
-		user: accountInfos[host + '/' + user.id],
-		token: tokens[host + '/' + user.id] ?? null,
-	}));
+	if (!isAuthBookHydrated()) {
+		return prefer.s.accounts.map(([host, user]) => ({
+			host,
+			id: user.id,
+			username: user.username,
+			user: store.s.accountInfos[host + '/' + user.id],
+			token: store.s.accountTokens[host + '/' + user.id] ?? null,
+		}));
+	}
+
+	return getAuthAccountsSnapshot()
+		.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.key.localeCompare(b.key))
+		.map(account => ({
+			host: account.host,
+			id: account.accountId,
+			username: account.username,
+			user: account.userCache != null && typeof account.userCache === 'object'
+				? account.userCache as Misskey.entities.MeDetailed
+				: null,
+			token: account.status !== 'invalid' ? account.token ?? null : null,
+		}));
 }
 
 async function addAccount(host: string, user: Misskey.entities.MeDetailed, token: AccountWithToken['token']) {
-	await store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token });
-	await store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user });
-	if (!prefer.s.accounts.some(x => x[0] === host && x[1].id === user.id)) {
-		prefer.commit('accounts', [...prefer.s.accounts, [host, { id: user.id, username: user.username }]]);
-	}
 	await putAuthBookAccount(host, user, token);
+	try {
+		await store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token });
+		await store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user });
+		if (!prefer.s.accounts.some(x => x[0] === host && x[1].id === user.id)) {
+			prefer.commit('accounts', [...prefer.s.accounts, [host, { id: user.id, username: user.username }]]);
+		}
+	} catch (err) {
+		console.error('Failed to mirror account into legacy storage', err);
+	}
 }
 
 export async function removeAccount(host: string, id: AccountWithToken['id']) {
-	const tokens = JSON.parse(JSON.stringify(store.s.accountTokens));
-	delete tokens[host + '/' + id];
-	const accountInfos = JSON.parse(JSON.stringify(store.s.accountInfos));
-	delete accountInfos[host + '/' + id];
+	await deleteAuthAccount(authAccountKey(host, id));
 
-	const persistStore = (run: () => Promise<void>): Promise<void> => {
-		try {
-			return Promise.resolve(run());
-		} catch (err) {
-			return Promise.reject(err);
-		}
-	};
-
-	const tokensPromise = persistStore(() => store.set('accountTokens', tokens));
-	const infosPromise = persistStore(() => store.set('accountInfos', accountInfos));
-
-	let commitError: unknown;
-	let hasCommitError = false;
 	try {
+		const tokens = JSON.parse(JSON.stringify(store.s.accountTokens));
+		delete tokens[host + '/' + id];
+		const accountInfos = JSON.parse(JSON.stringify(store.s.accountInfos));
+		delete accountInfos[host + '/' + id];
+		await store.set('accountTokens', tokens);
+		await store.set('accountInfos', accountInfos);
 		prefer.commit('accounts', prefer.s.accounts.filter(x => x[0] !== host || x[1].id !== id));
 	} catch (err) {
-		commitError = err;
-		hasCommitError = true;
-	}
-
-	const results = await Promise.allSettled([tokensPromise, infosPromise]);
-	for (const result of results) {
-		if (result.status === 'rejected') {
-			throw result.reason;
-		}
-	}
-
-	if (hasCommitError) {
-		throw commitError;
-	}
-
-	try {
-		await deleteAuthAccount(host + '/' + id);
-	} catch (err) {
-		console.error('Failed to delete AuthBook account', err);
+		console.error('Failed to remove legacy account mirrors', err);
 	}
 }
 
-const isAccountDeleted = Symbol('isAccountDeleted');
+type AccountFetchFailure = {
+	isMisskeyAccountFetchFailure: true;
+	code?: string;
+};
+
+function isAccountFetchFailure(value: unknown): value is AccountFetchFailure {
+	return typeof value === 'object' && value != null && (value as AccountFetchFailure).isMisskeyAccountFetchFailure === true;
+}
+
+function shouldInvalidateAccount(value: unknown): value is AccountFetchFailure {
+	return isAccountFetchFailure(value) && (
+		value.code === 'AUTHENTICATION_FAILED' ||
+		value.code === 'USER_IS_DELETED' ||
+		value.code === 'YOUR_ACCOUNT_SUSPENDED'
+	);
+}
 
 function fetchAccount(token: string, id?: string, forceShowDialog?: boolean): Promise<Misskey.entities.MeDetailed> {
 	return new Promise((done, fail) => {
@@ -177,7 +210,10 @@ function fetchAccount(token: string, id?: string, forceShowDialog?: boolean): Pr
 						});
 					}
 
-					fail(isAccountDeleted);
+					fail({
+						isMisskeyAccountFetchFailure: true,
+						code: typeof res.error.code === 'string' ? res.error.code : undefined,
+					});
 				} else {
 					done(res);
 				}
@@ -198,7 +234,7 @@ export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetail
 	store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + $i.id]: $i });
 	$i.token = token;
 	miLocalStorage.setItem('account', JSON.stringify($i));
-	void putAuthBookAccount(host, $i, token);
+	void putAuthBookAccount(host, $i, token).catch(err => console.error('Failed to write AuthBook account', err));
 }
 
 export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDetailed>) {
@@ -210,25 +246,34 @@ export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDet
 	store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + $i.id]: $i });
 
 	miLocalStorage.setItem('account', JSON.stringify($i));
-	void putAuthBookAccount(host, $i, $i.token);
+	void putAuthBookAccount(host, $i, $i.token).catch(err => console.error('Failed to write AuthBook account', err));
 }
 
 export async function refreshCurrentAccount() {
 	if (!$i) return;
 	const me = $i;
 	return fetchAccount($i.token, $i.id).then(replaceCurrentAccountData).catch(async reason => {
-		if (reason === isAccountDeleted) {
-			try {
-				await removeAccount(host, me.id);
-			} catch (err) {
-				console.error(err);
-			}
-			if (Object.keys(store.s.accountTokens).length > 0) {
-				login(Object.values(store.s.accountTokens)[0]);
-			} else {
-				signout();
-			}
+		if (!shouldInvalidateAccount(reason)) return;
+
+		const key = authAccountKey(host, me.id);
+		await invalidateAuthAccount(host, me.id, me);
+
+		const nextAccount = getAuthAccountsSnapshot()
+			.filter(account => account.host === host && account.key !== key && account.token != null && account.status !== 'invalid')
+			.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.key.localeCompare(b.key))[0];
+
+		if (nextAccount?.token != null) {
+			void login(nextAccount.token).catch(err => console.error('Failed to fall back to another account', err));
+			return;
 		}
+
+		try {
+			await setCurrentAuthAccountKey(null);
+		} catch (err) {
+			console.error('Failed to clear AuthBook current account', err);
+		}
+		miLocalStorage.removeItem('account');
+		unisonReload('/');
 	});
 }
 
@@ -266,9 +311,16 @@ export async function login(token: AccountWithToken['token'], redirect?: string)
 }
 
 export async function switchAccount(host: string, id: string) {
-	const token = store.s.accountTokens[host + '/' + id];
+	const account = getAuthAccountSnapshot(authAccountKey(host, id));
+	const token = !isAuthBookHydrated()
+		? store.s.accountTokens[host + '/' + id]
+		: account?.status === 'invalid' ? undefined : account?.token;
 	if (token) {
-		login(token);
+		void login(token).catch(async reason => {
+			if (!shouldInvalidateAccount(reason)) return;
+			await invalidateAuthAccount(host, id);
+			switchAccount(host, id);
+		});
 	} else {
 		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkSigninDialog.vue')), {}, {
 			done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }) => {
@@ -294,7 +346,7 @@ export async function getAccountMenu(opts: {
 	const callback = opts.onChoose;
 
 	function createItem(host: string, id: Misskey.entities.User['id'], username: Misskey.entities.User['username'], account: Misskey.entities.MeDetailed | null | undefined, token: string | null): MenuItem {
-		if (account) {
+		if (account && token != null) {
 			return {
 				type: 'user' as const,
 				user: account,
@@ -305,8 +357,13 @@ export async function getAccountMenu(opts: {
 						if (token != null) {
 							fetchAccount(token, id).then(freshAccount => {
 								store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + id]: freshAccount });
+								void putAuthBookAccount(host, freshAccount, token).catch(err => console.error('Failed to write AuthBook account', err));
 								callback(freshAccount, true);
-							}).catch(() => {});
+							}).catch(reason => {
+								if (shouldInvalidateAccount(reason)) {
+									void invalidateAuthAccount(host, id);
+								}
+							});
 						}
 					} else {
 						switchAccount(host, id);
@@ -321,7 +378,12 @@ export async function getAccountMenu(opts: {
 				action: async () => {
 					if (callback) {
 						fetchAccount(token, id).then(account => {
+							void putAuthBookAccount(host, account, token).catch(err => console.error('Failed to write AuthBook account', err));
 							callback(account);
+						}).catch(reason => {
+							if (shouldInvalidateAccount(reason)) {
+								void invalidateAuthAccount(host, id);
+							}
 						});
 					} else {
 						switchAccount(host, id);
@@ -338,14 +400,17 @@ export async function getAccountMenu(opts: {
 						initialUsername: username,
 					}, {
 						done: async (res: Misskey.entities.SigninFlowResponse & { finished: true }) => {
-							store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + res.id]: res.i });
-
 							if (callback) {
 								fetchAccount(res.i, id).then(account => {
+									void addAccount(host, account, res.i).catch(err => console.error('Failed to write account', err));
 									callback(account);
+								}).catch(reason => {
+									if (shouldInvalidateAccount(reason)) {
+										void invalidateAuthAccount(host, id);
+									}
 								});
 							} else {
-								switchAccount(host, id);
+								login(res.i);
 							}
 						},
 						closed: () => {

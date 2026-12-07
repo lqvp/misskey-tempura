@@ -15,8 +15,87 @@ import type {
 import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+let dbInstance: IDBDatabase | null = null;
+
+let authBookHydrated = false;
+const authBookAccounts = new Map<string, ClientStorageAuthAccount>();
+let currentAuthAccountKeyMemory: string | null = null;
+
+function cloneAuthAccount(account: ClientStorageAuthAccount): ClientStorageAuthAccount {
+	return structuredClone(account);
+}
+
+export function isAuthBookHydrated(): boolean {
+	return authBookHydrated;
+}
+
+export function getAuthAccountSnapshot(key: string): ClientStorageAuthAccount | undefined {
+	const account = authBookAccounts.get(key);
+	return account == null ? undefined : cloneAuthAccount(account);
+}
+
+export function getAuthAccountsSnapshot(): ClientStorageAuthAccount[] {
+	return [...authBookAccounts.values()].map(cloneAuthAccount);
+}
+
+export function getCurrentAuthAccountKeySnapshot(): string | null {
+	return currentAuthAccountKeyMemory;
+}
+
+export function getCurrentAuthAccountSnapshot(): ClientStorageAuthAccount | undefined {
+	return currentAuthAccountKeyMemory == null ? undefined : getAuthAccountSnapshot(currentAuthAccountKeyMemory);
+}
+
+export async function hydrateAuthBook(): Promise<void> {
+	const db = await openClientStorageDb();
+	const transaction = db.transaction([
+		CLIENT_STORAGE_STORES.authAccounts,
+		CLIENT_STORAGE_STORES.authMeta,
+	], 'readonly');
+	const [accounts, currentRecord] = await Promise.all([
+		requestToPromise(transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).getAll()),
+		requestToPromise<{ key: string; value: string | null } | undefined>(
+			transaction.objectStore(CLIENT_STORAGE_STORES.authMeta).get('currentAccountKey'),
+		),
+	]);
+
+	authBookAccounts.clear();
+	for (const account of accounts) {
+		authBookAccounts.set(account.key, cloneAuthAccount(account));
+	}
+	currentAuthAccountKeyMemory = currentRecord?.value ?? null;
+	authBookHydrated = true;
+}
 
 const clientStorageControlChannel = new BroadcastChannel<'close'>('client-storage-control');
+
+type AuthBookSyncMessage =
+	| { type: 'put'; account: ClientStorageAuthAccount }
+	| { type: 'delete'; key: string }
+	| { type: 'current'; key: string | null }
+	| { type: 'replace'; accounts: ClientStorageAuthAccount[]; currentAccountKey: string | null };
+
+const authBookSyncChannel = new BroadcastChannel<AuthBookSyncMessage>('client-storage-auth');
+
+authBookSyncChannel.addEventListener('message', event => {
+	const message = event.data;
+	if (message.type === 'put') {
+		authBookAccounts.set(message.account.key, cloneAuthAccount(message.account));
+	} else if (message.type === 'delete') {
+		authBookAccounts.delete(message.key);
+		if (currentAuthAccountKeyMemory === message.key) {
+			currentAuthAccountKeyMemory = null;
+		}
+	} else if (message.type === 'current') {
+		currentAuthAccountKeyMemory = message.key;
+	} else if (message.type === 'replace') {
+		authBookAccounts.clear();
+		for (const account of message.accounts) {
+			authBookAccounts.set(account.key, cloneAuthAccount(account));
+		}
+		currentAuthAccountKeyMemory = message.currentAccountKey;
+	}
+});
 
 clientStorageControlChannel.addEventListener('message', () => {
 	void closeClientStorageDb();
@@ -35,6 +114,7 @@ export async function closeClientStorageDb(): Promise<void> {
 		// noop
 	}
 	dbPromise = null;
+	dbInstance = null;
 }
 
 export function openClientStorageDb(): Promise<IDBDatabase> {
@@ -56,7 +136,18 @@ export function openClientStorageDb(): Promise<IDBDatabase> {
 			}
 		};
 
-		request.onsuccess = () => resolve(request.result);
+		request.onsuccess = () => {
+			const db = request.result;
+			dbInstance = db;
+			db.onversionchange = () => {
+				db.close();
+				if (dbInstance === db) {
+					dbInstance = null;
+					dbPromise = null;
+				}
+			};
+			resolve(db);
+		};
 		request.onerror = () => reject(request.error);
 		request.onblocked = () => reject(new Error('client storage database upgrade is blocked'));
 	});
@@ -109,17 +200,30 @@ export async function getAllAuthAccounts(): Promise<ClientStorageAuthAccount[]> 
 }
 
 export async function putAuthAccount(account: ClientStorageAuthAccount): Promise<void> {
+	authBookAccounts.set(account.key, cloneAuthAccount(account));
 	const db = await openClientStorageDb();
 	const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readwrite');
 	transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).put(account);
 	await transactionDone(transaction);
+	authBookSyncChannel.postMessage({ type: 'put', account });
 }
 
 export async function deleteAuthAccount(key: string): Promise<void> {
+	authBookAccounts.delete(key);
+	if (currentAuthAccountKeyMemory === key) {
+		currentAuthAccountKeyMemory = null;
+	}
 	const db = await openClientStorageDb();
-	const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readwrite');
+	const transaction = db.transaction([
+		CLIENT_STORAGE_STORES.authAccounts,
+		CLIENT_STORAGE_STORES.authMeta,
+	], 'readwrite');
 	transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).delete(key);
+	if (currentAuthAccountKeyMemory == null) {
+		transaction.objectStore(CLIENT_STORAGE_STORES.authMeta).put({ key: 'currentAccountKey', value: null });
+	}
 	await transactionDone(transaction);
+	authBookSyncChannel.postMessage({ type: 'delete', key });
 }
 
 export async function getCurrentAuthAccountKey(): Promise<string | null> {
@@ -132,13 +236,21 @@ export async function getCurrentAuthAccountKey(): Promise<string | null> {
 }
 
 export async function setCurrentAuthAccountKey(key: string | null): Promise<void> {
+	currentAuthAccountKeyMemory = key;
 	const db = await openClientStorageDb();
 	const transaction = db.transaction(CLIENT_STORAGE_STORES.authMeta, 'readwrite');
 	transaction.objectStore(CLIENT_STORAGE_STORES.authMeta).put({ key: 'currentAccountKey', value: key });
 	await transactionDone(transaction);
+	authBookSyncChannel.postMessage({ type: 'current', key });
 }
 
 export async function replaceAuthBook(accounts: ClientStorageAuthAccount[], currentAccountKey: string | null): Promise<void> {
+	authBookAccounts.clear();
+	for (const account of accounts) {
+		authBookAccounts.set(account.key, cloneAuthAccount(account));
+	}
+	currentAuthAccountKeyMemory = currentAccountKey;
+
 	const db = await openClientStorageDb();
 	const transaction = db.transaction([
 		CLIENT_STORAGE_STORES.authAccounts,
@@ -151,6 +263,6 @@ export async function replaceAuthBook(accounts: ClientStorageAuthAccount[], curr
 		accountsStore.put(account);
 	}
 	transaction.objectStore(CLIENT_STORAGE_STORES.authMeta).put({ key: 'currentAccountKey', value: currentAccountKey });
-
 	await transactionDone(transaction);
+	authBookSyncChannel.postMessage({ type: 'replace', accounts, currentAccountKey });
 }

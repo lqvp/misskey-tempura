@@ -26,6 +26,7 @@ export type ClientStorageAuthAccount = {
 	userCache?: unknown;
 	status: 'active' | 'invalid' | 'unknown';
 	updatedAt: number;
+	order?: number;
 };
 
 export type ClientStorageAuthMeta = {

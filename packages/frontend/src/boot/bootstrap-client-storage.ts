@@ -8,9 +8,15 @@ import { host } from '@@/js/config.js';
 import { authAccountKey } from '@@/js/client-storage.js';
 import type { ClientStorageAuthAccount } from '@@/js/client-storage.js';
 import {
+	getAllAuthAccounts,
+	getAuthAccountsSnapshot,
+	getCurrentAuthAccountKey,
+	getCurrentAuthAccountSnapshot,
 	getClientStorageMeta,
+	hydrateAuthBook,
 	putClientStorageMeta,
-	replaceAuthBook,
+	putAuthAccount,
+	setCurrentAuthAccountKey,
 } from '@/client-storage/db.js';
 
 const AUTH_BOOK_MIGRATION_KEY = 'authBookMigration';
@@ -64,11 +70,15 @@ function splitAccountKey(key: string): [string, string] | null {
 }
 
 async function migrateAuthBook(): Promise<void> {
-	const migration = await getClientStorageMeta(AUTH_BOOK_MIGRATION_KEY);
-	if ((migration?.value as { version?: number } | undefined)?.version === 1) return;
-
 	const now = Date.now();
-	const accounts = new Map<string, ClientStorageAuthAccount>();
+	const [existingAccounts, existingCurrentAccountKey, migration] = await Promise.all([
+		getAllAuthAccounts(),
+		getCurrentAuthAccountKey(),
+		getClientStorageMeta(AUTH_BOOK_MIGRATION_KEY),
+	]);
+	const alreadyMigrated = (migration?.value as { version?: number } | undefined)?.version === 1;
+	const accounts = new Map<string, ClientStorageAuthAccount>(existingAccounts.map(account => [account.key, account]));
+	const pendingWrites = new Map<string, ClientStorageAuthAccount>();
 	const legacyBase = await readLegacyPizzaxBase();
 	const tokens = legacyBase.accountTokens != null && typeof legacyBase.accountTokens === 'object'
 		? legacyBase.accountTokens as Record<string, string>
@@ -77,63 +87,125 @@ async function migrateAuthBook(): Promise<void> {
 		? legacyBase.accountInfos as Record<string, unknown>
 		: {};
 
+	function mergeLegacyAccount(key: string, source: {
+		host: string;
+		accountId: string;
+		username: string;
+		token?: string;
+		userCache?: unknown;
+		order?: number;
+		status?: ClientStorageAuthAccount['status'];
+	}): void {
+		const existing = accounts.get(key);
+		if (existing == null) {
+			const account: ClientStorageAuthAccount = {
+				key,
+				host: source.host,
+				accountId: source.accountId,
+				username: source.username,
+				token: source.token,
+				userCache: source.userCache,
+				status: source.status ?? 'unknown',
+				updatedAt: now,
+				order: source.order,
+			};
+			accounts.set(key, account);
+			pendingWrites.set(key, account);
+			return;
+		}
+
+		const next = { ...existing };
+		let changed = false;
+		if (next.status !== 'invalid' && next.token == null && source.token != null) {
+			next.token = source.token;
+			changed = true;
+		}
+		if (next.userCache == null && source.userCache != null) {
+			next.userCache = source.userCache;
+			changed = true;
+		}
+		if ((next.username === '' || next.username === next.accountId) && source.username !== '') {
+			next.username = source.username;
+			changed = true;
+		}
+		if (next.order == null && source.order != null) {
+			next.order = source.order;
+			changed = true;
+		}
+		if (!changed) return;
+
+		next.updatedAt = now;
+		accounts.set(key, next);
+		pendingWrites.set(key, next);
+	}
+
+	let legacyOrder = 0;
 	for (const [key, token] of Object.entries(tokens)) {
 		const split = splitAccountKey(key);
 		if (split == null || typeof token !== 'string') continue;
 		const [accountHost, accountId] = split;
 		const userCache = infos[key] as { username?: string } | undefined;
-		accounts.set(key, {
-			key,
+		mergeLegacyAccount(key, {
 			host: accountHost,
 			accountId,
 			username: userCache?.username ?? accountId,
 			token,
 			userCache,
-			status: 'unknown',
-			updatedAt: now,
+			order: legacyOrder++,
 		});
 	}
 
-	for (const [accountHost, user] of extractLegacyPreferenceAccounts()) {
-		const key = authAccountKey(accountHost, user.id);
-		const existing = accounts.get(key);
-		accounts.set(key, {
-			key,
+	for (const [index, [accountHost, user]] of extractLegacyPreferenceAccounts().entries()) {
+		mergeLegacyAccount(authAccountKey(accountHost, user.id), {
 			host: accountHost,
 			accountId: user.id,
 			username: user.username,
-			token: existing?.token,
-			userCache: existing?.userCache,
-			status: existing?.status ?? 'unknown',
-			updatedAt: now,
+			order: index,
 		});
 	}
 
 	const currentAccount = readJson('account') as { id?: string; username?: string; token?: string } | undefined;
-	let currentAccountKey: string | null = null;
-	if (typeof currentAccount?.id === 'string') {
+	let currentAccountKey: string | null = existingCurrentAccountKey;
+	if (typeof currentAccount?.id === 'string' && (!alreadyMigrated || accounts.has(authAccountKey(host, currentAccount.id)))) {
 		const key = authAccountKey(host, currentAccount.id);
-		const existing = accounts.get(key);
 		const userCache = { ...currentAccount };
 		delete userCache.token;
-		currentAccountKey = key;
-		accounts.set(key, {
-			key,
+		mergeLegacyAccount(key, {
 			host,
 			accountId: currentAccount.id,
-			username: currentAccount.username ?? existing?.username ?? currentAccount.id,
-			token: currentAccount.token ?? existing?.token,
+			username: currentAccount.username ?? currentAccount.id,
+			token: currentAccount.token,
 			userCache,
 			status: 'active',
-			updatedAt: now,
+			order: 0,
 		});
+		currentAccountKey ??= key;
 	}
 
-	await replaceAuthBook([...accounts.values()], currentAccountKey);
+	if (currentAccountKey == null || !accounts.has(currentAccountKey)) {
+		const legacyCurrentAccountKey = typeof currentAccount?.id === 'string' ? authAccountKey(host, currentAccount.id) : null;
+		currentAccountKey = legacyCurrentAccountKey != null && accounts.has(legacyCurrentAccountKey) ? legacyCurrentAccountKey : null;
+	}
+
+	await Promise.all([...pendingWrites.values()].map(account => putAuthAccount(account)));
+	if (currentAccountKey !== existingCurrentAccountKey) {
+		await setCurrentAuthAccountKey(currentAccountKey);
+	}
 	await putClientStorageMeta(AUTH_BOOK_MIGRATION_KEY, {
 		version: 1,
 		migratedAt: now,
 	});
+}
+
+async function recoverCurrentAuthAccount(): Promise<void> {
+	const current = getCurrentAuthAccountSnapshot();
+	if (current?.token != null && current.status !== 'invalid') return;
+
+	const nextAccount = getAuthAccountsSnapshot()
+		.filter(account => account.host === host && account.token != null && account.status !== 'invalid')
+		.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.key.localeCompare(b.key))[0];
+
+	await setCurrentAuthAccountKey(nextAccount?.key ?? null);
 }
 
 export async function bootstrapClientStorage(): Promise<void> {
@@ -141,9 +213,10 @@ export async function bootstrapClientStorage(): Promise<void> {
 
 	try {
 		await migrateAuthBook();
+		await hydrateAuthBook();
+		await recoverCurrentAuthAccount();
 	} catch (err) {
-		// v1 storage remains authoritative during the transition. Boot must not be
-		// blocked if the v2 mirror cannot be initialized.
+		// AuthBook hydration failure must not prevent the legacy boot fallback.
 		console.error('Failed to bootstrap client storage', err);
 	}
 }

@@ -1,8 +1,12 @@
 # Preference architecture rework design
 
-Status: design draft / implementation not approved
+Status: implementation in progress
 
 この文書は、Misskey-Tempura のクライアント設定保存・同期・バックアップ構造を rework するための設計案。現行の「プロファイル所有権が曖昧で、backup・可搬性・同期の意味が混ざっている」問題を、保存モデルから整理し直すことを目的とする。
+
+## Current implementation status
+
+このPR時点で実装済みなのは、backend registry revision/CAS/bulk detail、bootloader 分離、AuthBook の IndexedDB 正本化、AuthBook memory hydrate、複数 tab 間の AuthBook memory 反映、invalid token の非破壊退避である。`localStorage` / Pizzax / `prefer.s.accounts` は互換 mirror として残っている。Preference v2 document engine、sync engine、backup/export UI、非破壊 logout lifecycle は未実装である。
 
 ## 背景
 
@@ -81,6 +85,7 @@ interface AuthAccount {
 	userCache?: unknown;
 	status?: 'active' | 'invalid' | 'unknown';
 	updatedAt: number;
+	order?: number;
 }
 
 interface AuthBook {
@@ -682,9 +687,11 @@ function migratePreferencesV1(raw: PossiblyNonNormalizedPreferencesProfile): Mig
 
 1. localStorage `account` と旧 `prefer.s.accounts` から AuthBook 骨格を作る
 2. 旧 Pizzax IndexedDB から `accountTokens` / `accountInfos` を読み、token/cache を merge
-3. current account は localStorage `account` を優先
-4. v2 保存を検証するまでは旧データを消さない
-5. 安定後に legacy keys を cleanup する
+3. 初回は current account を localStorage `account` から引く。2回目以降は AuthBook を正本とし、legacy は欠損補完だけに使う
+4. `invalid` の account には legacy token を再補完しない
+5. current account が無効なら、有効な token を持つ account へ boot 時に fallback する。無ければ signed-out として起動する
+6. v2 保存を検証するまでは旧データを消さない
+7. 安定後に legacy keys を cleanup する
 
 ### migration 手順
 

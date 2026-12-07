@@ -37,9 +37,13 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 
 async function getAuthBookAccount(host: string, id: string): Promise<ClientStorageAuthAccount | undefined> {
 	const db = await openClientStorageDb();
-	if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authAccounts)) return undefined;
-	const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readonly');
-	return requestToPromise(transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).get(authAccountKey(host, id)));
+	try {
+		if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authAccounts)) return undefined;
+		const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readonly');
+		return await requestToPromise(transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).get(authAccountKey(host, id)));
+	} finally {
+		db.close();
+	}
 }
 
 export async function getAccountFromId(id: string): Promise<StoredAccount | undefined> {
@@ -47,6 +51,9 @@ export async function getAccountFromId(id: string): Promise<StoredAccount | unde
 
 	try {
 		const account = await getAuthBookAccount(host, id);
+		if (account?.status === 'invalid') {
+			return undefined;
+		}
 		if (account?.token) {
 			return { id, token: account.token };
 		}
