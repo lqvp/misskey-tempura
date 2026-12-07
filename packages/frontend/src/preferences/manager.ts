@@ -163,6 +163,11 @@ function createEmptyProfile(): PossiblyNonNormalizedPreferencesProfile {
 
 function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfile['preferences'], account: { id: string } | null): PreferencesProfile['preferences'] {
 	const data = {} as Record<string, [scope: Scope, value: any, meta: ValueMeta][]>;
+	for (const key in preferences) {
+		if (!Object.hasOwn(PREF_DEF, key)) {
+			data[key] = preferences[key];
+		}
+	}
 	for (const key in PREF_DEF) {
 		const records = preferences[key];
 		if (records == null || records.length === 0) {

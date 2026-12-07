@@ -175,4 +175,23 @@ describe('preferences cloud sync', () => {
 
 		assert.equal(written.length, 1);
 	});
+
+	test('preserves unknown preference keys while normalizing known keys', () => {
+		const unknownRecord = [[{}, 'survives-v2-roundtrip', {}]];
+		const prefer = createPreferences(async () => {}, {
+			load: () => ({
+				id: 'test',
+				version: 'test',
+				type: 'main',
+				modifiedAt: 0,
+				name: '',
+				preferences: {
+					unknownE2EKey: unknownRecord,
+				},
+			}),
+		});
+
+		assert.equal((prefer.profile.preferences as Record<string, unknown>).unknownE2EKey, unknownRecord);
+		assert.equal(Array.isArray(prefer.profile.preferences.postFormActions), true);
+	});
 });

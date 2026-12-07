@@ -76,6 +76,7 @@ const io: StorageProvider = {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			let cloudData: [any, any][] = [];
 			let expectedRevision: number | null = null;
+			let useLegacyReadModifyWrite = false;
 			try {
 				const current = await misskeyApi<'i/registry/get-detail', Misskey.Endpoints['i/registry/get-detail']['req'], Misskey.Endpoints['i/registry/get-detail']['res'] & { value: [any, any][] }>(
 					'i/registry/get-detail',
@@ -87,7 +88,22 @@ const io: StorageProvider = {
 				cloudData = current.value;
 				expectedRevision = current.revision;
 			} catch (err: any) {
-				if (err.code !== 'NO_SUCH_KEY') throw err;
+				if (err.code === 'UNKNOWN_API_ENDPOINT') {
+					useLegacyReadModifyWrite = true;
+					try {
+						cloudData = await misskeyApi<'i/registry/get', Misskey.Endpoints['i/registry/get']['req'], [any, any][]>(
+							'i/registry/get',
+							{
+								scope: ['client', 'preferences', 'sync'],
+								key: syncGroup + ':' + ctx.key,
+							},
+						);
+					} catch (legacyErr: any) {
+						if (legacyErr.code !== 'NO_SUCH_KEY') throw legacyErr;
+					}
+				} else if (err.code !== 'NO_SUCH_KEY') {
+					throw err;
+				}
 			}
 
 			const i = cloudData.findIndex(([scope]) => isSameScope(scope, ctx.scope));
@@ -103,7 +119,7 @@ const io: StorageProvider = {
 					scope: ['client', 'preferences', 'sync'],
 					key: syncGroup + ':' + ctx.key,
 					value: cloudData,
-					expectedRevision,
+					expectedRevision: useLegacyReadModifyWrite ? undefined : expectedRevision,
 				});
 				return;
 			} catch (err: any) {
