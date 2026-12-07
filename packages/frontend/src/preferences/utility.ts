@@ -4,6 +4,7 @@
  */
 
 import { ref, watch } from 'vue';
+import { getInitialPrefValue } from './manager.js';
 import type { PreferencesProfile } from './manager.js';
 import type { MenuItem } from '@/types/menu.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -26,6 +27,7 @@ import {
 import type { PreferenceDocuments } from '@/client-storage/preferences.js';
 import { genId } from '@/utility/id.js';
 import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
+import type { ClientStoragePreferenceSlot } from '@@/js/client-storage.js';
 
 function canAutoBackup() {
 	return prefer.profile.name != null && prefer.profile.name.trim() !== '';
@@ -153,9 +155,103 @@ function workspaceFromImported(value: unknown, preserveProfileId: boolean): {
 	return { profile, documents };
 }
 
+type RequiredPreferenceSlot = Required<ClientStoragePreferenceSlot>;
+
+function normalizePreferenceSlot(slot: ClientStoragePreferenceSlot | undefined): RequiredPreferenceSlot {
+	return {
+		server: slot?.server ?? null,
+		account: slot?.account ?? null,
+		device: slot?.device ?? null,
+	};
+}
+
+function samePreferenceSlot(a: ClientStoragePreferenceSlot | undefined, b: ClientStoragePreferenceSlot | undefined): boolean {
+	const left = normalizePreferenceSlot(a);
+	const right = normalizePreferenceSlot(b);
+	return left.server === right.server && left.account === right.account && left.device === right.device;
+}
+
+function overlayEntry(
+	documents: PreferenceDocuments,
+	key: string,
+	slot: ClientStoragePreferenceSlot | undefined,
+	matcher: (overlaySlot: ClientStoragePreferenceSlot, slot: RequiredPreferenceSlot) => boolean,
+) {
+	const normalized = normalizePreferenceSlot(slot);
+	const overlay = documents.overlays.find(candidate => matcher(candidate.slot, normalized));
+	return overlay?.values[key];
+}
+
+function effectiveOpenaiBaseUrl(
+	documents: PreferenceDocuments,
+	slot: ClientStoragePreferenceSlot | undefined,
+): unknown {
+	const normalized = normalizePreferenceSlot(slot);
+	if (normalized.account != null) {
+		const accountValue = overlayEntry(documents, 'openaiBaseUrl', slot, (overlaySlot, target) =>
+			samePreferenceSlot(overlaySlot, {
+				server: target.server,
+				account: target.account,
+				device: target.device,
+			}),
+		);
+		if (accountValue != null) return accountValue.value;
+	}
+	if (normalized.server != null) {
+		const serverValue = overlayEntry(documents, 'openaiBaseUrl', slot, (overlaySlot, target) =>
+			samePreferenceSlot(overlaySlot, {
+				server: target.server,
+				account: null,
+				device: null,
+			}),
+		);
+		if (serverValue != null) return serverValue.value;
+	}
+	return documents.profileDocument.baseValues.openaiBaseUrl?.value ?? getInitialPrefValue('openaiBaseUrl');
+}
+
+function mergeOverlayDocuments(current: PreferenceDocuments, imported: PreferenceDocuments): PreferenceDocuments {
+	const overlays = new Map(current.overlays.map(overlay => [overlay.key, clone(overlay)]));
+	for (const overlay of imported.overlays) {
+		overlays.set(overlay.key, clone(overlay));
+	}
+	return {
+		...clone(imported),
+		overlays: [...overlays.values()].sort((a, b) => a.key.localeCompare(b.key)),
+	};
+}
+
+function reconcileOpenaiTokenEntries(current: PreferenceDocuments, imported: PreferenceDocuments): PreferenceDocuments {
+	const merged = mergeOverlayDocuments(current, imported);
+	const baseSlot = {};
+	const currentBaseToken = current.profileDocument.baseValues.openaiToken;
+	if (currentBaseToken != null && effectiveOpenaiBaseUrl(current, baseSlot) === effectiveOpenaiBaseUrl(merged, baseSlot)) {
+		merged.profileDocument.baseValues.openaiToken = clone(currentBaseToken);
+	} else {
+		delete merged.profileDocument.baseValues.openaiToken;
+	}
+
+	for (const overlay of merged.overlays) {
+		const currentOverlay = current.overlays.find(candidate => samePreferenceSlot(candidate.slot, overlay.slot));
+		const currentToken = currentOverlay?.values.openaiToken;
+		const endpointUnchanged = effectiveOpenaiBaseUrl(current, overlay.slot) === effectiveOpenaiBaseUrl(merged, overlay.slot);
+		if (currentToken != null && endpointUnchanged) {
+			overlay.values.openaiToken = clone(currentToken);
+		} else {
+			delete overlay.values.openaiToken;
+		}
+	}
+
+	return merged;
+}
+
 function applyWorkspace(workspace: { profile: PreferencesProfile; documents: PreferenceDocuments }): void {
 	if (isPreferenceWorkspaceHydrated()) {
-		replacePreferenceWorkspace(workspace.profile, workspace.documents, { mergeOverlays: true });
+		const currentDocuments = getPreferenceDocumentsSnapshot();
+		const documents = currentDocuments == null
+			? workspace.documents
+			: reconcileOpenaiTokenEntries(currentDocuments, workspace.documents);
+		replacePreferenceWorkspace(workspace.profile, documents, { mergeOverlays: true });
 		prefer.reloadProfile();
 	} else {
 		miLocalStorage.setItem('preferences', JSON.stringify(workspace.profile));
