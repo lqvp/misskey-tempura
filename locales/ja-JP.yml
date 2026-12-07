@@ -1698,6 +1698,12 @@ _preferencesProfile:
   manageProfiles: "プロファイルの管理"
   shareSameProfileBetweenDevicesIsNotRecommended: "複数のデバイスで同一のプロファイルを共有することは推奨しません。"
   useSyncBetweenDevicesOptionIfYouWantToSyncSetting: "複数のデバイスで同期したい設定項目が存在する場合は、個別に「複数のデバイスで同期」オプションを有効にしてください。"
+  syncProfile: "プロファイルをデバイス間で同期"
+  profileSyncUnsupported: "このサーバーではプロファイルのライブ同期を利用できません。手動バックアップと復元を利用してください。"
+  profileSyncDetached: "同期に使用するアカウントのログイン情報が見つかりません。再度ログインしてから同期を有効にしてください。"
+  profileSyncFailed: "プロファイル同期の設定を更新できませんでした。"
+  restoreBackupOverwritesCurrentProfile: "バックアップの復元は現在のプロファイルを上書きします。"
+  restoreBackupCanRelinkProfileSync: "復元したプロファイルは同じ識別子で同期へ再接続できます。復元後にプロファイルのデバイス間同期を有効にしてください。"
 
 _preferencesBackup:
   autoBackup: "自動バックアップ"

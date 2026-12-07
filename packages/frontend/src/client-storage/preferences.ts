@@ -1,0 +1,402 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { CLIENT_STORAGE_STORES } from '@@/js/client-storage.js';
+import type {
+	ClientStoragePreferenceOverlayDocument,
+	ClientStoragePreferenceProfileDocument,
+	ClientStoragePreferenceSlot,
+	ClientStorageSyncManifest,
+	ClientStorageValueEntry,
+} from '@@/js/client-storage.js';
+import type { PreferencesProfile, PossiblyNonNormalizedPreferencesProfile } from '@/preferences/manager.js';
+import { openClientStorageDb } from '@/client-storage/db.js';
+import { miLocalStorage } from '@/local-storage.js';
+import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
+import { deepEqual } from '@/utility/deep-equal.js';
+
+const PREFERENCE_WORKSPACE_KEY = 'preferenceWorkspace';
+const preferenceChannel = new BroadcastChannel<{
+	type: 'replace';
+	profile: PossiblyNonNormalizedPreferencesProfile;
+	documents?: PreferenceDocuments;
+}>('client-storage-preferences');
+
+export type PreferenceDocuments = {
+	profileDocument: ClientStoragePreferenceProfileDocument;
+	overlays: ClientStoragePreferenceOverlayDocument[];
+	manifest: ClientStorageSyncManifest;
+};
+
+let hydrated = false;
+let currentProfile: PossiblyNonNormalizedPreferencesProfile | null = null;
+let currentDocuments: PreferenceDocuments | null = null;
+let persistRunning = false;
+let persistDirty = false;
+
+function clone<T>(value: T): T {
+	return value == null ? value : JSON.parse(JSON.stringify(value));
+}
+
+function normalizeSlot(slot: ClientStoragePreferenceSlot | undefined): Required<ClientStoragePreferenceSlot> {
+	return {
+		server: slot?.server ?? null,
+		account: slot?.account ?? null,
+		device: slot?.device ?? null,
+	};
+}
+
+function isBaseSlot(slot: ClientStoragePreferenceSlot | undefined): boolean {
+	const normalized = normalizeSlot(slot);
+	return normalized.server == null && normalized.account == null && normalized.device == null;
+}
+
+export function serializePreferenceSlot(slot: ClientStoragePreferenceSlot | undefined): string {
+	return JSON.stringify(normalizeSlot(slot));
+}
+
+export function serializeSyncSubject(key: string, slot: ClientStoragePreferenceSlot | undefined): string {
+	return JSON.stringify({
+		key,
+		slot: normalizeSlot(slot),
+	});
+}
+
+function overlayKey(slot: ClientStoragePreferenceSlot | undefined): string {
+	return `slot:${serializePreferenceSlot(slot)}`;
+}
+
+function makeEntry(value: unknown, updatedAt: number): ClientStorageValueEntry {
+	return {
+		value: clone(value),
+		updatedAt,
+	};
+}
+
+function findPreviousEntry(
+	previousDocuments: PreferenceDocuments | null | undefined,
+	key: string,
+	slot: ClientStoragePreferenceSlot,
+): ClientStorageValueEntry | undefined {
+	if (previousDocuments == null) return undefined;
+	if (isBaseSlot(slot)) {
+		return previousDocuments.profileDocument.baseValues[key];
+	}
+	const normalized = normalizeSlot(slot);
+	const overlay = previousDocuments.overlays.find(candidate => {
+		const candidateSlot = normalizeSlot(candidate.slot);
+		return candidateSlot.server === normalized.server &&
+			candidateSlot.account === normalized.account &&
+			candidateSlot.device === normalized.device;
+	});
+	return overlay?.values[key];
+}
+
+export function splitLegacyPreferenceProfile(
+	profile: PossiblyNonNormalizedPreferencesProfile,
+	previousDocuments?: PreferenceDocuments | null,
+): PreferenceDocuments {
+	const modifiedAt = profile.modifiedAt || Date.now();
+	const profileDocument: ClientStoragePreferenceProfileDocument = {
+		schemaVersion: 2,
+		id: profile.id,
+		name: profile.name,
+		version: profile.version,
+		modifiedAt,
+		baseValues: {},
+	};
+	const overlays = new Map<string, ClientStoragePreferenceOverlayDocument>();
+	const manifest: ClientStorageSyncManifest = {
+		schemaVersion: 2,
+		profileId: profile.id,
+		policies: {},
+		updatedAt: modifiedAt,
+	};
+
+	for (const [key, records] of Object.entries(profile.preferences ?? {})) {
+		if (!Array.isArray(records)) continue;
+		for (const record of records) {
+			if (!Array.isArray(record)) continue;
+			const [slot, value, meta] = record;
+			const normalizedSlot = normalizeSlot(slot as ClientStoragePreferenceSlot | undefined);
+			if (meta != null && typeof meta === 'object' && (meta as { sync?: boolean }).sync === true) {
+				manifest.policies[serializeSyncSubject(key, normalizedSlot)] = {
+					enabled: true,
+					updatedAt: modifiedAt,
+				};
+			}
+
+			const previousEntry = findPreviousEntry(previousDocuments, key, normalizedSlot);
+			const entryUpdatedAt = previousEntry != null && deepEqual(previousEntry.value as any, value as any)
+				? previousEntry.updatedAt
+				: modifiedAt;
+
+			if (isBaseSlot(normalizedSlot)) {
+				profileDocument.baseValues[key] = makeEntry(value, entryUpdatedAt);
+			} else {
+				const keyForOverlay = overlayKey(normalizedSlot);
+				const overlay = overlays.get(keyForOverlay) ?? {
+					schemaVersion: 2 as const,
+					key: keyForOverlay,
+					slot: normalizedSlot,
+					values: {},
+					updatedAt: modifiedAt,
+				};
+				overlay.values[key] = makeEntry(value, entryUpdatedAt);
+				overlay.updatedAt = Math.max(overlay.updatedAt, entryUpdatedAt);
+				overlays.set(keyForOverlay, overlay);
+			}
+		}
+	}
+
+	return {
+		profileDocument,
+		overlays: [...overlays.values()].sort((a, b) => a.key.localeCompare(b.key)),
+		manifest,
+	};
+}
+
+export function composeLegacyPreferenceProfile(
+	profileDocument: ClientStoragePreferenceProfileDocument,
+	overlays: ClientStoragePreferenceOverlayDocument[],
+	manifest: ClientStorageSyncManifest | undefined,
+): PossiblyNonNormalizedPreferencesProfile {
+	const preferences: Record<string, [ClientStoragePreferenceSlot, unknown, { sync?: boolean }][] > = {};
+
+	function pushValue(key: string, slot: ClientStoragePreferenceSlot, entry: ClientStorageValueEntry): void {
+		if (entry.tombstone === true) return;
+		const subject = serializeSyncSubject(key, slot);
+		const sync = manifest?.policies[subject]?.enabled === true;
+		preferences[key] ??= [];
+		preferences[key].push([
+			normalizeSlot(slot),
+			clone(entry.value),
+			sync ? { sync: true } : {},
+		]);
+	}
+
+	for (const [key, entry] of Object.entries(profileDocument.baseValues)) {
+		pushValue(key, {}, entry);
+	}
+	for (const overlay of [...overlays].sort((a, b) => a.key.localeCompare(b.key))) {
+		for (const [key, entry] of Object.entries(overlay.values)) {
+			pushValue(key, overlay.slot, entry);
+		}
+	}
+
+	return {
+		id: profileDocument.id,
+		version: profileDocument.version,
+		type: 'main',
+		modifiedAt: profileDocument.modifiedAt,
+		name: profileDocument.name,
+		preferences,
+	};
+}
+
+function readLegacyMirror(): PossiblyNonNormalizedPreferencesProfile | null {
+	const raw = miLocalStorage.getItem('preferences');
+	if (raw == null) return null;
+	try {
+		const parsed = JSON.parse(raw);
+		if (parsed == null || typeof parsed !== 'object' || typeof parsed.id !== 'string') return null;
+		return parsed as PossiblyNonNormalizedPreferencesProfile;
+	} catch {
+		return null;
+	}
+}
+
+function writeLegacyMirror(profile: PossiblyNonNormalizedPreferencesProfile): void {
+	try {
+		miLocalStorage.setItem('preferences', JSON.stringify(profile));
+	} catch (err) {
+		console.error('Failed to mirror preferences into legacy localStorage', err);
+	}
+}
+
+function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
+	return new Promise((resolve, reject) => {
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+}
+
+function transactionDone(transaction: IDBTransaction): Promise<void> {
+	return new Promise((resolve, reject) => {
+		transaction.oncomplete = () => resolve();
+		transaction.onabort = () => reject(transaction.error);
+		transaction.onerror = () => reject(transaction.error);
+	});
+}
+
+async function writeWorkspace(profile: PossiblyNonNormalizedPreferencesProfile): Promise<void> {
+	const split = splitLegacyPreferenceProfile(profile, currentDocuments);
+	const db = await openClientStorageDb();
+	const transaction = db.transaction([
+		CLIENT_STORAGE_STORES.meta,
+		CLIENT_STORAGE_STORES.preferenceProfiles,
+		CLIENT_STORAGE_STORES.preferenceOverlays,
+		CLIENT_STORAGE_STORES.syncManifests,
+	], 'readwrite');
+
+	transaction.objectStore(CLIENT_STORAGE_STORES.preferenceProfiles).put(split.profileDocument);
+	const overlaysStore = transaction.objectStore(CLIENT_STORAGE_STORES.preferenceOverlays);
+	overlaysStore.clear();
+	for (const overlay of split.overlays) {
+		overlaysStore.put(overlay);
+	}
+	transaction.objectStore(CLIENT_STORAGE_STORES.syncManifests).put(split.manifest);
+	transaction.objectStore(CLIENT_STORAGE_STORES.meta).put({
+		key: PREFERENCE_WORKSPACE_KEY,
+		value: {
+			version: 2,
+			activeProfileId: split.profileDocument.id,
+			updatedAt: Date.now(),
+		},
+	});
+	await transactionDone(transaction);
+	currentDocuments = clone(split);
+}
+
+function schedulePersist(): void {
+	if (persistRunning) {
+		persistDirty = true;
+		return;
+	}
+	if (currentProfile == null) return;
+
+	persistRunning = true;
+	const snapshot = clone(currentProfile);
+	void writeWorkspace(snapshot).then(() => {
+		preferenceChannel.postMessage({
+			type: 'replace',
+			profile: snapshot,
+		});
+	}).catch(err => {
+		console.error('Failed to persist preference workspace', err);
+	}).finally(() => {
+		persistRunning = false;
+		if (persistDirty) {
+			persistDirty = false;
+			schedulePersist();
+		}
+	});
+}
+
+async function readWorkspace(profileId: string): Promise<{
+	profile: PossiblyNonNormalizedPreferencesProfile;
+	documents: PreferenceDocuments;
+} | null> {
+	const db = await openClientStorageDb();
+	const transaction = db.transaction([
+		CLIENT_STORAGE_STORES.preferenceProfiles,
+		CLIENT_STORAGE_STORES.preferenceOverlays,
+		CLIENT_STORAGE_STORES.syncManifests,
+	], 'readonly');
+	const [profileDocument, overlays, manifest] = await Promise.all([
+		requestToPromise<ClientStoragePreferenceProfileDocument | undefined>(
+			transaction.objectStore(CLIENT_STORAGE_STORES.preferenceProfiles).get(profileId),
+		),
+		requestToPromise<ClientStoragePreferenceOverlayDocument[]>(
+			transaction.objectStore(CLIENT_STORAGE_STORES.preferenceOverlays).getAll(),
+		),
+		requestToPromise<ClientStorageSyncManifest | undefined>(
+			transaction.objectStore(CLIENT_STORAGE_STORES.syncManifests).get(profileId),
+		),
+	]);
+
+	if (profileDocument == null) return null;
+	return {
+		profile: composeLegacyPreferenceProfile(profileDocument, overlays, manifest),
+		documents: {
+			profileDocument,
+			overlays,
+			manifest: manifest ?? {
+				schemaVersion: 2,
+				profileId,
+				policies: {},
+				updatedAt: profileDocument.modifiedAt,
+			},
+		},
+	};
+}
+
+async function readWorkspaceMeta(): Promise<{ activeProfileId?: string } | null> {
+	const db = await openClientStorageDb();
+	const transaction = db.transaction(CLIENT_STORAGE_STORES.meta, 'readonly');
+	const record = await requestToPromise<{ key: string; value?: { activeProfileId?: string } } | undefined>(
+		transaction.objectStore(CLIENT_STORAGE_STORES.meta).get(PREFERENCE_WORKSPACE_KEY),
+	);
+	return record?.value ?? null;
+}
+
+export async function hydratePreferenceWorkspace(): Promise<void> {
+	const legacy = readLegacyMirror();
+	const workspaceMeta = await readWorkspaceMeta();
+	const storedWorkspace = workspaceMeta?.activeProfileId != null
+		? await readWorkspace(workspaceMeta.activeProfileId)
+		: null;
+	let canonical = storedWorkspace?.profile ?? null;
+	currentDocuments = storedWorkspace?.documents ?? null;
+
+	if (legacy != null && (canonical == null || (legacy.modifiedAt ?? 0) > (canonical.modifiedAt ?? 0))) {
+		canonical = legacy;
+		currentDocuments = null;
+	}
+
+	currentProfile = canonical == null ? null : clone(canonical);
+	hydrated = true;
+
+	if (currentProfile != null) {
+		schedulePersist();
+	}
+}
+
+export function isPreferenceWorkspaceHydrated(): boolean {
+	return hydrated;
+}
+
+export function getPreferenceProfileSnapshot(): PossiblyNonNormalizedPreferencesProfile | null {
+	return currentProfile == null ? null : clone(currentProfile);
+}
+
+export function getPreferenceDocumentsSnapshot(): PreferenceDocuments | null {
+	return currentDocuments == null ? null : clone(currentDocuments);
+}
+
+export function replacePreferenceWorkspace(
+	profile: PossiblyNonNormalizedPreferencesProfile,
+	documents: PreferenceDocuments,
+): void {
+	currentProfile = clone(profile);
+	currentDocuments = clone(documents);
+	writeLegacyMirror(currentProfile);
+	preferenceChannel.postMessage({
+		type: 'replace',
+		profile: currentProfile,
+		documents: clone(currentDocuments),
+	});
+	schedulePersist();
+}
+
+export function savePreferenceProfileSnapshot(profile: PossiblyNonNormalizedPreferencesProfile): void {
+	currentProfile = clone(profile);
+	currentDocuments = splitLegacyPreferenceProfile(currentProfile, currentDocuments);
+	writeLegacyMirror(currentProfile);
+	preferenceChannel.postMessage({
+		type: 'replace',
+		profile: currentProfile,
+		documents: clone(currentDocuments),
+	});
+	schedulePersist();
+}
+
+preferenceChannel.addEventListener('message', event => {
+	const message = event.data;
+	if (message.type !== 'replace') return;
+	currentProfile = clone(message.profile);
+	currentDocuments = message.documents == null ? null : clone(message.documents);
+	hydrated = true;
+});

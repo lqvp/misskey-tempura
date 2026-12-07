@@ -24,8 +24,10 @@ import { deleteCloudBackup, listCloudBackups } from '@/preferences/utility.js';
 
 const backups = await listCloudBackups();
 
-function del(backup: { name: string }): void {
-	deleteCloudBackup(backup.name);
+type CloudBackup = Awaited<ReturnType<typeof listCloudBackups>>[number];
+
+function del(backup: CloudBackup): void {
+	deleteCloudBackup(backup);
 }
 
 const headerActions = computed(() => []);

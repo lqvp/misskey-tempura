@@ -7,6 +7,7 @@ import { get as legacyIdbGet } from 'idb-keyval';
 import { host } from '@@/js/config.js';
 import { authAccountKey, CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY } from '@@/js/client-storage.js';
 import type { ClientStorageAuthAccount } from '@@/js/client-storage.js';
+import { hydratePreferenceWorkspace } from '@/client-storage/preferences.js';
 import {
 	getAllAuthAccounts,
 	getAuthAccountsSnapshot,
@@ -218,8 +219,9 @@ export async function bootstrapClientStorage(): Promise<void> {
 		await migrateAuthBook();
 		await hydrateAuthBook();
 		await recoverCurrentAuthAccount();
+		await hydratePreferenceWorkspace();
 	} catch (err) {
-		// AuthBook hydration failure must not prevent the legacy boot fallback.
+		// Client storage hydration failure must not prevent the legacy boot fallback.
 		console.error('Failed to bootstrap client storage', err);
 	}
 }

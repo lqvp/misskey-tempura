@@ -134,6 +134,21 @@ export function openClientStorageDb(): Promise<IDBDatabase> {
 			if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authMeta)) {
 				db.createObjectStore(CLIENT_STORAGE_STORES.authMeta, { keyPath: 'key' });
 			}
+			if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.preferenceProfiles)) {
+				db.createObjectStore(CLIENT_STORAGE_STORES.preferenceProfiles, { keyPath: 'id' });
+			}
+			if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.preferenceOverlays)) {
+				db.createObjectStore(CLIENT_STORAGE_STORES.preferenceOverlays, { keyPath: 'key' });
+			}
+			if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.syncManifests)) {
+				db.createObjectStore(CLIENT_STORAGE_STORES.syncManifests, { keyPath: 'profileId' });
+			}
+			if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.syncLinks)) {
+				db.createObjectStore(CLIENT_STORAGE_STORES.syncLinks, { keyPath: 'profileId' });
+			}
+			if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.clientState)) {
+				db.createObjectStore(CLIENT_STORAGE_STORES.clientState, { keyPath: 'key' });
+			}
 		};
 
 		request.onsuccess = () => {

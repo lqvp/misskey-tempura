@@ -6744,6 +6744,30 @@ export interface Locale extends ILocale {
          * 複数のデバイスで同期したい設定項目が存在する場合は、個別に「複数のデバイスで同期」オプションを有効にしてください。
          */
         "useSyncBetweenDevicesOptionIfYouWantToSyncSetting": string;
+        /**
+         * プロファイルをデバイス間で同期
+         */
+        "syncProfile": string;
+        /**
+         * このサーバーではプロファイルのライブ同期を利用できません。手動バックアップと復元を利用してください。
+         */
+        "profileSyncUnsupported": string;
+        /**
+         * 同期に使用するアカウントのログイン情報が見つかりません。再度ログインしてから同期を有効にしてください。
+         */
+        "profileSyncDetached": string;
+        /**
+         * プロファイル同期の設定を更新できませんでした。
+         */
+        "profileSyncFailed": string;
+        /**
+         * バックアップの復元は現在のプロファイルを上書きします。
+         */
+        "restoreBackupOverwritesCurrentProfile": string;
+        /**
+         * 復元したプロファイルは同じ識別子で同期へ再接続できます。復元後にプロファイルのデバイス間同期を有効にしてください。
+         */
+        "restoreBackupCanRelinkProfileSync": string;
     };
     "_preferencesBackup": {
         /**

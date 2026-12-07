@@ -4,13 +4,18 @@
  */
 
 export const CLIENT_STORAGE_DB_NAME = 'misskey-client-v2';
-export const CLIENT_STORAGE_DB_VERSION = 1;
+export const CLIENT_STORAGE_DB_VERSION = 2;
 export const CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY = 'authBootRecovery';
 
 export const CLIENT_STORAGE_STORES = {
 	meta: 'meta',
 	authAccounts: 'authAccounts',
 	authMeta: 'authMeta',
+	preferenceProfiles: 'preferenceProfiles',
+	preferenceOverlays: 'preferenceOverlays',
+	syncManifests: 'syncManifests',
+	syncLinks: 'syncLinks',
+	clientState: 'clientState',
 } as const;
 
 export type ClientStorageMetaRecord = {
@@ -33,6 +38,62 @@ export type ClientStorageAuthAccount = {
 export type ClientStorageAuthMeta = {
 	key: 'currentAccountKey';
 	value: string | null;
+};
+
+export type ClientStoragePreferenceSlot = {
+	server?: string | null;
+	account?: string | null;
+	device?: string | null;
+};
+
+export type ClientStorageValueEntry = {
+	value: unknown;
+	updatedAt: number;
+	clock?: unknown;
+	tombstone?: boolean;
+};
+
+export type ClientStoragePreferenceProfileDocument = {
+	schemaVersion: 2;
+	id: string;
+	name: string;
+	version: string;
+	modifiedAt: number;
+	baseValues: Record<string, ClientStorageValueEntry>;
+};
+
+export type ClientStoragePreferenceOverlayDocument = {
+	schemaVersion: 2;
+	key: string;
+	slot: ClientStoragePreferenceSlot;
+	values: Record<string, ClientStorageValueEntry>;
+	updatedAt: number;
+};
+
+export type ClientStorageSyncManifest = {
+	schemaVersion: 2;
+	profileId: string;
+	policies: Record<string, {
+		enabled: boolean;
+		updatedAt: number;
+	}>;
+	updatedAt: number;
+};
+
+export type ClientStorageSyncLink = {
+	schemaVersion: 2;
+	profileId: string;
+	owner: {
+		host: string;
+		accountId: string;
+	};
+	registry: {
+		scope: string[];
+		key: string;
+	};
+	capability: 'supported' | 'unsupported' | 'unknown';
+	status: 'active' | 'paused' | 'unsupported' | 'detached';
+	updatedAt: number;
 };
 
 export function authAccountKey(host: string, accountId: string): string {

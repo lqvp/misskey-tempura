@@ -16,12 +16,21 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { normalizePostFormActions } from '@/utility/post-form.js';
 import { normalizeNoteFooterActions } from '@/utility/note-footer.js';
 import { TAB_ID } from '@/tab-id.js';
+import {
+	getPreferenceProfileSnapshot,
+	isPreferenceWorkspaceHydrated,
+	savePreferenceProfileSnapshot,
+} from '@/client-storage/preferences.js';
 
 // クラウド同期用グループ名
 const syncGroup = 'default';
 
 const io: StorageProvider = {
 	load: () => {
+		if (isPreferenceWorkspaceHydrated()) {
+			return getPreferenceProfileSnapshot();
+		}
+
 		const savedProfileRaw = miLocalStorage.getItem('preferences');
 		if (savedProfileRaw == null) {
 			return null;
@@ -31,7 +40,11 @@ const io: StorageProvider = {
 	},
 
 	save: (ctx) => {
-		miLocalStorage.setItem('preferences', JSON.stringify(ctx.profile));
+		if (isPreferenceWorkspaceHydrated()) {
+			savePreferenceProfileSnapshot(ctx.profile);
+		} else {
+			miLocalStorage.setItem('preferences', JSON.stringify(ctx.profile));
+		}
 	},
 
 	cloudGet: async (ctx) => {
@@ -60,36 +73,45 @@ const io: StorageProvider = {
 	},
 
 	cloudSet: async (ctx) => {
-		let cloudData: [any, any][] = [];
-		try {
-			cloudData = await misskeyApi<'i/registry/get', Misskey.Endpoints['i/registry/get']['req'], [any, any][]>(
-				'i/registry/get',
-				{
+		for (let attempt = 0; attempt < 3; attempt++) {
+			let cloudData: [any, any][] = [];
+			let expectedRevision: number | null = null;
+			try {
+				const current = await misskeyApi<'i/registry/get-detail', Misskey.Endpoints['i/registry/get-detail']['req'], Misskey.Endpoints['i/registry/get-detail']['res'] & { value: [any, any][] }>(
+					'i/registry/get-detail',
+					{
+						scope: ['client', 'preferences', 'sync'],
+						key: syncGroup + ':' + ctx.key,
+					},
+				);
+				cloudData = current.value;
+				expectedRevision = current.revision;
+			} catch (err: any) {
+				if (err.code !== 'NO_SUCH_KEY') throw err;
+			}
+
+			const i = cloudData.findIndex(([scope]) => isSameScope(scope, ctx.scope));
+
+			if (i === -1) {
+				cloudData.push([ctx.scope, ctx.value]);
+			} else {
+				cloudData[i] = [ctx.scope, ctx.value];
+			}
+
+			try {
+				await misskeyApi('i/registry/set', {
 					scope: ['client', 'preferences', 'sync'],
 					key: syncGroup + ':' + ctx.key,
-				},
-			);
-		} catch (err: any) {
-			if (err.code === 'NO_SUCH_KEY') { // TODO: いちいちエラーキャッチするのは面倒なのでキーが無くてもエラーにならない maybe-get のようなエンドポイントをバックエンドに実装する
-				cloudData = [];
-			} else {
-				throw err;
+					value: cloudData,
+					expectedRevision,
+				});
+				return;
+			} catch (err: any) {
+				if (err.code !== 'REGISTRY_CONFLICT') throw err;
 			}
 		}
 
-		const i = cloudData.findIndex(([scope]) => isSameScope(scope, ctx.scope));
-
-		if (i === -1) {
-			cloudData.push([ctx.scope, ctx.value]);
-		} else {
-			cloudData[i] = [ctx.scope, ctx.value];
-		}
-
-		await misskeyApi('i/registry/set', {
-			scope: ['client', 'preferences', 'sync'],
-			key: syncGroup + ':' + ctx.key,
-			value: cloudData,
-		});
+		throw new Error('preference cloud sync conflict retry limit exceeded');
 	},
 
 	cloudGetBulk: async (ctx) => {
@@ -169,6 +191,16 @@ preferencesChannel.addEventListener('message', (ev) => {
 			timestamp: msg.timestamp,
 		};
 	}
+});
+
+const preferenceWorkspaceChannel = new BroadcastChannel<{
+	type: 'replace';
+}>('client-storage-preferences');
+
+preferenceWorkspaceChannel.addEventListener('message', (ev) => {
+	if (ev.data.type !== 'replace') return;
+	prefer.reloadProfile();
+	sanitizeActionPreferences();
 });
 //#endregion
 
