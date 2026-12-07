@@ -134,6 +134,12 @@ export class RegistryApiService {
 			const current = await this.getItem(userId, domain, scope, key);
 			if (current != null) {
 				item = await this.updateItem(userId, domain, scope, key, value);
+				if (item == null) {
+					// A concurrent remove can turn the row into a tombstone between the
+					// read and unconditional update. Treat that as create/recreate rather
+					// than dropping the caller's write.
+					item = await this.createItem(userId, domain, scope, key, value);
+				}
 			} else {
 				try {
 					item = await this.createItem(userId, domain, scope, key, value);

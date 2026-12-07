@@ -3,6 +3,57 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+const LOCAL_ONLY_PREFERENCE_KEYS = ['accounts', 'openaiToken'];
+const LEGACY_SYNC_SCOPE = 'client.preferences.sync';
+
+function cloneJson(value) {
+	return value == null ? value : JSON.parse(JSON.stringify(value));
+}
+
+function isLegacySyncScope(scope) {
+	if (Array.isArray(scope)) return scope.join('.') === LEGACY_SYNC_SCOPE;
+	if (typeof scope !== 'string') return false;
+	return scope.replace(/^\{|\}$/g, '').split(',').join('.') === LEGACY_SYNC_SCOPE;
+}
+
+function scrubLocalOnlyBackupValue(key, scope, value) {
+	if (isLegacySyncScope(scope) && LOCAL_ONLY_PREFERENCE_KEYS.some(localKey => key === `default:${localKey}`)) {
+		return { value: null, changed: value !== null };
+	}
+
+	const copy = cloneJson(value);
+	let changed = false;
+
+	if (copy?.preferences != null && typeof copy.preferences === 'object') {
+		for (const localKey of LOCAL_ONLY_PREFERENCE_KEYS) {
+			if (!(localKey in copy.preferences)) continue;
+			delete copy.preferences[localKey];
+			changed = true;
+		}
+	}
+
+	if (copy?.document?.baseValues != null && typeof copy.document.baseValues === 'object') {
+		for (const localKey of LOCAL_ONLY_PREFERENCE_KEYS) {
+			if (!(localKey in copy.document.baseValues)) continue;
+			delete copy.document.baseValues[localKey];
+			changed = true;
+		}
+	}
+
+	if (Array.isArray(copy?.documents)) {
+		for (const overlay of copy.documents) {
+			if (overlay?.values == null || typeof overlay.values !== 'object') continue;
+			for (const localKey of LOCAL_ONLY_PREFERENCE_KEYS) {
+				if (!(localKey in overlay.values)) continue;
+				delete overlay.values[localKey];
+				changed = true;
+			}
+		}
+	}
+
+	return { value: copy, changed };
+}
+
 export class RegistryRevisionCas1796601700647 {
 	name = 'RegistryRevisionCas1796601700647'
 
@@ -54,6 +105,31 @@ export class RegistryRevisionCas1796601700647 {
 					AND (a."updatedAt" < b."updatedAt" OR (a."updatedAt" = b."updatedAt" AND a."id" < b."id"))
 			)
 		`);
+
+		// The audit copy must not become a second store for credentials that are
+		// local-only in the application model.
+		const backupRows = await queryRunner.query('SELECT "id", "key", "scope", "value" FROM "registry_item_pre_cas_dedupe"');
+		for (const row of backupRows) {
+			const scrubbed = scrubLocalOnlyBackupValue(row.key, row.scope, row.value);
+			if (!scrubbed.changed) continue;
+			await queryRunner.query(
+				'UPDATE "registry_item_pre_cas_dedupe" SET "value" = $2::jsonb WHERE "id" = $1',
+				[row.id, JSON.stringify(scrubbed.value === undefined ? null : scrubbed.value)],
+			);
+		}
+		await queryRunner.query(`
+			DELETE FROM "registry_item_pre_cas_dedupe" backup
+			WHERE NOT EXISTS (
+				SELECT 1
+				FROM "user"
+				WHERE "user"."id" = backup."userId"
+			)
+		`);
+		await queryRunner.query(`
+			ALTER TABLE "registry_item_pre_cas_dedupe"
+			ADD CONSTRAINT "FK_registry_item_pre_cas_dedupe_user"
+			FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE
+		`);
 		await queryRunner.query(`
 			DELETE FROM "registry_item" a
 			USING "registry_item" b
@@ -97,6 +173,15 @@ export class RegistryRevisionCas1796601700647 {
 				FROM "user"
 				WHERE "user"."id" = backup."userId"
 			)
+				AND NOT EXISTS (
+					SELECT 1
+					FROM "registry_item" currentItem
+					WHERE currentItem."userId" = backup."userId"
+						AND currentItem."key" = backup."key"
+						AND currentItem."scope" = backup."scope"
+						AND ((currentItem."domain" IS NULL AND backup."domain" IS NULL) OR currentItem."domain" = backup."domain")
+						AND currentItem."revision" > 1
+				)
 			ON CONFLICT ("id") DO NOTHING
 		`);
 		await queryRunner.query(`DROP TABLE "registry_item_pre_cas_dedupe"`);
