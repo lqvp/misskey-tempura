@@ -460,40 +460,46 @@ function stripLocalOnlyBackupValue(value: unknown): { value: unknown; changed: b
 }
 
 async function scrubBackupRegistryKey(scope: string[], key: string): Promise<void> {
-	let value: unknown;
-	let expectedRevision: number | undefined;
-	try {
-		const detail = await misskeyApi('i/registry/get-detail', {
-			scope,
-			key,
-		}) as { value: unknown; revision?: number };
-		value = detail.value;
-		expectedRevision = detail.revision;
-	} catch (err) {
-		const code = (err as { code?: string }).code;
-		if (code === 'NO_SUCH_KEY') return;
-		if (code !== 'UNKNOWN_API_ENDPOINT') throw err;
-		value = await misskeyApi('i/registry/get', {
-			scope,
-			key,
-		}).catch(legacyErr => {
-			if ((legacyErr as { code?: string }).code === 'NO_SUCH_KEY') return undefined;
-			throw legacyErr;
-		});
-		if (value === undefined) return;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		let value: unknown;
+		let expectedRevision: number | undefined;
+		try {
+			const detail = await misskeyApi('i/registry/get-detail', {
+				scope,
+				key,
+			}) as { value: unknown; revision?: number };
+			value = detail.value;
+			expectedRevision = detail.revision;
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			if (code === 'NO_SUCH_KEY') return;
+			if (code !== 'UNKNOWN_API_ENDPOINT') throw err;
+			value = await misskeyApi('i/registry/get', {
+				scope,
+				key,
+			}).catch(legacyErr => {
+				if ((legacyErr as { code?: string }).code === 'NO_SUCH_KEY') return undefined;
+				throw legacyErr;
+			});
+			if (value === undefined) return;
+		}
+
+		const stripped = stripLocalOnlyBackupValue(value);
+		if (!stripped.changed) return;
+		try {
+			await misskeyApi('i/registry/set', {
+				scope,
+				key,
+				value: stripped.value,
+				...(expectedRevision != null ? { expectedRevision } : {}),
+			});
+			return;
+		} catch (err) {
+			if ((err as { code?: string }).code !== 'REGISTRY_CONFLICT') throw err;
+		}
 	}
 
-	const stripped = stripLocalOnlyBackupValue(value);
-	if (!stripped.changed) return;
-	await misskeyApi('i/registry/set', {
-		scope,
-		key,
-		value: stripped.value,
-		...(expectedRevision != null ? { expectedRevision } : {}),
-	}).catch(err => {
-		if ((err as { code?: string }).code === 'REGISTRY_CONFLICT') return;
-		throw err;
-	});
+	throw new Error('backup scrub conflict retry limit exceeded');
 }
 
 export async function scrubLocalOnlyCloudBackups(): Promise<void> {
