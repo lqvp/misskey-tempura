@@ -99,17 +99,17 @@ function includesDeepValue(values: unknown[], expected: unknown): boolean {
 	return values.some(value => deepEqual(value as any, expected as any));
 }
 
-function mergeItemTombstones(
-	local: ClientStorageValueEntry,
-	remote: ClientStorageValueEntry,
-): NonNullable<ClientStorageValueEntry['itemTombstones']> {
-	const merged: NonNullable<ClientStorageValueEntry['itemTombstones']> = [];
-	for (const tombstone of [...(local.itemTombstones ?? []), ...(remote.itemTombstones ?? [])]) {
-		const existing = merged.find(candidate => deepEqual(candidate.value as any, tombstone.value as any));
+function mergeItemClocks(
+	local: { value: unknown; updatedAt: number }[] | undefined,
+	remote: { value: unknown; updatedAt: number }[] | undefined,
+): { value: unknown; updatedAt: number }[] {
+	const merged: { value: unknown; updatedAt: number }[] = [];
+	for (const item of [...(local ?? []), ...(remote ?? [])]) {
+		const existing = merged.find(candidate => deepEqual(candidate.value as any, item.value as any));
 		if (existing == null) {
-			merged.push(clone(tombstone));
-		} else if (tombstone.updatedAt > existing.updatedAt) {
-			existing.updatedAt = tombstone.updatedAt;
+			merged.push(clone(item));
+		} else if (item.updatedAt > existing.updatedAt) {
+			existing.updatedAt = item.updatedAt;
 		}
 	}
 	return merged;
@@ -120,11 +120,36 @@ function isReaddedAfterTombstone(
 	tombstone: NonNullable<ClientStorageValueEntry['itemTombstones']>[number],
 ): boolean {
 	if (!Array.isArray(entry.value) || !includesDeepValue(entry.value, tombstone.value)) return false;
-	if ((entry.itemTombstones ?? []).some(candidate => deepEqual(candidate.value as any, tombstone.value as any))) return false;
-	// Without item-level clocks, an array write after the tombstone is ambiguous:
-	// it may be a re-add, or only another item edit on a device that has not seen
-	// the deletion yet. Preserve the deletion until item-level re-add metadata exists.
-	return false;
+	const addition = (entry.itemAdditions ?? []).find(candidate => deepEqual(candidate.value as any, tombstone.value as any));
+	return addition != null && addition.updatedAt > tombstone.updatedAt;
+}
+
+function applyItemTombstones(
+	value: unknown,
+	itemTombstones: NonNullable<ClientStorageValueEntry['itemTombstones']>,
+	local: ClientStorageValueEntry,
+	remote: ClientStorageValueEntry,
+): {
+	value: unknown;
+	itemTombstones: NonNullable<ClientStorageValueEntry['itemTombstones']>;
+} {
+	if (!Array.isArray(value)) return { value, itemTombstones };
+
+	const readdedValues: unknown[] = [];
+	const filteredValue = value.filter(item => {
+		const tombstone = itemTombstones.find(candidate => deepEqual(candidate.value as any, item as any));
+		if (tombstone == null) return true;
+		const readded = isReaddedAfterTombstone(local, tombstone) || isReaddedAfterTombstone(remote, tombstone);
+		if (readded) readdedValues.push(item);
+		return readded;
+	});
+
+	return {
+		value: filteredValue,
+		itemTombstones: itemTombstones.filter(tombstone =>
+			!readdedValues.some(item => deepEqual(item as any, tombstone.value as any)),
+		),
+	};
 }
 
 function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: ClientStorageValueEntry): {
@@ -134,8 +159,19 @@ function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: C
 } {
 	if (deepEqual(local.value as any, remote.value as any)) {
 		const entry = local.updatedAt >= remote.updatedAt ? clone(local) : clone(remote);
-		const itemTombstones = mergeItemTombstones(local, remote);
+		let itemTombstones = mergeItemClocks(local.itemTombstones, remote.itemTombstones);
+		const itemAdditions = mergeItemClocks(local.itemAdditions, remote.itemAdditions);
 		entry.updatedAt = Math.max(local.updatedAt, remote.updatedAt);
+		if (Array.isArray(entry.value)) {
+			const resolved = applyItemTombstones(entry.value, itemTombstones, local, remote);
+			entry.value = resolved.value;
+			itemTombstones = resolved.itemTombstones;
+		}
+		if (itemAdditions.length > 0) {
+			entry.itemAdditions = itemAdditions;
+		} else {
+			delete entry.itemAdditions;
+		}
 		if (itemTombstones.length > 0) {
 			entry.itemTombstones = itemTombstones;
 		} else {
@@ -152,23 +188,17 @@ function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: C
 	if (mergeStrategy != null) {
 		try {
 			let mergedValue = mergeStrategy(clone(local.value), clone(remote.value));
-			let itemTombstones = mergeItemTombstones(local, remote);
+			let itemTombstones = mergeItemClocks(local.itemTombstones, remote.itemTombstones);
+			const itemAdditions = mergeItemClocks(local.itemAdditions, remote.itemAdditions);
 			if (Array.isArray(mergedValue)) {
-				const readdedValues: unknown[] = [];
-				mergedValue = mergedValue.filter(item => {
-					const tombstone = itemTombstones.find(candidate => deepEqual(candidate.value as any, item as any));
-					if (tombstone == null) return true;
-					const readded = isReaddedAfterTombstone(local, tombstone) || isReaddedAfterTombstone(remote, tombstone);
-					if (readded) readdedValues.push(item);
-					return readded;
-				});
-				itemTombstones = itemTombstones.filter(tombstone =>
-					!readdedValues.some(item => deepEqual(item as any, tombstone.value as any)),
-				);
+				const resolved = applyItemTombstones(mergedValue, itemTombstones, local, remote);
+				mergedValue = resolved.value;
+				itemTombstones = resolved.itemTombstones;
 			}
 			const entry: ClientStorageValueEntry = {
 				value: mergedValue,
 				updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+				...(itemAdditions.length > 0 ? { itemAdditions } : {}),
 				...(itemTombstones.length > 0 ? { itemTombstones } : {}),
 			};
 			return {

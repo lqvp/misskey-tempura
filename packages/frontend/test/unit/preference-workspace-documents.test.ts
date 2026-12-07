@@ -60,6 +60,37 @@ describe('preference workspace documents', () => {
 		}]);
 	});
 
+	test('records an item addition clock when a tombstoned array item is added again', () => {
+		const baseProfile = {
+			id: 'profile-1',
+			version: '1.0.0',
+			type: 'main' as const,
+			modifiedAt: 100,
+			name: 'main',
+			preferences: {
+				mutingEmojis: [[{}, ['emoji-a', 'emoji-b'], {}]],
+			} as any,
+		};
+		const initial = splitLegacyPreferenceProfile(baseProfile);
+		const removed = splitLegacyPreferenceProfile({
+			...baseProfile,
+			modifiedAt: 200,
+			preferences: {
+				mutingEmojis: [[{}, ['emoji-a'], {}]],
+			} as any,
+		}, initial);
+		const readded = splitLegacyPreferenceProfile({
+			...baseProfile,
+			modifiedAt: 300,
+		}, removed);
+
+		assert.deepEqual(readded.profileDocument.baseValues.mutingEmojis.itemAdditions, [{
+			value: 'emoji-b',
+			updatedAt: 300,
+		}]);
+		assert.equal(readded.profileDocument.baseValues.mutingEmojis.itemTombstones, undefined);
+	});
+
 	test('round-trips unknown keys and sync metadata through composed legacy shape', () => {
 		const source = {
 			id: 'profile-1',
@@ -112,6 +143,35 @@ describe('preference workspace documents', () => {
 
 		assert.deepEqual(merged.merged.baseValues.mutingEmojis.value, ['emoji-a']);
 		assert.deepEqual(merged.merged.baseValues.mutingEmojis.itemTombstones, [{ value: 'emoji-b', updatedAt: 200 }]);
+	});
+
+	test('keeps an array item explicitly re-added after a remote tombstone', () => {
+		const makeDocument = (entry: unknown) => ({
+			schemaVersion: 2 as const,
+			id: 'profile-1',
+			name: 'main',
+			version: '1.0.0',
+			modifiedAt: 300,
+			baseValues: {
+				mutingEmojis: entry,
+			},
+		});
+		const merged = mergeProfileDocuments(
+			makeDocument({
+				value: ['emoji-a', 'emoji-x'],
+				updatedAt: 300,
+				itemAdditions: [{ value: 'emoji-x', updatedAt: 300 }],
+			}) as any,
+			makeDocument({
+				value: ['emoji-a', 'emoji-x', 'emoji-y'],
+				updatedAt: 250,
+				itemTombstones: [{ value: 'emoji-x', updatedAt: 200 }],
+			}) as any,
+		);
+
+		assert.deepEqual(merged.merged.baseValues.mutingEmojis.value, ['emoji-a', 'emoji-x', 'emoji-y']);
+		assert.equal(merged.merged.baseValues.mutingEmojis.itemTombstones, undefined);
+		assert.deepEqual(merged.merged.baseValues.mutingEmojis.itemAdditions, [{ value: 'emoji-x', updatedAt: 300 }]);
 	});
 
 	test('round-trips an unknown preference key named constructor', () => {

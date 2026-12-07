@@ -52,6 +52,10 @@ export type ClientStorageValueEntry = {
 	updatedAt: number;
 	clock?: unknown;
 	tombstone?: boolean;
+	itemAdditions?: {
+		value: unknown;
+		updatedAt: number;
+	}[];
 	itemTombstones?: {
 		value: unknown;
 		updatedAt: number;

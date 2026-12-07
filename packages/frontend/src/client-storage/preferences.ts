@@ -72,6 +72,36 @@ function includesDeepValue(values: unknown[], expected: unknown): boolean {
 	return values.some(value => deepEqual(value as any, expected as any));
 }
 
+function resolveItemAdditions(
+	previousEntry: ClientStorageValueEntry | undefined,
+	value: unknown,
+	updatedAt: number,
+): ClientStorageValueEntry['itemAdditions'] {
+	if (!Array.isArray(value)) return undefined;
+
+	const additions = (previousEntry?.itemAdditions ?? [])
+		.filter(addition => includesDeepValue(value, addition.value))
+		.map(addition => clone(addition));
+
+	if (previousEntry != null && !deepEqual(previousEntry.value as any, value as any)) {
+		const previousItems = Array.isArray(previousEntry.value) ? previousEntry.value : [];
+		for (const item of value) {
+			if (includesDeepValue(previousItems, item)) continue;
+			const existing = additions.find(addition => deepEqual(addition.value as any, item as any));
+			if (existing != null) {
+				existing.updatedAt = updatedAt;
+			} else {
+				additions.push({
+					value: clone(item),
+					updatedAt,
+				});
+			}
+		}
+	}
+
+	return additions.length === 0 ? undefined : additions;
+}
+
 function resolveItemTombstones(
 	previousEntry: ClientStorageValueEntry | undefined,
 	value: unknown,
@@ -101,10 +131,12 @@ function makeEntry(
 	value: unknown,
 	updatedAt: number,
 	itemTombstones?: ClientStorageValueEntry['itemTombstones'],
+	itemAdditions?: ClientStorageValueEntry['itemAdditions'],
 ): ClientStorageValueEntry {
 	return {
 		value: clone(value),
 		updatedAt,
+		...(itemAdditions != null ? { itemAdditions } : {}),
 		...(itemTombstones != null ? { itemTombstones } : {}),
 	};
 }
@@ -167,9 +199,10 @@ export function splitLegacyPreferenceProfile(
 				? previousEntry.updatedAt
 				: modifiedAt;
 			const itemTombstones = resolveItemTombstones(previousEntry, value, entryUpdatedAt);
+			const itemAdditions = resolveItemAdditions(previousEntry, value, entryUpdatedAt);
 
 			if (isBaseSlot(normalizedSlot)) {
-				profileDocument.baseValues[key] = makeEntry(value, entryUpdatedAt, itemTombstones);
+				profileDocument.baseValues[key] = makeEntry(value, entryUpdatedAt, itemTombstones, itemAdditions);
 			} else {
 				const keyForOverlay = overlayKey(normalizedSlot);
 				const overlay = overlays.get(keyForOverlay) ?? {
@@ -179,7 +212,7 @@ export function splitLegacyPreferenceProfile(
 					values: Object.create(null),
 					updatedAt: modifiedAt,
 				};
-				overlay.values[key] = makeEntry(value, entryUpdatedAt, itemTombstones);
+				overlay.values[key] = makeEntry(value, entryUpdatedAt, itemTombstones, itemAdditions);
 				overlay.updatedAt = Math.max(overlay.updatedAt, entryUpdatedAt);
 				overlays.set(keyForOverlay, overlay);
 			}
