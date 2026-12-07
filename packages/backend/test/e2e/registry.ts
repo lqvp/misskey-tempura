@@ -12,12 +12,14 @@ import type * as misskey from 'misskey-js';
 
 describe('Registry', () => {
 	let alice: misskey.entities.SignupResponse;
+	let bob: misskey.entities.SignupResponse;
 
 	const scope = ['client', 'preferences', 'v2', 'test'];
 	const key = 'profile';
 
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
+		bob = await signup({ username: 'bob' });
 	}, 1000 * 60 * 2);
 
 	test('expectedRevision null で作成できる', async () => {
@@ -112,5 +114,77 @@ describe('Registry', () => {
 		assert.strictEqual(item.revision, 3);
 		assert.deepStrictEqual(item.value, { version: 3 });
 		assert.strictEqual(typeof item.updatedAt, 'string');
+	});
+
+	test('同じscope/keyをユーザーごとに独立して保存できる', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key,
+				value: { owner: 'bob' },
+				expectedRevision: null,
+			},
+			user: bob,
+		});
+		assert.strictEqual(res.revision, 1);
+
+		const aliceDetail = await successfulApiCall({
+			endpoint: 'i/registry/get-detail',
+			parameters: { scope, key },
+			user: alice,
+		});
+		assert.strictEqual(aliceDetail.revision, 3);
+		assert.deepStrictEqual(aliceDetail.value, { version: 3 });
+
+		const bobDetail = await successfulApiCall({
+			endpoint: 'i/registry/get-detail',
+			parameters: { scope, key },
+			user: bob,
+		});
+		assert.strictEqual(bobDetail.revision, 1);
+		assert.deepStrictEqual(bobDetail.value, { owner: 'bob' });
+	});
+
+	test('domainありとdomainなしを分けて保存できる', async () => {
+		const domainKey = 'domain-separated';
+		const withoutDomain = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: domainKey,
+				value: { domain: null },
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+		assert.strictEqual(withoutDomain.revision, 1);
+
+		const withDomain = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: domainKey,
+				value: { domain: 'app' },
+				domain: 'app',
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+		assert.strictEqual(withDomain.revision, 1);
+
+		const nullDomainDetail = await successfulApiCall({
+			endpoint: 'i/registry/get-detail',
+			parameters: { scope, key: domainKey },
+			user: alice,
+		});
+		assert.deepStrictEqual(nullDomainDetail.value, { domain: null });
+
+		const appDomainDetail = await successfulApiCall({
+			endpoint: 'i/registry/get-detail',
+			parameters: { scope, key: domainKey, domain: 'app' },
+			user: alice,
+		});
+		assert.deepStrictEqual(appDomainDetail.value, { domain: 'app' });
 	});
 });
