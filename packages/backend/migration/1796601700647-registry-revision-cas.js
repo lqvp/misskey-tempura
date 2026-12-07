@@ -5,21 +5,34 @@
 
 const LOCAL_ONLY_PREFERENCE_KEYS = ['accounts', 'openaiToken'];
 const LEGACY_SYNC_SCOPE = 'client.preferences.sync';
+const LEGACY_BACKUP_SCOPE = 'client.preferences.backups';
+const V2_BACKUP_SCOPE = 'client.preferences.v2.backups';
 
 function cloneJson(value) {
 	return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
+function canonicalScope(scope) {
+	if (Array.isArray(scope)) return scope.join('.');
+	if (typeof scope !== 'string') return null;
+	return scope.replace(/^\{|\}$/g, '').split(',').join('.');
+}
+
 function isLegacySyncScope(scope) {
-	if (Array.isArray(scope)) return scope.join('.') === LEGACY_SYNC_SCOPE;
-	if (typeof scope !== 'string') return false;
-	return scope.replace(/^\{|\}$/g, '').split(',').join('.') === LEGACY_SYNC_SCOPE;
+	return canonicalScope(scope) === LEGACY_SYNC_SCOPE;
+}
+
+function isPreferenceBackupScope(scope) {
+	const canonical = canonicalScope(scope);
+	return canonical === LEGACY_BACKUP_SCOPE || canonical === V2_BACKUP_SCOPE;
 }
 
 function scrubLocalOnlyBackupValue(key, scope, value) {
 	if (isLegacySyncScope(scope) && LOCAL_ONLY_PREFERENCE_KEYS.some(localKey => key === `default:${localKey}`)) {
 		return { value: null, changed: value !== null };
 	}
+
+	if (!isPreferenceBackupScope(scope)) return { value, changed: false };
 
 	const copy = cloneJson(value);
 	let changed = false;
