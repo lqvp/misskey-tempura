@@ -20,7 +20,10 @@ export function resolveRemoteEmojiReferenceTarget(referenceName: string): Promis
 	if (cached != null) return cached;
 
 	const resolving = misskeyApiGet('emoji', { name: referenceName }).then(emoji => {
-		if (emoji.host == null) return null;
+		if (emoji.host == null) {
+			referenceTargetCache.delete(referenceName);
+			return null;
+		}
 		return {
 			name: emoji.name,
 			host: emoji.host,

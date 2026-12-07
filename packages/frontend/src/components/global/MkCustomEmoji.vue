@@ -76,14 +76,14 @@ const isLocal = computed(() => isLocalCustomEmojiName(customEmojiName.value, pro
 const isReference = computed(() => {
 	// customEmojisMap 自体は reactive ではないため、元の shallowRef に触れて再計算させる
 	customEmojis.value;
-	return isRemoteEmojiReferenceName(customEmojiName.value) && !customEmojisMap.has(customEmojiName.value);
+	return isLocal.value && isRemoteEmojiReferenceName(customEmojiName.value) && !customEmojisMap.has(customEmojiName.value);
 });
 const explicitReferenceTarget = computed(() => {
 	if (!isReference.value || props.referenceTargetName == null || props.referenceTargetHost == null) return null;
 	return { name: props.referenceTargetName, host: props.referenceTargetHost };
 });
 const fetchedReferenceTarget = ref<{ name: string; host: string } | null>(null);
-watch([customEmojiName, explicitReferenceTarget], ([name, explicitTarget], _, onCleanup) => {
+watch([customEmojiName, explicitReferenceTarget, isReference], ([name, explicitTarget], _, onCleanup) => {
 	fetchedReferenceTarget.value = null;
 	if (explicitTarget != null || !isReference.value) return;
 
