@@ -46,6 +46,7 @@ type CloudBackupReference = {
 
 const V2_BACKUP_SCOPE = ['client', 'preferences', 'v2', 'backups'];
 const LEGACY_BACKUP_SCOPE = ['client', 'preferences', 'backups'];
+const LOCAL_ONLY_PREFERENCE_KEYS = new Set(['accounts']);
 
 function clone<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value));
@@ -73,6 +74,24 @@ function documentsFromProfile(profile: PreferencesProfile): PreferenceDocuments 
 	return splitLegacyPreferenceProfile(profile);
 }
 
+function stripLocalOnlyDocuments(documents: PreferenceDocuments): PreferenceDocuments {
+	return {
+		...clone(documents),
+		profileDocument: {
+			...clone(documents.profileDocument),
+			baseValues: Object.fromEntries(
+				Object.entries(documents.profileDocument.baseValues).filter(([key]) => !LOCAL_ONLY_PREFERENCE_KEYS.has(key)),
+			),
+		},
+	};
+}
+
+function stripLocalOnlyProfile(profile: PreferencesProfile): PreferencesProfile {
+	const copy = clone(profile);
+	delete (copy.preferences as Record<string, unknown>).accounts;
+	return copy;
+}
+
 function isPreferenceBundle(value: unknown): value is PreferenceBundle {
 	if (value == null || typeof value !== 'object') return false;
 	const candidate = value as Partial<PreferenceBundle>;
@@ -92,7 +111,7 @@ function workspaceFromImported(value: unknown, preserveProfileId: boolean): {
 		? clone(value.documents)
 		: documentsFromProfile(sourceProfile);
 	const profileId = preserveProfileId ? documents.profileDocument.id : genId();
-	documents = reidentifyDocuments(documents, profileId);
+	documents = stripLocalOnlyDocuments(reidentifyDocuments(documents, profileId));
 	const profile = composeLegacyPreferenceProfile(documents.profileDocument, documents.overlays, documents.manifest) as PreferencesProfile;
 	return { profile, documents };
 }
@@ -238,12 +257,12 @@ async function renameProfile() {
 
 function exportCurrentProfile() {
 	const p = prefer.profile;
-	const documents = getPreferenceDocumentsSnapshot() ?? documentsFromProfile(p);
+	const documents = stripLocalOnlyDocuments(getPreferenceDocumentsSnapshot() ?? documentsFromProfile(p));
 	const bundle: PreferenceBundle = {
 		schemaVersion: 2,
 		type: 'misskey-preference-profile-bundle',
 		exportedAt: Date.now(),
-		profile: clone(p),
+		profile: stripLocalOnlyProfile(p),
 		documents,
 	};
 	const txtBlob = new Blob([JSON.stringify(bundle)], { type: 'text/plain' });
@@ -279,7 +298,7 @@ export async function cloudBackup() {
 		throw new Error('cannot auto backup for this profile');
 	}
 
-	const documents = getPreferenceDocumentsSnapshot() ?? documentsFromProfile(prefer.profile);
+	const documents = stripLocalOnlyDocuments(getPreferenceDocumentsSnapshot() ?? documentsFromProfile(prefer.profile));
 	const name = prefer.profile.name;
 	await Promise.all([
 		misskeyApi('i/registry/set', {

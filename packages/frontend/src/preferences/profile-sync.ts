@@ -26,6 +26,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 
 const PROFILE_SYNC_SCOPE = ['client', 'preferences', 'v2', 'profiles'];
+const LOCAL_ONLY_PREFERENCE_KEYS = new Set(['accounts']);
 
 type RemoteProfileReplica = {
 	schemaVersion: 2;
@@ -65,6 +66,15 @@ async function putSyncLink(link: ClientStorageSyncLink): Promise<void> {
 
 function clone<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value));
+}
+
+function stripLocalOnlyValues(document: ClientStoragePreferenceProfileDocument): ClientStoragePreferenceProfileDocument {
+	return {
+		...clone(document),
+		baseValues: Object.fromEntries(
+			Object.entries(document.baseValues).filter(([key]) => !LOCAL_ONLY_PREFERENCE_KEYS.has(key)),
+		),
+	};
 }
 
 function stableStringify(value: unknown): string {
@@ -140,6 +150,10 @@ export function mergeProfileDocuments(
 	for (const key of new Set([...Object.keys(local.baseValues), ...Object.keys(remote.baseValues)])) {
 		const localEntry = local.baseValues[key];
 		const remoteEntry = remote.baseValues[key];
+		if (LOCAL_ONLY_PREFERENCE_KEYS.has(key)) {
+			if (localEntry != null) mergedValues[key] = clone(localEntry);
+			continue;
+		}
 		if (isKeySyncControlled(key)) {
 			const preservedEntry = localEntry ?? remoteEntry;
 			if (preservedEntry != null) mergedValues[key] = clone(preservedEntry);
@@ -170,12 +184,13 @@ export function mergeProfileDocuments(
 	};
 
 	const comparableValues = (values: Record<string, ClientStorageValueEntry>) => Object.fromEntries(
-		Object.entries(values).filter(([key]) => !isKeySyncControlled(key)),
+		Object.entries(values).filter(([key]) => !isKeySyncControlled(key) && !LOCAL_ONLY_PREFERENCE_KEYS.has(key)),
 	);
 	if (!deepEqual(comparableValues(local.baseValues) as any, comparableValues(mergedValues) as any) || local.name !== merged.name || local.version !== merged.version) {
 		localChanged = true;
 	}
-	if (!deepEqual(comparableValues(remote.baseValues) as any, comparableValues(mergedValues) as any) || remote.name !== merged.name || remote.version !== merged.version) {
+	const remoteHasLocalOnlyValues = Object.keys(remote.baseValues).some(key => LOCAL_ONLY_PREFERENCE_KEYS.has(key));
+	if (!deepEqual(comparableValues(remote.baseValues) as any, comparableValues(mergedValues) as any) || remote.name !== merged.name || remote.version !== merged.version || remoteHasLocalOnlyValues) {
 		remoteChanged = true;
 	}
 
@@ -239,7 +254,7 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 					key: registryKey(link.profileId),
 					value: {
 						schemaVersion: 2,
-						profileDocument: localDocument,
+						profileDocument: stripLocalOnlyValues(localDocument),
 					} satisfies RemoteProfileReplica,
 					expectedRevision: null,
 				}, token);
@@ -272,7 +287,7 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 				key: registryKey(link.profileId),
 				value: {
 					schemaVersion: 2,
-					profileDocument: merge.merged,
+					profileDocument: stripLocalOnlyValues(merge.merged),
 				} satisfies RemoteProfileReplica,
 				expectedRevision: remoteRevision,
 			}, token);
