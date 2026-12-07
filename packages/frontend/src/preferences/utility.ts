@@ -228,7 +228,10 @@ function reconcileOpenaiTokenEntries(current: PreferenceDocuments, imported: Pre
 	if (currentBaseToken != null && effectiveOpenaiBaseUrl(current, baseSlot) === effectiveOpenaiBaseUrl(merged, baseSlot)) {
 		merged.profileDocument.baseValues.openaiToken = clone(currentBaseToken);
 	} else {
-		delete merged.profileDocument.baseValues.openaiToken;
+		merged.profileDocument.baseValues.openaiToken = {
+			value: getInitialPrefValue('openaiToken'),
+			updatedAt: Date.now(),
+		};
 	}
 
 	for (const overlay of merged.overlays) {
