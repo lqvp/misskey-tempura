@@ -288,16 +288,18 @@ function reconcileOpenaiTokenEntries(current: PreferenceDocuments, imported: Pre
 		const mergedEndpoint = effectiveOpenaiBaseUrl(merged, overlay.slot);
 		const endpointUnchanged = sameOpenaiBaseUrl(currentEndpoint, mergedEndpoint);
 		const sharesBaseEndpoint = sameOpenaiBaseUrl(mergedEndpoint, mergedBaseEndpoint);
-		if (currentToken?.value != null) {
+		if (currentToken != null) {
 			if (endpointUnchanged) {
 				overlay.values.openaiToken = clone(currentToken);
-			} else {
+				continue;
+			}
+			if (currentToken.value != null) {
 				overlay.values.openaiToken = {
 					value: getInitialPrefValue('openaiToken'),
 					updatedAt: Date.now(),
 				};
+				continue;
 			}
-			continue;
 		}
 
 		const inheritedSourceSlot = findInheritedOpenaiTokenSourceSlot(current, overlay.slot);
