@@ -41,7 +41,7 @@ async function putAuthBookAccount(accountHost: string, user: Misskey.entities.Me
 		status: 'active',
 		updatedAt: Date.now(),
 		order,
-	});
+	}, opts?.create === true ? {} : { requireActiveExisting: true });
 }
 
 async function setAuthBookCurrentAccount(accountHost: string, id: string): Promise<void> {
@@ -271,6 +271,10 @@ function fetchAccount(token: string, id?: string, forceShowDialog?: boolean): Pr
 
 export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetailed) {
 	if (!$i) return;
+	if (isAuthBookHydrated()) {
+		const existing = getAuthAccountSnapshot(authAccountKey(host, accountData.id));
+		if (existing == null || existing.status !== 'active') return;
+	}
 	const token = $i.token;
 	for (const key of Object.keys($i)) {
 		delete $i[key as keyof typeof $i];
@@ -286,6 +290,10 @@ export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetail
 
 export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDetailed>) {
 	if (!$i) return;
+	if (isAuthBookHydrated()) {
+		const existing = getAuthAccountSnapshot(authAccountKey(host, $i.id));
+		if (existing == null || existing.status !== 'active') return;
+	}
 	for (const [key, value] of Object.entries(accountData)) {
 		($i[key as keyof typeof accountData] as any) = value;
 	}

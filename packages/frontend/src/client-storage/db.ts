@@ -215,13 +215,25 @@ export async function getAllAuthAccounts(): Promise<ClientStorageAuthAccount[]> 
 	return requestToPromise(transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).getAll());
 }
 
-export async function putAuthAccount(account: ClientStorageAuthAccount): Promise<void> {
-	authBookAccounts.set(account.key, cloneAuthAccount(account));
+export async function putAuthAccount(
+	account: ClientStorageAuthAccount,
+	options: { requireActiveExisting?: boolean } = {},
+): Promise<boolean> {
 	const db = await openClientStorageDb();
 	const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readwrite');
-	transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).put(account);
+	const store = transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts);
+	if (options.requireActiveExisting === true) {
+		const existing = await requestToPromise<ClientStorageAuthAccount | undefined>(store.get(account.key));
+		if (existing == null || existing.status !== 'active') {
+			await transactionDone(transaction);
+			return false;
+		}
+	}
+	store.put(account);
 	await transactionDone(transaction);
+	authBookAccounts.set(account.key, cloneAuthAccount(account));
 	authBookSyncChannel.postMessage({ type: 'put', account });
+	return true;
 }
 
 export async function deleteAuthAccount(key: string, options: { suppressBootRecovery?: boolean } = {}): Promise<void> {
