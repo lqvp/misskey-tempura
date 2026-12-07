@@ -5,20 +5,20 @@
 
 import { host } from '@@/js/config.js';
 import { authAccountKey } from '@@/js/client-storage.js';
-import { getAuthAccount } from '@/client-storage/db.js';
+import { getAuthAccount, isAuthBookHydrated } from '@/client-storage/db.js';
 import { get } from '@/utility/idb-proxy.js';
 
 export async function getAccountFromId(id: string): Promise<{ id: string; token: string } | undefined> {
-	try {
-		const account = await getAuthAccount(authAccountKey(host, id));
-		if (account?.status === 'invalid') {
-			return undefined;
+	if (isAuthBookHydrated()) {
+		try {
+			const account = await getAuthAccount(authAccountKey(host, id));
+			if (account?.status !== 'invalid' && account?.token != null) {
+				return { id, token: account.token };
+			}
+		} catch (err) {
+			console.warn('Failed to read AuthBook account', err);
 		}
-		if (account?.token) {
-			return { id, token: account.token };
-		}
-	} catch (err) {
-		console.warn('Failed to read AuthBook account', err);
+		return undefined;
 	}
 
 	try {
