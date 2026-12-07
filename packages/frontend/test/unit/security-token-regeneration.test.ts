@@ -332,7 +332,7 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 			expect(consoleErrorSpy).toHaveBeenCalledWith(quotaError);
 		});
 
-		test('1 つ目の store.set が reject しても 2 つ目の store.set が完了するまで待ち、console.error に記録する', async () => {
+		test('1 つ目の store.set が reject しても 2 つ目の store.set が完了するまで待ち、console.error に記録して失敗を返す', async () => {
 			const tokenError = new Error('TOKEN_IDB_FAILED');
 			const tokenDeferred = createDeferred();
 			const infoDeferred = createDeferred();
@@ -361,7 +361,7 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 			]);
 
 			infoDeferred.resolve();
-			await removePromise;
+			await expect(removePromise).rejects.toBe(tokenError);
 			expect(settled).toBe(true);
 			expect(consoleErrorSpy).toHaveBeenCalledWith(tokenError);
 		});
