@@ -25,7 +25,7 @@ import {
 	splitLegacyPreferenceProfile,
 } from '@/client-storage/preferences.js';
 import type { PreferenceDocuments } from '@/client-storage/preferences.js';
-import { genId } from '@/utility/id.js';
+import { genId, timeFromId } from '@/utility/id.js';
 import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
 import type { ClientStoragePreferenceSlot } from '@@/js/client-storage.js';
@@ -549,15 +549,30 @@ export async function scrubLocalOnlyCloudBackups(): Promise<void> {
 	]);
 }
 
+const BACKUP_GENERATION_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+function isObsoleteGenerationBackupKey(key: string, generationPrefix: string, currentGeneration: string): boolean {
+	if (!key.startsWith(generationPrefix)) return false;
+	const rest = key.slice(generationPrefix.length);
+	const separator = rest.indexOf('.');
+	if (separator <= 0) return false;
+	const generation = rest.slice(0, separator);
+	if (generation === currentGeneration) return false;
+	const createdAt = timeFromId(generation);
+	// A concurrent backup may have written its generation documents but not its
+	// pointer yet. Only prune generations old enough that they cannot plausibly
+	// belong to an in-flight backup.
+	return createdAt != null && createdAt < Date.now() - BACKUP_GENERATION_RETENTION_MS;
+}
+
 async function pruneSupersededGenerationBackups(profileId: string, generation: string): Promise<void> {
 	const keys = await misskeyApi('i/registry/keys', {
 		scope: V2_BACKUP_SCOPE,
 	});
 	const generationPrefix = `${profileId}.generation.`;
-	const currentGenerationPrefix = `${generationPrefix}${generation}.`;
 	const fixedKeys = new Set((['profile', 'overlays', 'manifest'] as const).map(kind => backupKey(profileId, kind)));
 	const obsoleteKeys = keys.filter(key =>
-		(key.startsWith(generationPrefix) && !key.startsWith(currentGenerationPrefix)) || fixedKeys.has(key),
+		isObsoleteGenerationBackupKey(key, generationPrefix, generation) || fixedKeys.has(key),
 	);
 	await Promise.all(obsoleteKeys.map(key => misskeyApi('i/registry/remove', {
 		scope: V2_BACKUP_SCOPE,

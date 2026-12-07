@@ -23,3 +23,8 @@ export function genId(): string {
 	counter++;
 	return getTime(Date.now()) + getNoise();
 }
+
+export function timeFromId(id: string): number | null {
+	if (!/^[0-9a-z]{10}$/.test(id)) return null;
+	return parseInt(id.slice(0, 8), 36) + TIME2000;
+}
