@@ -72,8 +72,8 @@ type DecodedReaction = {
 	host?: string | null;
 };
 
-const isCustomEmojiRegexp = /^:([\w+-]+)(?:@\.)?:$/;
-export const decodeCustomEmojiRegexp = /^:([\w+-]+)(?:@([\w.-]+))?:$/;
+const isCustomEmojiRegexp = /^:([\w+.-]+)(?:@\.)?:$/;
+export const decodeCustomEmojiRegexp = /^:([\w+.-]+)(?:@([\w.-]+))?:$/;
 
 @Injectable()
 export class ReactionService {
@@ -173,7 +173,7 @@ export class ReactionService {
 					if (!shouldResolveReference || referenceResolutionAttempted) return;
 					referenceResolutionAttempted = true;
 
-					const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+					const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReferenceFresh(name);
 					if (referencedEmoji != null) {
 						emoji = referencedEmoji;
 						name = referencedEmoji.name;

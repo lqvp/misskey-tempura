@@ -859,6 +859,22 @@ describe('CustomEmojiService', () => {
 			expect(actual).toBeNull();
 		});
 
+		test('fresh reference resolution sees updated restriction fields', async () => {
+			const id = idService.gen();
+			await insertEmoji(id, 'example.com');
+
+			expect((await service.resolveRemoteEmojiReference(`re_${id}`))?.isSensitive).toBe(false);
+			await emojisRepository.update({ id }, {
+				isSensitive: true,
+				roleIdsThatCanBeUsedThisEmojiAsReaction: ['role001'],
+			});
+
+			expect((await service.resolveRemoteEmojiReference(`re_${id}`))?.isSensitive).toBe(false);
+			const fresh = await service.resolveRemoteEmojiReferenceFresh(`re_${id}`);
+			expect(fresh?.isSensitive).toBe(true);
+			expect(fresh?.roleIdsThatCanBeUsedThisEmojiAsReaction).toEqual(['role001']);
+		});
+
 		test('populateEmojis exposes remote emoji reference target metadata', async () => {
 			const id = idService.gen();
 			await insertEmoji(id, 'example.com');

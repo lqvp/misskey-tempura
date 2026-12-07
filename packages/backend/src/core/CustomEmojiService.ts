@@ -493,6 +493,25 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	}
 
 	/**
+	 * 利用権限やセンシティブ判定に使う参照解決。表示用cacheではなく最新の行を返す。
+	 */
+	@bindThis
+	public async resolveRemoteEmojiReferenceFresh(name: string): Promise<MiEmoji | null> {
+		const emojiId = parseRemoteEmojiReferenceId(name);
+		if (emojiId == null) return null;
+
+		return await this.emojisRepository.findOneBy({
+			id: emojiId,
+			host: Not(IsNull()),
+		});
+	}
+
+	@bindThis
+	public async getRemoteEmojiByName(name: string, host: string): Promise<MiEmoji | null> {
+		return await this.emojisRepository.findOneBy({ name, host });
+	}
+
+	/**
 	 * 添付用(リモート)カスタム絵文字URLを解決する
 	 * @param emojiName ノートやユーザープロフィールに添付された、またはリアクションのカスタム絵文字名 (:は含めない, リアクションでローカルホストの場合は@.を付ける (これはdecodeReactionで可能))
 	 * @param noteUserHost ノートやユーザープロフィールの所有者のホスト

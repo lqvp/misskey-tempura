@@ -439,6 +439,16 @@ describe('ReactionService', () => {
 		});
 	});
 
+	describe('decodeReaction', () => {
+		test('ドットを含むリモートカスタム絵文字名をデコードする', () => {
+			assert.deepStrictEqual(reactionService.decodeReaction(':foo.bar@remote.example:'), {
+				reaction: ':foo.bar@remote.example:',
+				name: 'foo.bar',
+				host: 'remote.example',
+			});
+		});
+	});
+
 	describe('federateDeletedReactions', () => {
 		function createHarness(remainingReactions: Array<{ id: string; reaction: string }>) {
 			const deliveries: Array<{ content: any; hosts: string[] }> = [];

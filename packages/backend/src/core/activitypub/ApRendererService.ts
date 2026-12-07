@@ -338,7 +338,7 @@ export class ApRendererService {
 	public async renderLike(noteReaction: MiNoteReaction, note: { uri: string | null }): Promise<ILike> {
 		const reaction = noteReaction.reaction;
 
-		const custom = reaction.match(/^:([\w+-]+)(?:@([\w.-]+))?:$/);
+		const custom = reaction.match(/^:([\w+.-]+)(?:@([\w.-]+))?:$/);
 		// 本家はホスト付きリアクションをカスタム絵文字として解釈しないため、_misskey_reactionはホストなしにする。
 		// contentはホスト付きのままにし、tempuraでは受信時に同名ペアならそちらを優先する。
 		const misskeyReaction = custom?.[2] ? `:${custom[1]}:` : reaction;

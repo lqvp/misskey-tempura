@@ -41,7 +41,7 @@ import { computed, defineAsyncComponent, inject, ref, watch } from 'vue';
 import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath, isRemoteEmojiReferenceName } from '@@/js/emoji-name.js';
 import type { MenuItem } from '@/types/menu.js';
 import { getProxiedImageUrl, getStaticImageUrl } from '@/utility/media-proxy.js';
-import { customEmojisMap } from '@/custom-emojis.js';
+import { customEmojis, customEmojisMap } from '@/custom-emojis.js';
 import * as os from '@/os.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -52,6 +52,7 @@ import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 import { makeEmojiMuteKey, mute as muteEmoji, unmute as unmuteEmoji, checkMuted as checkEmojiMuted } from '@/utility/emoji-mute';
 import { addToEmojiPalette } from '@/utility/emoji-palette.js';
+import { resolveRemoteEmojiReferenceTarget } from '@/utility/remote-emoji-reference.js';
 
 const props = defineProps<{
 	name: string;
@@ -72,11 +73,29 @@ const react = inject(DI.mfmEmojiReactCallback, null);
 
 const customEmojiName = computed(() => normalizeCustomEmojiName(props.name));
 const isLocal = computed(() => isLocalCustomEmojiName(customEmojiName.value, props.host));
-const isReference = computed(() => isRemoteEmojiReferenceName(customEmojiName.value));
-const referenceTarget = computed(() => {
+const isReference = computed(() => {
+	// customEmojisMap 自体は reactive ではないため、元の shallowRef に触れて再計算させる
+	customEmojis.value;
+	return isRemoteEmojiReferenceName(customEmojiName.value) && !customEmojisMap.has(customEmojiName.value);
+});
+const explicitReferenceTarget = computed(() => {
 	if (!isReference.value || props.referenceTargetName == null || props.referenceTargetHost == null) return null;
 	return { name: props.referenceTargetName, host: props.referenceTargetHost };
 });
+const fetchedReferenceTarget = ref<{ name: string; host: string } | null>(null);
+watch([customEmojiName, explicitReferenceTarget], ([name, explicitTarget], _, onCleanup) => {
+	fetchedReferenceTarget.value = null;
+	if (explicitTarget != null || !isReference.value) return;
+
+	let cancelled = false;
+	onCleanup(() => {
+		cancelled = true;
+	});
+	void resolveRemoteEmojiReferenceTarget(name).then(target => {
+		if (!cancelled) fetchedReferenceTarget.value = target;
+	});
+}, { immediate: true });
+const referenceTarget = computed(() => explicitReferenceTarget.value ?? fetchedReferenceTarget.value);
 const canManageLocalEmoji = computed(() => isLocal.value && !isReference.value);
 const insertionEmojiKey = computed(() => `:${customEmojiName.value}${props.host != null && !customEmojiName.value.includes('@') ? `@${props.host}` : ''}:`);
 const canonicalEmojiKey = computed(() => referenceTarget.value != null ? `:${referenceTarget.value.name}@${referenceTarget.value.host}:` : insertionEmojiKey.value);

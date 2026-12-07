@@ -9,6 +9,43 @@ import { ChatService } from '@/core/ChatService.js';
 import ReactEndpoint from '@/server/api/endpoints/chat/messages/react.js';
 import UnreactEndpoint from '@/server/api/endpoints/chat/messages/unreact.js';
 
+describe('chat custom emoji reaction normalization', () => {
+	function createService(fields: {
+		referencedEmoji?: { name: string; host: string } | null;
+		remoteEmoji?: { name: string; host: string } | null;
+	}) {
+		const service = Object.create(ChatService.prototype);
+		Object.defineProperty(service, 'customEmojiService', {
+			value: {
+				localEmojisCache: { fetch: vi.fn().mockResolvedValue(new Map()) },
+				resolveRemoteEmojiReference: vi.fn().mockResolvedValue(fields.referencedEmoji ?? null),
+				getRemoteEmojiByName: vi.fn().mockResolvedValue(fields.remoteEmoji ?? null),
+			},
+		});
+		Object.defineProperty(service, 'utilityService', {
+			value: {
+				isSelfHost: vi.fn().mockReturnValue(false),
+				toPuny: vi.fn((host: string) => host),
+			},
+		});
+		return service as ChatService;
+	}
+
+	test('参照リアクションを canonical なリモート絵文字へ正規化する', async () => {
+		const service = createService({ referencedEmoji: { name: 'foo.bar', host: 'remote.example' } });
+		const normalize = (service as unknown as { normalizeCustomEmojiReaction(reaction: string, checkExists: boolean): Promise<string | null> }).normalizeCustomEmojiReaction;
+
+		await expect(normalize.call(service, ':re_pickerremote001:', true)).resolves.toBe(':foo.bar@remote.example:');
+	});
+
+	test('ドットを含む canonical なリモート絵文字を受け付ける', async () => {
+		const service = createService({ remoteEmoji: { name: 'foo.bar', host: 'remote.example' } });
+		const normalize = (service as unknown as { normalizeCustomEmojiReaction(reaction: string, checkExists: boolean): Promise<string | null> }).normalizeCustomEmojiReaction;
+
+		await expect(normalize.call(service, ':foo.bar@remote.example:', true)).resolves.toBe(':foo.bar@remote.example:');
+	});
+});
+
 for (const [method, Endpoint] of [['react', ReactEndpoint], ['unreact', UnreactEndpoint]] as const) {
 	describe(`${method} error boundaries`, () => {
 		function setup(message: any = { id: 'message', fromUserId: 'sender', toUserId: 'viewer', toRoomId: null, reactions: [] }) {

@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
+import type { Page } from 'playwright';
 import { test, expect } from './fixtures.js';
 import {
 	BASE_URL,
@@ -14,6 +16,17 @@ import {
 	closeUserSetupDialog,
 	waitApiResponse,
 } from './utils.js';
+
+const dummyImage = readFileSync(new URL('../../assets/dummy.png', import.meta.url));
+
+async function stubMediaProxy(page: Page): Promise<void> {
+	await page.route(/\/proxy\//, async route => {
+		await route.fulfill({
+			contentType: 'image/png',
+			body: dummyImage,
+		});
+	});
+}
 
 const TEST_REMOTE_EMOJI = {
 	id: 'pickerremote001',
@@ -107,6 +120,7 @@ test.describe('reaction picker remote emoji search', () => {
 	});
 
 	test('inserts a remote emoji reference from the note composer picker', async ({ page }) => {
+		await stubMediaProxy(page);
 		await signIn(page, 'alice', 'alice1234');
 		await closeUserSetupDialog(page);
 
@@ -141,8 +155,8 @@ test.describe('reaction picker remote emoji search', () => {
 		}) as { createdNote: { id: string } };
 		await page.goto(`${BASE_URL}/notes/${created.createdNote.id}`);
 
-		const renderedEmoji = page.locator(`img[alt=":${TEST_REMOTE_EMOJI.name}@${TEST_REMOTE_EMOJI.host}:"]`)
-			.or(page.getByText(`:${TEST_REMOTE_EMOJI.name}:`, { exact: true }));
-		await expect(renderedEmoji.first()).toBeVisible();
+		const renderedEmoji = page.locator(`img[alt=":${TEST_REMOTE_EMOJI.name}:"]`).first();
+		await expect(renderedEmoji).toBeVisible();
+		await expect.poll(async () => await renderedEmoji.evaluate(img => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0)).toBe(true);
 	});
 });

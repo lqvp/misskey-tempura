@@ -27,6 +27,7 @@ import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { emojiRegex } from '@/misc/emoji-regex.js';
 import { NotificationService } from '@/core/NotificationService.js';
+import { UtilityService } from '@/core/UtilityService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { MiChatMessage } from '@/models/ChatMessage.js';
 
@@ -34,7 +35,7 @@ export class ChatMessageAccessError extends Error {}
 
 const MAX_ROOM_MEMBERS = 50;
 const MAX_REACTIONS_PER_MESSAGE = 100;
-const isCustomEmojiRegexp = /^:([\w+-]+)(?:@\.)?:$/;
+const customEmojiReactionRegexp = /^:([\w+.-]+)(?:@([\w.-]+))?:$/;
 
 // TODO: ReactionServiceのやつと共通化
 function normalizeEmojiString(x: string) {
@@ -97,7 +98,35 @@ export class ChatService {
 		private userFollowingService: UserFollowingService,
 		private customEmojiService: CustomEmojiService,
 		private moderationLogService: ModerationLogService,
+		private utilityService: UtilityService,
 	) {
+	}
+
+	@bindThis
+	private async normalizeCustomEmojiReaction(reaction: string, checkExists: boolean): Promise<string | null> {
+		const custom = reaction.match(customEmojiReactionRegexp);
+		if (custom == null) return null;
+
+		const name = custom[1];
+		const declaredHost = custom[2];
+		const isLocalDeclared = declaredHost == null || declaredHost === '.' || this.utilityService.isSelfHost(declaredHost);
+
+		if (isLocalDeclared) {
+			const localEmoji = (await this.customEmojiService.localEmojisCache.fetch()).get(name);
+			if (localEmoji != null) return `:${name}:`;
+
+			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+			if (referencedEmoji?.host != null) return `:${referencedEmoji.name}@${referencedEmoji.host}:`;
+
+			if (!checkExists) return `:${name}:`;
+			throw new Error('no such emoji');
+		}
+
+		const host = this.utilityService.toPuny(declaredHost);
+		const remoteEmoji = await this.customEmojiService.getRemoteEmojiByName(name, host);
+		if (remoteEmoji != null || !checkExists) return `:${name}@${host}:`;
+
+		throw new Error('no such emoji');
 	}
 
 	@bindThis
@@ -955,22 +984,8 @@ export class ChatService {
 
 	@bindThis
 	public async react(messageId: MiChatMessage['id'], userId: MiUser['id'], reaction_: string) {
-		let reaction;
-
-		const custom = reaction_.match(isCustomEmojiRegexp);
-
-		if (custom == null) {
-			reaction = normalizeEmojiString(reaction_);
-		} else {
-			const name = custom[1];
-			const emoji = (await this.customEmojiService.localEmojisCache.fetch()).get(name);
-
-			if (emoji == null) {
-				throw new Error('no such emoji');
-			} else {
-				reaction = `:${name}:`;
-			}
-		}
+		const customEmojiReaction = await this.normalizeCustomEmojiReaction(reaction_, true);
+		const reaction = customEmojiReaction ?? normalizeEmojiString(reaction_);
 
 		const message = await this.chatMessagesRepository.findOneBy({ id: messageId });
 		if (message == null) throw new ChatMessageAccessError('no such message');
@@ -1023,16 +1038,9 @@ export class ChatService {
 
 	@bindThis
 	public async unreact(messageId: MiChatMessage['id'], userId: MiUser['id'], reaction_: string) {
-		let reaction;
-
-		const custom = reaction_.match(isCustomEmojiRegexp);
-
-		if (custom == null) {
-			reaction = normalizeEmojiString(reaction_);
-		} else { // 削除されたカスタム絵文字のリアクションを削除したいかもしれないので絵文字の存在チェックはする必要なし
-			const name = custom[1];
-			reaction = `:${name}:`;
-		}
+		// 削除されたカスタム絵文字のリアクションを削除したいかもしれないので絵文字の存在チェックはしない
+		const customEmojiReaction = await this.normalizeCustomEmojiReaction(reaction_, false);
+		const reaction = customEmojiReaction ?? normalizeEmojiString(reaction_);
 
 		const message = await this.chatMessagesRepository.findOneBy({ id: messageId });
 		if (message == null) throw new ChatMessageAccessError('no such message');

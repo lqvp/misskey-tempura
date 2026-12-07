@@ -218,6 +218,7 @@ const searchResultCustom = ref<Misskey.entities.EmojiSimple[]>([]);
 // tempura: リモート絵文字検索結果 (ノート用リモート絵文字参照)
 const searchResultRemote = ref<Endpoints['remote-emojis/search']['res']['emojis']>([]);
 const searchResultUnicode = ref<UnicodeEmojiDef[]>([]);
+const isConvertingRemote = ref(false);
 const tab = ref<'index' | 'custom' | 'unicode' | 'tags'>('index');
 
 const customEmojiFolderRoot: CustomEmojiFolderTree = { value: '', category: '', children: [] };
@@ -452,8 +453,11 @@ async function searchRemote(): Promise<void> {
  * 参照は既存のリモート絵文字キャッシュ行 (`emoji.id`) へのポインタで、追加の永続化はしない。
  */
 async function chooseRemoteByName(name: string, host: string, ev?: PointerEvent): Promise<void> {
+	if (isConvertingRemote.value) return;
+	isConvertingRemote.value = true;
 	try {
 		const emoji = await misskeyApi('emoji', { name: `${name}@${host}` });
+		isConvertingRemote.value = false;
 		chosen(`:re_${emoji.id}:`, ev);
 	} catch (err) {
 		os.alert({
@@ -461,6 +465,8 @@ async function chooseRemoteByName(name: string, host: string, ev?: PointerEvent)
 			title: i18n.ts.error,
 			text: `${name}@${host}`,
 		});
+	} finally {
+		isConvertingRemote.value = false;
 	}
 }
 
@@ -529,6 +535,8 @@ function computeButtonTitle(ev: PointerEvent): void {
 }
 
 function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, ev?: PointerEvent) {
+	if (isConvertingRemote.value) return;
+
 	const el = ev && (ev.currentTarget ?? ev.target) as HTMLElement | null | undefined;
 	if (el && prefer.s.animation) {
 		const rect = el.getBoundingClientRect();
