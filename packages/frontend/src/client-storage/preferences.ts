@@ -300,6 +300,58 @@ async function writeWorkspace(
 	}
 }
 
+export async function scrubPreferenceValues(keys: string[]): Promise<void> {
+	if (!hydrated) return;
+
+	const db = await openClientStorageDb();
+	const transaction = db.transaction([
+		CLIENT_STORAGE_STORES.preferenceProfiles,
+		CLIENT_STORAGE_STORES.preferenceOverlays,
+	], 'readwrite');
+	const profileStore = transaction.objectStore(CLIENT_STORAGE_STORES.preferenceProfiles);
+	const overlayStore = transaction.objectStore(CLIENT_STORAGE_STORES.preferenceOverlays);
+	const [profiles, overlays] = await Promise.all([
+		requestToPromise<ClientStoragePreferenceProfileDocument[]>(profileStore.getAll()),
+		requestToPromise<ClientStoragePreferenceOverlayDocument[]>(overlayStore.getAll()),
+	]);
+	const updatedAt = Date.now();
+
+	for (const profile of profiles) {
+		let changed = false;
+		for (const key of keys) {
+			if (!(key in profile.baseValues)) continue;
+			delete profile.baseValues[key];
+			changed = true;
+		}
+		if (!changed) continue;
+		profile.modifiedAt = updatedAt;
+		profileStore.put(profile);
+		if (currentDocuments?.profileDocument.id === profile.id) {
+			for (const key of keys) delete currentDocuments.profileDocument.baseValues[key];
+			currentDocuments.profileDocument.modifiedAt = updatedAt;
+		}
+	}
+
+	for (const overlay of overlays) {
+		let changed = false;
+		for (const key of keys) {
+			if (!(key in overlay.values)) continue;
+			delete overlay.values[key];
+			changed = true;
+		}
+		if (!changed) continue;
+		overlay.updatedAt = updatedAt;
+		overlayStore.put(overlay);
+		const currentOverlay = currentDocuments?.overlays.find(candidate => candidate.key === overlay.key);
+		if (currentOverlay != null) {
+			for (const key of keys) delete currentOverlay.values[key];
+			currentOverlay.updatedAt = updatedAt;
+		}
+	}
+
+	await transactionDone(transaction);
+}
+
 function schedulePersist(): void {
 	if (persistRunning) {
 		persistDirty = true;

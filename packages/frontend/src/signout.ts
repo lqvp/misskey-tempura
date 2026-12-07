@@ -13,6 +13,7 @@ import { clear, del } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
 import { closeClientStorageDb, requestClientStorageClose } from '@/client-storage/db.js';
+import { scrubPreferenceValues } from '@/client-storage/preferences.js';
 import { getAccounts, removeAccount } from '@/accounts.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -78,6 +79,7 @@ export async function signout(showWaiting = true) {
 	if (prefer.s.openaiToken != null) {
 		prefer.commit('openaiToken', null);
 	}
+	await scrubPreferenceValues(['openaiToken']);
 
 	await removeAccount(host, userId);
 	miLocalStorage.removeItem('account');
