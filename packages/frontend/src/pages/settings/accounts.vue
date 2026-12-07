@@ -32,7 +32,11 @@ import { definePage } from '@/page.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import { prefer } from '@/preferences.js';
 
-const accounts = await getAccounts();
+const accounts = ref(await getAccounts());
+
+async function refreshAccounts() {
+	accounts.value = await getAccounts();
+}
 
 function refreshAllAccounts() {
 	// TODO
@@ -48,7 +52,10 @@ function showMenu(host: string, id: string, ev: PointerEvent) {
 	}, {
 		text: i18n.ts.remove,
 		icon: 'ti ti-trash',
-		action: () => removeAccount(host, id),
+		action: async () => {
+			await removeAccount(host, id);
+			await refreshAccounts();
+		},
 	}];
 
 	os.popupMenu(menu, ev.currentTarget ?? ev.target);
@@ -65,8 +72,9 @@ function addAccount(ev: PointerEvent) {
 }
 
 function addExistingAccount() {
-	getAccountWithSigninDialog().then((res) => {
+	getAccountWithSigninDialog().then(async (res) => {
 		if (res != null) {
+			await refreshAccounts();
 			os.success();
 		}
 	});
