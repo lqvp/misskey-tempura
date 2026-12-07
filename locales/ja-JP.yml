@@ -1711,6 +1711,7 @@ _preferencesBackup:
   noBackupsFoundTitle: "バックアップが見つかりませんでした"
   noBackupsFoundDescription: "自動で作成されたバックアップは見つかりませんでしたが、バックアップファイルを手動で保存している場合、それをインポートして復元することはできます。"
   selectBackupToRestore: "復元するバックアップを選択してください"
+  backupInconsistent: "バックアップの構成データが一致しません。複数の端末から同時に書き込まれた可能性があるため、もう一度バックアップしてから復元してください。"
   youNeedToNameYourProfileToEnableAutoBackup: "自動バックアップを有効にするにはプロファイル名の設定が必要です。"
   autoPreferencesBackupIsNotEnabledForThisDevice: "このデバイスで設定の自動バックアップは有効になっていません。"
   backupFound: "設定のバックアップが見つかりました"

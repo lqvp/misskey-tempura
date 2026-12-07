@@ -6791,6 +6791,10 @@ export interface Locale extends ILocale {
          */
         "selectBackupToRestore": string;
         /**
+         * バックアップの構成データが一致しません。複数の端末から同時に書き込まれた可能性があるため、もう一度バックアップしてから復元してください。
+         */
+        "backupInconsistent": string;
+        /**
          * 自動バックアップを有効にするにはプロファイル名の設定が必要です。
          */
         "youNeedToNameYourProfileToEnableAutoBackup": string;

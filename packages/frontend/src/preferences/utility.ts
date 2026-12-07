@@ -52,8 +52,8 @@ function clone<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value));
 }
 
-function backupKey(name: string, documentKind: 'profile' | 'overlays' | 'manifest'): string {
-	return `${encodeURIComponent(name)}.${documentKind}`;
+function backupKey(profileId: string, documentKind: 'profile' | 'overlays' | 'manifest'): string {
+	return `${profileId}.${documentKind}`;
 }
 
 function reidentifyDocuments(documents: PreferenceDocuments, profileId: string): PreferenceDocuments {
@@ -92,6 +92,35 @@ function stripLocalOnlyProfile(profile: PreferencesProfile): PreferencesProfile 
 	return copy;
 }
 
+function touchDocuments(documents: PreferenceDocuments, updatedAt = Date.now()): PreferenceDocuments {
+	return {
+		profileDocument: {
+			...clone(documents.profileDocument),
+			modifiedAt: updatedAt,
+			baseValues: Object.fromEntries(
+				Object.entries(documents.profileDocument.baseValues).map(([key, entry]) => [key, {
+					...clone(entry),
+					updatedAt,
+				}]),
+			),
+		},
+		overlays: documents.overlays.map(overlay => ({
+			...clone(overlay),
+			updatedAt,
+			values: Object.fromEntries(
+				Object.entries(overlay.values).map(([key, entry]) => [key, {
+					...clone(entry),
+					updatedAt,
+				}]),
+			),
+		})),
+		manifest: {
+			...clone(documents.manifest),
+			updatedAt,
+		},
+	};
+}
+
 function isPreferenceBundle(value: unknown): value is PreferenceBundle {
 	if (value == null || typeof value !== 'object') return false;
 	const candidate = value as Partial<PreferenceBundle>;
@@ -111,14 +140,14 @@ function workspaceFromImported(value: unknown, preserveProfileId: boolean): {
 		? clone(value.documents)
 		: documentsFromProfile(sourceProfile);
 	const profileId = preserveProfileId ? documents.profileDocument.id : genId();
-	documents = stripLocalOnlyDocuments(reidentifyDocuments(documents, profileId));
+	documents = touchDocuments(stripLocalOnlyDocuments(reidentifyDocuments(documents, profileId)));
 	const profile = composeLegacyPreferenceProfile(documents.profileDocument, documents.overlays, documents.manifest) as PreferencesProfile;
 	return { profile, documents };
 }
 
 function applyWorkspace(workspace: { profile: PreferencesProfile; documents: PreferenceDocuments }): void {
 	if (isPreferenceWorkspaceHydrated()) {
-		replacePreferenceWorkspace(workspace.profile, workspace.documents);
+		replacePreferenceWorkspace(workspace.profile, workspace.documents, { mergeOverlays: true });
 		prefer.reloadProfile();
 	} else {
 		miLocalStorage.setItem('preferences', JSON.stringify(workspace.profile));
@@ -299,29 +328,33 @@ export async function cloudBackup() {
 	}
 
 	const documents = stripLocalOnlyDocuments(getPreferenceDocumentsSnapshot() ?? documentsFromProfile(prefer.profile));
-	const name = prefer.profile.name;
+	const profileId = documents.profileDocument.id;
+	const generation = genId();
 	await Promise.all([
 		misskeyApi('i/registry/set', {
 			scope: V2_BACKUP_SCOPE,
-			key: backupKey(name, 'profile'),
+			key: backupKey(profileId, 'profile'),
 			value: {
 				schemaVersion: 2,
+				generation,
 				document: documents.profileDocument,
 			},
 		}),
 		misskeyApi('i/registry/set', {
 			scope: V2_BACKUP_SCOPE,
-			key: backupKey(name, 'overlays'),
+			key: backupKey(profileId, 'overlays'),
 			value: {
 				schemaVersion: 2,
+				generation,
 				documents: documents.overlays,
 			},
 		}),
 		misskeyApi('i/registry/set', {
 			scope: V2_BACKUP_SCOPE,
-			key: backupKey(name, 'manifest'),
+			key: backupKey(profileId, 'manifest'),
 			value: {
 				schemaVersion: 2,
+				generation,
 				document: documents.manifest,
 			},
 		}),
@@ -341,21 +374,29 @@ export async function listCloudBackups(): Promise<CloudBackupReference[]> {
 		}),
 	]);
 
+	const v2Backups = await Promise.all(v2Keys.filter(key => key.endsWith('.profile')).map(async key => {
+		const backupId = key.slice(0, -'.profile'.length);
+		let name = decodeURIComponent(backupId);
+		const value = await misskeyApi('i/registry/get', {
+			scope: V2_BACKUP_SCOPE,
+			key,
+		}).catch(() => null);
+		const documentName = (value as unknown as { document?: { name?: unknown } } | null)?.document?.name;
+		if (typeof documentName === 'string' && documentName !== '') name = documentName;
+		return {
+			id: `v2:${backupId}`,
+			name,
+			version: 2 as const,
+		};
+	}));
+
 	return [
 		...legacyKeys.map(name => ({
 			id: `legacy:${name}`,
 			name,
 			version: 1 as const,
 		})),
-		...v2Keys.filter(key => key.endsWith('.profile')).map(key => {
-			const encodedName = key.slice(0, -'.profile'.length);
-			const name = decodeURIComponent(encodedName);
-			return {
-				id: `v2:${encodedName}`,
-				name,
-				version: 2 as const,
-			};
-		}),
+		...v2Backups,
 	];
 }
 
@@ -437,6 +478,18 @@ export async function restoreFromCloudBackup() {
 				key: `${encodedName}.manifest`,
 			}),
 		]);
+		const generations = [profileValue, overlaysValue, manifestValue].map(value =>
+			typeof (value as unknown as { generation?: unknown }).generation === 'string'
+				? (value as unknown as { generation: string }).generation
+				: null,
+		);
+		if (new Set(generations).size !== 1) {
+			os.alert({
+				type: 'error',
+				text: i18n.ts._preferencesBackup.backupInconsistent,
+			});
+			return;
+		}
 		const documents = {
 			profileDocument: (profileValue as unknown as { document: PreferenceDocuments['profileDocument'] }).document,
 			overlays: (overlaysValue as unknown as { documents: PreferenceDocuments['overlays'] }).documents,
