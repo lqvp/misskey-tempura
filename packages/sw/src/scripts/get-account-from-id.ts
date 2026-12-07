@@ -4,13 +4,66 @@
  */
 
 import { get } from 'idb-keyval';
-import * as Misskey from 'misskey-js';
+import type * as Misskey from 'misskey-js';
+import {
+	CLIENT_STORAGE_DB_NAME,
+	CLIENT_STORAGE_DB_VERSION,
+	CLIENT_STORAGE_STORES,
+	authAccountKey,
+} from '@@/js/client-storage.js';
+import type { ClientStorageAuthAccount } from '@@/js/client-storage.js';
 
-export async function getAccountFromId(id: string): Promise<Pick<Misskey.entities.SignupResponse, 'id' | 'token'> | undefined> {
-	const accounts = await get<Pick<Misskey.entities.SignupResponse, 'id' | 'token'>[]>('accounts');
-	if (!accounts) {
-		console.log('Accounts are not recorded');
-		return;
+type StoredAccount = Pick<Misskey.entities.SignupResponse, 'id' | 'token'>;
+
+function openClientStorageDb(): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		const request = indexedDB.open(CLIENT_STORAGE_DB_NAME, CLIENT_STORAGE_DB_VERSION);
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+		request.onupgradeneeded = () => {
+			// The frontend owns schema creation and migration. The service worker only reads it.
+			request.transaction?.abort();
+			reject(new Error('client storage database is not initialized'));
+		};
+	});
+}
+
+function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
+	return new Promise((resolve, reject) => {
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+}
+
+async function getAuthBookAccount(host: string, id: string): Promise<ClientStorageAuthAccount | undefined> {
+	const db = await openClientStorageDb();
+	if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authAccounts)) return undefined;
+	const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readonly');
+	return requestToPromise(transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).get(authAccountKey(host, id)));
+}
+
+export async function getAccountFromId(id: string): Promise<StoredAccount | undefined> {
+	const host = new URL(self.location.origin).host;
+
+	try {
+		const account = await getAuthBookAccount(host, id);
+		if (account?.token) {
+			return { id, token: account.token };
+		}
+	} catch (err) {
+		console.warn('Failed to read AuthBook account', err);
 	}
-	return accounts.find(e => e.id === id);
+
+	try {
+		const baseState = await get<{ accountTokens?: Record<string, string> }>('pizzax::base');
+		const token = baseState?.accountTokens?.[host + '/' + id];
+		if (token) {
+			return { id, token };
+		}
+	} catch (err) {
+		console.warn('Failed to read legacy account tokens', err);
+	}
+
+	console.log('Accounts are not recorded');
+	return undefined;
 }

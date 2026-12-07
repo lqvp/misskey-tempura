@@ -89,6 +89,8 @@ export interface MainEventTypes {
 		scope?: string[];
 		key: string;
 		value: any | null;
+		revision?: number;
+		updatedAt?: string;
 	};
 	driveFileCreated: Packed<'DriveFile'>;
 	readAntenna: MiAntenna;

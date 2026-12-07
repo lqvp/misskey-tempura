@@ -16,8 +16,38 @@ import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { $i } from '@/i.js';
 import { signout } from '@/signout.js';
+import { authAccountKey } from '@@/js/client-storage.js';
+import { deleteAuthAccount, putAuthAccount, setCurrentAuthAccountKey } from '@/client-storage/db.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
+
+async function putAuthBookAccount(accountHost: string, user: Misskey.entities.MeDetailed, token?: string): Promise<void> {
+	try {
+		const userCache = JSON.parse(JSON.stringify(user)) as Partial<AccountWithToken>;
+		delete userCache.token;
+
+		await putAuthAccount({
+			key: authAccountKey(accountHost, user.id),
+			host: accountHost,
+			accountId: user.id,
+			username: user.username,
+			token,
+			userCache,
+			status: 'active',
+			updatedAt: Date.now(),
+		});
+	} catch (err) {
+		console.error('Failed to write AuthBook account', err);
+	}
+}
+
+async function setAuthBookCurrentAccount(accountHost: string, id: string): Promise<void> {
+	try {
+		await setCurrentAuthAccountKey(authAccountKey(accountHost, id));
+	} catch (err) {
+		console.error('Failed to write AuthBook current account', err);
+	}
+}
 
 export async function getAccounts(): Promise<{
 	host: string;
@@ -39,11 +69,12 @@ export async function getAccounts(): Promise<{
 }
 
 async function addAccount(host: string, user: Misskey.entities.MeDetailed, token: AccountWithToken['token']) {
+	await store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token });
+	await store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user });
 	if (!prefer.s.accounts.some(x => x[0] === host && x[1].id === user.id)) {
-		store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token });
-		store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user });
 		prefer.commit('accounts', [...prefer.s.accounts, [host, { id: user.id, username: user.username }]]);
 	}
+	await putAuthBookAccount(host, user, token);
 }
 
 export async function removeAccount(host: string, id: AccountWithToken['id']) {
@@ -81,6 +112,12 @@ export async function removeAccount(host: string, id: AccountWithToken['id']) {
 
 	if (hasCommitError) {
 		throw commitError;
+	}
+
+	try {
+		await deleteAuthAccount(host + '/' + id);
+	} catch (err) {
+		console.error('Failed to delete AuthBook account', err);
 	}
 }
 
@@ -161,6 +198,7 @@ export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetail
 	store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + $i.id]: $i });
 	$i.token = token;
 	miLocalStorage.setItem('account', JSON.stringify($i));
+	void putAuthBookAccount(host, $i, token);
 }
 
 export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDetailed>) {
@@ -172,6 +210,7 @@ export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDet
 	store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + $i.id]: $i });
 
 	miLocalStorage.setItem('account', JSON.stringify($i));
+	void putAuthBookAccount(host, $i, $i.token);
 }
 
 export async function refreshCurrentAccount() {
@@ -213,6 +252,7 @@ export async function login(token: AccountWithToken['token'], redirect?: string)
 	}));
 
 	await addAccount(host, me, token);
+	await setAuthBookCurrentAccount(host, me.id);
 
 	if (redirect) {
 		// 他のタブは再読み込みするだけ

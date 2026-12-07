@@ -27,6 +27,10 @@ export const meta = {
 				type: 'string',
 				optional: false,
 			},
+			revision: {
+				type: 'integer',
+				optional: false,
+			},
 			value: {
 				optional: false,
 			},
@@ -60,6 +64,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			return {
 				updatedAt: item.updatedAt.toISOString(),
+				revision: item.revision,
 				value: item.value,
 			};
 		});

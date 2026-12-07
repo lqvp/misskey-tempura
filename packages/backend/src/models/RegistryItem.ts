@@ -7,8 +7,9 @@ import { PrimaryColumn, Entity, Index, JoinColumn, Column, ManyToOne } from 'typ
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 
-// TODO: 同じdomain、同じscope、同じkeyのレコードは二つ以上存在しないように制約付けたい
 @Entity('registry_item')
+@Index('UQ_registry_item_user_scope_key_null_domain', ['key', 'scope', 'userId'], { unique: true, where: '(domain IS NULL)' })
+@Index('UQ_registry_item_user_domain_scope_key', ['domain', 'key', 'scope', 'userId'], { unique: true, where: '(domain IS NOT NULL)' })
 export class MiRegistryItem {
 	@PrimaryColumn(id())
 	public id: string;
@@ -17,6 +18,12 @@ export class MiRegistryItem {
 		comment: 'The updated date of the RegistryItem.',
 	})
 	public updatedAt: Date;
+
+	@Column('integer', {
+		default: 1,
+		comment: 'The revision of the RegistryItem.',
+	})
+	public revision: number;
 
 	@Index()
 	@Column({

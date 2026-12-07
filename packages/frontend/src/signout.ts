@@ -4,6 +4,7 @@
  */
 
 import { apiUrl } from '@@/js/config.js';
+import { CLIENT_STORAGE_DB_NAME } from '@@/js/client-storage.js';
 import { cloudBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
 import { waiting } from '@/os.js';
@@ -11,6 +12,7 @@ import { unisonReload } from '@/utility/unison-reload.js';
 import { clear } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
+import { closeClientStorageDb } from '@/client-storage/db.js';
 
 export async function signout(showWaiting = true) {
 	if (!$i) return;
@@ -28,11 +30,12 @@ export async function signout(showWaiting = true) {
 	}
 
 	localStorage.clear();
+	await closeClientStorageDb();
 
 	const idbAbortController = new AbortController();
 	const timeout = window.setTimeout(() => idbAbortController.abort(), 5000);
 
-	const idbPromises = ['MisskeyClient'].map((name, i, arr) => new Promise<void>((res, rej) => {
+	const idbPromises = ['MisskeyClient', CLIENT_STORAGE_DB_NAME].map((name, i, arr) => new Promise<void>((res, rej) => {
 		const delidb = indexedDB.deleteDatabase(name);
 		delidb.onsuccess = () => res();
 		delidb.onerror = e => rej(e);

@@ -822,6 +822,8 @@ export type Channels = {
                 scope?: string[];
                 key: string;
                 value: any | null;
+                revision?: number;
+                updatedAt?: string;
             }) => void;
             driveFileCreated: (payload: DriveFile) => void;
             readAntenna: (payload: Antenna) => void;
@@ -2261,6 +2263,8 @@ declare namespace entities {
         IRegistryGetResponse,
         IRegistryGetAllRequest,
         IRegistryGetAllResponse,
+        IRegistryGetAllDetailRequest,
+        IRegistryGetAllDetailResponse,
         IRegistryGetDetailRequest,
         IRegistryGetDetailResponse,
         IRegistryKeysRequest,
@@ -2270,6 +2274,7 @@ declare namespace entities {
         IRegistryRemoveRequest,
         IRegistryScopesWithDomainResponse,
         IRegistrySetRequest,
+        IRegistrySetResponse,
         IRevokeTokenRequest,
         ISigninHistoryRequest,
         ISigninHistoryResponse,
@@ -3052,6 +3057,12 @@ type IReadAnnouncementRequest = operations['i___read-announcement']['requestBody
 type IRegenerateTokenRequest = operations['i___regenerate-token']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type IRegistryGetAllDetailRequest = operations['i___registry___get-all-detail']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IRegistryGetAllDetailResponse = operations['i___registry___get-all-detail']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type IRegistryGetAllRequest = operations['i___registry___get-all']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3089,6 +3100,9 @@ type IRegistryScopesWithDomainResponse = operations['i___registry___scopes-with-
 
 // @public (undocumented)
 type IRegistrySetRequest = operations['i___registry___set']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IRegistrySetResponse = operations['i___registry___set']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type IResponse = operations['i']['responses']['200']['content']['application/json'];
@@ -4222,8 +4236,8 @@ type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:57:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:256:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:271:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:258:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:273:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

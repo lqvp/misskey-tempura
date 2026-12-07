@@ -5,11 +5,34 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { RegistryApiService } from '@/core/RegistryApiService.js';
+import { RegistryApiService, RegistryConflictError } from '@/core/RegistryApiService.js';
+import { ApiError } from '../../../error.js';
 
 export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
+
+	errors: {
+		registryConflict: {
+			message: 'Registry item conflict.',
+			code: 'REGISTRY_CONFLICT',
+			id: 'e7d2c233-0fbd-4f6a-aa08-65736ccc1b2c',
+		},
+	},
+
+	res: {
+		type: 'object',
+		properties: {
+			revision: {
+				type: 'integer',
+				optional: false,
+			},
+			updatedAt: {
+				type: 'string',
+				optional: false,
+			},
+		},
+	},
 } as const;
 
 export const paramDef = {
@@ -21,6 +44,7 @@ export const paramDef = {
 			type: 'string', pattern: /^[a-zA-Z0-9_]+$/.toString().slice(1, -1),
 		} },
 		domain: { type: 'string', nullable: true },
+		expectedRevision: { type: 'integer', nullable: true, minimum: 0 },
 	},
 	required: ['key', 'value', 'scope'],
 } as const;
@@ -31,7 +55,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private registryApiService: RegistryApiService,
 	) {
 		super(meta, paramDef, async (ps, me, accessToken) => {
-			await this.registryApiService.set(me.id, accessToken ? accessToken.id : (ps.domain ?? null), ps.scope, ps.key, ps.value);
+			try {
+				const result = await this.registryApiService.set(me.id, accessToken ? accessToken.id : (ps.domain ?? null), ps.scope, ps.key, ps.value, ps.expectedRevision);
+
+				return {
+					revision: result.revision,
+					updatedAt: result.updatedAt.toISOString(),
+				};
+			} catch (err) {
+				if (err instanceof RegistryConflictError) {
+					throw new ApiError(meta.errors.registryConflict, {
+						current: err.current == null ? null : {
+							revision: err.current.revision,
+							updatedAt: err.current.updatedAt.toISOString(),
+							value: err.current.value,
+						},
+					});
+				}
+				throw err;
+			}
 		});
 	}
 }

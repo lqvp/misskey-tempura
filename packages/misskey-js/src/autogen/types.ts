@@ -3080,6 +3080,15 @@ export type paths = {
          */
         post: operations['i___registry___get-all'];
     };
+    '/i/registry/get-all-detail': {
+        /**
+         * i/registry/get-all-detail
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['i___registry___get-all-detail'];
+    };
     '/i/registry/get-detail': {
         /**
          * i/registry/get-detail
@@ -31409,6 +31418,80 @@ export interface operations {
             };
         };
     };
+    'i___registry___get-all-detail': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default [] */
+                    scope: string[];
+                    domain?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        items: {
+                            key: string;
+                            value: unknown;
+                            revision: number;
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'i___registry___get-detail': {
         requestBody: {
             content: {
@@ -31429,6 +31512,7 @@ export interface operations {
                 content: {
                     'application/json': {
                         updatedAt: string;
+                        revision: number;
                         value: unknown;
                     };
                 };
@@ -31751,14 +31835,21 @@ export interface operations {
                     /** @default [] */
                     scope: string[];
                     domain?: string | null;
+                    expectedRevision?: number | null;
                 };
             };
         };
         responses: {
-            /** @description OK (without any results) */
-            204: {
+            /** @description OK (with results) */
+            200: {
                 headers: {
                     [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        revision: number;
+                        updatedAt: string;
+                    };
                 };
             };
             /** @description Client error */

@@ -1,0 +1,116 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+process.env.NODE_ENV = 'test';
+
+import * as assert from 'assert';
+import { describe, beforeAll, test } from 'vitest';
+import { api, castAsError, signup, successfulApiCall } from '../utils.js';
+import type * as misskey from 'misskey-js';
+
+describe('Registry', () => {
+	let alice: misskey.entities.SignupResponse;
+
+	const scope = ['client', 'preferences', 'v2', 'test'];
+	const key = 'profile';
+
+	beforeAll(async () => {
+		alice = await signup({ username: 'alice' });
+	}, 1000 * 60 * 2);
+
+	test('expectedRevision null で作成できる', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key,
+				value: { version: 1 },
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+
+		assert.strictEqual(res.revision, 1);
+		assert.strictEqual(typeof res.updatedAt, 'string');
+	});
+
+	test('expectedRevision null の再作成はconflictになる', async () => {
+		const res = await api('i/registry/set', {
+			scope,
+			key,
+			value: { version: 2 },
+			expectedRevision: null,
+		}, alice);
+
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
+		assert.strictEqual(castAsError(res.body).error.info.current.revision, 1);
+		assert.deepStrictEqual(castAsError(res.body).error.info.current.value, { version: 1 });
+	});
+
+	test('expectedRevisionが一致すれば更新できる', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key,
+				value: { version: 2 },
+				expectedRevision: 1,
+			},
+			user: alice,
+		});
+
+		assert.strictEqual(res.revision, 2);
+	});
+
+	test('expectedRevisionが古ければconflictになる', async () => {
+		const res = await api('i/registry/set', {
+			scope,
+			key,
+			value: { version: 3 },
+			expectedRevision: 1,
+		}, alice);
+
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
+		assert.strictEqual(castAsError(res.body).error.info.current.revision, 2);
+		assert.deepStrictEqual(castAsError(res.body).error.info.current.value, { version: 2 });
+	});
+
+	test('expectedRevision省略時は従来通りupsertできる', async () => {
+		const res = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key,
+				value: { version: 3 },
+			},
+			user: alice,
+		});
+
+		assert.strictEqual(res.revision, 3);
+	});
+
+	test('detail endpointsがrevisionを返す', async () => {
+		const detail = await successfulApiCall({
+			endpoint: 'i/registry/get-detail',
+			parameters: { scope, key },
+			user: alice,
+		});
+		assert.strictEqual(detail.revision, 3);
+		assert.deepStrictEqual(detail.value, { version: 3 });
+
+		const allDetail = await successfulApiCall({
+			endpoint: 'i/registry/get-all-detail',
+			parameters: { scope },
+			user: alice,
+		});
+		const item = allDetail.items.find(x => x.key === key);
+		assert.ok(item);
+		assert.strictEqual(item.revision, 3);
+		assert.deepStrictEqual(item.value, { version: 3 });
+		assert.strictEqual(typeof item.updatedAt, 'string');
+	});
+});

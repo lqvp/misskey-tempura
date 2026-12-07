@@ -5,12 +5,29 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import type { MiRegistryItem, RegistryItemsRepository } from '@/models/_.js';
-import { IdentifiableError } from '@/misc/identifiable-error.js';
+import type { RegistryItemsRepository } from '@/models/_.js';
+import { MiRegistryItem } from '@/models/RegistryItem.js';
 import type { MiUser } from '@/models/User.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { bindThis } from '@/decorators.js';
+
+export class RegistryConflictError extends Error {
+	constructor(public readonly current: MiRegistryItem | null) {
+		super('Registry item conflict');
+	}
+}
+
+type RegistryWriteResult = {
+	revision: number;
+	updatedAt: Date;
+};
+
+function returningRows(result: unknown): MiRegistryItem[] {
+	if (Array.isArray(result) && Array.isArray(result[0])) return result[0] as MiRegistryItem[];
+	return result as MiRegistryItem[];
+}
 
 @Injectable()
 export class RegistryApiService {
@@ -23,37 +40,73 @@ export class RegistryApiService {
 	) {
 	}
 
+	private async insertItem(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any): Promise<MiRegistryItem> {
+		const result = await this.registryItemsRepository.query(
+			`INSERT INTO "registry_item" ("id", "updatedAt", "userId", "key", "value", "scope", "domain", "revision")
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
+			 RETURNING *`,
+			[this.idService.gen(), new Date(), userId, key, value, scope, domain],
+		);
+		return returningRows(result)[0];
+	}
+
+	private async updateItem(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any, expectedRevision?: number): Promise<MiRegistryItem | null> {
+		const params: unknown[] = [userId, domain, scope, key, new Date(), value];
+		let sql = `UPDATE "registry_item"
+			SET "updatedAt" = $5, "value" = $6, "revision" = "revision" + 1
+			WHERE "userId" = $1
+				AND (("domain" = $2) OR ($2::varchar IS NULL AND "domain" IS NULL))
+				AND "scope" = $3
+				AND "key" = $4`;
+
+		if (expectedRevision != null) {
+			params.push(expectedRevision);
+			sql += ' AND "revision" = $7';
+		}
+
+		sql += ' RETURNING *';
+
+		const result = await this.registryItemsRepository.query(sql, params);
+		return returningRows(result)[0] ?? null;
+	}
+
 	@bindThis
-	public async set(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any) {
+	public async set(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any, expectedRevision?: number | null): Promise<RegistryWriteResult> {
 		// TODO: 作成できるキーの数を制限する
 
-		const query = this.registryItemsRepository.createQueryBuilder('item');
-		if (domain) {
-			query.where('item.domain = :domain', { domain: domain });
+		let item: MiRegistryItem | null = null;
+
+		if (expectedRevision === undefined) {
+			const current = await this.getItem(userId, domain, scope, key);
+			if (current != null) {
+				item = await this.updateItem(userId, domain, scope, key, value);
+			} else {
+				try {
+					item = await this.insertItem(userId, domain, scope, key, value);
+				} catch (err) {
+					if (!isDuplicateKeyValueError(err)) throw err;
+
+					// expectedRevision省略時は従来通りupsertする。unique制約導入後に
+					// insertと競合した場合だけupdateへフォールバックする。
+					item = await this.updateItem(userId, domain, scope, key, value);
+				}
+			}
+		} else if (expectedRevision === null) {
+			try {
+				item = await this.insertItem(userId, domain, scope, key, value);
+			} catch (err) {
+				if (!isDuplicateKeyValueError(err)) throw err;
+				throw new RegistryConflictError(await this.getItem(userId, domain, scope, key));
+			}
 		} else {
-			query.where('item.domain IS NULL');
+			item = await this.updateItem(userId, domain, scope, key, value, expectedRevision);
+			if (item == null) {
+				throw new RegistryConflictError(await this.getItem(userId, domain, scope, key));
+			}
 		}
-		query.andWhere('item.userId = :userId', { userId: userId });
-		query.andWhere('item.key = :key', { key: key });
-		query.andWhere('item.scope = :scope', { scope: scope });
 
-		const existingItem = await query.limit(1).getOne();
-
-		if (existingItem) {
-			await this.registryItemsRepository.update(existingItem.id, {
-				updatedAt: new Date(),
-				value: value,
-			});
-		} else {
-			await this.registryItemsRepository.insert({
-				id: this.idService.gen(),
-				updatedAt: new Date(),
-				userId: userId,
-				domain: domain,
-				scope: scope,
-				key: key,
-				value: value,
-			});
+		if (item == null) {
+			throw new Error('Failed to write registry item');
 		}
 
 		if (domain == null) {
@@ -62,8 +115,15 @@ export class RegistryApiService {
 				scope: scope,
 				key: key,
 				value: value,
+				revision: item.revision,
+				updatedAt: item.updatedAt instanceof Date ? item.updatedAt.toISOString() : item.updatedAt,
 			});
 		}
+
+		return {
+			revision: item.revision,
+			updatedAt: item.updatedAt instanceof Date ? item.updatedAt : new Date(item.updatedAt),
+		};
 	}
 
 	@bindThis
