@@ -5,7 +5,7 @@
 
 import { get as legacyIdbGet } from 'idb-keyval';
 import { host } from '@@/js/config.js';
-import { authAccountKey } from '@@/js/client-storage.js';
+import { authAccountKey, CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY } from '@@/js/client-storage.js';
 import type { ClientStorageAuthAccount } from '@@/js/client-storage.js';
 import {
 	getAllAuthAccounts,
@@ -200,6 +200,9 @@ async function migrateAuthBook(): Promise<void> {
 async function recoverCurrentAuthAccount(): Promise<void> {
 	const current = getCurrentAuthAccountSnapshot();
 	if (current?.token != null && current.status !== 'invalid') return;
+
+	const recoveryControl = await getClientStorageMeta(CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY);
+	if ((recoveryControl?.value as { suppressed?: boolean } | undefined)?.suppressed === true) return;
 
 	const nextAccount = getAuthAccountsSnapshot()
 		.filter(account => account.host === host && account.token != null && account.status !== 'invalid')

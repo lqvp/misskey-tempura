@@ -15,8 +15,8 @@ import { unisonReload, reloadChannel } from '@/utility/unison-reload.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { $i } from '@/i.js';
-import { authAccountKey } from '@@/js/client-storage.js';
-import { deleteAuthAccount, getAuthAccountSnapshot, getAuthAccountsSnapshot, isAuthBookHydrated, putAuthAccount, setCurrentAuthAccountKey } from '@/client-storage/db.js';
+import { authAccountKey, CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY } from '@@/js/client-storage.js';
+import { deleteAuthAccount, getAuthAccountSnapshot, getAuthAccountsSnapshot, getCurrentAuthAccountKeySnapshot, isAuthBookHydrated, putAuthAccount, putClientStorageMeta, setCurrentAuthAccountKey } from '@/client-storage/db.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
 
@@ -50,6 +50,19 @@ async function setAuthBookCurrentAccount(accountHost: string, id: string): Promi
 		await setCurrentAuthAccountKey(authAccountKey(accountHost, id));
 	} catch (err) {
 		console.error('Failed to write AuthBook current account', err);
+	}
+}
+
+async function setAuthBootRecoverySuppressed(suppressed: boolean): Promise<void> {
+	if (!isAuthBookHydrated()) return;
+
+	try {
+		await putClientStorageMeta(CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY, {
+			suppressed,
+			updatedAt: Date.now(),
+		});
+	} catch (err) {
+		console.error('Failed to write AuthBook boot recovery state', err);
 	}
 }
 
@@ -131,8 +144,13 @@ async function addAccount(host: string, user: Misskey.entities.MeDetailed, token
 }
 
 export async function removeAccount(host: string, id: AccountWithToken['id']) {
+	const key = authAccountKey(host, id);
+	const wasCurrent = isAuthBookHydrated() && getCurrentAuthAccountKeySnapshot() === key;
 	if (isAuthBookHydrated()) {
-		await deleteAuthAccount(authAccountKey(host, id));
+		await deleteAuthAccount(key);
+	}
+	if (wasCurrent) {
+		await setAuthBootRecoverySuppressed(true);
 	}
 
 	const tokens = JSON.parse(JSON.stringify(store.s.accountTokens));
@@ -325,6 +343,7 @@ export async function login(token: AccountWithToken['token'], redirect?: string)
 
 	await addAccount(host, me, token);
 	await setAuthBookCurrentAccount(host, me.id);
+	await setAuthBootRecoverySuppressed(false);
 
 	if (redirect) {
 		// 他のタブは再読み込みするだけ
