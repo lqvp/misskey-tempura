@@ -83,6 +83,12 @@ function stripLocalOnlyDocuments(documents: PreferenceDocuments): PreferenceDocu
 				Object.entries(documents.profileDocument.baseValues).filter(([key]) => !LOCAL_ONLY_PREFERENCE_KEYS.has(key)),
 			),
 		},
+		overlays: documents.overlays.map(overlay => ({
+			...clone(overlay),
+			values: Object.fromEntries(
+				Object.entries(overlay.values).filter(([key]) => !LOCAL_ONLY_PREFERENCE_KEYS.has(key)),
+			),
+		})),
 	};
 }
 
@@ -321,6 +327,94 @@ function importProfile() {
 	};
 
 	input.click();
+}
+
+function stripLocalOnlyBackupValue(value: unknown): { value: unknown; changed: boolean } {
+	const copy = clone(value) as any;
+	let changed = false;
+
+	if (copy?.preferences != null && typeof copy.preferences === 'object') {
+		for (const key of LOCAL_ONLY_PREFERENCE_KEYS) {
+			if (!(key in copy.preferences)) continue;
+			delete copy.preferences[key];
+			changed = true;
+		}
+	}
+
+	if (copy?.document?.baseValues != null && typeof copy.document.baseValues === 'object') {
+		for (const key of LOCAL_ONLY_PREFERENCE_KEYS) {
+			if (!(key in copy.document.baseValues)) continue;
+			delete copy.document.baseValues[key];
+			changed = true;
+		}
+	}
+
+	if (Array.isArray(copy?.documents)) {
+		for (const overlay of copy.documents) {
+			if (overlay?.values == null || typeof overlay.values !== 'object') continue;
+			for (const key of LOCAL_ONLY_PREFERENCE_KEYS) {
+				if (!(key in overlay.values)) continue;
+				delete overlay.values[key];
+				changed = true;
+			}
+		}
+	}
+
+	return { value: copy, changed };
+}
+
+async function scrubBackupRegistryKey(scope: string[], key: string): Promise<void> {
+	let value: unknown;
+	let expectedRevision: number | undefined;
+	try {
+		const detail = await misskeyApi('i/registry/get-detail', {
+			scope,
+			key,
+		}) as { value: unknown; revision?: number };
+		value = detail.value;
+		expectedRevision = detail.revision;
+	} catch (err) {
+		const code = (err as { code?: string }).code;
+		if (code === 'NO_SUCH_KEY') return;
+		if (code !== 'UNKNOWN_API_ENDPOINT') throw err;
+		value = await misskeyApi('i/registry/get', {
+			scope,
+			key,
+		}).catch(legacyErr => {
+			if ((legacyErr as { code?: string }).code === 'NO_SUCH_KEY') return undefined;
+			throw legacyErr;
+		});
+		if (value === undefined) return;
+	}
+
+	const stripped = stripLocalOnlyBackupValue(value);
+	if (!stripped.changed) return;
+	await misskeyApi('i/registry/set', {
+		scope,
+		key,
+		value: stripped.value,
+		...(expectedRevision != null ? { expectedRevision } : {}),
+	}).catch(err => {
+		if ((err as { code?: string }).code === 'REGISTRY_CONFLICT') return;
+		throw err;
+	});
+}
+
+export async function scrubLocalOnlyCloudBackups(): Promise<void> {
+	if ($i == null) return;
+	const [legacyKeys, v2Keys] = await Promise.all([
+		misskeyApi('i/registry/keys', {
+			scope: LEGACY_BACKUP_SCOPE,
+		}).catch(() => [] as string[]),
+		misskeyApi('i/registry/keys', {
+			scope: V2_BACKUP_SCOPE,
+		}).catch(() => [] as string[]),
+	]);
+
+	await Promise.all([
+		...legacyKeys.map(key => scrubBackupRegistryKey(LEGACY_BACKUP_SCOPE, key)),
+		...v2Keys.filter(key => !key.endsWith('.manifest')).map(key => scrubBackupRegistryKey(V2_BACKUP_SCOPE, key)),
+	]);
 }
 
 export async function cloudBackup() {

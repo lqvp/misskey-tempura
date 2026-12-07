@@ -7,7 +7,7 @@ import { createVisibilityAwareInterval } from '@@/js/interval.js';
 import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import * as Misskey from 'misskey-js';
 import type { StorageProvider } from '@/preferences/manager.js';
-import { cloudBackup } from '@/preferences/utility.js';
+import { cloudBackup, scrubLocalOnlyCloudBackups } from '@/preferences/utility.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { isSameScope, PreferencesManager } from '@/preferences/manager.js';
 import { store } from '@/store.js';
@@ -151,7 +151,7 @@ export const prefer = new PreferencesManager(io, $i);
 
 async function removeLocalOnlyCloudValues(): Promise<void> {
 	if ($i == null) return;
-	if (miLocalStorage.getItem('localOnlyPreferenceCloudValuesRemoved') === 'true') return;
+	if (miLocalStorage.getItem('localOnlyPreferenceCloudValuesRemovedV2') === 'true') return;
 
 	try {
 		await Promise.all([...LOCAL_ONLY_PREFERENCE_KEYS].map(key =>
@@ -163,7 +163,8 @@ async function removeLocalOnlyCloudValues(): Promise<void> {
 				throw err;
 			}),
 		));
-		miLocalStorage.setItem('localOnlyPreferenceCloudValuesRemoved', 'true');
+		await scrubLocalOnlyCloudBackups();
+		miLocalStorage.setItem('localOnlyPreferenceCloudValuesRemovedV2', 'true');
 	} catch (err) {
 		console.error('Failed to remove local-only preference cloud values', err);
 	}

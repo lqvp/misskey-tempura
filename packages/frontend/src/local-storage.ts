@@ -34,6 +34,7 @@ export type Keys = (
 	'latestPreferencesUpdate' |
 	'hidePreferencesRestoreSuggestion' |
 	'localOnlyPreferenceCloudValuesRemoved' |
+	'localOnlyPreferenceCloudValuesRemovedV2' |
 	'isSafeMode' |
 	'loginDeviceToken' |
 	`miux:${string}` |
