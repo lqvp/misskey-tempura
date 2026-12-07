@@ -21,16 +21,17 @@ export class RegistryRevisionCas1796601700647 {
 		// Scope is a varchar array and PostgreSQL's array output cannot be used in an
 		// immutable index expression. Store hashes as data instead: key/domain are UTF-8
 		// bytes, while scope uses the same JSON array serialization as the backend.
+		// Escape backslashes before casting to bytea because bytea input interprets them.
 		await queryRunner.query(`
 			UPDATE "registry_item" AS item
-			SET "keyHash" = encode(sha256(item."key"::bytea), 'hex'),
-				"scopeHash" = encode(sha256((
+			SET "keyHash" = encode(sha256(replace(item."key", chr(92), chr(92) || chr(92))::bytea), 'hex'),
+				"scopeHash" = encode(sha256(replace((
 					SELECT COALESCE('[' || string_agg(to_jsonb(u.element)::text, ',' ORDER BY u.ord) || ']', '[]')
 					FROM unnest(item."scope") WITH ORDINALITY AS u(element, ord)
-				)::bytea), 'hex'),
+				), chr(92), chr(92) || chr(92))::bytea), 'hex'),
 				"domainHash" = CASE
 					WHEN item."domain" IS NULL THEN NULL
-					ELSE encode(sha256(item."domain"::bytea), 'hex')
+					ELSE encode(sha256(replace(item."domain", chr(92), chr(92) || chr(92))::bytea), 'hex')
 				END
 		`);
 		await queryRunner.query(`ALTER TABLE "registry_item" ALTER COLUMN "keyHash" SET NOT NULL`);
@@ -75,12 +76,27 @@ export class RegistryRevisionCas1796601700647 {
 		await queryRunner.query(`DROP INDEX IF EXISTS "UQ_registry_item_user_scope_key_null_domain"`);
 
 		// Rows removed through the pre-CAS API are tombstones in the new schema. They
-		// should stay deleted when returning to the old schema.
+		// should stay deleted when returning to the old schema, including their older
+		// duplicate rows preserved by the dedupe backup.
+		await queryRunner.query(`
+			DELETE FROM "registry_item_pre_cas_dedupe" backup
+			USING "registry_item" item
+			WHERE item."deletedAt" IS NOT NULL
+				AND backup."userId" = item."userId"
+				AND backup."key" = item."key"
+				AND backup."scope" = item."scope"
+				AND ((backup."domain" IS NULL AND item."domain" IS NULL) OR backup."domain" = item."domain")
+		`);
 		await queryRunner.query(`DELETE FROM "registry_item" WHERE "deletedAt" IS NOT NULL`);
 		await queryRunner.query(`
 			INSERT INTO "registry_item" ("id", "updatedAt", "userId", "key", "value", "scope", "domain", "revision", "deletedAt", "keyHash", "scopeHash", "domainHash")
-			SELECT "id", "updatedAt", "userId", "key", "value", "scope", "domain", "revision", "deletedAt", "keyHash", "scopeHash", "domainHash"
-			FROM "registry_item_pre_cas_dedupe"
+			SELECT backup."id", backup."updatedAt", backup."userId", backup."key", backup."value", backup."scope", backup."domain", backup."revision", backup."deletedAt", backup."keyHash", backup."scopeHash", backup."domainHash"
+			FROM "registry_item_pre_cas_dedupe" backup
+			WHERE EXISTS (
+				SELECT 1
+				FROM "user"
+				WHERE "user"."id" = backup."userId"
+			)
 			ON CONFLICT ("id") DO NOTHING
 		`);
 		await queryRunner.query(`DROP TABLE "registry_item_pre_cas_dedupe"`);
