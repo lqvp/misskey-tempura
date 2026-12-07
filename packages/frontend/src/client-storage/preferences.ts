@@ -33,8 +33,8 @@ export type PreferenceDocuments = {
 let hydrated = false;
 let currentProfile: PossiblyNonNormalizedPreferencesProfile | null = null;
 let currentDocuments: PreferenceDocuments | null = null;
-let persistRunning = false;
 let persistDirty = false;
+let preferenceWriteQueue: Promise<void> = Promise.resolve();
 
 function clone<T>(value: T): T {
 	return value == null ? value : JSON.parse(JSON.stringify(value));
@@ -139,13 +139,13 @@ export function splitLegacyPreferenceProfile(
 		name: profile.name,
 		version: profile.version,
 		modifiedAt,
-		baseValues: {},
+		baseValues: Object.create(null),
 	};
 	const overlays = new Map<string, ClientStoragePreferenceOverlayDocument>();
 	const manifest: ClientStorageSyncManifest = {
 		schemaVersion: 2,
 		profileId: profile.id,
-		policies: {},
+		policies: Object.create(null),
 		updatedAt: modifiedAt,
 	};
 
@@ -176,7 +176,7 @@ export function splitLegacyPreferenceProfile(
 					schemaVersion: 2 as const,
 					key: keyForOverlay,
 					slot: normalizedSlot,
-					values: {},
+					values: Object.create(null),
 					updatedAt: modifiedAt,
 				};
 				overlay.values[key] = makeEntry(value, entryUpdatedAt, itemTombstones);
@@ -198,7 +198,7 @@ export function composeLegacyPreferenceProfile(
 	overlays: ClientStoragePreferenceOverlayDocument[],
 	manifest: ClientStorageSyncManifest | undefined,
 ): PossiblyNonNormalizedPreferencesProfile {
-	const preferences: Record<string, [ClientStoragePreferenceSlot, unknown, { sync?: boolean }][] > = {};
+	const preferences: Record<string, [ClientStoragePreferenceSlot, unknown, { sync?: boolean }][] > = Object.create(null);
 
 	function pushValue(key: string, slot: ClientStoragePreferenceSlot, entry: ClientStorageValueEntry): void {
 		if (entry.tombstone === true) return;
@@ -303,73 +303,85 @@ async function writeWorkspace(
 export async function scrubPreferenceValues(keys: string[]): Promise<void> {
 	if (!hydrated) return;
 
-	const db = await openClientStorageDb();
-	const transaction = db.transaction([
-		CLIENT_STORAGE_STORES.preferenceProfiles,
-		CLIENT_STORAGE_STORES.preferenceOverlays,
-	], 'readwrite');
-	const profileStore = transaction.objectStore(CLIENT_STORAGE_STORES.preferenceProfiles);
-	const overlayStore = transaction.objectStore(CLIENT_STORAGE_STORES.preferenceOverlays);
-	const [profiles, overlays] = await Promise.all([
-		requestToPromise<ClientStoragePreferenceProfileDocument[]>(profileStore.getAll()),
-		requestToPromise<ClientStoragePreferenceOverlayDocument[]>(overlayStore.getAll()),
-	]);
-	const updatedAt = Date.now();
+	await enqueuePreferenceWrite(async () => {
+		const db = await openClientStorageDb();
+		const transaction = db.transaction([
+			CLIENT_STORAGE_STORES.preferenceProfiles,
+			CLIENT_STORAGE_STORES.preferenceOverlays,
+		], 'readwrite');
+		const profileStore = transaction.objectStore(CLIENT_STORAGE_STORES.preferenceProfiles);
+		const overlayStore = transaction.objectStore(CLIENT_STORAGE_STORES.preferenceOverlays);
+		const [profiles, overlays] = await Promise.all([
+			requestToPromise<ClientStoragePreferenceProfileDocument[]>(profileStore.getAll()),
+			requestToPromise<ClientStoragePreferenceOverlayDocument[]>(overlayStore.getAll()),
+		]);
+		const updatedAt = Date.now();
 
-	for (const profile of profiles) {
-		let changed = false;
-		for (const key of keys) {
-			if (!(key in profile.baseValues)) continue;
-			delete profile.baseValues[key];
-			changed = true;
+		for (const profile of profiles) {
+			let changed = false;
+			for (const key of keys) {
+				if (!(key in profile.baseValues)) continue;
+				delete profile.baseValues[key];
+				changed = true;
+			}
+			if (!changed) continue;
+			profile.modifiedAt = updatedAt;
+			profileStore.put(profile);
 		}
-		if (!changed) continue;
-		profile.modifiedAt = updatedAt;
-		profileStore.put(profile);
-		if (currentDocuments?.profileDocument.id === profile.id) {
-			for (const key of keys) delete currentDocuments.profileDocument.baseValues[key];
+
+		for (const overlay of overlays) {
+			let changed = false;
+			for (const key of keys) {
+				if (!(key in overlay.values)) continue;
+				delete overlay.values[key];
+				changed = true;
+			}
+			if (!changed) continue;
+			overlay.updatedAt = updatedAt;
+			overlayStore.put(overlay);
+		}
+
+		await transactionDone(transaction);
+
+		if (currentProfile?.preferences != null) {
+			for (const key of keys) {
+				delete (currentProfile.preferences as Record<string, unknown>)[key];
+			}
+			writeLegacyMirror(currentProfile);
+		}
+		if (currentDocuments != null) {
+			for (const key of keys) {
+				delete currentDocuments.profileDocument.baseValues[key];
+			}
 			currentDocuments.profileDocument.modifiedAt = updatedAt;
+			for (const overlay of currentDocuments.overlays) {
+				for (const key of keys) {
+					delete overlay.values[key];
+				}
+				overlay.updatedAt = updatedAt;
+			}
 		}
-	}
+	});
+}
 
-	for (const overlay of overlays) {
-		let changed = false;
-		for (const key of keys) {
-			if (!(key in overlay.values)) continue;
-			delete overlay.values[key];
-			changed = true;
-		}
-		if (!changed) continue;
-		overlay.updatedAt = updatedAt;
-		overlayStore.put(overlay);
-		const currentOverlay = currentDocuments?.overlays.find(candidate => candidate.key === overlay.key);
-		if (currentOverlay != null) {
-			for (const key of keys) delete currentOverlay.values[key];
-			currentOverlay.updatedAt = updatedAt;
-		}
-	}
-
-	await transactionDone(transaction);
+function enqueuePreferenceWrite<T>(task: () => Promise<T>): Promise<T> {
+	const result = preferenceWriteQueue.then(task);
+	preferenceWriteQueue = result.then(() => {}, () => {});
+	return result;
 }
 
 function schedulePersist(): void {
-	if (persistRunning) {
-		persistDirty = true;
-		return;
-	}
 	if (currentProfile == null) return;
 
-	persistRunning = true;
-	const snapshot = clone(currentProfile);
-	const documentsSnapshot = clone(currentDocuments);
-	void writeWorkspace(snapshot, documentsSnapshot).catch(err => {
+	persistDirty = true;
+	void enqueuePreferenceWrite(async () => {
+		if (!persistDirty || currentProfile == null) return;
+		persistDirty = false;
+		const snapshot = clone(currentProfile);
+		const documentsSnapshot = clone(currentDocuments);
+		await writeWorkspace(snapshot, documentsSnapshot);
+	}).catch(err => {
 		console.error('Failed to persist preference workspace', err);
-	}).finally(() => {
-		persistRunning = false;
-		if (persistDirty) {
-			persistDirty = false;
-			schedulePersist();
-		}
 	});
 }
 
@@ -404,7 +416,7 @@ async function readWorkspace(profileId: string): Promise<{
 			manifest: manifest ?? {
 				schemaVersion: 2,
 				profileId,
-				policies: {},
+				policies: Object.create(null),
 				updatedAt: profileDocument.modifiedAt,
 			},
 		},

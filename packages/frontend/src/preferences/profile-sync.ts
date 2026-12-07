@@ -121,7 +121,10 @@ function isReaddedAfterTombstone(
 ): boolean {
 	if (!Array.isArray(entry.value) || !includesDeepValue(entry.value, tombstone.value)) return false;
 	if ((entry.itemTombstones ?? []).some(candidate => deepEqual(candidate.value as any, tombstone.value as any))) return false;
-	return entry.updatedAt >= tombstone.updatedAt;
+	// Without item-level clocks, an array write after the tombstone is ambiguous:
+	// it may be a re-add, or only another item edit on a device that has not seen
+	// the deletion yet. Preserve the deletion until item-level re-add metadata exists.
+	return false;
 }
 
 function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: ClientStorageValueEntry): {
@@ -201,7 +204,7 @@ export function mergeProfileDocuments(
 	localChanged: boolean;
 	remoteChanged: boolean;
 } {
-	const mergedValues: Record<string, ClientStorageValueEntry> = {};
+	const mergedValues: Record<string, ClientStorageValueEntry> = Object.create(null);
 	let localChanged = false;
 	let remoteChanged = false;
 	const keySyncControlled = (key: string) => isKeySyncControlled(key, manifest);
@@ -277,6 +280,26 @@ function getOwnerToken(owner: { host: string; accountId: string }): string | nul
 	return account?.token ?? null;
 }
 
+function clearOpenaiTokenWhenEndpointChanged(
+	local: ClientStoragePreferenceProfileDocument,
+	merged: ClientStoragePreferenceProfileDocument,
+): boolean {
+	const before = local.baseValues.openaiBaseUrl?.value;
+	const after = merged.baseValues.openaiBaseUrl?.value;
+	if (deepEqual(before as any, after as any)) return false;
+	const tokenEntry = merged.baseValues.openaiToken;
+	if (tokenEntry == null) return false;
+	tokenEntry.value = null;
+	tokenEntry.updatedAt = Date.now();
+	merged.modifiedAt = Math.max(merged.modifiedAt, tokenEntry.updatedAt);
+	return true;
+}
+
+async function isActiveSyncLink(profileId: string): Promise<boolean> {
+	const current = await getSyncLink(profileId);
+	return current?.status === 'active';
+}
+
 async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 	const token = getOwnerToken(link.owner);
 	if (token == null) {
@@ -290,13 +313,17 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 
 		let remoteRevision: number | null = null;
 		let remoteDocument: ClientStoragePreferenceProfileDocument | null = null;
+		let remoteExists = false;
+		let remoteSchemaVersion: unknown;
 		try {
 			const remote = await misskeyApi('i/registry/get-detail', {
 				scope: PROFILE_SYNC_SCOPE,
 				key: registryKey(link.profileId),
 			}, token);
+			remoteExists = true;
 			remoteRevision = remote.revision;
 			const replica = remote.value as RemoteProfileReplica | undefined;
+			remoteSchemaVersion = replica?.schemaVersion;
 			if (replica?.schemaVersion === 2 && replica.profileDocument?.schemaVersion === 2 && replica.profileDocument.id === link.profileId) {
 				remoteDocument = replica.profileDocument;
 			}
@@ -304,11 +331,19 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 			if ((err as { code?: string }).code !== 'NO_SUCH_KEY') throw err;
 		}
 
+		if (!(await isActiveSyncLink(link.profileId))) return;
+
 		const documents = getPreferenceDocumentsSnapshot();
 		if (documents == null || documents.profileDocument.id !== link.profileId) return;
 		const localDocument = documents.profileDocument;
 
 		if (remoteDocument == null) {
+			if (remoteExists && remoteSchemaVersion !== 2) {
+				await putSyncLink({ ...link, status: 'paused', updatedAt: Date.now() });
+				console.error('Preference profile replica has an incompatible schema');
+				return;
+			}
+			if (!(await isActiveSyncLink(link.profileId))) return;
 			try {
 				await misskeyApi('i/registry/set', {
 					scope: PROFILE_SYNC_SCOPE,
@@ -317,7 +352,7 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 						schemaVersion: 2,
 						profileDocument: stripNonPortableValues(localDocument, documents.manifest),
 					} satisfies RemoteProfileReplica,
-					expectedRevision: null,
+					expectedRevision: remoteExists ? remoteRevision : null,
 				}, token);
 				return;
 			} catch (err) {
@@ -327,6 +362,9 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 		}
 
 		const merge = mergeProfileDocuments(localDocument, remoteDocument, documents.manifest);
+		if (clearOpenaiTokenWhenEndpointChanged(localDocument, merge.merged)) {
+			merge.localChanged = true;
+		}
 
 		if (merge.localChanged) {
 			const nextDocuments = {
@@ -342,6 +380,7 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 
 		if (!merge.remoteChanged && remoteDocument.modifiedAt === merge.merged.modifiedAt) return;
 
+		if (!(await isActiveSyncLink(link.profileId))) return;
 		try {
 			await misskeyApi('i/registry/set', {
 				scope: PROFILE_SYNC_SCOPE,

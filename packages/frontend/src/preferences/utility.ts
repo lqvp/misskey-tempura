@@ -58,6 +58,25 @@ function backupKey(profileId: string, documentKind: 'profile' | 'overlays' | 'ma
 	return `${profileId}.${documentKind}`;
 }
 
+function backupGenerationKey(profileId: string, generation: string, documentKind: 'profile' | 'overlays' | 'manifest'): string {
+	return `${profileId}.generation.${generation}.${documentKind}`;
+}
+
+function backupPointerKey(profileId: string): string {
+	return `${profileId}.current`;
+}
+
+function parseGenerationBackupId(id: string): { profileId: string; generation: string } | null {
+	if (!id.startsWith('v2-generation:')) return null;
+	const rest = id.slice('v2-generation:'.length);
+	const separator = rest.lastIndexOf(':');
+	if (separator <= 0 || separator === rest.length - 1) return null;
+	return {
+		profileId: rest.slice(0, separator),
+		generation: rest.slice(separator + 1),
+	};
+}
+
 function reidentifyDocuments(documents: PreferenceDocuments, profileId: string): PreferenceDocuments {
 	return {
 		profileDocument: {
@@ -240,6 +259,11 @@ function reconcileOpenaiTokenEntries(current: PreferenceDocuments, imported: Pre
 		const endpointUnchanged = effectiveOpenaiBaseUrl(current, overlay.slot) === effectiveOpenaiBaseUrl(merged, overlay.slot);
 		if (currentToken != null && endpointUnchanged) {
 			overlay.values.openaiToken = clone(currentToken);
+		} else if (!endpointUnchanged) {
+			overlay.values.openaiToken = {
+				value: getInitialPrefValue('openaiToken'),
+				updatedAt: Date.now(),
+			};
 		} else {
 			delete overlay.values.openaiToken;
 		}
@@ -510,10 +534,10 @@ export async function scrubLocalOnlyCloudBackups(): Promise<void> {
 	const [legacyKeys, v2Keys] = await Promise.all([
 		misskeyApi('i/registry/keys', {
 			scope: LEGACY_BACKUP_SCOPE,
-		}).catch(() => [] as string[]),
+		}),
 		misskeyApi('i/registry/keys', {
 			scope: V2_BACKUP_SCOPE,
-		}).catch(() => [] as string[]),
+		}),
 	]);
 
 	await Promise.all([
@@ -534,7 +558,7 @@ export async function cloudBackup() {
 	await Promise.all([
 		misskeyApi('i/registry/set', {
 			scope: V2_BACKUP_SCOPE,
-			key: backupKey(profileId, 'profile'),
+			key: backupGenerationKey(profileId, generation, 'profile'),
 			value: {
 				schemaVersion: 2,
 				generation,
@@ -543,7 +567,7 @@ export async function cloudBackup() {
 		}),
 		misskeyApi('i/registry/set', {
 			scope: V2_BACKUP_SCOPE,
-			key: backupKey(profileId, 'overlays'),
+			key: backupGenerationKey(profileId, generation, 'overlays'),
 			value: {
 				schemaVersion: 2,
 				generation,
@@ -552,7 +576,7 @@ export async function cloudBackup() {
 		}),
 		misskeyApi('i/registry/set', {
 			scope: V2_BACKUP_SCOPE,
-			key: backupKey(profileId, 'manifest'),
+			key: backupGenerationKey(profileId, generation, 'manifest'),
 			value: {
 				schemaVersion: 2,
 				generation,
@@ -560,6 +584,15 @@ export async function cloudBackup() {
 			},
 		}),
 	]);
+	await misskeyApi('i/registry/set', {
+		scope: V2_BACKUP_SCOPE,
+		key: backupPointerKey(profileId),
+		value: {
+			schemaVersion: 2,
+			generation,
+			updatedAt: Date.now(),
+		},
+	});
 }
 
 export async function listCloudBackups(): Promise<CloudBackupReference[]> {
@@ -575,21 +608,56 @@ export async function listCloudBackups(): Promise<CloudBackupReference[]> {
 		}),
 	]);
 
-	const v2Backups = await Promise.all(v2Keys.filter(key => key.endsWith('.profile')).map(async key => {
-		const backupId = key.slice(0, -'.profile'.length);
+	const generationBackups = (await Promise.all(v2Keys.filter(key => key.endsWith('.current')).map(async key => {
+		const backupId = key.slice(0, -'.current'.length);
+		const pointer = await misskeyApi('i/registry/get', {
+			scope: V2_BACKUP_SCOPE,
+			key,
+		}).catch(() => null);
+		const generation = (pointer as unknown as { generation?: unknown } | null)?.generation;
+		if (typeof generation !== 'string' || generation === '') return null;
+		const requiredKeys = (['profile', 'overlays', 'manifest'] as const).map(kind => backupGenerationKey(backupId, generation, kind));
+		const v2KeySet = new Set<string>(v2Keys);
+		if (!requiredKeys.every(requiredKey => v2KeySet.has(requiredKey))) return null;
+
 		let name = decodeURIComponent(backupId);
 		const value = await misskeyApi('i/registry/get', {
 			scope: V2_BACKUP_SCOPE,
-			key,
+			key: backupGenerationKey(backupId, generation, 'profile'),
 		}).catch(() => null);
 		const documentName = (value as unknown as { document?: { name?: unknown } } | null)?.document?.name;
 		if (typeof documentName === 'string' && documentName !== '') name = documentName;
 		return {
-			id: `v2:${backupId}`,
+			id: `v2-generation:${backupId}:${generation}`,
 			name,
 			version: 2 as const,
+			backupId,
 		};
-	}));
+	}))).filter((backup): backup is NonNullable<typeof backup> => backup != null);
+	const generationBackupIds = new Set(generationBackups.map(backup => backup.backupId));
+
+	const fixedBackups = await Promise.all(v2Keys
+		.filter(key => key.endsWith('.profile') && !key.includes('.generation.'))
+		.map(key => key.slice(0, -'.profile'.length))
+		.filter(backupId => !generationBackupIds.has(backupId))
+		.map(async backupId => {
+			let name = decodeURIComponent(backupId);
+			const value = await misskeyApi('i/registry/get', {
+				scope: V2_BACKUP_SCOPE,
+				key: backupKey(backupId, 'profile'),
+			}).catch(() => null);
+			const documentName = (value as unknown as { document?: { name?: unknown } } | null)?.document?.name;
+			if (typeof documentName === 'string' && documentName !== '') name = documentName;
+			return {
+				id: `v2:${backupId}`,
+				name,
+				version: 2 as const,
+			};
+		}));
+	const v2Backups = [
+		...generationBackups.map(({ backupId: _backupId, ...backup }) => backup),
+		...fixedBackups,
+	];
 
 	return [
 		...legacyKeys.map(name => ({
@@ -610,19 +678,35 @@ export async function deleteCloudBackup(backup: CloudBackupReference) {
 		return;
 	}
 
+	const generationBackup = parseGenerationBackupId(backup.id);
+	if (generationBackup != null) {
+		const keys = await misskeyApi('i/registry/keys', {
+			scope: V2_BACKUP_SCOPE,
+		});
+		const prefix = `${generationBackup.profileId}.generation.`;
+		await Promise.all(keys
+			.filter(key => key === backupPointerKey(generationBackup.profileId) || key.startsWith(prefix))
+			.map(key => misskeyApi('i/registry/remove', {
+				scope: V2_BACKUP_SCOPE,
+				key,
+			})));
+		os.success();
+		return;
+	}
+
 	const encodedName = backup.id.slice('v2:'.length);
 	await Promise.all([
 		misskeyApi('i/registry/remove', {
 			scope: V2_BACKUP_SCOPE,
-			key: `${encodedName}.profile`,
+			key: backupKey(encodedName, 'profile'),
 		}),
 		misskeyApi('i/registry/remove', {
 			scope: V2_BACKUP_SCOPE,
-			key: `${encodedName}.overlays`,
+			key: backupKey(encodedName, 'overlays'),
 		}),
 		misskeyApi('i/registry/remove', {
 			scope: V2_BACKUP_SCOPE,
-			key: `${encodedName}.manifest`,
+			key: backupKey(encodedName, 'manifest'),
 		}),
 	]);
 	os.success();
@@ -664,21 +748,17 @@ export async function restoreFromCloudBackup() {
 		});
 		workspace = workspaceFromImported(profile, true);
 	} else {
-		const encodedName = backup.id.slice('v2:'.length);
-		const [profileValue, overlaysValue, manifestValue] = await Promise.all([
+		const generationBackup = parseGenerationBackupId(backup.id);
+		const encodedName = generationBackup?.profileId ?? backup.id.slice('v2:'.length);
+		const documentKeys = generationBackup == null
+			? (['profile', 'overlays', 'manifest'] as const).map(kind => backupKey(encodedName, kind))
+			: (['profile', 'overlays', 'manifest'] as const).map(kind => backupGenerationKey(encodedName, generationBackup.generation, kind));
+		const [profileValue, overlaysValue, manifestValue] = await Promise.all(documentKeys.map(key =>
 			misskeyApi('i/registry/get', {
 				scope: V2_BACKUP_SCOPE,
-				key: `${encodedName}.profile`,
+				key,
 			}),
-			misskeyApi('i/registry/get', {
-				scope: V2_BACKUP_SCOPE,
-				key: `${encodedName}.overlays`,
-			}),
-			misskeyApi('i/registry/get', {
-				scope: V2_BACKUP_SCOPE,
-				key: `${encodedName}.manifest`,
-			}),
-		]);
+		));
 		const generations = [profileValue, overlaysValue, manifestValue].map(value =>
 			typeof (value as unknown as { generation?: unknown }).generation === 'string'
 				? (value as unknown as { generation: string }).generation

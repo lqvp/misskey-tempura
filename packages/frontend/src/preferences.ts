@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { host } from '@@/js/config.js';
 import { createVisibilityAwareInterval } from '@@/js/interval.js';
 import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import * as Misskey from 'misskey-js';
@@ -151,7 +152,8 @@ export const prefer = new PreferencesManager(io, $i);
 
 async function removeLocalOnlyCloudValues(): Promise<void> {
 	if ($i == null) return;
-	if (miLocalStorage.getItem('localOnlyPreferenceCloudValuesRemovedV2') === 'true') return;
+	const cleanupKey = `localOnlyPreferenceCloudValuesRemovedV2:${host}/${$i.id}` as const;
+	if (miLocalStorage.getItem(cleanupKey) === 'true') return;
 
 	try {
 		await Promise.all([...LOCAL_ONLY_PREFERENCE_KEYS].map(key =>
@@ -164,7 +166,7 @@ async function removeLocalOnlyCloudValues(): Promise<void> {
 			}),
 		));
 		await scrubLocalOnlyCloudBackups();
-		miLocalStorage.setItem('localOnlyPreferenceCloudValuesRemovedV2', 'true');
+		miLocalStorage.setItem(cleanupKey, 'true');
 	} catch (err) {
 		console.error('Failed to remove local-only preference cloud values', err);
 	}

@@ -610,11 +610,12 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		}
 
 		this.commit(key, newValue);
+		const committedRecord = this.getMatchedRecordOf(key);
 
 		const done = os.waiting();
 
 		try {
-			await this.io.cloudSet({ key, scope: record[0], value: newValue });
+			await this.io.cloudSet({ key, scope: committedRecord[0], value: newValue });
 		} catch (err) {
 			done();
 
@@ -630,7 +631,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		done({ success: true });
 
-		record[2].sync = true;
+		this.getMatchedRecordOf(key)[2].sync = true;
 		this.save();
 
 		return { enabled: true };

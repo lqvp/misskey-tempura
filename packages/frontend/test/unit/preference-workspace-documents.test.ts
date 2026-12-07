@@ -114,6 +114,54 @@ describe('preference workspace documents', () => {
 		assert.deepEqual(merged.merged.baseValues.mutingEmojis.itemTombstones, [{ value: 'emoji-b', updatedAt: 200 }]);
 	});
 
+	test('round-trips an unknown preference key named constructor', () => {
+		const source = {
+			id: 'profile-1',
+			version: '1.0.0',
+			type: 'main' as const,
+			modifiedAt: 100,
+			name: 'main',
+			preferences: {
+				constructor: [[{}, 'unknown-value', {}]],
+			} as any,
+		};
+		const split = splitLegacyPreferenceProfile(source);
+		const composed = composeLegacyPreferenceProfile(split.profileDocument, split.overlays, split.manifest);
+
+		assert.deepEqual((composed.preferences as Record<string, unknown>)['constructor'], [[{
+			server: null,
+			account: null,
+			device: null,
+		}, 'unknown-value', {}]]);
+	});
+
+	test('keeps a tombstoned array item removed on another device when the stale entry is newer', () => {
+		const makeDocument = (entry: unknown) => ({
+			schemaVersion: 2 as const,
+			id: 'profile-1',
+			name: 'main',
+			version: '1.0.0',
+			modifiedAt: 200,
+			baseValues: {
+				mutingEmojis: entry,
+			},
+		});
+		const merged = mergeProfileDocuments(
+			makeDocument({
+				value: ['emoji-a'],
+				updatedAt: 200,
+				itemTombstones: [{ value: 'emoji-x', updatedAt: 200 }],
+			}) as any,
+			makeDocument({
+				value: ['emoji-a', 'emoji-x', 'emoji-y'],
+				updatedAt: 300,
+			}) as any,
+		);
+
+		assert.deepEqual(merged.merged.baseValues.mutingEmojis.value, ['emoji-a', 'emoji-y']);
+		assert.deepEqual(merged.merged.baseValues.mutingEmojis.itemTombstones, [{ value: 'emoji-x', updatedAt: 200 }]);
+	});
+
 	test('does not put key-sync controlled values into the merged profile replica', () => {
 		const makeDocument = (values: Record<string, unknown>) => ({
 			schemaVersion: 2 as const,
