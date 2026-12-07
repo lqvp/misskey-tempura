@@ -59,29 +59,33 @@ export async function signout(showWaiting = true) {
 
 	//#region Remove service worker registration
 	try {
-		if (navigator.serviceWorker.controller) {
-			const registration = await navigator.serviceWorker.ready;
-			const push = await registration.pushManager.getSubscription();
-			if (push) {
-				// Service Workerごと登録解除するので、この購読に紐づく全アカウントの登録を解除する
-				await window.fetch(`${apiUrl}/sw/unregister`, {
-					method: 'POST',
-					body: JSON.stringify({
-						endpoint: push.endpoint,
-						auth: encodePushSubscriptionKey(push.getKey('auth')),
-						publickey: encodePushSubscriptionKey(push.getKey('p256dh')),
-					}),
-					headers: {
-						'Content-Type': 'application/json',
-					},
-				});
-			}
-		}
+		const unregisterTimeout = new Promise<void>(resolve => window.setTimeout(resolve, 3000));
+		await Promise.race([
+			(async () => {
+				if (navigator.serviceWorker.controller) {
+					const registration = await navigator.serviceWorker.ready;
+					const push = await registration.pushManager.getSubscription();
+					if (push) {
+						// Service Workerごと登録解除するので、この購読に紐づく全アカウントの登録を解除する
+						await window.fetch(`${apiUrl}/sw/unregister`, {
+							method: 'POST',
+							body: JSON.stringify({
+								endpoint: push.endpoint,
+								auth: encodePushSubscriptionKey(push.getKey('auth')),
+								publickey: encodePushSubscriptionKey(push.getKey('p256dh')),
+							}),
+							headers: {
+								'Content-Type': 'application/json',
+							},
+						});
+					}
+				}
 
-		await navigator.serviceWorker.getRegistrations()
-			.then(registrations => {
-				return Promise.all(registrations.map(registration => registration.unregister()));
-			});
+				const registrations = await navigator.serviceWorker.getRegistrations();
+				await Promise.all(registrations.map(registration => registration.unregister()));
+			})(),
+			unregisterTimeout,
+		]);
 	} catch {
 		// nothing
 	}
