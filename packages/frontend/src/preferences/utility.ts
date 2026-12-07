@@ -27,6 +27,7 @@ import {
 import type { PreferenceDocuments } from '@/client-storage/preferences.js';
 import { genId } from '@/utility/id.js';
 import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
+import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
 import type { ClientStoragePreferenceSlot } from '@@/js/client-storage.js';
 
 function canAutoBackup() {
@@ -244,7 +245,7 @@ function reconcileOpenaiTokenEntries(current: PreferenceDocuments, imported: Pre
 	const merged = mergeOverlayDocuments(current, imported);
 	const baseSlot = {};
 	const currentBaseToken = current.profileDocument.baseValues.openaiToken;
-	if (currentBaseToken != null && effectiveOpenaiBaseUrl(current, baseSlot) === effectiveOpenaiBaseUrl(merged, baseSlot)) {
+	if (currentBaseToken != null && sameOpenaiBaseUrl(effectiveOpenaiBaseUrl(current, baseSlot), effectiveOpenaiBaseUrl(merged, baseSlot))) {
 		merged.profileDocument.baseValues.openaiToken = clone(currentBaseToken);
 	} else {
 		merged.profileDocument.baseValues.openaiToken = {
@@ -253,13 +254,15 @@ function reconcileOpenaiTokenEntries(current: PreferenceDocuments, imported: Pre
 		};
 	}
 
+	const mergedBaseEndpoint = effectiveOpenaiBaseUrl(merged, baseSlot);
 	for (const overlay of merged.overlays) {
 		const currentOverlay = current.overlays.find(candidate => samePreferenceSlot(candidate.slot, overlay.slot));
 		const currentToken = currentOverlay?.values.openaiToken;
-		const endpointUnchanged = effectiveOpenaiBaseUrl(current, overlay.slot) === effectiveOpenaiBaseUrl(merged, overlay.slot);
+		const endpointUnchanged = sameOpenaiBaseUrl(effectiveOpenaiBaseUrl(current, overlay.slot), effectiveOpenaiBaseUrl(merged, overlay.slot));
+		const sharesBaseEndpoint = sameOpenaiBaseUrl(effectiveOpenaiBaseUrl(merged, overlay.slot), mergedBaseEndpoint);
 		if (currentToken != null && endpointUnchanged) {
 			overlay.values.openaiToken = clone(currentToken);
-		} else if (!endpointUnchanged) {
+		} else if (currentToken != null || !sharesBaseEndpoint) {
 			overlay.values.openaiToken = {
 				value: getInitialPrefValue('openaiToken'),
 				updatedAt: Date.now(),
