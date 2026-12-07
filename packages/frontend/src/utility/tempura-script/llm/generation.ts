@@ -12,6 +12,7 @@ import { buildDirectLlmRequestParams } from './params.js';
 import { LLM_RETRY_POLICY_BILLABLE, computeLLMRetryDelay, requestWithRetry } from './retry.js';
 import { classifyFetchResponse, computeCurrentLLMDestination, directEndpointFromUrl } from './transport.js';
 import type { GenerateLLMOptions, LLMDestination, LLMResponse } from './types.js';
+import { normalizeOpenaiBaseUrl } from './endpoint.js';
 
 /** 直指定 API 呼び出し全体 (全試行とバックオフ待機の合計) のタイムアウト予算 */
 const LLM_REQUEST_TIMEOUT_MS = 120_000;
@@ -180,7 +181,7 @@ export async function generateOpenAIDirect(
 	}
 
 	const text = wrapUserData(userContent ?? note?.text ?? '');
-	const baseURL = (openaiBaseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+	const baseURL = normalizeOpenaiBaseUrl(openaiBaseUrl);
 	// この試行が実際に POST する URL の送信先。設定を読み直さず、ここで固定した baseURL から
 	// 作ることで、画像取得などで待機している間に設定が変わっても
 	// 「検証した送信先」と「実際に送る送信先」が食い違わない

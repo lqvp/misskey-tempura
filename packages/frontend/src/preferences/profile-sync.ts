@@ -24,6 +24,7 @@ import { PREF_DEF } from '@/preferences/def.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
+import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
 
 const PROFILE_SYNC_SCOPE = ['client', 'preferences', 'v2', 'profiles'];
 
@@ -316,7 +317,7 @@ function clearOpenaiTokenWhenEndpointChanged(
 ): boolean {
 	const before = local.baseValues.openaiBaseUrl?.value;
 	const after = merged.baseValues.openaiBaseUrl?.value;
-	if (deepEqual(before as any, after as any)) return false;
+	if (sameOpenaiBaseUrl(before, after)) return false;
 	const tokenEntry = merged.baseValues.openaiToken;
 	if (tokenEntry == null) return false;
 	tokenEntry.value = null;
