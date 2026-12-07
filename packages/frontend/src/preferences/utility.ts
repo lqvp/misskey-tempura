@@ -546,6 +546,22 @@ export async function scrubLocalOnlyCloudBackups(): Promise<void> {
 	]);
 }
 
+async function pruneSupersededGenerationBackups(profileId: string, generation: string): Promise<void> {
+	const keys = await misskeyApi('i/registry/keys', {
+		scope: V2_BACKUP_SCOPE,
+	});
+	const generationPrefix = `${profileId}.generation.`;
+	const currentGenerationPrefix = `${generationPrefix}${generation}.`;
+	const fixedKeys = new Set((['profile', 'overlays', 'manifest'] as const).map(kind => backupKey(profileId, kind)));
+	const obsoleteKeys = keys.filter(key =>
+		(key.startsWith(generationPrefix) && !key.startsWith(currentGenerationPrefix)) || fixedKeys.has(key),
+	);
+	await Promise.all(obsoleteKeys.map(key => misskeyApi('i/registry/remove', {
+		scope: V2_BACKUP_SCOPE,
+		key,
+	})));
+}
+
 export async function cloudBackup() {
 	if ($i == null) return;
 	if (!canAutoBackup()) {
@@ -593,6 +609,11 @@ export async function cloudBackup() {
 			updatedAt: Date.now(),
 		},
 	});
+	try {
+		await pruneSupersededGenerationBackups(profileId, generation);
+	} catch (err) {
+		console.error('Failed to prune superseded preference backups', err);
+	}
 }
 
 export async function listCloudBackups(): Promise<CloudBackupReference[]> {
