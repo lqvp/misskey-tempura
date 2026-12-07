@@ -46,6 +46,42 @@ async function getAuthBookAccount(host: string, id: string): Promise<ClientStora
 	}
 }
 
+async function getAuthBookAccounts(host: string): Promise<ClientStorageAuthAccount[]> {
+	const db = await openClientStorageDb();
+	try {
+		if (!db.objectStoreNames.contains(CLIENT_STORAGE_STORES.authAccounts)) return [];
+		const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readonly');
+		const accounts = await requestToPromise(transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).getAll());
+		return accounts.filter(account => account.host === host);
+	} finally {
+		db.close();
+	}
+}
+
+export async function getAccounts(): Promise<StoredAccount[]> {
+	const host = new URL(self.location.origin).host;
+
+	try {
+		const accounts = await getAuthBookAccounts(host);
+		const activeAccounts = accounts.filter(account => account.status !== 'invalid' && account.token != null);
+		if (activeAccounts.length > 0) {
+			return activeAccounts.map(account => ({
+				id: account.accountId,
+				token: account.token!,
+			}));
+		}
+	} catch (err) {
+		console.warn('Failed to read AuthBook accounts', err);
+	}
+
+	try {
+		return await get<StoredAccount[]>('accounts') ?? [];
+	} catch (err) {
+		console.warn('Failed to read legacy accounts', err);
+		return [];
+	}
+}
+
 export async function getAccountFromId(id: string): Promise<StoredAccount | undefined> {
 	const host = new URL(self.location.origin).host;
 
