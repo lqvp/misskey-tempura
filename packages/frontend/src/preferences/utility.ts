@@ -88,7 +88,9 @@ function stripLocalOnlyDocuments(documents: PreferenceDocuments): PreferenceDocu
 
 function stripLocalOnlyProfile(profile: PreferencesProfile): PreferencesProfile {
 	const copy = clone(profile);
-	delete (copy.preferences as Record<string, unknown>).accounts;
+	for (const key of LOCAL_ONLY_PREFERENCE_KEYS) {
+		delete (copy.preferences as Record<string, unknown>)[key];
+	}
 	return copy;
 }
 
