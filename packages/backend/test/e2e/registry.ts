@@ -95,6 +95,37 @@ describe('Registry', () => {
 		assert.strictEqual(res.revision, 3);
 	});
 
+	test('文字列・配列・primitiveをJSON型のまま保存できる', async () => {
+		const cases = [
+			['plain-string', 'plain memo'],
+			['json-looking-string', '{"version":1}'],
+			['array-value', [1, 'two', false]],
+			['null-value', null],
+			['boolean-value', true],
+			['number-value', 42],
+		] as const;
+
+		for (const [caseKey, value] of cases) {
+			await successfulApiCall({
+				endpoint: 'i/registry/set',
+				parameters: {
+					scope,
+					key: caseKey,
+					value,
+					expectedRevision: null,
+				},
+				user: alice,
+			});
+
+			const detail = await successfulApiCall({
+				endpoint: 'i/registry/get-detail',
+				parameters: { scope, key: caseKey },
+				user: alice,
+			});
+			assert.deepStrictEqual(detail.value, value);
+		}
+	});
+
 	test('detail endpointsがrevisionを返す', async () => {
 		const detail = await successfulApiCall({
 			endpoint: 'i/registry/get-detail',

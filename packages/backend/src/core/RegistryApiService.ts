@@ -29,6 +29,10 @@ function returningRows(result: unknown): MiRegistryItem[] {
 	return result as MiRegistryItem[];
 }
 
+function serializeRegistryValue(value: any): string {
+	return JSON.stringify(value === undefined ? null : value);
+}
+
 @Injectable()
 export class RegistryApiService {
 	constructor(
@@ -43,17 +47,17 @@ export class RegistryApiService {
 	private async insertItem(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any): Promise<MiRegistryItem> {
 		const result = await this.registryItemsRepository.query(
 			`INSERT INTO "registry_item" ("id", "updatedAt", "userId", "key", "value", "scope", "domain", "revision")
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
+			 VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, 1)
 			 RETURNING *`,
-			[this.idService.gen(), new Date(), userId, key, value, scope, domain],
+			[this.idService.gen(), new Date(), userId, key, serializeRegistryValue(value), scope, domain],
 		);
 		return returningRows(result)[0];
 	}
 
 	private async updateItem(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any, expectedRevision?: number): Promise<MiRegistryItem | null> {
-		const params: unknown[] = [userId, domain, scope, key, new Date(), value];
+		const params: unknown[] = [userId, domain, scope, key, new Date(), serializeRegistryValue(value)];
 		let sql = `UPDATE "registry_item"
-			SET "updatedAt" = $5, "value" = $6, "revision" = "revision" + 1
+			SET "updatedAt" = $5, "value" = $6::jsonb, "revision" = "revision" + 1
 			WHERE "userId" = $1
 				AND (("domain" = $2) OR ($2::varchar IS NULL AND "domain" IS NULL))
 				AND "scope" = $3
