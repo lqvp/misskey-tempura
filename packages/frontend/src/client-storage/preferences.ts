@@ -68,10 +68,44 @@ function overlayKey(slot: ClientStoragePreferenceSlot | undefined): string {
 	return `slot:${serializePreferenceSlot(slot)}`;
 }
 
-function makeEntry(value: unknown, updatedAt: number): ClientStorageValueEntry {
+function includesDeepValue(values: unknown[], expected: unknown): boolean {
+	return values.some(value => deepEqual(value as any, expected as any));
+}
+
+function resolveItemTombstones(
+	previousEntry: ClientStorageValueEntry | undefined,
+	value: unknown,
+	updatedAt: number,
+): ClientStorageValueEntry['itemTombstones'] {
+	if (!Array.isArray(value)) return undefined;
+
+	const tombstones = (previousEntry?.itemTombstones ?? [])
+		.filter(tombstone => !includesDeepValue(value, tombstone.value))
+		.map(tombstone => clone(tombstone));
+
+	if (Array.isArray(previousEntry?.value) && !deepEqual(previousEntry.value as any, value as any)) {
+		for (const previousItem of previousEntry.value) {
+			if (includesDeepValue(value, previousItem)) continue;
+			if (tombstones.some(tombstone => deepEqual(tombstone.value as any, previousItem as any))) continue;
+			tombstones.push({
+				value: clone(previousItem),
+				updatedAt,
+			});
+		}
+	}
+
+	return tombstones.length === 0 ? undefined : tombstones;
+}
+
+function makeEntry(
+	value: unknown,
+	updatedAt: number,
+	itemTombstones?: ClientStorageValueEntry['itemTombstones'],
+): ClientStorageValueEntry {
 	return {
 		value: clone(value),
 		updatedAt,
+		...(itemTombstones != null ? { itemTombstones } : {}),
 	};
 }
 
@@ -132,9 +166,10 @@ export function splitLegacyPreferenceProfile(
 			const entryUpdatedAt = previousEntry != null && deepEqual(previousEntry.value as any, value as any)
 				? previousEntry.updatedAt
 				: modifiedAt;
+			const itemTombstones = resolveItemTombstones(previousEntry, value, entryUpdatedAt);
 
 			if (isBaseSlot(normalizedSlot)) {
-				profileDocument.baseValues[key] = makeEntry(value, entryUpdatedAt);
+				profileDocument.baseValues[key] = makeEntry(value, entryUpdatedAt, itemTombstones);
 			} else {
 				const keyForOverlay = overlayKey(normalizedSlot);
 				const overlay = overlays.get(keyForOverlay) ?? {
@@ -144,7 +179,7 @@ export function splitLegacyPreferenceProfile(
 					values: {},
 					updatedAt: modifiedAt,
 				};
-				overlay.values[key] = makeEntry(value, entryUpdatedAt);
+				overlay.values[key] = makeEntry(value, entryUpdatedAt, itemTombstones);
 				overlay.updatedAt = Math.max(overlay.updatedAt, entryUpdatedAt);
 				overlays.set(keyForOverlay, overlay);
 			}
@@ -231,8 +266,11 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 	});
 }
 
-async function writeWorkspace(profile: PossiblyNonNormalizedPreferencesProfile): Promise<void> {
-	const split = splitLegacyPreferenceProfile(profile, currentDocuments);
+async function writeWorkspace(
+	profile: PossiblyNonNormalizedPreferencesProfile,
+	documents: PreferenceDocuments | null,
+): Promise<void> {
+	const split = documents ?? splitLegacyPreferenceProfile(profile, null);
 	const db = await openClientStorageDb();
 	const transaction = db.transaction([
 		CLIENT_STORAGE_STORES.meta,
@@ -257,7 +295,9 @@ async function writeWorkspace(profile: PossiblyNonNormalizedPreferencesProfile):
 		},
 	});
 	await transactionDone(transaction);
-	currentDocuments = clone(split);
+	if (currentDocuments == null) {
+		currentDocuments = clone(split);
+	}
 }
 
 function schedulePersist(): void {
@@ -269,7 +309,8 @@ function schedulePersist(): void {
 
 	persistRunning = true;
 	const snapshot = clone(currentProfile);
-	void writeWorkspace(snapshot).catch(err => {
+	const documentsSnapshot = clone(currentDocuments);
+	void writeWorkspace(snapshot, documentsSnapshot).catch(err => {
 		console.error('Failed to persist preference workspace', err);
 	}).finally(() => {
 		persistRunning = false;
@@ -364,9 +405,24 @@ export function getPreferenceDocumentsSnapshot(): PreferenceDocuments | null {
 export function replacePreferenceWorkspace(
 	profile: PossiblyNonNormalizedPreferencesProfile,
 	documents: PreferenceDocuments,
+	options: { mergeOverlays?: boolean } = {},
 ): void {
-	currentProfile = clone(profile);
-	currentDocuments = clone(documents);
+	let nextDocuments = clone(documents);
+	if (options.mergeOverlays === true && currentDocuments != null) {
+		const overlays = new Map(currentDocuments.overlays.map(overlay => [overlay.key, clone(overlay)]));
+		for (const overlay of nextDocuments.overlays) {
+			overlays.set(overlay.key, clone(overlay));
+		}
+		nextDocuments = {
+			...nextDocuments,
+			overlays: [...overlays.values()].sort((a, b) => a.key.localeCompare(b.key)),
+		};
+	}
+	currentProfile = {
+		...composeLegacyPreferenceProfile(nextDocuments.profileDocument, nextDocuments.overlays, nextDocuments.manifest),
+		type: profile.type,
+	};
+	currentDocuments = nextDocuments;
 	writeLegacyMirror(currentProfile);
 	preferenceChannel.postMessage({
 		type: 'replace',
