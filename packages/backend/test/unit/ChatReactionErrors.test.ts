@@ -38,6 +38,13 @@ describe('chat custom emoji reaction normalization', () => {
 		await expect(normalize.call(service, ':re_pickerremote001:', true)).resolves.toBe(':foo.bar@remote.example:');
 	});
 
+	test('存在確認しない取り消しでは同名ローカル絵文字形式を維持する', async () => {
+		const service = createService({ referencedEmoji: { name: 'foo.bar', host: 'remote.example' } });
+		const normalize = (service as unknown as { normalizeCustomEmojiReaction(reaction: string, checkExists: boolean): Promise<string | null> }).normalizeCustomEmojiReaction;
+
+		await expect(normalize.call(service, ':re_pickerremote001:', false)).resolves.toBe(':re_pickerremote001:');
+	});
+
 	test('ドットを含む canonical なリモート絵文字を受け付ける', async () => {
 		const service = createService({ remoteEmoji: { name: 'foo.bar', host: 'remote.example' } });
 		const normalize = (service as unknown as { normalizeCustomEmojiReaction(reaction: string, checkExists: boolean): Promise<string | null> }).normalizeCustomEmojiReaction;

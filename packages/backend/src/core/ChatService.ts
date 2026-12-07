@@ -114,11 +114,11 @@ export class ChatService {
 		if (isLocalDeclared) {
 			const localEmoji = (await this.customEmojiService.localEmojisCache.fetch()).get(name);
 			if (localEmoji != null) return `:${name}:`;
+			if (!checkExists) return `:${name}:`;
 
 			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
 			if (referencedEmoji?.host != null) return `:${referencedEmoji.name}@${referencedEmoji.host}:`;
 
-			if (!checkExists) return `:${name}:`;
 			throw new Error('no such emoji');
 		}
 
