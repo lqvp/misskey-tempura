@@ -4291,6 +4291,18 @@ export interface Locale extends ILocale {
      */
     "logoutWillClearClientData": string;
     /**
+     * ログアウトしてもクライアントの設定情報はブラウザに残ります。現在のアカウントのログイン情報とアカウント固有の状態のみ削除されます。
+     */
+    "logoutWillKeepClientData": string;
+    /**
+     * 端末のクライアントデータを初期化
+     */
+    "deviceDataReset": string;
+    /**
+     * この端末に保存された設定・状態・ログイン情報をすべて削除しますか？この操作は元に戻せません。
+     */
+    "deviceDataResetConfirm": string;
+    /**
      * 最終利用日時
      */
     "lastActiveDate": string;

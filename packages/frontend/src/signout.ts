@@ -3,17 +3,59 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { apiUrl } from '@@/js/config.js';
+import { apiUrl, host } from '@@/js/config.js';
 import { CLIENT_STORAGE_DB_NAME } from '@@/js/client-storage.js';
 import { cloudBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
 import { waiting } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
-import { clear } from '@/utility/idb-proxy.js';
+import { clear, del } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
 import { closeClientStorageDb, requestClientStorageClose } from '@/client-storage/db.js';
+import { getAccounts, removeAccount } from '@/accounts.js';
+import { miLocalStorage } from '@/local-storage.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 
+async function getPushSubscription(): Promise<PushSubscription | null> {
+	if (!('serviceWorker' in navigator) || navigator.serviceWorker.controller == null) return null;
+	const registration = await navigator.serviceWorker.ready;
+	return registration.pushManager.getSubscription();
+}
+
+async function unregisterCurrentAccountPush(): Promise<PushSubscription | null> {
+	try {
+		const push = await getPushSubscription();
+		if (push == null) return null;
+
+		// ブラウザの購読はアカウント間で共有されるため、ここではサーバー側の
+		// 現在アカウント分だけを解除する。ブラウザ側の購読解除は、有効な
+		// アカウントが残っていない場合に限る。
+		await misskeyApi('sw/unregister', {
+			endpoint: push.endpoint,
+			auth: encodePushSubscriptionKey(push.getKey('auth')),
+			publickey: encodePushSubscriptionKey(push.getKey('p256dh')),
+		});
+		return push;
+	} catch (err) {
+		console.error('Failed to unregister push subscription for the current account', err);
+		return null;
+	}
+}
+
+async function removeCurrentAccountState(userId: string): Promise<void> {
+	await Promise.allSettled([
+		del(`pizzax::base::${userId}`),
+		del(`pizzax::base::cache::${userId}`),
+		del(`pizzax::deck::${userId}`),
+		del(`pizzax::deck::cache::${userId}`),
+	]);
+}
+
+/**
+ * 現在アカウントだけをログアウトする。
+ * PreferenceProfile と非 sensitive な端末状態は残し、他アカウントの認証情報も消さない。
+ */
 export async function signout(showWaiting = true) {
 	if (!$i) return;
 
@@ -22,6 +64,42 @@ export async function signout(showWaiting = true) {
 	}
 
 	if (store.s.enablePreferencesAutoCloudBackup) {
+		try {
+			await cloudBackup();
+		} catch {
+			// nop
+		}
+	}
+
+	const userId = $i.id;
+	const push = await unregisterCurrentAccountPush();
+
+	await removeAccount(host, userId);
+	miLocalStorage.removeItem('account');
+	await removeCurrentAccountState(userId);
+
+	try {
+		const remainingAccounts = await getAccounts();
+		if (push != null && !remainingAccounts.some(account => account.token != null)) {
+			await push.unsubscribe();
+		}
+	} catch (err) {
+		console.error('Failed to clean up the browser push subscription', err);
+	}
+
+	unisonReload('/');
+}
+
+/**
+ * 端末へ保存された client data を明示的に初期化する。
+ * 通常のログアウトとは分離された破壊的操作。
+ */
+export async function resetDevice(showWaiting = true) {
+	if (showWaiting) {
+		waiting();
+	}
+
+	if ($i && store.s.enablePreferencesAutoCloudBackup) {
 		try {
 			await cloudBackup();
 		} catch {
@@ -40,7 +118,7 @@ export async function signout(showWaiting = true) {
 	const idbAbortController = new AbortController();
 	const timeout = window.setTimeout(() => idbAbortController.abort(), 5000);
 
-	const idbPromises = ['MisskeyClient', CLIENT_STORAGE_DB_NAME].map((name, i, arr) => new Promise<void>((res, rej) => {
+	const idbPromises = ['MisskeyClient', CLIENT_STORAGE_DB_NAME].map((name) => new Promise<void>((res, rej) => {
 		const delidb = indexedDB.deleteDatabase(name);
 		delidb.onsuccess = () => res();
 		delidb.onerror = e => rej(e);

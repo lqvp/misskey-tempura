@@ -49,7 +49,7 @@ import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
 import { enableAutoBackup, getPreferencesProfileMenu } from '@/preferences/utility.js';
 import { store } from '@/store.js';
-import { signout } from '@/signout.js';
+import { resetDevice, signout } from '@/signout.js';
 import { genSearchIndexes } from '@/utility/inapp-search.js';
 import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported, skipStoragePersistence } from '@/utility/storage.js';
 
@@ -191,10 +191,24 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 			const { canceled } = await os.confirm({
 				type: 'warning',
 				title: i18n.ts.logoutConfirm,
-				text: i18n.ts.logoutWillClearClientData,
+				text: i18n.ts.logoutWillKeepClientData,
 			});
 			if (canceled) return;
 			signout();
+		},
+		danger: true,
+	}, {
+		type: 'button',
+		icon: 'ti ti-alert-triangle',
+		text: i18n.ts.deviceDataReset,
+		action: async () => {
+			const { canceled } = await os.confirm({
+				type: 'warning',
+				title: i18n.ts.deviceDataReset,
+				text: i18n.ts.deviceDataResetConfirm,
+			});
+			if (canceled) return;
+			resetDevice();
 		},
 		danger: true,
 	}],
