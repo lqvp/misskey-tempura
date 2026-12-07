@@ -20,13 +20,14 @@ import { deleteAuthAccount, getAuthAccountSnapshot, getAuthAccountsSnapshot, isA
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
 
-async function putAuthBookAccount(accountHost: string, user: Misskey.entities.MeDetailed, token?: string): Promise<void> {
+async function putAuthBookAccount(accountHost: string, user: Misskey.entities.MeDetailed, token?: string, opts?: { create?: boolean }): Promise<void> {
 	if (!isAuthBookHydrated()) return;
 
 	const userCache = JSON.parse(JSON.stringify(user)) as Partial<AccountWithToken>;
 	delete userCache.token;
 	const key = authAccountKey(accountHost, user.id);
 	const existing = getAuthAccountSnapshot(key);
+	if (existing == null && opts?.create !== true) return;
 	const order = existing?.order ?? Math.max(-1, ...getAuthAccountsSnapshot().map(account => account.order ?? -1)) + 1;
 
 	await putAuthAccount({
@@ -117,7 +118,7 @@ export async function getAccounts(): Promise<{
 }
 
 async function addAccount(host: string, user: Misskey.entities.MeDetailed, token: AccountWithToken['token']) {
-	await putAuthBookAccount(host, user, token);
+	await putAuthBookAccount(host, user, token, { create: true });
 	try {
 		await store.set('accountTokens', { ...store.s.accountTokens, [host + '/' + user.id]: token });
 		await store.set('accountInfos', { ...store.s.accountInfos, [host + '/' + user.id]: user });
