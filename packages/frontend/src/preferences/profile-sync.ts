@@ -411,6 +411,18 @@ export async function getPreferenceProfileSyncState(): Promise<'active' | 'pause
 	return link?.status ?? 'off';
 }
 
+export async function pausePreferenceProfileSync(): Promise<void> {
+	const documents = getPreferenceDocumentsSnapshot();
+	if (documents == null) return;
+	const existing = await getSyncLink(documents.profileDocument.id);
+	if (existing == null || existing.status !== 'active') return;
+	await putSyncLink({
+		...existing,
+		status: 'paused',
+		updatedAt: Date.now(),
+	});
+}
+
 export async function setPreferenceProfileSyncEnabled(enabled: boolean): Promise<'active' | 'paused' | 'unsupported' | 'detached'> {
 	if ($i == null) throw new Error('signed out');
 	const documents = getPreferenceDocumentsSnapshot();

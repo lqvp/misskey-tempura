@@ -15,7 +15,7 @@ import { store } from '@/store.js';
 import { $i } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { unisonReload } from '@/utility/unison-reload.js';
-import { getPreferenceProfileSyncState, setPreferenceProfileSyncEnabled } from '@/preferences/profile-sync.js';
+import { getPreferenceProfileSyncState, pausePreferenceProfileSync, setPreferenceProfileSyncEnabled } from '@/preferences/profile-sync.js';
 import {
 	composeLegacyPreferenceProfile,
 	getPreferenceDocumentsSnapshot,
@@ -507,6 +507,7 @@ export async function restoreFromCloudBackup() {
 	miLocalStorage.setItem('hidePreferencesRestoreSuggestion', 'true');
 	store.set('enablePreferencesAutoCloudBackup', true);
 	shouldSuggestRestoreBackup.value = false;
+	await pausePreferenceProfileSync();
 	applyWorkspace(workspace);
 }
 
