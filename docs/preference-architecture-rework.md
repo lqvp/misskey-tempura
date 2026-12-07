@@ -395,10 +395,11 @@ writeTarget = def.accountDependent
 
 ### schema 変更
 
-`registry_item` に revision を追加する。
+`registry_item` に revision と tombstone を追加する。
 
 ```sql
 revision integer NOT NULL DEFAULT 1
+deletedAt timestamp with time zone NULL
 ```
 
 更新時:
@@ -407,17 +408,27 @@ revision integer NOT NULL DEFAULT 1
 revision = revision + 1
 ```
 
-unique 制約は `domain` nullable に対応するため partial unique index とする。
+削除は物理削除せず、`deletedAt` を立てて value を消す tombstone にする。削除と再作成でも revision を増やし続けるため、削除前の `expectedRevision` を持つclientが再作成後の値を誤って上書きしない。
+
+`key` / `scope` は長大になり得るため、raw textをbtree indexへ直接入れない。backendが計算する固定長SHA-256 hexを列に持つ。
 
 ```sql
-CREATE UNIQUE INDEX ... ON registry_item ("userId", "scope", "key")
+keyHash varchar(64) NOT NULL
+scopeHash varchar(64) NOT NULL
+domainHash varchar(64) NULL
+```
+
+`scopeHash` は `JSON.stringify(scope)` と同じcanonical JSON array文字列をhashする。unique制約は `domain` nullableに対応するため、hash列へのpartial unique indexとする。
+
+```sql
+CREATE UNIQUE INDEX ... ON registry_item ("keyHash", "scopeHash", "userId")
 WHERE domain IS NULL;
 
-CREATE UNIQUE INDEX ... ON registry_item ("userId", "domain", "scope", "key")
+CREATE UNIQUE INDEX ... ON registry_item ("domainHash", "keyHash", "scopeHash", "userId")
 WHERE domain IS NOT NULL;
 ```
 
-既存重複行は自動 merge できないため、最新行を残し、削除分は backup table または migration log に退避する。
+既存重複行は自動mergeできないため、最新行を残し、削除分は `registry_item_pre_cas_dedupe` へ退避する。down migrationではtombstoneを残したまま削除扱いとし、退避行を復元してからbackup tableをdropする。
 
 ### `i/registry/set` 拡張
 

@@ -177,6 +177,68 @@ describe('Registry', () => {
 		assert.deepStrictEqual(bobDetail.value, { owner: 'bob' });
 	});
 
+	test('削除して再作成しても古いrevisionで更新できない', async () => {
+		const recreateKey = 'recreate';
+
+		const created = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: recreateKey,
+				value: { version: 1 },
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+		assert.strictEqual(created.revision, 1);
+
+		await successfulApiCall({
+			endpoint: 'i/registry/remove',
+			parameters: { scope, key: recreateKey },
+			user: alice,
+		});
+
+		const keys = await successfulApiCall({
+			endpoint: 'i/registry/keys',
+			parameters: { scope },
+			user: alice,
+		});
+		assert.strictEqual(keys.includes(recreateKey), false);
+
+		const recreated = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: recreateKey,
+				value: { version: 2 },
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+		assert.strictEqual(recreated.revision, 3);
+
+		const stale = await api('i/registry/set', {
+			scope,
+			key: recreateKey,
+			value: { version: 'stale' },
+			expectedRevision: 1,
+		}, alice);
+		assert.strictEqual(stale.status, 400);
+		assert.strictEqual(castAsError(stale.body).error.code, 'REGISTRY_CONFLICT');
+
+		const updated = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: recreateKey,
+				value: { version: 3 },
+				expectedRevision: 3,
+			},
+			user: alice,
+		});
+		assert.strictEqual(updated.revision, 4);
+	});
+
 	test('domainありとdomainなしを分けて保存できる', async () => {
 		const domainKey = 'domain-separated';
 		const withoutDomain = await successfulApiCall({

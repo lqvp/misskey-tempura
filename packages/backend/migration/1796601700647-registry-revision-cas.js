@@ -9,10 +9,50 @@ export class RegistryRevisionCas1796601700647 {
 	async up(queryRunner) {
 		await queryRunner.query(`ALTER TABLE "registry_item" ADD "revision" integer NOT NULL DEFAULT 1`);
 		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."revision" IS 'The revision of the RegistryItem.'`);
+		await queryRunner.query(`ALTER TABLE "registry_item" ADD "deletedAt" timestamp with time zone`);
+		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."deletedAt" IS 'The deleted date of the RegistryItem.'`);
+		await queryRunner.query(`ALTER TABLE "registry_item" ADD "keyHash" character varying(64)`);
+		await queryRunner.query(`ALTER TABLE "registry_item" ADD "scopeHash" character varying(64)`);
+		await queryRunner.query(`ALTER TABLE "registry_item" ADD "domainHash" character varying(64)`);
+		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."keyHash" IS 'The SHA-256 hash of the key.'`);
+		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."scopeHash" IS 'The SHA-256 hash of the canonical scope.'`);
+		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."domainHash" IS 'The SHA-256 hash of the domain.'`);
+
+		// Scope is a varchar array and PostgreSQL's array output cannot be used in an
+		// immutable index expression. Store hashes as data instead: key/domain are UTF-8
+		// bytes, while scope uses the same JSON array serialization as the backend.
+		await queryRunner.query(`
+			UPDATE "registry_item" AS item
+			SET "keyHash" = encode(sha256(item."key"::bytea), 'hex'),
+				"scopeHash" = encode(sha256((
+					SELECT COALESCE('[' || string_agg(to_jsonb(u.element)::text, ',' ORDER BY u.ord) || ']', '[]')
+					FROM unnest(item."scope") WITH ORDINALITY AS u(element, ord)
+				)::bytea), 'hex'),
+				"domainHash" = CASE
+					WHEN item."domain" IS NULL THEN NULL
+					ELSE encode(sha256(item."domain"::bytea), 'hex')
+				END
+		`);
+		await queryRunner.query(`ALTER TABLE "registry_item" ALTER COLUMN "keyHash" SET NOT NULL`);
+		await queryRunner.query(`ALTER TABLE "registry_item" ALTER COLUMN "scopeHash" SET NOT NULL`);
 
 		// registry_item has not had a uniqueness constraint, so duplicate rows may exist.
-		// The old API only ever read or updated one arbitrary row per key. Keep the newest
-		// row deterministically and remove rows that were already unreachable or ambiguous.
+		// Preserve rows that dedupe removes so downgrade and manual audit can restore them.
+		await queryRunner.query(`
+			CREATE TABLE "registry_item_pre_cas_dedupe" AS
+			SELECT a.*
+			FROM "registry_item" a
+			WHERE EXISTS (
+				SELECT 1
+				FROM "registry_item" b
+				WHERE a."id" <> b."id"
+					AND a."userId" = b."userId"
+					AND a."key" = b."key"
+					AND a."scope" = b."scope"
+					AND ((a."domain" IS NULL AND b."domain" IS NULL) OR a."domain" = b."domain")
+					AND (a."updatedAt" < b."updatedAt" OR (a."updatedAt" = b."updatedAt" AND a."id" < b."id"))
+			)
+		`);
 		await queryRunner.query(`
 			DELETE FROM "registry_item" a
 			USING "registry_item" b
@@ -24,13 +64,35 @@ export class RegistryRevisionCas1796601700647 {
 				AND (a."updatedAt" < b."updatedAt" OR (a."updatedAt" = b."updatedAt" AND a."id" < b."id"))
 		`);
 
-		await queryRunner.query(`CREATE UNIQUE INDEX "UQ_registry_item_user_scope_key_null_domain" ON "registry_item" ("key", "scope", "userId") WHERE "domain" IS NULL`);
-		await queryRunner.query(`CREATE UNIQUE INDEX "UQ_registry_item_user_domain_scope_key" ON "registry_item" ("domain", "key", "scope", "userId") WHERE "domain" IS NOT NULL`);
+		// Index fixed-width coordinate hashes rather than raw key/scope text. The raw
+		// columns can exceed PostgreSQL's maximum btree index row size.
+		await queryRunner.query(`CREATE UNIQUE INDEX "UQ_registry_item_user_scope_key_null_domain" ON "registry_item" ("keyHash", "scopeHash", "userId") WHERE "domain" IS NULL`);
+		await queryRunner.query(`CREATE UNIQUE INDEX "UQ_registry_item_user_domain_scope_key" ON "registry_item" ("domainHash", "keyHash", "scopeHash", "userId") WHERE "domain" IS NOT NULL`);
 	}
 
 	async down(queryRunner) {
 		await queryRunner.query(`DROP INDEX IF EXISTS "UQ_registry_item_user_domain_scope_key"`);
 		await queryRunner.query(`DROP INDEX IF EXISTS "UQ_registry_item_user_scope_key_null_domain"`);
+
+		// Rows removed through the pre-CAS API are tombstones in the new schema. They
+		// should stay deleted when returning to the old schema.
+		await queryRunner.query(`DELETE FROM "registry_item" WHERE "deletedAt" IS NOT NULL`);
+		await queryRunner.query(`
+			INSERT INTO "registry_item" ("id", "updatedAt", "userId", "key", "value", "scope", "domain", "revision", "deletedAt", "keyHash", "scopeHash", "domainHash")
+			SELECT "id", "updatedAt", "userId", "key", "value", "scope", "domain", "revision", "deletedAt", "keyHash", "scopeHash", "domainHash"
+			FROM "registry_item_pre_cas_dedupe"
+			ON CONFLICT ("id") DO NOTHING
+		`);
+		await queryRunner.query(`DROP TABLE "registry_item_pre_cas_dedupe"`);
+
+		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."domainHash" IS NULL`);
+		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."scopeHash" IS NULL`);
+		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."keyHash" IS NULL`);
+		await queryRunner.query(`ALTER TABLE "registry_item" DROP COLUMN "domainHash"`);
+		await queryRunner.query(`ALTER TABLE "registry_item" DROP COLUMN "scopeHash"`);
+		await queryRunner.query(`ALTER TABLE "registry_item" DROP COLUMN "keyHash"`);
+		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."deletedAt" IS NULL`);
+		await queryRunner.query(`ALTER TABLE "registry_item" DROP COLUMN "deletedAt"`);
 		await queryRunner.query(`COMMENT ON COLUMN "registry_item"."revision" IS NULL`);
 		await queryRunner.query(`ALTER TABLE "registry_item" DROP COLUMN "revision"`);
 	}
