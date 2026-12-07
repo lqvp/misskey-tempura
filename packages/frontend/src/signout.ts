@@ -16,6 +16,7 @@ import { closeClientStorageDb, requestClientStorageClose } from '@/client-storag
 import { getAccounts, removeAccount } from '@/accounts.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { prefer } from '@/preferences.js';
 
 async function getPushSubscription(): Promise<PushSubscription | null> {
 	if (!('serviceWorker' in navigator) || navigator.serviceWorker.controller == null) return null;
@@ -73,6 +74,10 @@ export async function signout(showWaiting = true) {
 
 	const userId = $i.id;
 	const push = await unregisterCurrentAccountPush();
+
+	if (prefer.s.openaiToken != null) {
+		prefer.commit('openaiToken', null);
+	}
 
 	await removeAccount(host, userId);
 	miLocalStorage.removeItem('account');

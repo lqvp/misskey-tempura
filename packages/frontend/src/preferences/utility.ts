@@ -25,6 +25,7 @@ import {
 } from '@/client-storage/preferences.js';
 import type { PreferenceDocuments } from '@/client-storage/preferences.js';
 import { genId } from '@/utility/id.js';
+import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 
 function canAutoBackup() {
 	return prefer.profile.name != null && prefer.profile.name.trim() !== '';
@@ -46,7 +47,6 @@ type CloudBackupReference = {
 
 const V2_BACKUP_SCOPE = ['client', 'preferences', 'v2', 'backups'];
 const LEGACY_BACKUP_SCOPE = ['client', 'preferences', 'backups'];
-const LOCAL_ONLY_PREFERENCE_KEYS = new Set(['accounts']);
 
 function clone<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value));

@@ -4,7 +4,7 @@
  */
 
 import { host } from '@@/js/config.js';
-import { authAccountKey, CLIENT_STORAGE_STORES } from '@@/js/client-storage.js';
+import { authAccountKey, CLIENT_STORAGE_STORES, LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import type {
 	ClientStoragePreferenceProfileDocument,
 	ClientStorageSyncLink,
@@ -26,7 +26,6 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 
 const PROFILE_SYNC_SCOPE = ['client', 'preferences', 'v2', 'profiles'];
-const LOCAL_ONLY_PREFERENCE_KEYS = new Set(['accounts']);
 
 type RemoteProfileReplica = {
 	schemaVersion: 2;
