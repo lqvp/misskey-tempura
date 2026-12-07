@@ -976,7 +976,7 @@ export class ActivityPubServerService {
 				return (this.apRendererService.addContext(await this.apRendererService.renderEmoji(emoji)));
 			}
 
-			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(request.params.emoji);
+			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReferenceFresh(request.params.emoji);
 			if (referencedEmoji == null || referencedEmoji.localOnly) {
 				reply.code(404);
 				return;

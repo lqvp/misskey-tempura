@@ -814,7 +814,7 @@ export class ApRendererService {
 				continue;
 			}
 
-			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReference(name);
+			const referencedEmoji = await this.customEmojiService.resolveRemoteEmojiReferenceFresh(name);
 			if (referencedEmoji != null && !referencedEmoji.localOnly) {
 				emojis.push(this.renderRemoteEmojiReference(referencedEmoji));
 			}
