@@ -443,6 +443,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		const cloudValues = await this.io.cloudGetBulk({ needs });
 
+		let changed = false;
 		for (const need of needs) {
 			const { key, record } = need;
 			if (!Object.hasOwn(cloudValues, key) || cloudValues[key] === undefined) continue;
@@ -453,11 +454,12 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			if (!deepEqual(cloudValue, record[1])) {
 				this.rewriteRawState(key, cloudValue);
 				record[1] = cloudValue;
+				changed = true;
 				if (_DEV_) console.log('cloud fetched', key, cloudValue);
 			}
 		}
 
-		this.save();
+		if (changed) this.save();
 		if (_DEV_) console.log('cloud fetch completed');
 	}
 

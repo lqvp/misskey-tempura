@@ -269,12 +269,7 @@ function schedulePersist(): void {
 
 	persistRunning = true;
 	const snapshot = clone(currentProfile);
-	void writeWorkspace(snapshot).then(() => {
-		preferenceChannel.postMessage({
-			type: 'replace',
-			profile: snapshot,
-		});
-	}).catch(err => {
+	void writeWorkspace(snapshot).catch(err => {
 		console.error('Failed to persist preference workspace', err);
 	}).finally(() => {
 		persistRunning = false;
