@@ -12,7 +12,7 @@ import { unisonReload } from '@/utility/unison-reload.js';
 import { clear } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
-import { closeClientStorageDb } from '@/client-storage/db.js';
+import { closeClientStorageDb, requestClientStorageClose } from '@/client-storage/db.js';
 
 export async function signout(showWaiting = true) {
 	if (!$i) return;
@@ -30,7 +30,12 @@ export async function signout(showWaiting = true) {
 	}
 
 	localStorage.clear();
+	requestClientStorageClose();
 	await closeClientStorageDb();
+	// BroadcastChannel経由のclose要求を他タブへ配送し、indexedDB削除が
+	// 既存接続でblockedになるのを避ける。削除後にunisonReloadするまで他タブは
+	// reloadしないため、ここで短く待つだけで通常は接続が解放される。
+	await new Promise(resolve => window.setTimeout(resolve, 100));
 
 	const idbAbortController = new AbortController();
 	const timeout = window.setTimeout(() => idbAbortController.abort(), 5000);

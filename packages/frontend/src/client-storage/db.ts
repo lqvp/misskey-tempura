@@ -12,8 +12,19 @@ import type {
 	ClientStorageAuthAccount,
 	ClientStorageMetaRecord,
 } from '@@/js/client-storage.js';
+import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+
+const clientStorageControlChannel = new BroadcastChannel<'close'>('client-storage-control');
+
+clientStorageControlChannel.addEventListener('message', () => {
+	void closeClientStorageDb();
+});
+
+export function requestClientStorageClose(): void {
+	clientStorageControlChannel.postMessage('close');
+}
 
 export async function closeClientStorageDb(): Promise<void> {
 	if (dbPromise == null) return;
