@@ -68,6 +68,30 @@ function overlayKey(slot: ClientStoragePreferenceSlot | undefined): string {
 	return `slot:${serializePreferenceSlot(slot)}`;
 }
 
+type PreferenceValueScrubOptions = {
+	account?: {
+		server: string;
+		id: string;
+	};
+	fallbackSlot?: ClientStoragePreferenceSlot;
+};
+
+function sameSlot(a: ClientStoragePreferenceSlot | undefined, b: ClientStoragePreferenceSlot | undefined): boolean {
+	const left = normalizeSlot(a);
+	const right = normalizeSlot(b);
+	return left.server === right.server && left.account === right.account && left.device === right.device;
+}
+
+function shouldScrubSlot(slot: ClientStoragePreferenceSlot | undefined, options: PreferenceValueScrubOptions | undefined): boolean {
+	if (options == null) return true;
+	if (options.account != null && sameSlot(slot, {
+		server: options.account.server,
+		account: options.account.id,
+		device: null,
+	})) return true;
+	return options.fallbackSlot != null && sameSlot(slot, options.fallbackSlot);
+}
+
 function includesDeepValue(values: unknown[], expected: unknown): boolean {
 	return values.some(value => deepEqual(value as any, expected as any));
 }
@@ -333,7 +357,7 @@ async function writeWorkspace(
 	}
 }
 
-export async function scrubPreferenceValues(keys: string[]): Promise<void> {
+export async function scrubPreferenceValues(keys: string[], options?: PreferenceValueScrubOptions): Promise<void> {
 	if (!hydrated) return;
 
 	await enqueuePreferenceWrite(async () => {
@@ -350,8 +374,10 @@ export async function scrubPreferenceValues(keys: string[]): Promise<void> {
 		]);
 		const updatedAt = Date.now();
 
+		const scrubBase = shouldScrubSlot({}, options);
 		for (const profile of profiles) {
 			let changed = false;
+			if (!scrubBase) continue;
 			for (const key of keys) {
 				if (!(key in profile.baseValues)) continue;
 				delete profile.baseValues[key];
@@ -364,6 +390,7 @@ export async function scrubPreferenceValues(keys: string[]): Promise<void> {
 
 		for (const overlay of overlays) {
 			let changed = false;
+			if (!shouldScrubSlot(overlay.slot, options)) continue;
 			for (const key of keys) {
 				if (!(key in overlay.values)) continue;
 				delete overlay.values[key];
@@ -378,16 +405,26 @@ export async function scrubPreferenceValues(keys: string[]): Promise<void> {
 
 		if (currentProfile?.preferences != null) {
 			for (const key of keys) {
-				delete (currentProfile.preferences as Record<string, unknown>)[key];
+				const records = (currentProfile.preferences as Record<string, unknown>)[key];
+				if (!Array.isArray(records)) continue;
+				const remaining = records.filter(record => !Array.isArray(record) || !shouldScrubSlot(record[0] as ClientStoragePreferenceSlot | undefined, options));
+				if (remaining.length === 0) {
+					delete (currentProfile.preferences as Record<string, unknown>)[key];
+				} else if (remaining.length !== records.length) {
+					(currentProfile.preferences as Record<string, unknown>)[key] = remaining;
+				}
 			}
 			writeLegacyMirror(currentProfile);
 		}
 		if (currentDocuments != null) {
-			for (const key of keys) {
-				delete currentDocuments.profileDocument.baseValues[key];
+			if (scrubBase) {
+				for (const key of keys) {
+					delete currentDocuments.profileDocument.baseValues[key];
+				}
+				currentDocuments.profileDocument.modifiedAt = updatedAt;
 			}
-			currentDocuments.profileDocument.modifiedAt = updatedAt;
 			for (const overlay of currentDocuments.overlays) {
+				if (!shouldScrubSlot(overlay.slot, options)) continue;
 				for (const key of keys) {
 					delete overlay.values[key];
 				}

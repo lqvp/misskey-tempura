@@ -41,7 +41,7 @@ async function putAuthBookAccount(accountHost: string, user: Misskey.entities.Me
 		status: 'active',
 		updatedAt: Date.now(),
 		order,
-	}, opts?.create === true ? {} : { requireActiveExisting: true });
+	}, opts?.create === true ? {} : { requireNonInvalidExisting: true });
 }
 
 async function setAuthBookCurrentAccount(accountHost: string, id: string): Promise<void> {
@@ -172,13 +172,13 @@ export async function removeAccount(host: string, id: AccountWithToken['id']) {
 	}
 
 	const results = await Promise.allSettled([tokensPromise, infosPromise]);
-	for (const result of results) {
-		if (result.status === 'rejected') {
-			console.error(result.reason);
-		}
+	const legacyError = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')?.reason;
+	if (legacyError != null) {
+		console.error(legacyError);
 	}
 
 	if (authBookError != null) throw authBookError;
+	if (!isAuthBookHydrated() && legacyError != null) throw legacyError;
 }
 
 type AccountFetchFailure = {
@@ -273,7 +273,7 @@ export function replaceCurrentAccountData(accountData: Misskey.entities.MeDetail
 	if (!$i) return;
 	if (isAuthBookHydrated()) {
 		const existing = getAuthAccountSnapshot(authAccountKey(host, accountData.id));
-		if (existing == null || existing.status !== 'active') return;
+		if (existing == null || existing.status === 'invalid') return;
 	}
 	const token = $i.token;
 	for (const key of Object.keys($i)) {
@@ -292,7 +292,7 @@ export function updateCurrentAccount(accountData: Partial<Misskey.entities.MeDet
 	if (!$i) return;
 	if (isAuthBookHydrated()) {
 		const existing = getAuthAccountSnapshot(authAccountKey(host, $i.id));
-		if (existing == null || existing.status !== 'active') return;
+		if (existing == null || existing.status === 'invalid') return;
 	}
 	for (const [key, value] of Object.entries(accountData)) {
 		($i[key as keyof typeof accountData] as any) = value;

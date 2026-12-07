@@ -52,16 +52,19 @@ function extractLegacyPreferenceAccounts(): [string, { id: string; username: str
 	return [];
 }
 
-async function readLegacyPizzaxBase(): Promise<Record<string, unknown>> {
+async function readLegacyPizzaxBase(): Promise<Record<string, unknown> | null> {
+	let readFailed = false;
 	try {
 		const value = await legacyIdbGet('pizzax::base');
 		if (value != null && typeof value === 'object') return value;
 	} catch (err) {
+		readFailed = true;
 		console.warn('Failed to read legacy pizzax base from indexedDB', err);
 	}
 
 	const fallback = readJson('idbfallback::pizzax::base');
-	return fallback != null && typeof fallback === 'object' ? fallback as Record<string, unknown> : {};
+	if (fallback != null && typeof fallback === 'object') return fallback as Record<string, unknown>;
+	return readFailed ? null : {};
 }
 
 function splitAccountKey(key: string): [string, string] | null {
@@ -70,7 +73,7 @@ function splitAccountKey(key: string): [string, string] | null {
 	return [key.slice(0, index), key.slice(index + 1)];
 }
 
-async function migrateAuthBook(): Promise<void> {
+async function migrateAuthBook(): Promise<boolean> {
 	const now = Date.now();
 	const [existingAccounts, existingCurrentAccountKey, migration] = await Promise.all([
 		getAllAuthAccounts(),
@@ -81,6 +84,10 @@ async function migrateAuthBook(): Promise<void> {
 	const accounts = new Map<string, ClientStorageAuthAccount>(existingAccounts.map(account => [account.key, account]));
 	const pendingWrites = new Map<string, ClientStorageAuthAccount>();
 	const legacyBase = await readLegacyPizzaxBase();
+	if (legacyBase == null) {
+		console.warn('Skipped AuthBook migration because legacy account storage could not be read');
+		return false;
+	}
 	const tokens = legacyBase.accountTokens != null && typeof legacyBase.accountTokens === 'object'
 		? legacyBase.accountTokens as Record<string, string>
 		: {};
@@ -131,6 +138,10 @@ async function migrateAuthBook(): Promise<void> {
 		}
 		if (next.order == null && source.order != null) {
 			next.order = source.order;
+			changed = true;
+		}
+		if (next.status !== 'invalid' && source.status != null && next.status !== source.status) {
+			next.status = source.status;
 			changed = true;
 		}
 		if (!changed) return;
@@ -198,6 +209,12 @@ async function migrateAuthBook(): Promise<void> {
 		version: 1,
 		migratedAt: now,
 	});
+	return true;
+}
+
+async function migrateAuthBookWithLock(): Promise<boolean> {
+	if (!('locks' in navigator)) return migrateAuthBook();
+	return navigator.locks.request('misskey-tempura-authbook-migration', () => migrateAuthBook());
 }
 
 async function recoverCurrentAuthAccount(): Promise<void> {
@@ -218,7 +235,7 @@ export async function bootstrapClientStorage(): Promise<void> {
 	if (!window.indexedDB) return;
 
 	try {
-		await migrateAuthBook();
+		if (!(await migrateAuthBookWithLock())) return;
 		await hydrateAuthBook();
 		await recoverCurrentAuthAccount();
 		await hydratePreferenceWorkspace();

@@ -230,6 +230,32 @@ function effectiveOpenaiBaseUrl(
 	return documents.profileDocument.baseValues.openaiBaseUrl?.value ?? getInitialPrefValue('openaiBaseUrl');
 }
 
+function findInheritedOpenaiTokenSourceSlot(
+	documents: PreferenceDocuments,
+	slot: ClientStoragePreferenceSlot | undefined,
+): ClientStoragePreferenceSlot | null {
+	const normalized = normalizePreferenceSlot(slot);
+	if (normalized.account != null && normalized.server != null) {
+		const serverSlot = {
+			server: normalized.server,
+			account: null,
+			device: null,
+		};
+		const serverToken = overlayEntry(documents, 'openaiToken', slot, (overlaySlot, target) =>
+			samePreferenceSlot(overlaySlot, {
+				server: target.server,
+				account: null,
+				device: null,
+			}),
+		);
+		if (serverToken?.value != null) return serverSlot;
+	}
+
+	const baseToken = documents.profileDocument.baseValues.openaiToken;
+	if (baseToken?.value != null) return {};
+	return null;
+}
+
 function mergeOverlayDocuments(current: PreferenceDocuments, imported: PreferenceDocuments): PreferenceDocuments {
 	const overlays = new Map(current.overlays.map(overlay => [overlay.key, clone(overlay)]));
 	for (const overlay of imported.overlays) {
@@ -258,11 +284,30 @@ function reconcileOpenaiTokenEntries(current: PreferenceDocuments, imported: Pre
 	for (const overlay of merged.overlays) {
 		const currentOverlay = current.overlays.find(candidate => samePreferenceSlot(candidate.slot, overlay.slot));
 		const currentToken = currentOverlay?.values.openaiToken;
-		const endpointUnchanged = sameOpenaiBaseUrl(effectiveOpenaiBaseUrl(current, overlay.slot), effectiveOpenaiBaseUrl(merged, overlay.slot));
-		const sharesBaseEndpoint = sameOpenaiBaseUrl(effectiveOpenaiBaseUrl(merged, overlay.slot), mergedBaseEndpoint);
-		if (currentToken != null && endpointUnchanged) {
-			overlay.values.openaiToken = clone(currentToken);
-		} else if (currentToken != null || !sharesBaseEndpoint) {
+		const currentEndpoint = effectiveOpenaiBaseUrl(current, overlay.slot);
+		const mergedEndpoint = effectiveOpenaiBaseUrl(merged, overlay.slot);
+		const endpointUnchanged = sameOpenaiBaseUrl(currentEndpoint, mergedEndpoint);
+		const sharesBaseEndpoint = sameOpenaiBaseUrl(mergedEndpoint, mergedBaseEndpoint);
+		if (currentToken?.value != null) {
+			if (endpointUnchanged) {
+				overlay.values.openaiToken = clone(currentToken);
+			} else {
+				overlay.values.openaiToken = {
+					value: getInitialPrefValue('openaiToken'),
+					updatedAt: Date.now(),
+				};
+			}
+			continue;
+		}
+
+		const inheritedSourceSlot = findInheritedOpenaiTokenSourceSlot(current, overlay.slot);
+		const inheritedEndpointMatches = inheritedSourceSlot != null && sameOpenaiBaseUrl(
+			effectiveOpenaiBaseUrl(merged, inheritedSourceSlot),
+			mergedEndpoint,
+		);
+		if (inheritedEndpointMatches) {
+			delete overlay.values.openaiToken;
+		} else if (inheritedSourceSlot != null || !sharesBaseEndpoint) {
 			overlay.values.openaiToken = {
 				value: getInitialPrefValue('openaiToken'),
 				updatedAt: Date.now(),
@@ -551,13 +596,13 @@ export async function scrubLocalOnlyCloudBackups(): Promise<void> {
 
 const BACKUP_GENERATION_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-function isObsoleteGenerationBackupKey(key: string, generationPrefix: string, currentGeneration: string): boolean {
+function isObsoleteGenerationBackupKey(key: string, generationPrefix: string, currentGeneration: string, publishedGeneration: string | null): boolean {
 	if (!key.startsWith(generationPrefix)) return false;
 	const rest = key.slice(generationPrefix.length);
 	const separator = rest.indexOf('.');
 	if (separator <= 0) return false;
 	const generation = rest.slice(0, separator);
-	if (generation === currentGeneration) return false;
+	if (generation === currentGeneration || generation === publishedGeneration) return false;
 	const createdAt = timeFromId(generation);
 	// A concurrent backup may have written its generation documents but not its
 	// pointer yet. Only prune generations old enough that they cannot plausibly
@@ -571,8 +616,18 @@ async function pruneSupersededGenerationBackups(profileId: string, generation: s
 	});
 	const generationPrefix = `${profileId}.generation.`;
 	const fixedKeys = new Set((['profile', 'overlays', 'manifest'] as const).map(kind => backupKey(profileId, kind)));
+	const pointer = await misskeyApi('i/registry/get', {
+		scope: V2_BACKUP_SCOPE,
+		key: backupPointerKey(profileId),
+	}).catch(err => {
+		if ((err as { code?: string }).code === 'NO_SUCH_KEY') return null;
+		throw err;
+	});
+	const publishedGeneration = typeof (pointer as { generation?: unknown } | null)?.generation === 'string'
+		? (pointer as unknown as { generation: string }).generation
+		: null;
 	const obsoleteKeys = keys.filter(key =>
-		isObsoleteGenerationBackupKey(key, generationPrefix, generation) || fixedKeys.has(key),
+		isObsoleteGenerationBackupKey(key, generationPrefix, generation, publishedGeneration) || fixedKeys.has(key),
 	);
 	await Promise.all(obsoleteKeys.map(key => misskeyApi('i/registry/remove', {
 		scope: V2_BACKUP_SCOPE,
@@ -656,8 +711,14 @@ export async function listCloudBackups(): Promise<CloudBackupReference[]> {
 		const generation = (pointer as unknown as { generation?: unknown } | null)?.generation;
 		if (typeof generation !== 'string' || generation === '') return null;
 		const requiredKeys = (['profile', 'overlays', 'manifest'] as const).map(kind => backupGenerationKey(backupId, generation, kind));
-		const v2KeySet = new Set<string>(v2Keys);
-		if (!requiredKeys.every(requiredKey => v2KeySet.has(requiredKey))) return null;
+		let v2KeySet = new Set<string>(v2Keys);
+		if (!requiredKeys.every(requiredKey => v2KeySet.has(requiredKey))) {
+			const refreshedKeys = await misskeyApi('i/registry/keys', {
+				scope: V2_BACKUP_SCOPE,
+			}).catch(() => null);
+			if (refreshedKeys != null) v2KeySet = new Set<string>(refreshedKeys);
+			if (!requiredKeys.every(requiredKey => v2KeySet.has(requiredKey))) return null;
+		}
 
 		let name = decodeURIComponent(backupId);
 		const value = await misskeyApi('i/registry/get', {
@@ -723,8 +784,9 @@ export async function deleteCloudBackup(backup: CloudBackupReference) {
 			scope: V2_BACKUP_SCOPE,
 		});
 		const prefix = `${generationBackup.profileId}.generation.`;
+		const fixedKeys = new Set((['profile', 'overlays', 'manifest'] as const).map(kind => backupKey(generationBackup.profileId, kind)));
 		await Promise.all(keys
-			.filter(key => key === backupPointerKey(generationBackup.profileId) || key.startsWith(prefix))
+			.filter(key => key === backupPointerKey(generationBackup.profileId) || key.startsWith(prefix) || fixedKeys.has(key))
 			.map(key => misskeyApi('i/registry/remove', {
 				scope: V2_BACKUP_SCOPE,
 				key,

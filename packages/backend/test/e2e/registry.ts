@@ -15,7 +15,6 @@ describe('Registry', () => {
 	let bob: misskey.entities.SignupResponse;
 
 	const scope = ['client', 'preferences', 'v2', 'test'];
-	const key = 'profile';
 
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
@@ -27,7 +26,7 @@ describe('Registry', () => {
 			endpoint: 'i/registry/set',
 			parameters: {
 				scope,
-				key,
+				key: 'create',
 				value: { version: 1 },
 				expectedRevision: null,
 			},
@@ -39,9 +38,21 @@ describe('Registry', () => {
 	});
 
 	test('expectedRevision null の再作成はconflictになる', async () => {
+		const createKey = 'create-conflict';
+		await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: createKey,
+				value: { version: 1 },
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+
 		const res = await api('i/registry/set', {
 			scope,
-			key,
+			key: createKey,
 			value: { version: 2 },
 			expectedRevision: null,
 		}, alice);
@@ -53,11 +64,23 @@ describe('Registry', () => {
 	});
 
 	test('expectedRevisionが一致すれば更新できる', async () => {
+		const updateKey = 'update-match';
+		await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: updateKey,
+				value: { version: 1 },
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+
 		const res = await successfulApiCall({
 			endpoint: 'i/registry/set',
 			parameters: {
 				scope,
-				key,
+				key: updateKey,
 				value: { version: 2 },
 				expectedRevision: 1,
 			},
@@ -68,9 +91,31 @@ describe('Registry', () => {
 	});
 
 	test('expectedRevisionが古ければconflictになる', async () => {
+		const staleKey = 'stale-conflict';
+		await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: staleKey,
+				value: { version: 1 },
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+		await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: staleKey,
+				value: { version: 2 },
+				expectedRevision: 1,
+			},
+			user: alice,
+		});
+
 		const res = await api('i/registry/set', {
 			scope,
-			key,
+			key: staleKey,
 			value: { version: 3 },
 			expectedRevision: 1,
 		}, alice);
@@ -82,17 +127,29 @@ describe('Registry', () => {
 	});
 
 	test('expectedRevision省略時は従来通りupsertできる', async () => {
-		const res = await successfulApiCall({
+		const upsertKey = 'legacy-upsert';
+		await successfulApiCall({
 			endpoint: 'i/registry/set',
 			parameters: {
 				scope,
-				key,
-				value: { version: 3 },
+				key: upsertKey,
+				value: { version: 1 },
+				expectedRevision: null,
 			},
 			user: alice,
 		});
 
-		assert.strictEqual(res.revision, 3);
+		const res = await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: upsertKey,
+				value: { version: 2 },
+			},
+			user: alice,
+		});
+
+		assert.strictEqual(res.revision, 2);
 	});
 
 	test('文字列・配列・primitiveをJSON型のまま保存できる', async () => {
@@ -127,32 +184,56 @@ describe('Registry', () => {
 	});
 
 	test('detail endpointsがrevisionを返す', async () => {
-		const detail = await successfulApiCall({
-			endpoint: 'i/registry/get-detail',
-			parameters: { scope, key },
+		const detailKey = 'detail';
+		await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: detailKey,
+				value: { version: 1 },
+				expectedRevision: null,
+			},
 			user: alice,
 		});
-		assert.strictEqual(detail.revision, 3);
-		assert.deepStrictEqual(detail.value, { version: 3 });
+
+		const detail = await successfulApiCall({
+			endpoint: 'i/registry/get-detail',
+			parameters: { scope, key: detailKey },
+			user: alice,
+		});
+		assert.strictEqual(detail.revision, 1);
+		assert.deepStrictEqual(detail.value, { version: 1 });
 
 		const allDetail = await successfulApiCall({
 			endpoint: 'i/registry/get-all-detail',
 			parameters: { scope },
 			user: alice,
 		});
-		const item = allDetail.items.find(x => x.key === key);
+		const item = allDetail.items.find(x => x.key === detailKey);
 		assert.ok(item);
-		assert.strictEqual(item.revision, 3);
-		assert.deepStrictEqual(item.value, { version: 3 });
+		assert.strictEqual(item.revision, 1);
+		assert.deepStrictEqual(item.value, { version: 1 });
 		assert.strictEqual(typeof item.updatedAt, 'string');
 	});
 
 	test('同じscope/keyをユーザーごとに独立して保存できる', async () => {
+		const sharedKey = 'user-independent';
+		await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key: sharedKey,
+				value: { owner: 'alice' },
+				expectedRevision: null,
+			},
+			user: alice,
+		});
+
 		const res = await successfulApiCall({
 			endpoint: 'i/registry/set',
 			parameters: {
 				scope,
-				key,
+				key: sharedKey,
 				value: { owner: 'bob' },
 				expectedRevision: null,
 			},
@@ -162,15 +243,15 @@ describe('Registry', () => {
 
 		const aliceDetail = await successfulApiCall({
 			endpoint: 'i/registry/get-detail',
-			parameters: { scope, key },
+			parameters: { scope, key: sharedKey },
 			user: alice,
 		});
-		assert.strictEqual(aliceDetail.revision, 3);
-		assert.deepStrictEqual(aliceDetail.value, { version: 3 });
+		assert.strictEqual(aliceDetail.revision, 1);
+		assert.deepStrictEqual(aliceDetail.value, { owner: 'alice' });
 
 		const bobDetail = await successfulApiCall({
 			endpoint: 'i/registry/get-detail',
-			parameters: { scope, key },
+			parameters: { scope, key: sharedKey },
 			user: bob,
 		});
 		assert.strictEqual(bobDetail.revision, 1);

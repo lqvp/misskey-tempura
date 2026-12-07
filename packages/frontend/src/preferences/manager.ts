@@ -483,6 +483,10 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		this.io.save({ profile: this.profile });
 	}
 
+	private findRecordByScope<K extends keyof PREF>(key: K, targetScope: Scope): PrefRecord<K> | undefined {
+		return this.profile.preferences[key].find(([scope]) => isSameScope(scope, targetScope));
+	}
+
 	public getMatchedRecordOf<K extends keyof PREF>(key: K): PrefRecord<K> {
 		const currentAccount = this.currentAccount; // TSを黙らせるため
 
@@ -611,11 +615,12 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		this.commit(key, newValue);
 		const committedRecord = this.getMatchedRecordOf(key);
+		const targetScope = deepClone(committedRecord[0]);
 
 		const done = os.waiting();
 
 		try {
-			await this.io.cloudSet({ key, scope: committedRecord[0], value: newValue });
+			await this.io.cloudSet({ key, scope: targetScope, value: newValue });
 		} catch (err) {
 			done();
 
@@ -631,7 +636,16 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		done({ success: true });
 
-		this.getMatchedRecordOf(key)[2].sync = true;
+		const targetRecord = this.findRecordByScope(key, targetScope);
+		if (targetRecord == null || !deepEqual(targetRecord[1], newValue)) {
+			os.alert({
+				type: 'error',
+				title: i18n.ts.somethingHappened,
+			});
+			return { enabled: false };
+		}
+
+		targetRecord[2].sync = true;
 		this.save();
 
 		return { enabled: true };

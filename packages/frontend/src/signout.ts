@@ -16,7 +16,6 @@ import { closeClientStorageDb, requestClientStorageClose } from '@/client-storag
 import { scrubPreferenceValues } from '@/client-storage/preferences.js';
 import { getAccounts, removeAccount } from '@/accounts.js';
 import { miLocalStorage } from '@/local-storage.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 
@@ -33,6 +32,25 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 	]);
 }
 
+async function unregisterPushSubscriptionOnServer(push: PushSubscription, token: string): Promise<void> {
+	const response = await window.fetch(`${apiUrl}/sw/unregister`, {
+		method: 'POST',
+		body: JSON.stringify({
+			endpoint: push.endpoint,
+			auth: encodePushSubscriptionKey(push.getKey('auth')),
+			publickey: encodePushSubscriptionKey(push.getKey('p256dh')),
+			i: token,
+		}),
+		credentials: 'omit',
+		cache: 'no-cache',
+		keepalive: true,
+		headers: {
+			'Content-Type': 'application/json',
+		},
+	});
+	if (!response.ok) throw new Error(`sw/unregister failed: ${response.status}`);
+}
+
 async function unregisterCurrentAccountPush(): Promise<PushSubscription | null> {
 	let push: PushSubscription | null = null;
 	try {
@@ -47,11 +65,7 @@ async function unregisterCurrentAccountPush(): Promise<PushSubscription | null> 
 		// ブラウザの購読はアカウント間で共有されるため、ここではサーバー側の
 		// 現在アカウント分だけを解除する。ブラウザ側の購読解除は、有効な
 		// アカウントが残っていない場合に限る。
-		await withTimeout(misskeyApi('sw/unregister', {
-			endpoint: push.endpoint,
-			auth: encodePushSubscriptionKey(push.getKey('auth')),
-			publickey: encodePushSubscriptionKey(push.getKey('p256dh')),
-		}), 5000);
+		await withTimeout(unregisterPushSubscriptionOnServer(push, $i!.token), 5000);
 	} catch (err) {
 		console.error('Failed to unregister push subscription for the current account', err);
 	}
@@ -88,11 +102,15 @@ export async function signout(showWaiting = true) {
 	const userId = $i.id;
 	const push = await unregisterCurrentAccountPush();
 
+	const openaiTokenFallbackSlot = JSON.parse(JSON.stringify(prefer.getMatchedRecordOf('openaiToken')[0]));
 	if (prefer.s.openaiToken != null) {
 		prefer.commit('openaiToken', null);
 	}
 	try {
-		await scrubPreferenceValues(['openaiToken']);
+		await scrubPreferenceValues(['openaiToken'], {
+			account: { server: host, id: userId },
+			fallbackSlot: openaiTokenFallbackSlot,
+		});
 	} catch (err) {
 		console.error('Failed to scrub preference values during signout', err);
 	}

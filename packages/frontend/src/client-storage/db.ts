@@ -217,14 +217,14 @@ export async function getAllAuthAccounts(): Promise<ClientStorageAuthAccount[]> 
 
 export async function putAuthAccount(
 	account: ClientStorageAuthAccount,
-	options: { requireActiveExisting?: boolean } = {},
+	options: { requireNonInvalidExisting?: boolean } = {},
 ): Promise<boolean> {
 	const db = await openClientStorageDb();
 	const transaction = db.transaction(CLIENT_STORAGE_STORES.authAccounts, 'readwrite');
 	const store = transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts);
-	if (options.requireActiveExisting === true) {
+	if (options.requireNonInvalidExisting === true) {
 		const existing = await requestToPromise<ClientStorageAuthAccount | undefined>(store.get(account.key));
-		if (existing == null || existing.status !== 'active') {
+		if (existing == null || existing.status === 'invalid') {
 			await transactionDone(transaction);
 			return false;
 		}
@@ -237,7 +237,6 @@ export async function putAuthAccount(
 }
 
 export async function deleteAuthAccount(key: string, options: { suppressBootRecovery?: boolean } = {}): Promise<void> {
-	const wasCurrent = currentAuthAccountKeyMemory === key;
 	const db = await openClientStorageDb();
 	const transaction = db.transaction([
 		CLIENT_STORAGE_STORES.authAccounts,
@@ -245,7 +244,11 @@ export async function deleteAuthAccount(key: string, options: { suppressBootReco
 		CLIENT_STORAGE_STORES.meta,
 	], 'readwrite');
 	transaction.objectStore(CLIENT_STORAGE_STORES.authAccounts).delete(key);
-	if (wasCurrent) {
+	const currentRecord = await requestToPromise<{ key: string; value: string | null } | undefined>(
+		transaction.objectStore(CLIENT_STORAGE_STORES.authMeta).get('currentAccountKey'),
+	);
+	const shouldClearCurrent = currentRecord?.value === key;
+	if (shouldClearCurrent) {
 		transaction.objectStore(CLIENT_STORAGE_STORES.authMeta).put({ key: 'currentAccountKey', value: null });
 	}
 	if (options.suppressBootRecovery === true) {
@@ -260,7 +263,7 @@ export async function deleteAuthAccount(key: string, options: { suppressBootReco
 	await transactionDone(transaction);
 
 	authBookAccounts.delete(key);
-	if (wasCurrent) {
+	if (shouldClearCurrent && currentAuthAccountKeyMemory === key) {
 		currentAuthAccountKeyMemory = null;
 	}
 	authBookSyncChannel.postMessage({ type: 'delete', key });

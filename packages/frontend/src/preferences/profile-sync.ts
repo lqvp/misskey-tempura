@@ -6,7 +6,9 @@
 import { host } from '@@/js/config.js';
 import { authAccountKey, CLIENT_STORAGE_STORES, LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import type {
+	ClientStoragePreferenceOverlayDocument,
 	ClientStoragePreferenceProfileDocument,
+	ClientStoragePreferenceSlot,
 	ClientStorageSyncLink,
 	ClientStorageSyncManifest,
 	ClientStorageValueEntry,
@@ -311,6 +313,54 @@ function getOwnerToken(owner: { host: string; accountId: string }): string | nul
 	return account?.token ?? null;
 }
 
+function normalizePreferenceSlot(slot: ClientStoragePreferenceSlot | undefined): Required<ClientStoragePreferenceSlot> {
+	return {
+		server: slot?.server ?? null,
+		account: slot?.account ?? null,
+		device: slot?.device ?? null,
+	};
+}
+
+function samePreferenceSlot(a: ClientStoragePreferenceSlot | undefined, b: ClientStoragePreferenceSlot | undefined): boolean {
+	const left = normalizePreferenceSlot(a);
+	const right = normalizePreferenceSlot(b);
+	return left.server === right.server && left.account === right.account && left.device === right.device;
+}
+
+function overlayEntry(
+	overlays: ClientStoragePreferenceOverlayDocument[],
+	key: string,
+	slot: ClientStoragePreferenceSlot | undefined,
+	exact: boolean,
+): ClientStorageValueEntry | undefined {
+	const normalized = normalizePreferenceSlot(slot);
+	const overlay = overlays.find(candidate => exact
+		? samePreferenceSlot(candidate.slot, normalized)
+		: samePreferenceSlot(candidate.slot, {
+			server: normalized.server,
+			account: null,
+			device: null,
+		}));
+	return overlay?.values[key];
+}
+
+function effectiveOpenaiBaseUrl(
+	document: ClientStoragePreferenceProfileDocument,
+	overlays: ClientStoragePreferenceOverlayDocument[],
+	slot: ClientStoragePreferenceSlot | undefined,
+): unknown {
+	const normalized = normalizePreferenceSlot(slot);
+	if (normalized.account != null) {
+		const accountValue = overlayEntry(overlays, 'openaiBaseUrl', slot, true);
+		if (accountValue != null) return accountValue.value;
+	}
+	if (normalized.server != null) {
+		const serverValue = overlayEntry(overlays, 'openaiBaseUrl', slot, false);
+		if (serverValue != null) return serverValue.value;
+	}
+	return document.baseValues.openaiBaseUrl?.value;
+}
+
 function clearOpenaiTokenWhenEndpointChanged(
 	local: ClientStoragePreferenceProfileDocument,
 	merged: ClientStoragePreferenceProfileDocument,
@@ -324,6 +374,37 @@ function clearOpenaiTokenWhenEndpointChanged(
 	tokenEntry.updatedAt = Date.now();
 	merged.modifiedAt = Math.max(merged.modifiedAt, tokenEntry.updatedAt);
 	return true;
+}
+
+function clearOpenaiOverlayTokensWhenEndpointChanged(
+	local: ClientStoragePreferenceProfileDocument,
+	merged: ClientStoragePreferenceProfileDocument,
+	overlays: ClientStoragePreferenceOverlayDocument[],
+): { overlays: ClientStoragePreferenceOverlayDocument[]; changed: boolean } {
+	let changed = false;
+	const nextOverlays = overlays.map(overlay => {
+		const tokenEntry = overlay.values.openaiToken;
+		if (tokenEntry?.value == null) return overlay;
+		const before = effectiveOpenaiBaseUrl(local, overlays, overlay.slot);
+		const after = effectiveOpenaiBaseUrl(merged, overlays, overlay.slot);
+		if (sameOpenaiBaseUrl(before, after)) return overlay;
+
+		changed = true;
+		const updatedAt = Date.now();
+		return {
+			...clone(overlay),
+			updatedAt,
+			values: {
+				...clone(overlay.values),
+				openaiToken: {
+					...clone(tokenEntry),
+					value: null,
+					updatedAt,
+				},
+			},
+		};
+	});
+	return { overlays: nextOverlays, changed };
 }
 
 async function isActiveSyncLink(profileId: string): Promise<boolean> {
@@ -393,7 +474,9 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 		}
 
 		const merge = mergeProfileDocuments(localDocument, remoteDocument, documents.manifest);
-		if (clearOpenaiTokenWhenEndpointChanged(localDocument, merge.merged)) {
+		const baseTokenCleared = clearOpenaiTokenWhenEndpointChanged(localDocument, merge.merged);
+		const overlayTokenResult = clearOpenaiOverlayTokensWhenEndpointChanged(localDocument, merge.merged, documents.overlays);
+		if (baseTokenCleared || overlayTokenResult.changed) {
 			merge.localChanged = true;
 		}
 
@@ -401,6 +484,7 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 			const nextDocuments = {
 				...documents,
 				profileDocument: merge.merged,
+				overlays: overlayTokenResult.overlays,
 			};
 			replacePreferenceWorkspace(
 				composeLegacyPreferenceProfile(nextDocuments.profileDocument, nextDocuments.overlays, nextDocuments.manifest),
