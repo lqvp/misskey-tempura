@@ -275,9 +275,11 @@ export function splitLegacyPreferenceProfile(
 		if (previousManifest.clock != null) {
 			manifest.clock = clone(previousManifest.clock);
 		}
-	} else {
-		const previousClock = previousManifest?.clock ?? legacyLogicalClock(previousManifest?.updatedAt ?? modifiedAt);
+	} else if (previousManifest != null) {
+		const previousClock = previousManifest.clock ?? legacyLogicalClock(previousManifest.updatedAt);
 		manifest.clock = nextLogicalClock(previousClock, modifiedAt);
+	} else {
+		manifest.clock = legacyLogicalClock(manifest.updatedAt);
 	}
 
 	return {

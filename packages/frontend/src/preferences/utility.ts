@@ -795,12 +795,21 @@ async function publishBackupPointer(profileId: string, generation: string, docum
 			}
 		}
 
-		if (currentValue?.clock != null && logicalClockCovers(
-			currentValue.clock,
-			candidateClock,
-			currentValue.clock.wallTime,
-			candidateClock.wallTime,
-		)) return;
+		if (currentValue?.clock != null) {
+			const currentCoversCandidate = logicalClockCovers(
+				currentValue.clock,
+				candidateClock,
+				currentValue.clock.wallTime,
+				candidateClock.wallTime,
+			);
+			const candidateCoversCurrent = logicalClockCovers(
+				candidateClock,
+				currentValue.clock,
+				candidateClock.wallTime,
+				currentValue.clock.wallTime,
+			);
+			if (currentCoversCandidate || !candidateCoversCurrent) return;
+		}
 
 		try {
 			await misskeyApi('i/registry/set', {
