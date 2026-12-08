@@ -7,6 +7,7 @@ import { get, set } from 'idb-keyval';
 import { computed, shallowRef } from 'vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useStream } from '@/stream.js';
+import { genId } from '@/utility/id.js';
 import type { GenerateLLMOptions, LLMResponse } from './types.js';
 
 export type LlmTaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'expired' | 'interrupted';
@@ -48,7 +49,7 @@ const SHOW_REQUEST_MIN_INTERVAL_MS = 1100;
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;
 const DIRECT_OWNER_HEARTBEAT_MS = 5000;
 const DIRECT_OWNER_STALE_MS = 15000;
-const directOwnerId = crypto.randomUUID();
+const directOwnerId = genId();
 
 export const llmActiveTasks = shallowRef<LlmTaskHistoryEntry[]>([]);
 export const llmHistory = shallowRef<LlmTaskHistoryEntry[]>([]);
@@ -321,7 +322,7 @@ export async function runServerLlmJob(options: GenerateLLMOptions, args: {
 
 export function trackDirectLlmTask<T>(purpose: string, promise: Promise<T>): Promise<T> {
 	const entry: LlmTaskHistoryEntry = {
-		id: `direct:${crypto.randomUUID()}`,
+		id: `direct:${genId()}`,
 		mode: 'direct',
 		purpose,
 		status: 'running',
