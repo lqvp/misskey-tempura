@@ -418,5 +418,11 @@ export function trackDirectLlmTask<T>(purpose: string, promise: Promise<T>): Pro
 
 export async function cancelServerLlmJob(jobId: string): Promise<void> {
 	const response = await misskeyApi('notes/llm-jobs/cancel', { jobId }) as { job: ServerLlmJob };
+	if (response.job.status === 'succeeded') {
+		// cancel responses omit the generated result. A job that completed before the
+		// cancellation request must be read back through the full show response.
+		await refreshServerLlmJob(jobId);
+		return;
+	}
 	updateFromServerJob(response.job);
 }
