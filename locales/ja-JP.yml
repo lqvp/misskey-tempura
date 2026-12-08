@@ -3279,6 +3279,7 @@ _notification:
   achievementEarned: "実績を獲得"
   testNotification: "通知テスト"
   llmModerationQueue: "LLMモデレーションキュー"
+  llmJobCompleted: "LLMタスクが完了しました"
   llmModerationQueueDescription: "LLMモデレーションキューに新しい項目があります。"
   llmModerationQueueLink: "LLMモデレーションキューを開く"
   checkNotificationBehavior: "通知の表示を確かめる"
@@ -3326,6 +3327,7 @@ _notification:
     createToken: "アクセストークンの作成"
     test: "通知のテスト"
     llmModerationQueue: "LLMモデレーションキュー"
+    llmJobCompleted: "LLMタスクの完了"
     app: "連携アプリからの通知"
 
   _actions:
@@ -4320,6 +4322,22 @@ _llm:
   postReviewNoIssues: "投稿前に気になる点は見つかりませんでした。"
   notificationDigest: "通知ダイジェスト"
   notificationDigestEmpty: "重要な通知は見つかりませんでした。"
+  taskCenter: "LLMタスク"
+  activeTasks: "実行中"
+  history: "履歴"
+  historyEmpty: "LLMの実行履歴はまだありません。"
+  clearHistory: "履歴をすべて削除"
+  clearHistoryConfirm: "LLMタスクの履歴をすべて削除しますか？この操作は元に戻せません。"
+  showResult: "結果を表示"
+  modeServer: "サーバー"
+  modeDirect: "ブラウザ直接"
+  statusQueued: "待機中"
+  statusRunning: "実行中"
+  statusSucceeded: "完了"
+  statusFailed: "失敗"
+  statusCanceled: "キャンセル"
+  statusExpired: "期限切れ"
+  statusInterrupted: "中断"
 
 _noteSearch:
   enhanceSearch: "検索強化"

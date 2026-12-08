@@ -1,0 +1,303 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { get, set } from 'idb-keyval';
+import { computed, shallowRef } from 'vue';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { useStream } from '@/stream.js';
+import type { GenerateLLMOptions, LLMResponse } from './types.js';
+
+export type LlmTaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'expired' | 'interrupted';
+
+export interface LlmTaskHistoryEntry {
+	id: string;
+	serverJobId?: string;
+	mode: 'server' | 'direct';
+	purpose: string;
+	status: LlmTaskStatus;
+	createdAt: number;
+	updatedAt: number;
+	result?: LLMResponse;
+	errorCode?: string;
+	errorMessage?: string;
+	model?: string;
+	upstreamOutcome?: string;
+	ownerId?: string;
+	ownerHeartbeatAt?: number;
+}
+
+interface ServerLlmJob {
+	id: string;
+	purpose: string;
+	status: LlmTaskStatus;
+	result?: LLMResponse | null;
+	errorCode?: string | null;
+	errorMessage?: string | null;
+	model?: string | null;
+	upstreamOutcome?: string | null;
+	createdAt: string;
+	updatedAt: string;
+}
+
+const HISTORY_KEY = 'tempura-llm-task-history';
+const HISTORY_LIMIT = 100;
+const POLL_INTERVAL_MS = 1500;
+const POLL_TIMEOUT_MS = 5 * 60 * 1000;
+const DIRECT_OWNER_HEARTBEAT_MS = 5000;
+const DIRECT_OWNER_STALE_MS = 15000;
+const directOwnerId = crypto.randomUUID();
+
+export const llmActiveTasks = shallowRef<LlmTaskHistoryEntry[]>([]);
+export const llmHistory = shallowRef<LlmTaskHistoryEntry[]>([]);
+export const llmHistoryLoaded = shallowRef(false);
+
+let historyWriteChain: Promise<void> = Promise.resolve();
+
+async function withHistoryLock<T>(operation: () => Promise<T>): Promise<T> {
+	if ('locks' in navigator) {
+		return await navigator.locks.request('tempura-llm-task-history-write', operation);
+	}
+	return await operation();
+}
+
+function enqueueHistoryWrite<T>(operation: () => Promise<T>): Promise<T> {
+	const run = historyWriteChain.then(() => withHistoryLock(operation), () => withHistoryLock(operation));
+	historyWriteChain = run.then(() => undefined, () => undefined);
+	return run;
+}
+
+export const llmHasActiveTasks = computed(() => llmActiveTasks.value.length > 0);
+
+function now(): number {
+	return Date.now();
+}
+
+function toHistoryEntry(job: ServerLlmJob): LlmTaskHistoryEntry {
+	return {
+		id: `server:${job.id}`,
+		serverJobId: job.id,
+		mode: 'server',
+		purpose: job.purpose,
+		status: job.status,
+		createdAt: new Date(job.createdAt).getTime(),
+		updatedAt: new Date(job.updatedAt).getTime(),
+		result: job.result ?? undefined,
+		errorCode: job.errorCode ?? undefined,
+		errorMessage: job.errorMessage ?? undefined,
+		model: job.model ?? undefined,
+		upstreamOutcome: job.upstreamOutcome ?? undefined,
+	};
+}
+
+function isTerminal(status: LlmTaskStatus): boolean {
+	return ['succeeded', 'failed', 'canceled', 'expired', 'interrupted'].includes(status);
+}
+
+function upsertActive(entry: LlmTaskHistoryEntry): void {
+	if (isTerminal(entry.status)) {
+		llmActiveTasks.value = llmActiveTasks.value.filter(x => x.id !== entry.id);
+		return;
+	}
+	const index = llmActiveTasks.value.findIndex(x => x.id === entry.id);
+	if (index >= 0) {
+		const next = llmActiveTasks.value.slice();
+		next[index] = entry;
+		llmActiveTasks.value = next;
+	} else {
+		llmActiveTasks.value = [...llmActiveTasks.value, entry];
+	}
+}
+
+async function persistHistory(entries: LlmTaskHistoryEntry[]): Promise<void> {
+	llmHistory.value = entries.slice(0, HISTORY_LIMIT);
+	await set(HISTORY_KEY, llmHistory.value);
+}
+
+export async function loadLlmTaskHistory(): Promise<void> {
+	try {
+		const saved = await get(HISTORY_KEY) as LlmTaskHistoryEntry[] | undefined;
+		let interrupted = false;
+		llmHistory.value = Array.isArray(saved) ? saved.map(entry => {
+			// direct mode is owned by the tab that started it. A still-running direct entry
+			// after a fresh page load means that owner disappeared, so it must not be retried automatically.
+			if (entry.mode === 'direct' && !isTerminal(entry.status)) {
+				const heartbeatAt = entry.ownerHeartbeatAt ?? 0;
+				if (now() - heartbeatAt < DIRECT_OWNER_STALE_MS) return entry;
+				interrupted = true;
+				return { ...entry, status: 'interrupted' as const, updatedAt: now() };
+			}
+			return entry;
+		}) : [];
+		if (interrupted) await set(HISTORY_KEY, llmHistory.value);
+	} catch {
+		llmHistory.value = [];
+	} finally {
+		llmHistoryLoaded.value = true;
+	}
+}
+
+export async function archiveLlmTask(entry: LlmTaskHistoryEntry): Promise<void> {
+	await enqueueHistoryWrite(async () => {
+		if (!llmHistoryLoaded.value) await loadLlmTaskHistory();
+		const existingIndex = llmHistory.value.findIndex(x => x.id === entry.id || (entry.serverJobId != null && x.serverJobId === entry.serverJobId));
+		const next = llmHistory.value.slice();
+		if (existingIndex >= 0) {
+			const existing = next[existingIndex];
+			if (isTerminal(existing.status) && !isTerminal(entry.status)) return;
+			if (isTerminal(existing.status) && isTerminal(entry.status) && existing.updatedAt === entry.updatedAt) return;
+			next[existingIndex] = { ...existing, ...entry };
+		} else {
+			next.unshift(entry);
+		}
+		await persistHistory(next);
+	});
+}
+
+export async function deleteLlmTaskHistoryEntry(id: string): Promise<void> {
+	await enqueueHistoryWrite(() => persistHistory(llmHistory.value.filter(x => x.id !== id)));
+}
+
+export async function clearLlmTaskHistory(): Promise<void> {
+	await enqueueHistoryWrite(() => persistHistory([]));
+}
+
+let streamHooked = false;
+const watchedJobs = new Map<string, (job: ServerLlmJob) => void>();
+
+function updateFromServerJob(job: ServerLlmJob): void {
+	const entry = toHistoryEntry(job);
+	upsertActive(entry);
+	if (isTerminal(entry.status)) {
+		void archiveLlmTask(entry);
+	}
+	for (const watcher of watchedJobs.values()) watcher(job);
+}
+
+function hookLlmJobStream(): void {
+	if (streamHooked) return;
+	streamHooked = true;
+	try {
+		const connection = useStream().useChannel('main');
+		connection.on('llmJobUpdated', (payload: { jobId: string }) => {
+			void refreshServerLlmJob(payload.jobId);
+		});
+	} catch {
+		// streaming is best-effort; polling below is the authoritative completion path
+	}
+}
+
+export async function syncServerLlmJobs(): Promise<void> {
+	try {
+		const response = await misskeyApi('notes/llm-jobs/list', { limit: 30 }) as { jobs: ServerLlmJob[] };
+		for (const job of response.jobs) {
+			const entry = toHistoryEntry(job);
+			upsertActive(entry);
+			if (isTerminal(entry.status) || llmHistory.value.some(x => x.serverJobId === job.id)) {
+				await archiveLlmTask(entry);
+			}
+		}
+	} catch {
+		// server-provided LLM may be unavailable or the role may not allow it
+	}
+}
+
+export async function refreshServerLlmJob(jobId: string): Promise<ServerLlmJob | null> {
+	try {
+		const response = await misskeyApi('notes/llm-jobs/show', { jobId }) as { job: ServerLlmJob };
+		updateFromServerJob(response.job);
+		return response.job;
+	} catch {
+		return null;
+	}
+}
+
+function createJobError(job: ServerLlmJob): Error {
+	const error = new Error(job.errorMessage ?? 'LLM job failed.') as Error & { code?: string };
+	error.code = job.errorCode ?? 'LLM_JOB_FAILED';
+	return error;
+}
+
+export async function runServerLlmJob(options: GenerateLLMOptions, args: {
+	text: string;
+	prompt: string;
+	fileUris?: string[];
+	expectedDestinationId?: string;
+}): Promise<LLMResponse> {
+	hookLlmJobStream();
+	const created = await misskeyApi('notes/llm-jobs/create', {
+		purpose: options.usagePurpose ?? 'other',
+		text: args.text,
+		prompt: args.prompt,
+		fileUris: args.fileUris && args.fileUris.length > 0 ? args.fileUris.slice(0, 4) : undefined,
+		...(args.expectedDestinationId != null ? { expectedDestinationId: args.expectedDestinationId } : {}),
+	}) as { job: ServerLlmJob };
+
+	let latest = created.job;
+	updateFromServerJob(latest);
+	const startedAt = now();
+	const watcher = (job: ServerLlmJob) => {
+		if (job.id === latest.id) latest = job;
+	};
+	watchedJobs.set(latest.id, watcher);
+
+	try {
+		while (!isTerminal(latest.status)) {
+			if (options.signal?.aborted) {
+				void cancelServerLlmJob(latest.id).catch(() => {});
+				throw options.signal.reason ?? new DOMException('Aborted', 'AbortError');
+			}
+			if (now() - startedAt > POLL_TIMEOUT_MS) throw createJobError({ ...latest, errorCode: 'LLM_JOB_TIMEOUT', errorMessage: 'LLM job did not complete in time.' });
+			await new Promise(resolve => window.setTimeout(resolve, POLL_INTERVAL_MS));
+			const refreshed = await refreshServerLlmJob(latest.id);
+			if (refreshed != null) latest = refreshed;
+		}
+		if (latest.status !== 'succeeded' || latest.result == null) throw createJobError(latest);
+		return latest.result;
+	} finally {
+		watchedJobs.delete(latest.id);
+	}
+}
+
+export function trackDirectLlmTask<T>(purpose: string, promise: Promise<T>): Promise<T> {
+	const entry: LlmTaskHistoryEntry = {
+		id: `direct:${crypto.randomUUID()}`,
+		mode: 'direct',
+		purpose,
+		status: 'running',
+		createdAt: now(),
+		updatedAt: now(),
+		ownerId: directOwnerId,
+		ownerHeartbeatAt: now(),
+	};
+	upsertActive(entry);
+	void archiveLlmTask(entry);
+	const heartbeat = window.setInterval(() => {
+		void archiveLlmTask({ ...entry, ownerHeartbeatAt: now() });
+	}, DIRECT_OWNER_HEARTBEAT_MS);
+	promise.then(result => {
+		void archiveLlmTask({
+			...entry,
+			status: 'succeeded',
+			updatedAt: now(),
+			result: result as LLMResponse,
+		});
+	}).catch(error => {
+		void archiveLlmTask({
+			...entry,
+			status: error instanceof DOMException && error.name === 'AbortError' ? 'canceled' : 'failed',
+			updatedAt: now(),
+			errorMessage: error instanceof Error ? error.message : String(error),
+		});
+	}).finally(() => {
+		window.clearInterval(heartbeat);
+		llmActiveTasks.value = llmActiveTasks.value.filter(x => x.id !== entry.id);
+	});
+	return promise;
+}
+
+export async function cancelServerLlmJob(jobId: string): Promise<void> {
+	const response = await misskeyApi('notes/llm-jobs/cancel', { jobId }) as { job: ServerLlmJob };
+	updateFromServerJob(response.job);
+}

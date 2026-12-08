@@ -232,6 +232,11 @@ export class NotificationEntityService implements OnModuleInit {
 			...(notification.type === 'loginFailed' ? {
 				ip: notification.userIp,
 			} : {}),
+			...(notification.type === 'llmJobCompleted' ? {
+				jobId: notification.jobId,
+				purpose: notification.purpose,
+				jobStatus: notification.status,
+			} : {}),
 			...(notification.type === 'app' ? {
 				body: notification.customBody,
 				header: notification.customHeader,

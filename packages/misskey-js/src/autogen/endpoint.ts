@@ -582,6 +582,14 @@ import type {
 	NotesHybridTimelineRequest,
 	NotesHybridTimelineResponse,
 	NotesLlmGenRequest,
+	NotesLlmJobsCancelRequest,
+	NotesLlmJobsCancelResponse,
+	NotesLlmJobsCreateRequest,
+	NotesLlmJobsCreateResponse,
+	NotesLlmJobsListRequest,
+	NotesLlmJobsListResponse,
+	NotesLlmJobsShowRequest,
+	NotesLlmJobsShowResponse,
 	NotesLlmModelsRequest,
 	NotesLlmModelsResponse,
 	NotesLocalTimelineRequest,
@@ -1137,6 +1145,10 @@ export type Endpoints = {
 	'notes/global-timeline': { req: NotesGlobalTimelineRequest; res: NotesGlobalTimelineResponse };
 	'notes/hybrid-timeline': { req: NotesHybridTimelineRequest; res: NotesHybridTimelineResponse };
 	'notes/llm-gen': { req: NotesLlmGenRequest; res: EmptyResponse };
+	'notes/llm-jobs/cancel': { req: NotesLlmJobsCancelRequest; res: NotesLlmJobsCancelResponse };
+	'notes/llm-jobs/create': { req: NotesLlmJobsCreateRequest; res: NotesLlmJobsCreateResponse };
+	'notes/llm-jobs/list': { req: NotesLlmJobsListRequest; res: NotesLlmJobsListResponse };
+	'notes/llm-jobs/show': { req: NotesLlmJobsShowRequest; res: NotesLlmJobsShowResponse };
 	'notes/llm-models': { req: NotesLlmModelsRequest; res: NotesLlmModelsResponse };
 	'notes/local-timeline': { req: NotesLocalTimelineRequest; res: NotesLocalTimelineResponse };
 	'notes/make-private': { req: NotesMakePrivateRequest; res: EmptyResponse };

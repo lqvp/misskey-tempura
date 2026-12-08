@@ -1,0 +1,91 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { Inject, Injectable } from '@nestjs/common';
+import * as Bull from 'bullmq';
+import { DI } from '@/di-symbols.js';
+import type { LlmJobsRepository } from '@/models/_.js';
+import { LlmJobService, LlmJobCancellationService } from '@/core/LlmJobService.js';
+import { ServerLlmGenerationService, ServerLlmGenerationError } from '@/core/ServerLlmGenerationService.js';
+import type { LlmUsagePurpose } from '@/core/LlmUsageService.js';
+import type { LlmJobData } from '../types.js';
+import { bindThis } from '@/decorators.js';
+
+@Injectable()
+export class LlmJobProcessorService {
+	constructor(
+		@Inject(DI.llmJobsRepository)
+		private llmJobsRepository: LlmJobsRepository,
+
+		private llmJobService: LlmJobService,
+		private llmJobCancellationService: LlmJobCancellationService,
+		private serverLlmGenerationService: ServerLlmGenerationService,
+	) {}
+
+	@bindThis
+	public async processCleanup(): Promise<void> {
+		await this.llmJobService.expireTimedOutActiveJobs();
+		await this.llmJobService.deleteExpiredTerminalJobs();
+	}
+
+	@bindThis
+	public async process(job: Bull.Job<LlmJobData>): Promise<void> {
+		const entity = await this.llmJobsRepository.findOneBy({ id: job.data.jobId });
+		if (entity == null) return;
+
+		const unexpired = await this.llmJobService.expireIfNeeded(entity);
+		if (!['queued', 'running'].includes(unexpired.status)) return;
+		if (unexpired.cancelRequested) {
+			await this.llmJobService.markTerminal(unexpired, 'canceled', {
+				errorCode: 'CANCELED',
+				errorMessage: 'Canceled by user.',
+				upstreamOutcome: 'notSent',
+			});
+			return;
+		}
+		if (unexpired.inputText == null || unexpired.prompt == null) {
+			await this.llmJobService.markTerminal(unexpired, 'failed', {
+				errorCode: 'JOB_PAYLOAD_MISSING',
+				errorMessage: 'Job payload is missing.',
+				upstreamOutcome: 'notSent',
+			});
+			return;
+		}
+
+		const inputText = unexpired.inputText;
+		const prompt = unexpired.prompt;
+		const running = await this.llmJobService.markRunning(unexpired);
+		if (running.status !== 'running') return;
+		const controller = this.llmJobCancellationService.register(running.id);
+		const beforeSend = await this.llmJobsRepository.findOneBy({ id: running.id });
+		if (beforeSend?.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
+
+		try {
+			const generated = await this.serverLlmGenerationService.generate({
+				userId: running.userId,
+				purpose: running.purpose as LlmUsagePurpose,
+				text: inputText,
+				prompt: prompt,
+				fileUris: running.fileUris,
+				expectedDestinationId: running.expectedDestinationId,
+				signal: controller.signal,
+			});
+			await this.llmJobService.markTerminal(running, 'succeeded', {
+				result: generated.response,
+				model: generated.model,
+				upstreamOutcome: 'succeeded',
+			});
+		} catch (error) {
+			const latest = await this.llmJobsRepository.findOneBy({ id: running.id }) ?? running;
+			const generationError = error instanceof ServerLlmGenerationError ? error : null;
+			const canceled = latest.cancelRequested || controller.signal.aborted || generationError?.code === 'ABORTED';
+			await this.llmJobService.markTerminal(latest, canceled ? 'canceled' : 'failed', {
+				errorCode: canceled ? 'CANCELED' : generationError?.code ?? 'LLM_API_ERROR',
+				errorMessage: canceled ? 'Canceled by user.' : generationError?.message ?? (error instanceof Error ? error.message : 'Unknown error occurred'),
+				upstreamOutcome: generationError?.upstreamOutcome ?? 'sentOrUnknown',
+			});
+		}
+	}
+}

@@ -10,6 +10,7 @@ import { lang } from '@@/js/config.js';
 import { isServerLLMPreferred, setServerLLMPreferred } from './preferences.js';
 import { captureTransport, generateOpenAIDirect, generateViaServer, verifyBeforeSend } from './generation.js';
 import { getServerInstanceMeta, refreshServerInstanceMeta, waitForServerInstanceReady } from './transport.js';
+import { trackDirectLlmTask } from './task-center.js';
 import type { GenerateLLMOptions, LLMResponse } from './types.js';
 
 /**
@@ -123,7 +124,7 @@ export async function generateLLMResponse(options: GenerateLLMOptions): Promise<
 	// 確認ダイアログ中の設定変更も反映するため、送信直前に送信先と送信内容の前提を再確認する。
 	// リトライの各試行でも同じ検証をやり直す (generateOpenAIDirect の verifyBeforeAttempt)。
 	// 検証する送信先は、その試行が実際に POST する URL から作ったものを渡す
-	return await generateOpenAIDirect(options, (requestDestination) => {
+	return await trackDirectLlmTask(options.usagePurpose ?? 'other', generateOpenAIDirect(options, (requestDestination) => {
 		verifyBeforeSend(options, transport, true, requestDestination);
-	});
+	}));
 }

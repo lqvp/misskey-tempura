@@ -4,12 +4,12 @@
  */
 
 import { prefer } from '@/preferences.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { isLLMMediaEnabled, isServerLLMPreferred } from './preferences.js';
 import { effectiveImageInputSupport } from './model-cache.js';
 import { buildDirectLlmRequestParams } from './params.js';
 import { LLM_RETRY_POLICY_BILLABLE, computeLLMRetryDelay, requestWithRetry } from './retry.js';
+import { runServerLlmJob } from './task-center.js';
 import { classifyFetchResponse, computeCurrentLLMDestination, directEndpointFromUrl } from './transport.js';
 import type { GenerateLLMOptions, LLMDestination, LLMResponse } from './types.js';
 
@@ -46,7 +46,7 @@ async function fileToDataUrl(url: string): Promise<string> {
 }
 
 /**
- * サーバー提供の LLM API (notes/llm-gen) を呼び出す
+ * サーバー提供の LLM バックグラウンドジョブを作成して完了を待つ
  */
 export async function generateViaServer(
 	{ note, files, userContent, systemInstruction, signal, usagePurpose = 'other' }: GenerateLLMOptions,
@@ -67,13 +67,12 @@ export async function generateViaServer(
 		}
 	}
 
-	return await misskeyApi('notes/llm-gen', {
-		purpose: usagePurpose,
-		text: text,
+	return await runServerLlmJob({ usagePurpose, signal }, {
+		text,
 		prompt: systemInstruction ?? '',
-		fileUris: fileUris.length > 0 ? fileUris.slice(0, 4) : undefined,
-		...(expectedDestinationId != null ? { expectedDestinationId } : {}),
-	}, undefined, signal) as LLMResponse;
+		fileUris,
+		expectedDestinationId,
+	}) as LLMResponse;
 }
 
 /**

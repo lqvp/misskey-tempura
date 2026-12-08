@@ -450,24 +450,18 @@ async function reviewDraftWithLLM() {
 		return;
 	}
 
-	const waitingState: { done?: ReturnType<typeof os.waiting> } = {};
 	let review: Awaited<ReturnType<typeof reviewPostDraft>>;
 	try {
 		review = await reviewPostDraft({
 			text: text.value,
 			cw: useCw.value ? cw.value : null,
 			files: files.value,
-			beforeSend: (_destination, sending) => {
-				if (sending) waitingState.done ??= os.waiting();
-			},
 		});
 	} catch (error) {
-		waitingState.done?.();
 		displayLlmError(error as Error, i18n.ts._llm._error.postReview);
 		return;
 	}
 
-	waitingState.done?.({ success: true });
 	// 読込失敗は popupAsyncWithDialog が通知するため、ここでは重複表示しない
 	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
 		review,

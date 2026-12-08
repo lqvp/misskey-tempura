@@ -306,6 +306,13 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 						data,
 					}];
 
+				case 'llmJobCompleted':
+					return [i18n.ts._notification.llmJobCompleted, {
+						body: `${data.body.purpose} · ${data.body.jobStatus}`,
+						badge: iconUrl('circle-check'),
+						data,
+					}];
+
 				case 'test':
 					return [i18n.ts._notification.testNotification, {
 						body: i18n.ts._notification.notificationWillBeDisplayedLikeThis,

@@ -14,6 +14,7 @@ import { IdService } from '@/core/IdService.js';
 import type { Config } from '@/config.js';
 import { ReversiService } from '@/core/ReversiService.js';
 import { LlmUsageService } from '@/core/LlmUsageService.js';
+import { LlmJobService } from '@/core/LlmJobService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -41,6 +42,7 @@ export class CleanProcessorService {
 		private queueLoggerService: QueueLoggerService,
 		private reversiService: ReversiService,
 		private llmUsageService: LlmUsageService,
+		private llmJobService: LlmJobService,
 		private globalEventService: GlobalEventService,
 		private idService: IdService,
 	) {
@@ -94,6 +96,8 @@ export class CleanProcessorService {
 		this.reversiService.cleanOutdatedGames();
 
 		await this.llmUsageService.cleanup();
+		await this.llmJobService.expireTimedOutActiveJobs();
+		await this.llmJobService.deleteExpiredTerminalJobs();
 
 		this.logger.succ('Cleaned.');
 	}

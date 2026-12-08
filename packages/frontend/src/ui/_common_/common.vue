@@ -85,6 +85,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </component>
 
+<MkLlmTaskCenter v-if="$i"/>
+
 <XStreamIndicator/>
 
 <div v-if="pendingApiRequestsCount > 0" id="wait"></div>
@@ -118,6 +120,7 @@ import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
+import MkLlmTaskCenter from '@/components/MkLlmTaskCenter.vue';
 
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
 const XWidgets = defineAsyncComponent(() => import('./widgets.vue'));
