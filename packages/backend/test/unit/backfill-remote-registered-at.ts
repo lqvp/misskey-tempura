@@ -98,6 +98,17 @@ describe('BackfillRemoteRegisteredAtProcessorService', () => {
 		assert.strictEqual(usersRepository.update.mock.calls.length, 0);
 	});
 
+	test('PostgreSQLの範囲外になり得る古代の createdAt は反映しない', async () => {
+		const users = [remoteUser('local1', 'Alice', 'remote1')];
+		const { service, usersRepository } = createService(users, [
+			{ id: 'remote1', username: 'Alice', createdAt: '-005000-01-02T03:04:05.000Z' },
+		]);
+
+		await service.process();
+
+		assert.strictEqual(usersRepository.update.mock.calls.length, 0);
+	});
+
 	test('bulk API で取れないユーザーは actor の published を使う', async () => {
 		const user = remoteUser('local1', 'Alice', 'remote1');
 		const { service, usersRepository, resolver } = createService([user], []);

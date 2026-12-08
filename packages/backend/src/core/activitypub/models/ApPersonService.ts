@@ -66,7 +66,7 @@ function parseTotalItems(value: unknown): number | undefined {
 export function parsePastDate(value: unknown): Date | null {
 	if (typeof value !== 'string') return null;
 	const date = new Date(value);
-	if (Number.isNaN(date.getTime()) || date.getTime() > Date.now()) return null;
+	if (Number.isNaN(date.getTime()) || date.getTime() > Date.now() || date.getUTCFullYear() < 1) return null;
 	return date;
 }
 
