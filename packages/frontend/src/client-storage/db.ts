@@ -5,6 +5,8 @@
 
 import {
 	CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY,
+	CLIENT_STORAGE_AUTH_DELETED_ACCOUNTS_KEY,
+	CLIENT_STORAGE_AUTH_MIGRATION_LOCK,
 	CLIENT_STORAGE_DB_NAME,
 	CLIENT_STORAGE_DB_VERSION,
 	CLIENT_STORAGE_STORES,
@@ -255,7 +257,7 @@ export async function putAuthAccount(
 	return true;
 }
 
-export async function deleteAuthAccount(key: string, options: { suppressBootRecovery?: boolean } = {}): Promise<void> {
+async function deleteAuthAccountInTransaction(key: string, options: { suppressBootRecovery?: boolean }): Promise<void> {
 	const db = await openClientStorageDb();
 	const transaction = db.transaction([
 		CLIENT_STORAGE_STORES.authAccounts,
@@ -270,7 +272,23 @@ export async function deleteAuthAccount(key: string, options: { suppressBootReco
 	if (shouldClearCurrent) {
 		transaction.objectStore(CLIENT_STORAGE_STORES.authMeta).put({ key: 'currentAccountKey', value: null });
 	}
-	if (options.suppressBootRecovery === true) {
+	const deletedRecord = await requestToPromise<ClientStorageMetaRecord | undefined>(
+		transaction.objectStore(CLIENT_STORAGE_STORES.meta).get(CLIENT_STORAGE_AUTH_DELETED_ACCOUNTS_KEY),
+	);
+	const deletedKeys = new Set(
+		Array.isArray((deletedRecord?.value as { keys?: unknown } | undefined)?.keys)
+			? (deletedRecord?.value as { keys: unknown[] }).keys.filter((value): value is string => typeof value === 'string')
+			: [],
+	);
+	deletedKeys.add(key);
+	transaction.objectStore(CLIENT_STORAGE_STORES.meta).put({
+		key: CLIENT_STORAGE_AUTH_DELETED_ACCOUNTS_KEY,
+		value: {
+			keys: [...deletedKeys],
+			updatedAt: Date.now(),
+		},
+	});
+	if (options.suppressBootRecovery === true || shouldClearCurrent) {
 		transaction.objectStore(CLIENT_STORAGE_STORES.meta).put({
 			key: CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY,
 			value: {
@@ -286,6 +304,13 @@ export async function deleteAuthAccount(key: string, options: { suppressBootReco
 		currentAuthAccountKeyMemory = null;
 	}
 	authBookSyncChannel.postMessage({ type: 'delete', key });
+}
+
+export async function deleteAuthAccount(key: string, options: { suppressBootRecovery?: boolean } = {}): Promise<void> {
+	if ('locks' in navigator) {
+		return navigator.locks.request(CLIENT_STORAGE_AUTH_MIGRATION_LOCK, () => deleteAuthAccountInTransaction(key, options));
+	}
+	return deleteAuthAccountInTransaction(key, options);
 }
 
 export async function getCurrentAuthAccountKey(): Promise<string | null> {

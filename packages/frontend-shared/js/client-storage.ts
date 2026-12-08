@@ -6,6 +6,8 @@
 export const CLIENT_STORAGE_DB_NAME = 'misskey-client-v2';
 export const CLIENT_STORAGE_DB_VERSION = 2;
 export const CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY = 'authBootRecovery';
+export const CLIENT_STORAGE_AUTH_DELETED_ACCOUNTS_KEY = 'authBookDeletedAccounts';
+export const CLIENT_STORAGE_AUTH_MIGRATION_LOCK = 'misskey-tempura-authbook-migration';
 export const LOCAL_ONLY_PREFERENCE_KEYS: ReadonlySet<string> = new Set(['accounts', 'openaiToken']);
 
 export const CLIENT_STORAGE_STORES = {

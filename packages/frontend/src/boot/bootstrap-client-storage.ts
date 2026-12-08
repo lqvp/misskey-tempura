@@ -5,7 +5,12 @@
 
 import { get as legacyIdbGet } from 'idb-keyval';
 import { host } from '@@/js/config.js';
-import { authAccountKey, CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY } from '@@/js/client-storage.js';
+import {
+	authAccountKey,
+	CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY,
+	CLIENT_STORAGE_AUTH_DELETED_ACCOUNTS_KEY,
+	CLIENT_STORAGE_AUTH_MIGRATION_LOCK,
+} from '@@/js/client-storage.js';
 import type { ClientStorageAuthAccount } from '@@/js/client-storage.js';
 import { hydratePreferenceWorkspace } from '@/client-storage/preferences.js';
 import {
@@ -75,12 +80,18 @@ function splitAccountKey(key: string): [string, string] | null {
 
 async function migrateAuthBook(): Promise<boolean> {
 	const now = Date.now();
-	const [existingAccounts, existingCurrentAccountKey, migration] = await Promise.all([
+	const [existingAccounts, existingCurrentAccountKey, migration, deletedAccounts] = await Promise.all([
 		getAllAuthAccounts(),
 		getCurrentAuthAccountKey(),
 		getClientStorageMeta(AUTH_BOOK_MIGRATION_KEY),
+		getClientStorageMeta(CLIENT_STORAGE_AUTH_DELETED_ACCOUNTS_KEY),
 	]);
 	const alreadyMigrated = (migration?.value as { version?: number } | undefined)?.version === 1;
+	const deletedAccountKeys = new Set(
+		Array.isArray((deletedAccounts?.value as { keys?: unknown } | undefined)?.keys)
+			? (deletedAccounts?.value as { keys: unknown[] }).keys.filter((value): value is string => typeof value === 'string')
+			: [],
+	);
 	const accounts = new Map<string, ClientStorageAuthAccount>(existingAccounts.map(account => [account.key, account]));
 	const pendingWrites = new Map<string, ClientStorageAuthAccount>();
 	let tokens = {} as Record<string, string>;
@@ -109,6 +120,7 @@ async function migrateAuthBook(): Promise<boolean> {
 		status?: ClientStorageAuthAccount['status'];
 	}): void {
 		const existing = accounts.get(key);
+		if (existing == null && deletedAccountKeys.has(key)) return;
 		if (existing == null) {
 			const account: ClientStorageAuthAccount = {
 				key,
@@ -218,7 +230,7 @@ async function migrateAuthBook(): Promise<boolean> {
 
 async function migrateAuthBookWithLock(): Promise<boolean> {
 	if (!('locks' in navigator)) return migrateAuthBook();
-	const migration = navigator.locks.request('misskey-tempura-authbook-migration', () => migrateAuthBook());
+	const migration = navigator.locks.request(CLIENT_STORAGE_AUTH_MIGRATION_LOCK, () => migrateAuthBook());
 	return Promise.race([
 		migration,
 		new Promise<boolean>(resolve => window.setTimeout(() => {

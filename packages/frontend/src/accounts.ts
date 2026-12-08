@@ -146,9 +146,10 @@ async function addAccount(host: string, user: Misskey.entities.MeDetailed, token
 
 export async function removeAccount(host: string, id: AccountWithToken['id']) {
 	const key = authAccountKey(host, id);
+	const authBookAvailable = typeof window.indexedDB !== 'undefined';
 	const wasCurrent = isAuthBookHydrated() && getCurrentAuthAccountKeySnapshot() === key;
 	let authBookError: unknown = null;
-	if (isAuthBookHydrated()) {
+	if (authBookAvailable) {
 		try {
 			await deleteAuthAccount(key, { suppressBootRecovery: wasCurrent });
 		} catch (err) {
