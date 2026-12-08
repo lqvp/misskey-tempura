@@ -60,6 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private registryApiService: RegistryApiService,
 	) {
 		super(meta, paramDef, async (ps, me, accessToken) => {
+			const canReadRegistry = accessToken == null || accessToken.permission.includes('read:account');
 			try {
 				const result = await this.registryApiService.set(me.id, accessToken ? accessToken.id : (ps.domain ?? null), ps.scope, ps.key, ps.value, ps.expectedRevision);
 
@@ -77,7 +78,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (err instanceof RegistryConflictError) {
 					throw new ApiError(meta.errors.registryConflict, {
 						current: err.current == null ? null : {
-							value: err.current.value,
+							...(canReadRegistry ? { value: err.current.value } : {}),
 							revision: err.current.revision,
 							updatedAt: err.current.updatedAt.toISOString(),
 						},

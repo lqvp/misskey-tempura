@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { describe, beforeAll, test } from 'vitest';
-import { api, castAsError, signup, successfulApiCall } from '../utils.js';
+import { api, castAsError, createAppToken, signup, successfulApiCall } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 describe('Registry', () => {
@@ -60,6 +60,63 @@ describe('Registry', () => {
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
 		assert.strictEqual(castAsError(res.body).error.info.current.revision, 1);
+		assert.deepStrictEqual(castAsError(res.body).error.info.current.value, { version: 1 });
+	});
+
+	test('read権限のないアプリトークンのconflict応答には保存値を含めない', async () => {
+		const writeOnlyToken = await createAppToken(alice, ['write:account']);
+		const writeOnlyUser = { token: writeOnlyToken };
+		const key = 'write-only-conflict';
+
+		await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key,
+				value: { secret: 'hidden' },
+				expectedRevision: null,
+			},
+			user: writeOnlyUser,
+		});
+
+		const res = await api('i/registry/set', {
+			scope,
+			key,
+			value: { secret: 'updated' },
+			expectedRevision: null,
+		}, writeOnlyUser);
+
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
+		assert.strictEqual(castAsError(res.body).error.info.current.revision, 1);
+		assert.strictEqual(castAsError(res.body).error.info.current.value, undefined);
+	});
+
+	test('read権限のあるアプリトークンのconflict応答には保存値を含める', async () => {
+		const readWriteToken = await createAppToken(alice, ['read:account', 'write:account']);
+		const readWriteUser = { token: readWriteToken };
+		const key = 'read-write-conflict';
+
+		await successfulApiCall({
+			endpoint: 'i/registry/set',
+			parameters: {
+				scope,
+				key,
+				value: { version: 1 },
+				expectedRevision: null,
+			},
+			user: readWriteUser,
+		});
+
+		const res = await api('i/registry/set', {
+			scope,
+			key,
+			value: { version: 2 },
+			expectedRevision: null,
+		}, readWriteUser);
+
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
 		assert.deepStrictEqual(castAsError(res.body).error.info.current.value, { version: 1 });
 	});
 
