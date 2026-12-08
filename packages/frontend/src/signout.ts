@@ -103,6 +103,11 @@ export async function signout(showWaiting = true) {
 	const push = await unregisterCurrentAccountPush();
 
 	const openaiTokenFallbackSlot = JSON.parse(JSON.stringify(prefer.getMatchedRecordOf('openaiToken')[0]));
+	const openaiTokenTargetScopes = [
+		{ server: host, account: userId },
+		openaiTokenFallbackSlot,
+	];
+	prefer.deleteScopedValues('openaiToken', openaiTokenTargetScopes);
 	try {
 		await scrubPreferenceValues(['openaiToken'], {
 			account: { server: host, id: userId },

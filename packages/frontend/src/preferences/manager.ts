@@ -554,6 +554,34 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		this.save();
 	}
 
+	public deleteScopedValues<K extends keyof PREF>(key: K, targetScopes: Scope[]): boolean {
+		const records = this.profile.preferences[key];
+		let changed = false;
+
+		for (let i = records.length - 1; i >= 0; i--) {
+			const record = records[i];
+			if (!targetScopes.some(scope => isSameScope(record[0], scope))) continue;
+			this.cancelQueuedCloudSet(key, record);
+			records.splice(i, 1);
+			changed = true;
+		}
+		if (!changed) return false;
+
+		if (!records.some(([scope]) => parseScope(scope).account == null)) {
+			records.push([{}, getInitialPrefValue(key), {}]);
+		}
+
+		const oldValue = this.s[key];
+		this.rewriteRawState(key, this.getMatchedRecordOf(key)[1]);
+		this.save();
+		this.emit('committed', {
+			key,
+			value: this.s[key],
+			oldValue,
+		});
+		return true;
+	}
+
 	public isSyncEnabled<K extends keyof PREF>(key: K): boolean {
 		return this.getMatchedRecordOf(key)[2].sync ?? false;
 	}
