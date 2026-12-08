@@ -28,7 +28,7 @@ export function useLlmTaskCenterMaintenance(): void {
 				void markStaleDirectLlmTasksInterrupted();
 			}
 			if (llmActiveTasks.value.some(task => task.mode === 'server')) void syncServerLlmJobs();
-		}, 3000);
+		}, 15000);
 		window.document.addEventListener('visibilitychange', syncWhenVisible);
 	});
 

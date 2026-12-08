@@ -43,7 +43,8 @@ interface ServerLlmJob {
 
 const HISTORY_KEY = 'tempura-llm-task-history';
 const HISTORY_LIMIT = 100;
-const POLL_INTERVAL_MS = 1500;
+const POLL_INTERVAL_MS = 10000;
+const SHOW_REQUEST_MIN_INTERVAL_MS = 1100;
 const POLL_TIMEOUT_MS = 5 * 60 * 1000;
 const DIRECT_OWNER_HEARTBEAT_MS = 5000;
 const DIRECT_OWNER_STALE_MS = 15000;
@@ -206,7 +207,21 @@ function hookLlmJobStream(): void {
 	streamHooked = true;
 	try {
 		const connection = useStream().useChannel('main');
-		connection.on('llmJobUpdated', (payload: { jobId: string }) => {
+		connection.on('llmJobUpdated', (payload) => {
+			if (payload.status === 'queued' || payload.status === 'running') {
+				const existing = llmActiveTasks.value.find(x => x.serverJobId === payload.jobId) ?? llmHistory.value.find(x => x.serverJobId === payload.jobId);
+				upsertActive({
+					...existing,
+					id: `server:${payload.jobId}`,
+					serverJobId: payload.jobId,
+					mode: 'server',
+					purpose: payload.purpose,
+					status: payload.status,
+					createdAt: existing?.createdAt ?? now(),
+					updatedAt: now(),
+				});
+				return;
+			}
 			void refreshServerLlmJob(payload.jobId);
 		});
 	} catch {
@@ -229,9 +244,23 @@ export async function syncServerLlmJobs(): Promise<void> {
 	}
 }
 
+let lastShowRequestAt = 0;
+let showRequestChain: Promise<void> = Promise.resolve();
+
+function scheduleShowRequest<T>(request: () => Promise<T>): Promise<T> {
+	const run = showRequestChain.then(async () => {
+		const waitMs = SHOW_REQUEST_MIN_INTERVAL_MS - (now() - lastShowRequestAt);
+		if (waitMs > 0) await new Promise(resolve => window.setTimeout(resolve, waitMs));
+		lastShowRequestAt = now();
+		return await request();
+	});
+	showRequestChain = run.then(() => undefined, () => undefined);
+	return run;
+}
+
 export async function refreshServerLlmJob(jobId: string): Promise<ServerLlmJob | null> {
 	try {
-		const response = await misskeyApi('notes/llm-jobs/show', { jobId }) as { job: ServerLlmJob };
+		const response = await scheduleShowRequest(() => misskeyApi('notes/llm-jobs/show', { jobId })) as { job: ServerLlmJob };
 		updateFromServerJob(response.job);
 		return response.job;
 	} catch {
@@ -275,7 +304,11 @@ export async function runServerLlmJob(options: GenerateLLMOptions, args: {
 				throw options.signal.reason ?? new DOMException('Aborted', 'AbortError');
 			}
 			if (now() - startedAt > POLL_TIMEOUT_MS) throw createJobError({ ...latest, errorCode: 'LLM_JOB_TIMEOUT', errorMessage: 'LLM job did not complete in time.' });
-			await new Promise(resolve => window.setTimeout(resolve, POLL_INTERVAL_MS));
+			const waitStartedAt = now();
+			while (!isTerminal(latest.status) && !options.signal?.aborted && now() - waitStartedAt < POLL_INTERVAL_MS) {
+				await new Promise(resolve => window.setTimeout(resolve, 250));
+			}
+			if (isTerminal(latest.status) || options.signal?.aborted) continue;
 			const refreshed = await refreshServerLlmJob(latest.id);
 			if (refreshed != null) latest = refreshed;
 		}
