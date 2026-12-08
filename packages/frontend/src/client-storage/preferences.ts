@@ -17,6 +17,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 import { legacyLogicalClock, nextLogicalClock } from '@/utility/logical-clock.js';
+import { isIdbAvailable } from '@/utility/idb-proxy.js';
 
 const PREFERENCE_WORKSPACE_KEY = 'preferenceWorkspace';
 const preferenceChannel = new BroadcastChannel<{
@@ -398,7 +399,7 @@ function scrubLegacyPreferenceMirror(keys: string[], options?: PreferenceValueSc
 
 export async function scrubPreferenceValues(keys: string[], options?: PreferenceValueScrubOptions): Promise<void> {
 	scrubLegacyPreferenceMirror(keys, options);
-	if (!window.indexedDB) return;
+	if (!isIdbAvailable()) return;
 
 	await enqueuePreferenceWrite(async () => {
 		const db = await openClientStorageDb();
