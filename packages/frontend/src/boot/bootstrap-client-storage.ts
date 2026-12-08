@@ -231,13 +231,18 @@ async function migrateAuthBook(): Promise<boolean> {
 async function migrateAuthBookWithLock(): Promise<boolean> {
 	if (!('locks' in navigator)) return migrateAuthBook();
 	const migration = navigator.locks.request(CLIENT_STORAGE_AUTH_MIGRATION_LOCK, () => migrateAuthBook());
-	return Promise.race([
-		migration,
-		new Promise<boolean>(resolve => window.setTimeout(() => {
+	let timeoutId: number | undefined;
+	const timeout = new Promise<boolean>(resolve => {
+		timeoutId = window.setTimeout(() => {
 			console.warn('Timed out waiting for the AuthBook migration lock');
 			resolve(false);
-		}, 5000)),
-	]);
+		}, 5000);
+	});
+	try {
+		return await Promise.race([migration, timeout]);
+	} finally {
+		if (timeoutId != null) window.clearTimeout(timeoutId);
+	}
 }
 
 async function recoverCurrentAuthAccount(): Promise<void> {
