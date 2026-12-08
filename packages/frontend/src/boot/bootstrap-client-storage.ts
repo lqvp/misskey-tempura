@@ -83,17 +83,21 @@ async function migrateAuthBook(): Promise<boolean> {
 	const alreadyMigrated = (migration?.value as { version?: number } | undefined)?.version === 1;
 	const accounts = new Map<string, ClientStorageAuthAccount>(existingAccounts.map(account => [account.key, account]));
 	const pendingWrites = new Map<string, ClientStorageAuthAccount>();
-	const legacyBase = await readLegacyPizzaxBase();
-	if (legacyBase == null) {
-		console.warn('Skipped AuthBook migration because legacy account storage could not be read');
-		return false;
+	let tokens = {} as Record<string, string>;
+	let infos = {} as Record<string, unknown>;
+	if (!alreadyMigrated) {
+		const legacyBase = await readLegacyPizzaxBase();
+		if (legacyBase == null) {
+			console.warn('Skipped AuthBook migration because legacy account storage could not be read');
+			return false;
+		}
+		tokens = legacyBase.accountTokens != null && typeof legacyBase.accountTokens === 'object'
+			? legacyBase.accountTokens as Record<string, string>
+			: {};
+		infos = legacyBase.accountInfos != null && typeof legacyBase.accountInfos === 'object'
+			? legacyBase.accountInfos as Record<string, unknown>
+			: {};
 	}
-	const tokens = legacyBase.accountTokens != null && typeof legacyBase.accountTokens === 'object'
-		? legacyBase.accountTokens as Record<string, string>
-		: {};
-	const infos = legacyBase.accountInfos != null && typeof legacyBase.accountInfos === 'object'
-		? legacyBase.accountInfos as Record<string, unknown>
-		: {};
 
 	function mergeLegacyAccount(key: string, source: {
 		host: string;
