@@ -7,6 +7,7 @@ import { get, set } from 'idb-keyval';
 import { computed, shallowRef } from 'vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useStream } from '@/stream.js';
+import { $i } from '@/i.js';
 import { genId } from '@/utility/id.js';
 import type { GenerateLLMOptions, LLMResponse } from './types.js';
 
@@ -42,7 +43,9 @@ interface ServerLlmJob {
 	updatedAt: string;
 }
 
-const HISTORY_KEY = 'tempura-llm-task-history';
+const HISTORY_KEY_PREFIX = 'tempura-llm-task-history';
+const DELETED_SERVER_JOBS_KEY_PREFIX = 'tempura-llm-task-history-deleted-server-jobs';
+const SERVER_JOB_TOMBSTONE_RETENTION_MS = 25 * 60 * 60 * 1000;
 const HISTORY_LIMIT = 100;
 const POLL_INTERVAL_MS = 10000;
 const SHOW_REQUEST_MIN_INTERVAL_MS = 1100;
@@ -112,10 +115,55 @@ function upsertActive(entry: LlmTaskHistoryEntry): void {
 	}
 }
 
+function historyKey(): string {
+	return `${HISTORY_KEY_PREFIX}:${$i?.id ?? 'anonymous'}`;
+}
+
+function deletedServerJobsKey(): string {
+	return `${DELETED_SERVER_JOBS_KEY_PREFIX}:${$i?.id ?? 'anonymous'}`;
+}
+
+type ServerJobTombstones = Record<string, number>;
+
+function pruneServerJobTombstones(tombstones: ServerJobTombstones): ServerJobTombstones {
+	const cutoff = now() - SERVER_JOB_TOMBSTONE_RETENTION_MS;
+	return Object.fromEntries(Object.entries(tombstones).filter(([, deletedAt]) => deletedAt > cutoff));
+}
+
+async function readServerJobTombstones(): Promise<ServerJobTombstones> {
+	try {
+		const saved = await get(deletedServerJobsKey()) as ServerJobTombstones | undefined;
+		if (saved == null || typeof saved !== 'object') return {};
+		return pruneServerJobTombstones(saved);
+	} catch {
+		return {};
+	}
+}
+
+async function addServerJobTombstones(jobIds: string[]): Promise<void> {
+	if (jobIds.length === 0) return;
+	const tombstones = await readServerJobTombstones();
+	for (const jobId of jobIds) tombstones[jobId] = now();
+	try {
+		await set(deletedServerJobsKey(), pruneServerJobTombstones(tombstones));
+	} catch {
+		// IndexedDB may be unavailable in restricted browsing contexts.
+	}
+}
+
+async function readPersistedHistory(): Promise<LlmTaskHistoryEntry[] | null> {
+	try {
+		const saved = await get(historyKey()) as LlmTaskHistoryEntry[] | undefined;
+		return Array.isArray(saved) ? saved : [];
+	} catch {
+		return null;
+	}
+}
+
 async function persistHistory(entries: LlmTaskHistoryEntry[]): Promise<void> {
 	llmHistory.value = entries.slice(0, HISTORY_LIMIT);
 	try {
-		await set(HISTORY_KEY, llmHistory.value);
+		await set(historyKey(), llmHistory.value);
 	} catch {
 		// IndexedDB may be unavailable in restricted browsing contexts. Keep the in-memory history.
 	}
@@ -123,9 +171,9 @@ async function persistHistory(entries: LlmTaskHistoryEntry[]): Promise<void> {
 
 export async function loadLlmTaskHistory(): Promise<void> {
 	try {
-		const saved = await get(HISTORY_KEY) as LlmTaskHistoryEntry[] | undefined;
+		const saved = await readPersistedHistory();
 		let interrupted = false;
-		llmHistory.value = Array.isArray(saved) ? saved.map(entry => {
+		llmHistory.value = (saved ?? []).map(entry => {
 			// direct mode is owned by the tab that started it. A still-running direct entry
 			// after a fresh page load means that owner disappeared, so it must not be retried automatically.
 			if (entry.mode === 'direct' && !isTerminal(entry.status)) {
@@ -135,8 +183,8 @@ export async function loadLlmTaskHistory(): Promise<void> {
 				return { ...entry, status: 'interrupted' as const, updatedAt: now() };
 			}
 			return entry;
-		}) : [];
-		if (interrupted) await set(HISTORY_KEY, llmHistory.value);
+		});
+		if (interrupted) await persistHistory(llmHistory.value);
 	} catch {
 		llmHistory.value = [];
 	} finally {
@@ -147,8 +195,13 @@ export async function loadLlmTaskHistory(): Promise<void> {
 export async function archiveLlmTask(entry: LlmTaskHistoryEntry): Promise<void> {
 	await enqueueHistoryWrite(async () => {
 		if (!llmHistoryLoaded.value) await loadLlmTaskHistory();
-		const existingIndex = llmHistory.value.findIndex(x => x.id === entry.id || (entry.serverJobId != null && x.serverJobId === entry.serverJobId));
-		const next = llmHistory.value.slice();
+		if (entry.serverJobId != null) {
+			const tombstones = await readServerJobTombstones();
+			if (tombstones[entry.serverJobId] != null) return;
+		}
+		const entries = (await readPersistedHistory()) ?? llmHistory.value;
+		const existingIndex = entries.findIndex(x => x.id === entry.id || (entry.serverJobId != null && x.serverJobId === entry.serverJobId));
+		const next = entries.slice();
 		if (existingIndex >= 0) {
 			const existing = next[existingIndex];
 			if (isTerminal(existing.status) && !isTerminal(entry.status)) return;
@@ -163,14 +216,7 @@ export async function archiveLlmTask(entry: LlmTaskHistoryEntry): Promise<void> 
 
 export async function markStaleDirectLlmTasksInterrupted(): Promise<void> {
 	await enqueueHistoryWrite(async () => {
-		let entries = llmHistory.value;
-		try {
-			const saved = await get(HISTORY_KEY) as LlmTaskHistoryEntry[] | undefined;
-			if (Array.isArray(saved)) entries = saved;
-		} catch {
-			// Fall back to the in-memory history when IndexedDB is unavailable.
-		}
-
+		const entries = (await readPersistedHistory()) ?? llmHistory.value;
 		let changed = false;
 		const next = entries.map(entry => {
 			if (entry.mode !== 'direct' || isTerminal(entry.status)) return entry;
@@ -184,11 +230,22 @@ export async function markStaleDirectLlmTasksInterrupted(): Promise<void> {
 }
 
 export async function deleteLlmTaskHistoryEntry(id: string): Promise<void> {
-	await enqueueHistoryWrite(() => persistHistory(llmHistory.value.filter(x => x.id !== id)));
+	await enqueueHistoryWrite(async () => {
+		const entries = (await readPersistedHistory()) ?? llmHistory.value;
+		const target = entries.find(x => x.id === id);
+		if (target?.serverJobId != null && isTerminal(target.status)) {
+			await addServerJobTombstones([target.serverJobId]);
+		}
+		await persistHistory(entries.filter(x => x.id !== id));
+	});
 }
 
 export async function clearLlmTaskHistory(): Promise<void> {
-	await enqueueHistoryWrite(() => persistHistory([]));
+	await enqueueHistoryWrite(async () => {
+		const entries = (await readPersistedHistory()) ?? llmHistory.value;
+		await addServerJobTombstones(entries.flatMap(x => x.serverJobId != null && isTerminal(x.status) ? [x.serverJobId] : []));
+		await persistHistory([]);
+	});
 }
 
 let streamHooked = false;
@@ -233,7 +290,9 @@ function hookLlmJobStream(): void {
 export async function syncServerLlmJobs(): Promise<void> {
 	try {
 		const response = await misskeyApi('notes/llm-jobs/list', { limit: 30 }) as { jobs: ServerLlmJob[] };
+		const tombstones = await readServerJobTombstones();
 		for (const job of response.jobs) {
+			if (tombstones[job.id] != null) continue;
 			const entry = toHistoryEntry(job);
 			upsertActive(entry);
 			if (isTerminal(entry.status) || llmHistory.value.some(x => x.serverJobId === job.id)) {

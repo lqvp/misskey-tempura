@@ -6,7 +6,9 @@
 import { get, set } from 'idb-keyval';
 import { api } from '@/scripts/operations.js';
 
-const HISTORY_KEY = 'tempura-llm-task-history';
+const HISTORY_KEY_PREFIX = 'tempura-llm-task-history';
+const DELETED_SERVER_JOBS_KEY_PREFIX = 'tempura-llm-task-history-deleted-server-jobs';
+const SERVER_JOB_TOMBSTONE_RETENTION_MS = 25 * 60 * 60 * 1000;
 const HISTORY_LIMIT = 100;
 let historyWriteChain: Promise<void> = Promise.resolve();
 
@@ -45,7 +47,29 @@ type LlmTaskHistoryEntry = {
 	upstreamOutcome?: string;
 };
 
+type ServerJobTombstones = Record<string, number>;
+
+function historyKey(userId: string): string {
+	return `${HISTORY_KEY_PREFIX}:${userId}`;
+}
+
+function deletedServerJobsKey(userId: string): string {
+	return `${DELETED_SERVER_JOBS_KEY_PREFIX}:${userId}`;
+}
+
+async function readServerJobTombstones(userId: string): Promise<ServerJobTombstones> {
+	try {
+		const saved = await get(deletedServerJobsKey(userId)) as ServerJobTombstones | undefined;
+		if (saved == null || typeof saved !== 'object') return {};
+		const cutoff = Date.now() - SERVER_JOB_TOMBSTONE_RETENTION_MS;
+		return Object.fromEntries(Object.entries(saved).filter(([, deletedAt]) => deletedAt > cutoff));
+	} catch {
+		return {};
+	}
+}
+
 export async function archiveServerLlmJob(userId: string, jobId: string): Promise<void> {
+	if ((await readServerJobTombstones(userId))[jobId] != null) return;
 	const response = await api('notes/llm-jobs/show', userId, { jobId }) as { job: ServerLlmJob } | undefined;
 	if (response?.job == null) return;
 
@@ -66,9 +90,10 @@ export async function archiveServerLlmJob(userId: string, jobId: string): Promis
 	};
 
 	const write = historyWriteChain.then(() => withHistoryLock(async () => {
+		if ((await readServerJobTombstones(userId))[jobId] != null) return;
 		let history: LlmTaskHistoryEntry[] = [];
 		try {
-			const saved = await get(HISTORY_KEY) as LlmTaskHistoryEntry[] | undefined;
+			const saved = await get(historyKey(userId)) as LlmTaskHistoryEntry[] | undefined;
 			history = Array.isArray(saved) ? saved : [];
 		} catch {
 			history = [];
@@ -80,7 +105,7 @@ export async function archiveServerLlmJob(userId: string, jobId: string): Promis
 		} else {
 			history.unshift(entry);
 		}
-		await set(HISTORY_KEY, history.slice(0, HISTORY_LIMIT));
+		await set(historyKey(userId), history.slice(0, HISTORY_LIMIT));
 	}));
 	historyWriteChain = write.catch(() => {});
 	await write;
