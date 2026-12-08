@@ -144,7 +144,6 @@ export async function signout(showWaiting = true) {
  * 通常のログアウトとは分離された破壊的操作。
  */
 export async function resetDevice(showWaiting = true) {
-	stopTlDigestActivity();
 	const doneWaiting = showWaiting ? waiting() : null;
 
 	if ($i && store.s.enablePreferencesAutoCloudBackup) {
@@ -204,6 +203,7 @@ export async function resetDevice(showWaiting = true) {
 		console.warn('Failed to delete the emptied keyval-store database', err);
 	}
 
+	stopTlDigestActivity();
 	localStorage.clear();
 
 	//#region Remove service worker registration
