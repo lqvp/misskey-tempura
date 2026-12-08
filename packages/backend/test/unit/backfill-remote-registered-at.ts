@@ -47,6 +47,9 @@ function createService(users: MiRemoteUser[], remoteResponse: unknown) {
 	const apResolverService = {
 		createResolver: vi.fn().mockResolvedValue(resolver),
 	};
+	const utilityService = {
+		isFederationAllowedHost: vi.fn().mockReturnValue(true),
+	};
 
 	const service = new BackfillRemoteRegisteredAtProcessorService(
 		usersRepository as any,
@@ -54,9 +57,10 @@ function createService(users: MiRemoteUser[], remoteResponse: unknown) {
 		queueService as any,
 		queueLoggerService as any,
 		apResolverService as any,
+		utilityService as any,
 	);
 
-	return { service, usersRepository, httpRequestService, resolver, apResolverService, logger };
+	return { service, usersRepository, httpRequestService, resolver, apResolverService, utilityService, logger };
 }
 
 function remoteUser(id: string, username: string, remoteUserId: string, host = 'remote.test'): MiRemoteUser {
@@ -149,6 +153,18 @@ describe('BackfillRemoteRegisteredAtProcessorService', () => {
 
 		assert.strictEqual(httpRequestService.send.mock.calls.length, 0);
 		assert.strictEqual(usersRepository.update.mock.calls[0][1].registeredAt.toISOString(), '2021-05-06T07:08:09.000Z');
+	});
+
+	test('連合が拒否されたホストへは照会しない', async () => {
+		const user = remoteUser('local1', 'Alice', 'remote1');
+		const { service, usersRepository, httpRequestService, apResolverService, utilityService } = createService([user], []);
+		utilityService.isFederationAllowedHost.mockReturnValue(false);
+
+		await service.process();
+
+		assert.strictEqual(httpRequestService.send.mock.calls.length, 0);
+		assert.strictEqual(apResolverService.createResolver.mock.calls.length, 0);
+		assert.strictEqual(usersRepository.update.mock.calls.length, 0);
 	});
 
 	test('複数ホストの更新件数を合計する', async () => {

@@ -14,6 +14,7 @@ import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { QueueService } from '@/core/QueueService.js';
+import { UtilityService } from '@/core/UtilityService.js';
 import { ApResolverService, type Resolver } from '@/core/activitypub/ApResolverService.js';
 import { extractMisskeyUserIdFromUri, isObjectRecord, parsePastDate } from '@/core/activitypub/models/ApPersonService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
@@ -36,6 +37,7 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 		private queueService: QueueService,
 		private queueLoggerService: QueueLoggerService,
 		private apResolverService: ApResolverService,
+		private utilityService: UtilityService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('backfill-remote-registered-at');
 	}
@@ -92,7 +94,9 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 		}
 
 		const limit = promiseLimit<number>(HOST_CONCURRENCY);
-		const results = await Promise.all([...usersByHost.entries()].map(([host, hostUsers]) => limit(() => {
+		const hostEntries = [...usersByHost.entries()]
+			.filter(([host]) => this.utilityService.isFederationAllowedHost(host));
+		const results = await Promise.all(hostEntries.map(([host, hostUsers]) => limit(() => {
 			return this.backfillHost(host, hostUsers);
 		})));
 		return results.reduce((total, count) => total + count, 0);
