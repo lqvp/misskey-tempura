@@ -32,12 +32,13 @@ function createService(users: MiRemoteUser[], remoteResponse: unknown) {
 		}),
 	};
 	const queueService = {};
+	const logger = {
+		succ: vi.fn(),
+		warn: vi.fn(),
+	};
 	const queueLoggerService = {
 		logger: {
-			createSubLogger: () => ({
-				succ: vi.fn(),
-				warn: vi.fn(),
-			}),
+			createSubLogger: () => logger,
 		},
 	};
 	const resolver = {
@@ -55,15 +56,15 @@ function createService(users: MiRemoteUser[], remoteResponse: unknown) {
 		apResolverService as any,
 	);
 
-	return { service, usersRepository, httpRequestService, resolver, apResolverService };
+	return { service, usersRepository, httpRequestService, resolver, apResolverService, logger };
 }
 
-function remoteUser(id: string, username: string, remoteUserId: string): MiRemoteUser {
+function remoteUser(id: string, username: string, remoteUserId: string, host = 'remote.test'): MiRemoteUser {
 	return {
 		id,
 		username,
-		host: 'remote.test',
-		uri: `https://remote.test/users/${remoteUserId}`,
+		host,
+		uri: `https://${host}/users/${remoteUserId}`,
 	} as MiRemoteUser;
 }
 
@@ -137,5 +138,25 @@ describe('BackfillRemoteRegisteredAtProcessorService', () => {
 
 		assert.strictEqual(httpRequestService.send.mock.calls.length, 0);
 		assert.strictEqual(usersRepository.update.mock.calls[0][1].registeredAt.toISOString(), '2021-05-06T07:08:09.000Z');
+	});
+
+	test('複数ホストの更新件数を合計する', async () => {
+		const users = [
+			remoteUser('local1', 'Alice', 'remote1', 'a.test'),
+			remoteUser('local2', 'Bob', 'remote2', 'b.test'),
+		];
+		const { service, httpRequestService, logger } = createService(users, []);
+		httpRequestService.send.mockImplementation(async (_url, args) => ({
+			ok: true,
+			json: async () => JSON.parse((args as any).body).userIds.map((id: string) => ({
+				id,
+				username: id === 'remote1' ? 'Alice' : 'Bob',
+				createdAt: '2023-01-02T03:04:05.000Z',
+			})),
+		}));
+
+		await service.process();
+
+		assert.match(logger.succ.mock.calls[0][0], /updated=2/);
 	});
 });

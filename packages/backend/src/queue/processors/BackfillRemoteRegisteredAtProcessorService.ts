@@ -91,12 +91,11 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 			usersByHost.set(user.host, hostUsers);
 		}
 
-		let updated = 0;
-		const limit = promiseLimit<void>(HOST_CONCURRENCY);
-		await Promise.all([...usersByHost.entries()].map(([host, hostUsers]) => limit(async () => {
-			updated += await this.backfillHost(host, hostUsers);
+		const limit = promiseLimit<number>(HOST_CONCURRENCY);
+		const results = await Promise.all([...usersByHost.entries()].map(([host, hostUsers]) => limit(() => {
+			return this.backfillHost(host, hostUsers);
 		})));
-		return updated;
+		return results.reduce((total, count) => total + count, 0);
 	}
 
 	private async backfillHost(host: string, users: MiRemoteUser[]): Promise<number> {
