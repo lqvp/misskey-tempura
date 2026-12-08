@@ -45,4 +45,10 @@ export async function del(key: string) {
 
 export async function clear() {
 	if (idbAvailable) return iclear();
+	for (let index = window.localStorage.length - 1; index >= 0; index--) {
+		const key = window.localStorage.key(index);
+		if (key?.startsWith(PREFIX)) {
+			window.localStorage.removeItem(key);
+		}
+	}
 }

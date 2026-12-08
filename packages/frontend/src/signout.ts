@@ -9,7 +9,7 @@ import { cloudBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
 import { alert, waiting } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
-import { del } from '@/utility/idb-proxy.js';
+import { clear as clearIdbProxy, del } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
 import { cancelClientStorageClose, closeClientStorageDb, requestClientStorageClose } from '@/client-storage/db.js';
@@ -183,11 +183,12 @@ export async function resetDevice(showWaiting = true) {
 	}
 
 	try {
+		// idb-keyvalは開いているIndexedDB接続を外部からcloseできないため、
+		// deleteDatabaseがblockedになってもデータが残らないよう先に空にする。
+		await clearIdbProxy();
 		await Promise.all([
 			'MisskeyClient',
 			CLIENT_STORAGE_DB_NAME,
-			// idb-keyval のデフォルトDB。Pizzax/local stateを含む。
-			'keyval-store',
 		].map(name => deleteDatabase(name)));
 	} catch (err) {
 		console.error('Failed to delete client storage during device reset', err);
@@ -198,6 +199,14 @@ export async function resetDevice(showWaiting = true) {
 			title: i18n.ts.somethingHappened,
 		});
 		return;
+	}
+
+	try {
+		// ここまででkeyval-storeの中身は削除済み。自分のタブが接続を保持していて
+		// DB自体の削除がblockedになる場合があるため、DB削除はbest-effortに留める。
+		await deleteDatabase('keyval-store');
+	} catch (err) {
+		console.warn('Failed to delete the emptied keyval-store database', err);
 	}
 
 	localStorage.clear();
