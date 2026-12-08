@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div v-if="task.result != null" class="_gaps_s">
 				<div :class="$style.resultLabel">{{ i18n.ts._llm.result }}</div>
-				<div :class="$style.resultText" class="_selectable">{{ resultText(task.result) }}</div>
+				<Mfm :text="resultText(task.result)" :isNote="false" :class="$style.resultText" class="_selectable"/>
 			</div>
 		</div>
 	</MkFolder>
@@ -199,6 +199,7 @@ async function remove(id: string): Promise<void> {
 }
 
 .resultText {
+	display: block;
 	padding: 12px;
 	border-radius: calc(var(--MI-radius) / 2);
 	background: var(--MI_THEME-bg);
