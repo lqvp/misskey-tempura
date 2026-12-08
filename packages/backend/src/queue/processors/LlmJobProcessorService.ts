@@ -62,6 +62,17 @@ export class LlmJobProcessorService {
 		const beforeSend = await this.llmJobsRepository.findOneBy({ id: running.id });
 		if (beforeSend?.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
 
+		let cancelCheckInFlight = false;
+		const cancelPolling = setInterval(() => {
+			if (cancelCheckInFlight || controller.signal.aborted) return;
+			cancelCheckInFlight = true;
+			void this.llmJobsRepository.findOneBy({ id: running.id }).then(latest => {
+				if (latest?.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
+			}).catch(() => {}).finally(() => {
+				cancelCheckInFlight = false;
+			});
+		}, 1000);
+
 		try {
 			const generated = await this.serverLlmGenerationService.generate({
 				userId: running.userId,
@@ -72,11 +83,20 @@ export class LlmJobProcessorService {
 				expectedDestinationId: running.expectedDestinationId,
 				signal: controller.signal,
 			});
-			await this.llmJobService.markTerminal(running, 'succeeded', {
-				result: generated.response,
-				model: generated.model,
-				upstreamOutcome: 'succeeded',
-			});
+			const latest = await this.llmJobsRepository.findOneBy({ id: running.id }) ?? running;
+			if (latest.cancelRequested || controller.signal.aborted) {
+				await this.llmJobService.markTerminal(latest, 'canceled', {
+					errorCode: 'CANCELED',
+					errorMessage: 'Canceled by user.',
+					upstreamOutcome: 'succeeded',
+				});
+			} else {
+				await this.llmJobService.markTerminal(latest, 'succeeded', {
+					result: generated.response,
+					model: generated.model,
+					upstreamOutcome: 'succeeded',
+				});
+			}
 		} catch (error) {
 			const latest = await this.llmJobsRepository.findOneBy({ id: running.id }) ?? running;
 			const generationError = error instanceof ServerLlmGenerationError ? error : null;
@@ -86,6 +106,9 @@ export class LlmJobProcessorService {
 				errorMessage: canceled ? 'Canceled by user.' : generationError?.message ?? (error instanceof Error ? error.message : 'Unknown error occurred'),
 				upstreamOutcome: generationError?.upstreamOutcome ?? 'sentOrUnknown',
 			});
+		} finally {
+			clearInterval(cancelPolling);
+			this.llmJobCancellationService.unregister(running.id);
 		}
 	}
 }
