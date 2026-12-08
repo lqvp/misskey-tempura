@@ -11,6 +11,8 @@ import {
 } from '@/client-storage/preferences.js';
 import { mergeProfileDocuments } from '@/preferences/profile-sync.js';
 import { portableDocumentsForOwner, portableProfileForOwner } from '@/preferences/portable.js';
+import { rebaseRestoredDocuments } from '@/preferences/utility.js';
+import { compareLogicalClocks } from '@/utility/logical-clock.js';
 
 describe('preference workspace documents', () => {
 	test('splits base and owner-scoped values into profile, overlay, and sync manifest documents', () => {
@@ -298,6 +300,50 @@ describe('preference workspace documents', () => {
 		});
 		assert.lengthOf(portableProfile.preferences.widgets, 1);
 		assert.equal(portableProfile.preferences.widgets[0][0].account, 'owner');
+	});
+
+
+	test('rebases a restored snapshot after the current logical clock', () => {
+		const makeDocuments = (value: unknown, clock: any) => ({
+			profileDocument: {
+				schemaVersion: 2 as const,
+				id: 'profile-1',
+				name: 'main',
+				version: '1.0.0',
+				modifiedAt: 100,
+				baseValues: {
+					theme: { value, updatedAt: 100, clock },
+				},
+			},
+			overlays: [],
+			manifest: {
+				schemaVersion: 2 as const,
+				profileId: 'profile-1',
+				updatedAt: 100,
+				policies: {},
+			},
+		});
+		const currentClock = {
+			deviceId: 'server-device',
+			counter: 5,
+			wallTime: 100,
+			versions: { 'server-device': 5 },
+		};
+		const backupClock = {
+			deviceId: 'backup-device',
+			counter: 2,
+			wallTime: 50,
+			versions: { 'backup-device': 2 },
+		};
+		const current = makeDocuments('current', currentClock);
+		const imported = makeDocuments('restored', backupClock);
+
+		const rebased = rebaseRestoredDocuments(current, imported, 200);
+		const rebasedEntry = rebased.profileDocument.baseValues.theme;
+
+		assert.equal(rebasedEntry.value, 'restored');
+		assert.isAtLeast(compareLogicalClocks(rebasedEntry.clock, currentClock, 200, 100), 1);
+		assert.equal(rebasedEntry.itemTombstones, undefined);
 	});
 
 	test('does not put key-sync controlled values into the merged profile replica', () => {
