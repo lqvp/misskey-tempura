@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import { id } from './util/id.js';
+import { MiUser } from './User.js';
 
 export const llmJobStatuses = ['queued', 'running', 'succeeded', 'failed', 'canceled', 'expired'] as const;
 export type LlmJobStatus = typeof llmJobStatuses[number];
@@ -20,6 +21,12 @@ export class MiLlmJob {
 	@Index('IDX_LLM_JOB_USER_ID')
 	@Column(id())
 	public userId: string;
+
+	@ManyToOne(() => MiUser, {
+		onDelete: 'CASCADE',
+	})
+	@JoinColumn()
+	public user: MiUser | null;
 
 	@Column('varchar', {
 		length: 64,

@@ -27,7 +27,8 @@ export class LlmJobs1796704290210 {
 			"startedAt" timestamp with time zone,
 			"finishedAt" timestamp with time zone,
 			"expiresAt" timestamp with time zone NOT NULL,
-			CONSTRAINT "PK_llm_job" PRIMARY KEY ("id")
+			CONSTRAINT "PK_llm_job" PRIMARY KEY ("id"),
+			CONSTRAINT "FK_73153b6a8ef957855d25c6906c1" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE NO ACTION
 		)`);
 		await queryRunner.query(`CREATE INDEX "IDX_LLM_JOB_USER_ID" ON "llm_job" ("userId")`);
 		await queryRunner.query(`CREATE INDEX "IDX_LLM_JOB_STATUS" ON "llm_job" ("status")`);
