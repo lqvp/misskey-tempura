@@ -436,6 +436,8 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	}
 
 	private async fetchCloudValues() {
+		if (this.currentAccount == null) return;
+
 		const needs = [] as {
 			key: keyof PREF;
 			scope: Scope;
@@ -455,7 +457,13 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			}
 		}
 
-		const cloudValues = await this.io.cloudGetBulk({ needs });
+		let cloudValues: Partial<Record<keyof PREF, any>>;
+		try {
+			cloudValues = await this.io.cloudGetBulk({ needs });
+		} catch (err) {
+			console.warn('Failed to fetch cloud preference values', err);
+			return;
+		}
 
 		let changed = false;
 		for (const need of needs) {

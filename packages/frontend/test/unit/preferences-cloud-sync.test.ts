@@ -177,6 +177,50 @@ describe('preferences cloud sync', () => {
 		assert.equal(written.length, 1);
 	});
 
+	test('does not fetch cloud preference values while signed out', async () => {
+		let fetched = false;
+		const prefer = createPreferences(async () => {}, {
+			load: () => ({
+				id: 'test',
+				version: 'test',
+				type: 'main',
+				modifiedAt: 0,
+				name: '',
+				preferences: {
+					postFormActions: [[{}, [], { sync: true }]],
+				},
+			}),
+			cloudGetBulk: async () => {
+				fetched = true;
+				return {};
+			},
+		});
+
+		await prefer.cloudReady;
+		assert.equal(fetched, false);
+	});
+
+	test('does not reject cloudReady when cloud preference fetching fails', async () => {
+		const prefer = createPreferences(async () => {}, {
+			account: { id: 'acct-a' },
+			load: () => ({
+				id: 'test',
+				version: 'test',
+				type: 'main',
+				modifiedAt: 0,
+				name: '',
+				preferences: {
+					postFormActions: [[{}, [], { sync: true }]],
+				},
+			}),
+			cloudGetBulk: async () => {
+				throw new Error('network unavailable');
+			},
+		});
+
+		await prefer.cloudReady;
+	});
+
 	test('deletes only requested scoped values and keeps a fallback record', () => {
 		const prefer = createPreferences(async () => {}, {
 			account: { id: 'acct-a' },
