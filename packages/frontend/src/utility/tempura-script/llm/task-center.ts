@@ -105,6 +105,8 @@ function upsertActive(entry: LlmTaskHistoryEntry): void {
 		llmActiveTasks.value = llmActiveTasks.value.filter(x => x.id !== entry.id);
 		return;
 	}
+	const terminalHistoryEntry = llmHistory.value.find(x => x.id === entry.id || (entry.serverJobId != null && x.serverJobId === entry.serverJobId));
+	if (terminalHistoryEntry != null && isTerminal(terminalHistoryEntry.status)) return;
 	const index = llmActiveTasks.value.findIndex(x => x.id === entry.id);
 	if (index >= 0) {
 		const next = llmActiveTasks.value.slice();
@@ -251,10 +253,10 @@ export async function clearLlmTaskHistory(): Promise<void> {
 let streamHooked = false;
 const watchedJobs = new Map<string, (job: ServerLlmJob) => void>();
 
-function updateFromServerJob(job: ServerLlmJob): void {
+function updateFromServerJob(job: ServerLlmJob, archiveTerminal = true): void {
 	const entry = toHistoryEntry(job);
 	upsertActive(entry);
-	if (isTerminal(entry.status)) {
+	if (archiveTerminal && isTerminal(entry.status)) {
 		void archiveLlmTask(entry);
 	}
 	for (const watcher of watchedJobs.values()) watcher(job);
@@ -294,7 +296,7 @@ export async function syncServerLlmJobs(): Promise<void> {
 		for (const job of response.jobs) {
 			if (tombstones[job.id] != null) continue;
 			const entry = toHistoryEntry(job);
-			upsertActive(entry);
+			updateFromServerJob(job, false);
 			if (isTerminal(entry.status) || llmHistory.value.some(x => x.serverJobId === job.id)) {
 				await archiveLlmTask(entry);
 			}
@@ -341,19 +343,46 @@ export async function runServerLlmJob(options: GenerateLLMOptions, args: {
 	expectedDestinationId?: string;
 }): Promise<LLMResponse> {
 	hookLlmJobStream();
-	const created = await misskeyApi('notes/llm-jobs/create', {
+	if (options.signal?.aborted) throw options.signal.reason ?? new DOMException('Aborted', 'AbortError');
+	const createPromise = misskeyApi('notes/llm-jobs/create', {
 		purpose: options.usagePurpose ?? 'other',
 		text: args.text,
 		prompt: args.prompt,
 		fileUris: args.fileUris && args.fileUris.length > 0 ? args.fileUris.slice(0, 4) : undefined,
 		...(args.expectedDestinationId != null ? { expectedDestinationId: args.expectedDestinationId } : {}),
-	}) as { job: ServerLlmJob };
+	}) as Promise<{ job: ServerLlmJob }>;
+
+	let created: { job: ServerLlmJob };
+	if (options.signal == null) {
+		created = await createPromise;
+	} else {
+		const signal = options.signal;
+		let onAbort: (() => void) | undefined;
+		const aborted = new Promise<never>((_resolve, reject) => {
+			onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+			if (signal.aborted) onAbort();
+			else signal.addEventListener('abort', onAbort, { once: true });
+		});
+		try {
+			created = await Promise.race([createPromise, aborted]);
+		} catch (error) {
+			if (signal.aborted) {
+				void createPromise.then(response => {
+					updateFromServerJob(response.job);
+					return cancelServerLlmJob(response.job.id);
+				}).catch(() => {});
+			}
+			throw error;
+		} finally {
+			if (onAbort != null) signal.removeEventListener('abort', onAbort);
+		}
+	}
 
 	let latest = created.job;
 	updateFromServerJob(latest);
 	const startedAt = now();
 	const watcher = (job: ServerLlmJob) => {
-		if (job.id === latest.id) latest = job;
+		if (job.id === latest.id && !(isTerminal(latest.status) && !isTerminal(job.status))) latest = job;
 	};
 	watchedJobs.set(latest.id, watcher);
 
@@ -370,7 +399,7 @@ export async function runServerLlmJob(options: GenerateLLMOptions, args: {
 			}
 			if (isTerminal(latest.status) || options.signal?.aborted) continue;
 			const refreshed = await refreshServerLlmJob(latest.id);
-			if (refreshed != null) latest = refreshed;
+			if (refreshed != null && !(isTerminal(latest.status) && !isTerminal(refreshed.status))) latest = refreshed;
 		}
 		if (latest.status !== 'succeeded' || latest.result == null) throw createJobError(latest);
 		return latest.result;

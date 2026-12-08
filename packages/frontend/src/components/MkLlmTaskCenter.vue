@@ -62,6 +62,7 @@ import { computed } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import { i18n } from '@/i18n.js';
+import * as os from '@/os.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { llmPurposeLabel, llmTaskStatusLabel } from '@/utility/tempura-script/llm/task-labels.js';
 import type { LlmTaskHistoryEntry, LlmTaskStatus } from '@/utility/tempura-script/llm/task-center.js';
@@ -129,7 +130,14 @@ function resultText(result: unknown): string {
 }
 
 async function cancel(jobId: string): Promise<void> {
-	await cancelServerLlmJob(jobId);
+	try {
+		await cancelServerLlmJob(jobId);
+	} catch (error) {
+		await os.alert({
+			type: 'error',
+			text: error instanceof Error ? error.message : i18n.ts.somethingHappened,
+		});
+	}
 }
 
 async function remove(id: string): Promise<void> {

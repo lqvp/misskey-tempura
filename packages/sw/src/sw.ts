@@ -13,6 +13,16 @@ import * as swos from '@/scripts/operations.js';
 import { archiveServerLlmJob } from '@/scripts/archive-llm-job.js';
 import { renderOfflinePage, type OfflinePageConfig, type OfflineReason } from '@/scripts/offline-page.js';
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | undefined> {
+	let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
+	const timeoutPromise = new Promise<undefined>(resolve => {
+		timeout = globalThis.setTimeout(() => resolve(undefined), timeoutMs);
+	});
+	return Promise.race([promise, timeoutPromise]).finally(() => {
+		if (timeout != null) globalThis.clearTimeout(timeout);
+	});
+}
+
 async function getOfflinePageConfig(): Promise<OfflinePageConfig | undefined> {
 	let raw: string | null | undefined;
 	try {
@@ -139,9 +149,10 @@ globalThis.addEventListener('push', ev => {
 				// 1日以上経過している場合は無視
 				if (Date.now() - data.dateTime > 1000 * 60 * 60 * 24) break;
 				if (data.body.type === 'llmJobCompleted' && 'jobId' in data.body) {
-					await archiveServerLlmJob(data.userId, data.body.jobId).catch(error => {
+					const archive = withTimeout(archiveServerLlmJob(data.userId, data.body.jobId), FETCH_TIMEOUT_MS).catch(error => {
 						console.warn('failed to archive LLM job result', error);
 					});
+					return await Promise.all([archive, createNotification(data)]).then(() => undefined);
 				}
 				return createNotification(data);
 			}

@@ -22,13 +22,8 @@ const closeNotificationsByTags = async (tags: string[]): Promise<void> => {
 const iconUrl = (name: BadgeNames): string => `/static-assets/tabler-badges/${name}.png`;
 
 function llmPurposeLabel(purpose: string, i18n: Awaited<ReturnType<typeof swLang.fetchLocale>>): string {
-	switch (purpose) {
-		case 'note-summary': return i18n.ts._llm.summarizeNote;
-		case 'profile-summary': return i18n.ts._llm.summarizeProfile;
-		case 'post-review': return i18n.ts._llm.postReview;
-		case 'notification-digest': return i18n.ts._llm.notificationDigest;
-		default: return purpose;
-	}
+	const labels = i18n.ts._llmUsage.purposes as Record<string, string>;
+	return labels[purpose] ?? purpose;
 }
 
 function llmTaskStatusLabel(status: string, i18n: Awaited<ReturnType<typeof swLang.fetchLocale>>): string {

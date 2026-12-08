@@ -58,16 +58,19 @@ export class LlmJobProcessorService {
 		const prompt = unexpired.prompt;
 		const running = await this.llmJobService.markRunning(unexpired);
 		if (running.status !== 'running') return;
-		const controller = this.llmJobCancellationService.register(running.id);
 		const beforeSend = await this.llmJobsRepository.findOneBy({ id: running.id });
-		if (beforeSend?.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
+		if (beforeSend == null || beforeSend.status !== 'running') return;
+		const controller = this.llmJobCancellationService.register(running.id);
+		if (beforeSend.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
 
 		let cancelCheckInFlight = false;
 		const cancelPolling = setInterval(() => {
 			if (cancelCheckInFlight || controller.signal.aborted) return;
 			cancelCheckInFlight = true;
 			void this.llmJobsRepository.findOneBy({ id: running.id }).then(latest => {
-				if (latest?.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
+				if (latest == null || latest.status !== 'running' || latest.cancelRequested) {
+					controller.abort(new DOMException('Canceled', 'AbortError'));
+				}
 			}).catch(() => {}).finally(() => {
 				cancelCheckInFlight = false;
 			});

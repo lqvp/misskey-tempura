@@ -19,7 +19,7 @@ export const meta = {
 
 	limit: {
 		duration: ms('1hour'),
-		max: 120,
+		max: 360,
 		minInterval: ms('1sec'),
 	},
 

@@ -150,8 +150,9 @@ export class LlmJobService {
 			throw err;
 		}
 
-		this.publishJobUpdated(job);
-		return job;
+		const latest = await this.llmJobsRepository.findOneBy({ id: job.id }) ?? job;
+		this.publishJobUpdated(latest);
+		return latest;
 	}
 
 	@bindThis
@@ -291,6 +292,26 @@ export class LlmJobService {
 			status: In(['succeeded', 'failed', 'canceled', 'expired']),
 			expiresAt: LessThan(new Date()),
 		});
+	}
+
+	@bindThis
+	public async deleteUserJobs(userId: MiUser['id']): Promise<void> {
+		const activeJobs = await this.llmJobsRepository.find({
+			where: {
+				userId,
+				status: In(['queued', 'running']),
+			},
+			select: { id: true },
+		});
+		if (activeJobs.length > 0) {
+			await this.llmJobsRepository.createQueryBuilder()
+				.update(MiLlmJob)
+				.set({ cancelRequested: true, updatedAt: new Date() })
+				.where('id IN (:...ids)', { ids: activeJobs.map(job => job.id) })
+				.execute();
+			for (const job of activeJobs) this.llmJobCancellationService.cancel(job.id);
+		}
+		await this.llmJobsRepository.delete({ userId });
 	}
 
 	private publishJobUpdated(job: MiLlmJob): void {

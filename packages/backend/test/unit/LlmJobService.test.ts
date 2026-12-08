@@ -35,6 +35,16 @@ class FakeUpdateBuilder {
 	}
 
 	public execute(): { affected: number } {
+		if (this.condition.includes('id IN')) {
+			let affected = 0;
+			for (const id of this.params.ids ?? []) {
+				const row = this.rows.get(id);
+				if (row == null) continue;
+				Object.assign(row, this.values);
+				affected++;
+			}
+			return { affected };
+		}
 		const row = this.rows.get(this.params.id);
 		if (row == null) return { affected: 0 };
 		let matches = true;
@@ -65,11 +75,20 @@ function makeService() {
 			const row = rows.get(where.id as string);
 			return row != null && (where.userId == null || row.userId === where.userId) ? { ...row } : null;
 		},
+		find: async (options: { where: { userId: string } }) => {
+			return [...rows.values()].filter(row => row.userId === options.where.userId).map(row => ({ ...row }));
+		},
 		createQueryBuilder: () => ({
 			update: () => new FakeUpdateBuilder(rows),
 		}),
-		delete: vi.fn(),
+		delete: vi.fn(async (criteria: { userId?: string }) => {
+			if (criteria.userId == null) return;
+			for (const row of [...rows.values()]) {
+				if (row.userId === criteria.userId) rows.delete(row.id);
+			}
+		}),
 	};
+	const cancellationService = new LlmJobCancellationService();
 	const service = new LlmJobService(
 		META,
 		repository as never,
@@ -91,9 +110,9 @@ function makeService() {
 				notifications.push({ userId, type, body });
 			},
 		} as never,
-		new LlmJobCancellationService(),
+		cancellationService,
 	);
-	return { service, rows, queueAdds, streamEvents, notifications };
+	return { service, rows, queueAdds, streamEvents, notifications, cancellationService };
 }
 
 describe('LlmJobService', () => {
@@ -154,6 +173,31 @@ describe('LlmJobService', () => {
 		const packed = service.pack(terminal, { includeResult: false });
 		expect(JSON.stringify(packed)).not.toContain('generated secret');
 		expect(packed.result).toBeUndefined();
+	});
+
+	test('deleting user jobs cancels active work and removes terminal rows', async () => {
+		const { service, rows, cancellationService } = makeService();
+		const terminalJob = await service.create(USER, {
+			text: 'terminal text',
+			prompt: 'summarize',
+			purpose: 'note-summary',
+		});
+		await service.markTerminal(terminalJob, 'succeeded', {
+			result: { choices: [{ message: { content: 'terminal result' } }] },
+			upstreamOutcome: 'succeeded',
+		});
+		const active = await service.create(USER, {
+			text: 'active text',
+			prompt: 'summarize',
+			purpose: 'note-summary',
+		});
+		const controller = cancellationService.register(active.id);
+
+		expect(rows.size).toBe(2);
+		await service.deleteUserJobs(USER.id);
+
+		expect(controller.signal.aborted).toBe(true);
+		expect(rows.size).toBe(0);
 	});
 
 	test('a canceled queued job cannot transition back to running', async () => {

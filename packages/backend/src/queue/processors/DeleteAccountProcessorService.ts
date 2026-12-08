@@ -19,6 +19,7 @@ import { SearchService } from '@/core/SearchService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 import { PageService } from '@/core/PageService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
+import { LlmJobService } from '@/core/LlmJobService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 import type { DbUserDeleteJobData } from '../types.js';
@@ -71,6 +72,7 @@ export class DeleteAccountProcessorService {
 		private systemAccountService: SystemAccountService,
 		private userFollowingService: UserFollowingService,
 		private globalEventService: GlobalEventService,
+		private llmJobService: LlmJobService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('delete-account');
 	}
@@ -83,6 +85,9 @@ export class DeleteAccountProcessorService {
 		if (user == null) {
 			return;
 		}
+
+		await this.llmJobService.deleteUserJobs(user.id);
+		this.logger.succ('All of LLM jobs deleted');
 
 		{ // Unfollow all
 			let cursor: MiFollowing['id'] | null = null;
