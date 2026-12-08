@@ -48,25 +48,34 @@ describe('preferences normalization', () => {
 		assert.equal(matched[2].sync ?? false, false);
 	});
 
-	test('scrubs scoped local-only values from the legacy mirror before workspace hydration', async () => {
+	test('scrubs scoped credentials without removing inherited endpoint settings', async () => {
 		miLocalStorage.setItem('preferences', JSON.stringify({
 			preferences: {
 				openaiToken: [
 					[{}, 'base-secret', {}],
 					[{ server: 'example.local', account: 'user-1' }, 'user-secret', {}],
+					[{ server: 'example.local', account: 'user-1', device: 'device-1' }, 'device-secret', {}],
 					[{ server: 'example.local', account: 'user-2' }, 'other-secret', {}],
+				],
+				openaiBaseUrl: [
+					[{}, 'https://llm.example/v1', {}],
+					[{ server: 'example.local', account: 'user-1' }, 'https://account-llm.example/v1', {}],
 				],
 			},
 		}));
 
-		await scrubPreferenceValues(['openaiToken'], {
+		await scrubPreferenceValues(['openaiToken', 'openaiBaseUrl'], {
 			account: { server: 'example.local', id: 'user-1' },
 			fallbackSlot: {},
+			fallbackKeys: ['openaiToken'],
 		});
 
 		const profile = miLocalStorage.getItemAsJson('preferences');
 		assert.deepEqual(profile.preferences.openaiToken, [
 			[{ server: 'example.local', account: 'user-2' }, 'other-secret', {}],
+		]);
+		assert.deepEqual(profile.preferences.openaiBaseUrl, [
+			[{}, 'https://llm.example/v1', {}],
 		]);
 	});
 });

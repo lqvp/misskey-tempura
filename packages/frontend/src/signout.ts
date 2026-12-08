@@ -5,7 +5,7 @@
 
 import { apiUrl, host } from '@@/js/config.js';
 import { CLIENT_STORAGE_DB_NAME } from '@@/js/client-storage.js';
-import { cloudBackup } from '@/preferences/utility.js';
+import { cloudBackup, scrubAccountLlmCredentialPreferences } from '@/preferences/utility.js';
 import { store } from '@/store.js';
 import { alert, waiting } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
@@ -13,10 +13,8 @@ import { clear as clearIdbProxy, del } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
 import { cancelClientStorageClose, closeClientStorageDb, requestClientStorageClose } from '@/client-storage/db.js';
-import { scrubPreferenceValues } from '@/client-storage/preferences.js';
 import { getAccounts, removeAccount } from '@/accounts.js';
 import { miLocalStorage } from '@/local-storage.js';
-import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 
 async function getPushSubscription(): Promise<PushSubscription | null> {
@@ -102,13 +100,8 @@ export async function signout(showWaiting = true) {
 	const userId = $i.id;
 	const push = await unregisterCurrentAccountPush();
 
-	const openaiTokenFallbackSlot = JSON.parse(JSON.stringify(prefer.getMatchedRecordOf('openaiToken')[0]));
 	try {
-		await scrubPreferenceValues(['openaiToken'], {
-			account: { server: host, id: userId },
-			fallbackSlot: openaiTokenFallbackSlot,
-		});
-		prefer.reloadProfile();
+		await scrubAccountLlmCredentialPreferences(host, userId, { includeInheritedToken: true });
 	} catch (err) {
 		console.error('Failed to scrub preference values during signout', err);
 		doneWaiting?.();

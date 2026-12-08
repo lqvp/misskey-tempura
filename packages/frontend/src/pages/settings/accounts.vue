@@ -32,7 +32,7 @@ import { signout } from '@/signout.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
-import { prefer } from '@/preferences.js';
+import { scrubAccountLlmCredentialPreferences } from '@/preferences/utility.js';
 
 const accounts = ref(await getAccounts());
 
@@ -61,6 +61,7 @@ function showMenu(host: string, id: string, ev: PointerEvent) {
 		icon: 'ti ti-trash',
 		action: async () => {
 			try {
+				await scrubAccountLlmCredentialPreferences(host, id);
 				await removeAccount(host, id);
 			} catch (err) {
 				console.error('Failed to remove account', err);

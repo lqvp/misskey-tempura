@@ -76,6 +76,7 @@ type PreferenceValueScrubOptions = {
 		id: string;
 	};
 	fallbackSlot?: ClientStoragePreferenceSlot;
+	fallbackKeys?: readonly string[];
 };
 
 function sameSlot(a: ClientStoragePreferenceSlot | undefined, b: ClientStoragePreferenceSlot | undefined): boolean {
@@ -84,13 +85,13 @@ function sameSlot(a: ClientStoragePreferenceSlot | undefined, b: ClientStoragePr
 	return left.server === right.server && left.account === right.account && left.device === right.device;
 }
 
-function shouldScrubSlot(slot: ClientStoragePreferenceSlot | undefined, options: PreferenceValueScrubOptions | undefined): boolean {
+function shouldScrubSlot(slot: ClientStoragePreferenceSlot | undefined, options: PreferenceValueScrubOptions | undefined, key: string): boolean {
 	if (options == null) return true;
-	if (options.account != null && sameSlot(slot, {
-		server: options.account.server,
-		account: options.account.id,
-		device: null,
-	})) return true;
+	if (options.account != null) {
+		const normalized = normalizeSlot(slot);
+		if (normalized.server === options.account.server && normalized.account === options.account.id) return true;
+	}
+	if (options.fallbackKeys != null && !options.fallbackKeys.includes(key)) return false;
 	return options.fallbackSlot != null && sameSlot(slot, options.fallbackSlot);
 }
 
@@ -405,7 +406,7 @@ function scrubLegacyPreferenceMirror(keys: string[], options?: PreferenceValueSc
 	for (const key of keys) {
 		const records = preferences[key];
 		if (!Array.isArray(records)) continue;
-		const remaining = records.filter(record => !Array.isArray(record) || !shouldScrubSlot(record[0] as ClientStoragePreferenceSlot | undefined, options));
+		const remaining = records.filter(record => !Array.isArray(record) || !shouldScrubSlot(record[0] as ClientStoragePreferenceSlot | undefined, options, key));
 		if (remaining.length === records.length) continue;
 		changed = true;
 		if (remaining.length === 0) {
@@ -438,11 +439,10 @@ export async function scrubPreferenceValues(keys: string[], options?: Preference
 		]);
 		const updatedAt = Date.now();
 
-		const scrubBase = shouldScrubSlot({}, options);
+		const scrubBaseKeys = new Set(keys.filter(key => shouldScrubSlot({}, options, key)));
 		for (const profile of profiles) {
 			let changed = false;
-			if (!scrubBase) continue;
-			for (const key of keys) {
+			for (const key of scrubBaseKeys) {
 				if (!(key in profile.baseValues)) continue;
 				delete profile.baseValues[key];
 				changed = true;
@@ -454,8 +454,8 @@ export async function scrubPreferenceValues(keys: string[], options?: Preference
 
 		for (const overlay of overlays) {
 			let changed = false;
-			if (!shouldScrubSlot(overlay.slot, options)) continue;
-			for (const key of keys) {
+			const overlayKeys = keys.filter(key => shouldScrubSlot(overlay.slot, options, key));
+			for (const key of overlayKeys) {
 				if (!(key in overlay.values)) continue;
 				delete overlay.values[key];
 				changed = true;
@@ -471,7 +471,7 @@ export async function scrubPreferenceValues(keys: string[], options?: Preference
 			for (const key of keys) {
 				const records = (currentProfile.preferences as Record<string, unknown>)[key];
 				if (!Array.isArray(records)) continue;
-				const remaining = records.filter(record => !Array.isArray(record) || !shouldScrubSlot(record[0] as ClientStoragePreferenceSlot | undefined, options));
+				const remaining = records.filter(record => !Array.isArray(record) || !shouldScrubSlot(record[0] as ClientStoragePreferenceSlot | undefined, options, key));
 				if (remaining.length === 0) {
 					delete (currentProfile.preferences as Record<string, unknown>)[key];
 				} else if (remaining.length !== records.length) {
@@ -481,18 +481,18 @@ export async function scrubPreferenceValues(keys: string[], options?: Preference
 			writeLegacyMirror(currentProfile);
 		}
 		if (currentDocuments != null) {
-			if (scrubBase) {
-				for (const key of keys) {
+			if (scrubBaseKeys.size > 0) {
+				for (const key of scrubBaseKeys) {
 					delete currentDocuments.profileDocument.baseValues[key];
 				}
 				currentDocuments.profileDocument.modifiedAt = updatedAt;
 			}
 			for (const overlay of currentDocuments.overlays) {
-				if (!shouldScrubSlot(overlay.slot, options)) continue;
-				for (const key of keys) {
+				const overlayKeys = keys.filter(key => shouldScrubSlot(overlay.slot, options, key));
+				for (const key of overlayKeys) {
 					delete overlay.values[key];
 				}
-				overlay.updatedAt = updatedAt;
+				if (overlayKeys.length > 0) overlay.updatedAt = updatedAt;
 			}
 		}
 	});

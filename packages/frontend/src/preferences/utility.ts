@@ -22,6 +22,7 @@ import {
 	getPreferenceDocumentsSnapshot,
 	isPreferenceWorkspaceHydrated,
 	replacePreferenceWorkspace,
+	scrubPreferenceValues,
 	splitLegacyPreferenceProfile,
 } from '@/client-storage/preferences.js';
 import type { PreferenceDocuments } from '@/client-storage/preferences.js';
@@ -36,6 +37,20 @@ import type { ClientStorageLogicalClock, ClientStoragePreferenceSlot, ClientStor
 
 function canAutoBackup() {
 	return prefer.profile.name != null && prefer.profile.name.trim() !== '';
+}
+
+export async function scrubAccountLlmCredentialPreferences(accountHost: string, accountId: string, opts?: {
+	includeInheritedToken?: boolean;
+}): Promise<void> {
+	const account = { server: accountHost, id: accountId };
+	await scrubPreferenceValues(['openaiToken', 'openaiBaseUrl'], {
+		account,
+		fallbackKeys: ['openaiToken'],
+		...(opts?.includeInheritedToken === true ? {
+			fallbackSlot: JSON.parse(JSON.stringify(prefer.getMatchedRecordOf('openaiToken')[0])),
+		} : {}),
+	});
+	prefer.reloadProfile();
 }
 
 type PreferenceBundle = {
