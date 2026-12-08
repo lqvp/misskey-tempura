@@ -56,7 +56,7 @@ export const llmHistoryLoaded = shallowRef(false);
 let historyWriteChain: Promise<void> = Promise.resolve();
 
 async function withHistoryLock<T>(operation: () => Promise<T>): Promise<T> {
-	if ('locks' in navigator) {
+	if ('locks' in navigator && navigator.locks != null) {
 		return await navigator.locks.request('tempura-llm-task-history-write', operation);
 	}
 	return await operation();
@@ -112,7 +112,11 @@ function upsertActive(entry: LlmTaskHistoryEntry): void {
 
 async function persistHistory(entries: LlmTaskHistoryEntry[]): Promise<void> {
 	llmHistory.value = entries.slice(0, HISTORY_LIMIT);
-	await set(HISTORY_KEY, llmHistory.value);
+	try {
+		await set(HISTORY_KEY, llmHistory.value);
+	} catch {
+		// IndexedDB may be unavailable in restricted browsing contexts. Keep the in-memory history.
+	}
 }
 
 export async function loadLlmTaskHistory(): Promise<void> {
