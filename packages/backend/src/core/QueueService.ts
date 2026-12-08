@@ -57,6 +57,7 @@ export const QUEUE_TYPES = [
 	'userWebhookDeliver',
 	'systemWebhookDeliver',
 	'scheduledNoteDelete',
+	'backfill',
 ] as const;
 
 const REPEATABLE_SYSTEM_JOB_DEF = [{
@@ -906,6 +907,7 @@ export class QueueService {
 			case 'userWebhookDeliver': return this.userWebhookDeliverQueue;
 			case 'systemWebhookDeliver': return this.systemWebhookDeliverQueue;
 			case 'scheduledNoteDelete': return this.scheduledNoteDeleteQueue;
+			case 'backfill': return this.backfillQueue;
 			default: throw new Error(`Unrecognized queue type: ${type}`);
 		}
 	}
