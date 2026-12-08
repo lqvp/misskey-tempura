@@ -236,8 +236,16 @@ function readAllChatMessages() {
 }
 
 async function forceCloudBackup() {
-	await cloudBackup();
-	os.success();
+	try {
+		await cloudBackup();
+		os.success();
+	} catch (err) {
+		console.error('Failed to backup preferences', err);
+		await os.alert({
+			type: 'error',
+			title: i18n.ts.somethingHappened,
+		});
+	}
 }
 
 async function truncateAccount() {

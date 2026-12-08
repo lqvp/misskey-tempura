@@ -26,7 +26,9 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
+import { host as currentHost } from '@@/js/config.js';
 import { switchAccount, removeAccount, login, getAccountWithSigninDialog, getAccountWithSignupDialog, getAccounts } from '@/accounts.js';
+import { signout } from '@/signout.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
@@ -45,11 +47,16 @@ function refreshAllAccounts() {
 function showMenu(host: string, id: string, ev: PointerEvent) {
 	let menu: MenuItem[];
 
+	const isCurrentAccount = $i?.id === id && host === currentHost;
 	menu = [{
 		text: i18n.ts.switch,
 		icon: 'ti ti-switch-horizontal',
 		action: () => switchAccount(host, id),
-	}, {
+	}, isCurrentAccount ? {
+		text: i18n.ts.logout,
+		icon: 'ti ti-logout',
+		action: () => signout(),
+	} : {
 		text: i18n.ts.remove,
 		icon: 'ti ti-trash',
 		action: async () => {

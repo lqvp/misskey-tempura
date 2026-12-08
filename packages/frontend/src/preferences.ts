@@ -257,6 +257,8 @@ createVisibilityAwareInterval(() => {
 
 	cloudBackup().then(() => {
 		latestBackupAt = Date.now();
+	}).catch(err => {
+		console.error('Failed to backup preferences automatically', err);
 	});
 }, 1000 * 60 * 3);
 //#endregion

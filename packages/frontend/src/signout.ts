@@ -9,10 +9,10 @@ import { cloudBackup } from '@/preferences/utility.js';
 import { store } from '@/store.js';
 import { alert, waiting } from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';
-import { clear, del } from '@/utility/idb-proxy.js';
+import { del } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
-import { closeClientStorageDb, requestClientStorageClose } from '@/client-storage/db.js';
+import { cancelClientStorageClose, closeClientStorageDb, requestClientStorageClose } from '@/client-storage/db.js';
 import { scrubPreferenceValues } from '@/client-storage/preferences.js';
 import { getAccounts, removeAccount } from '@/accounts.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -103,18 +103,20 @@ export async function signout(showWaiting = true) {
 	const push = await unregisterCurrentAccountPush();
 
 	const openaiTokenFallbackSlot = JSON.parse(JSON.stringify(prefer.getMatchedRecordOf('openaiToken')[0]));
-	const openaiTokenTargetScopes = [
-		{ server: host, account: userId },
-		openaiTokenFallbackSlot,
-	];
-	prefer.deleteScopedValues('openaiToken', openaiTokenTargetScopes);
 	try {
 		await scrubPreferenceValues(['openaiToken'], {
 			account: { server: host, id: userId },
 			fallbackSlot: openaiTokenFallbackSlot,
 		});
+		prefer.reloadProfile();
 	} catch (err) {
 		console.error('Failed to scrub preference values during signout', err);
+		doneWaiting?.();
+		await alert({
+			type: 'error',
+			title: i18n.ts.somethingHappened,
+		});
+		return;
 	}
 
 	try {
@@ -148,9 +150,7 @@ export async function signout(showWaiting = true) {
  * 通常のログアウトとは分離された破壊的操作。
  */
 export async function resetDevice(showWaiting = true) {
-	if (showWaiting) {
-		waiting();
-	}
+	const doneWaiting = showWaiting ? waiting() : null;
 
 	if ($i && store.s.enablePreferencesAutoCloudBackup) {
 		try {
@@ -160,38 +160,47 @@ export async function resetDevice(showWaiting = true) {
 		}
 	}
 
-	localStorage.clear();
 	requestClientStorageClose();
 	await closeClientStorageDb();
 	// BroadcastChannel経由のclose要求を他タブへ配送し、indexedDB削除が
-	// 既存接続でblockedになるのを避ける。削除後にunisonReloadするまで他タブは
-	// reloadしないため、ここで短く待つだけで通常は接続が解放される。
-	await new Promise(resolve => window.setTimeout(resolve, 100));
+	// 既存接続でblockedになるのを避ける。shutdown中は他タブがclient storageを
+	// 開き直さないため、ここでの待機後も新規接続で競合しない。
+	await new Promise(resolve => window.setTimeout(resolve, 300));
 
-	const idbAbortController = new AbortController();
-	const timeout = window.setTimeout(() => idbAbortController.abort(), 5000);
-
-	const idbPromises = ['MisskeyClient', CLIENT_STORAGE_DB_NAME].map((name) => new Promise<void>((res, rej) => {
-		const delidb = indexedDB.deleteDatabase(name);
-		delidb.onsuccess = () => res();
-		delidb.onerror = e => rej(e);
-		delidb.onblocked = () => idbAbortController.signal.aborted && rej(new Error('Operation aborted'));
-	}));
+	function deleteDatabase(name: string): Promise<void> {
+		return new Promise((resolve, reject) => {
+			const timeout = window.setTimeout(() => reject(new Error(`Timed out deleting ${name}`)), 5000);
+			const request = indexedDB.deleteDatabase(name);
+			request.onsuccess = () => {
+				window.clearTimeout(timeout);
+				resolve();
+			};
+			request.onerror = () => {
+				window.clearTimeout(timeout);
+				reject(request.error ?? new Error(`Failed to delete ${name}`));
+			};
+		});
+	}
 
 	try {
-		await Promise.race([
-			Promise.all([
-				...idbPromises,
-				// idb keyval-storeはidb-keyvalライブラリによる別管理
-				clear(),
-			]),
-			new Promise((_, rej) => idbAbortController.signal.addEventListener('abort', () => rej(new Error('Operation timed out')))),
-		]);
-	} catch {
-		// nothing
-	} finally {
-		window.clearTimeout(timeout);
+		await Promise.all([
+			'MisskeyClient',
+			CLIENT_STORAGE_DB_NAME,
+			// idb-keyval のデフォルトDB。Pizzax/local stateを含む。
+			'keyval-store',
+		].map(name => deleteDatabase(name)));
+	} catch (err) {
+		console.error('Failed to delete client storage during device reset', err);
+		cancelClientStorageClose();
+		doneWaiting?.();
+		await alert({
+			type: 'error',
+			title: i18n.ts.somethingHappened,
+		});
+		return;
 	}
+
+	localStorage.clear();
 
 	//#region Remove service worker registration
 	try {

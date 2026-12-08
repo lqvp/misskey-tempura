@@ -8,6 +8,7 @@ import { authAccountKey, CLIENT_STORAGE_STORES, LOCAL_ONLY_PREFERENCE_KEYS } fro
 import type {
 	ClientStoragePreferenceOverlayDocument,
 	ClientStoragePreferenceProfileDocument,
+	ClientStorageItemClock,
 	ClientStoragePreferenceSlot,
 	ClientStorageSyncLink,
 	ClientStorageSyncManifest,
@@ -27,6 +28,7 @@ import { deepEqual } from '@/utility/deep-equal.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
 import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
+import { compareLogicalClocks, mergeLogicalClocks } from '@/utility/logical-clock.js';
 
 const PROFILE_SYNC_SCOPE = ['client', 'preferences', 'v2', 'profiles'];
 
@@ -103,16 +105,17 @@ function includesDeepValue(values: unknown[], expected: unknown): boolean {
 }
 
 function mergeItemClocks(
-	local: { value: unknown; updatedAt: number }[] | undefined,
-	remote: { value: unknown; updatedAt: number }[] | undefined,
-): { value: unknown; updatedAt: number }[] {
-	const merged: { value: unknown; updatedAt: number }[] = [];
+	local: ClientStorageItemClock[] | undefined,
+	remote: ClientStorageItemClock[] | undefined,
+): ClientStorageItemClock[] {
+	const merged: ClientStorageItemClock[] = [];
 	for (const item of [...(local ?? []), ...(remote ?? [])]) {
 		const existing = merged.find(candidate => deepEqual(candidate.value as any, item.value as any));
 		if (existing == null) {
 			merged.push(clone(item));
-		} else if (item.updatedAt > existing.updatedAt) {
+		} else if (compareLogicalClocks(item.clock, existing.clock, item.updatedAt, existing.updatedAt) > 0) {
 			existing.updatedAt = item.updatedAt;
+			existing.clock = item.clock == null ? undefined : clone(item.clock);
 		}
 	}
 	return merged;
@@ -124,7 +127,7 @@ function isReaddedAfterTombstone(
 ): boolean {
 	if (!Array.isArray(entry.value) || !includesDeepValue(entry.value, tombstone.value)) return false;
 	const addition = (entry.itemAdditions ?? []).find(candidate => deepEqual(candidate.value as any, tombstone.value as any));
-	return addition != null && addition.updatedAt > tombstone.updatedAt;
+	return addition != null && compareLogicalClocks(addition.clock, tombstone.clock, addition.updatedAt, tombstone.updatedAt) > 0;
 }
 
 function applyItemTombstones(
@@ -161,10 +164,11 @@ function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: C
 	remoteChanged: boolean;
 } {
 	if (deepEqual(local.value as any, remote.value as any)) {
-		const entry = local.updatedAt >= remote.updatedAt ? clone(local) : clone(remote);
+		const entry = compareLogicalClocks(local.clock, remote.clock, local.updatedAt, remote.updatedAt) >= 0 ? clone(local) : clone(remote);
 		let itemTombstones = mergeItemClocks(local.itemTombstones, remote.itemTombstones);
 		const itemAdditions = mergeItemClocks(local.itemAdditions, remote.itemAdditions);
 		entry.updatedAt = Math.max(local.updatedAt, remote.updatedAt);
+		entry.clock = mergeLogicalClocks(local.clock, remote.clock, local.updatedAt, remote.updatedAt);
 		if (Array.isArray(entry.value)) {
 			const resolved = applyItemTombstones(entry.value, itemTombstones, local, remote);
 			entry.value = resolved.value;
@@ -201,6 +205,7 @@ function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: C
 			const entry: ClientStorageValueEntry = {
 				value: mergedValue,
 				updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+				clock: mergeLogicalClocks(local.clock, remote.clock, local.updatedAt, remote.updatedAt),
 				...(itemAdditions.length > 0 ? { itemAdditions } : {}),
 				...(itemTombstones.length > 0 ? { itemTombstones } : {}),
 			};
@@ -215,16 +220,38 @@ function mergeEntryValues(key: string, local: ClientStorageValueEntry, remote: C
 	}
 
 	let winner: ClientStorageValueEntry;
-	if (local.updatedAt !== remote.updatedAt) {
-		winner = local.updatedAt > remote.updatedAt ? local : remote;
+	const clockOrder = compareLogicalClocks(local.clock, remote.clock, local.updatedAt, remote.updatedAt);
+	if (clockOrder !== 0) {
+		winner = clockOrder > 0 ? local : remote;
 	} else {
 		winner = stableStringify(local.value) >= stableStringify(remote.value) ? local : remote;
 	}
 
+	const entry = clone(winner);
+	entry.clock = mergeLogicalClocks(local.clock, remote.clock, local.updatedAt, remote.updatedAt);
+	entry.updatedAt = Math.max(local.updatedAt, remote.updatedAt);
+	let itemTombstones = mergeItemClocks(local.itemTombstones, remote.itemTombstones);
+	const itemAdditions = mergeItemClocks(local.itemAdditions, remote.itemAdditions);
+	if (Array.isArray(entry.value)) {
+		const resolved = applyItemTombstones(entry.value, itemTombstones, local, remote);
+		entry.value = resolved.value;
+		itemTombstones = resolved.itemTombstones;
+	}
+	if (itemAdditions.length > 0) {
+		entry.itemAdditions = itemAdditions;
+	} else {
+		delete entry.itemAdditions;
+	}
+	if (itemTombstones.length > 0) {
+		entry.itemTombstones = itemTombstones;
+	} else {
+		delete entry.itemTombstones;
+	}
+
 	return {
-		entry: clone(winner),
-		localChanged: winner !== local,
-		remoteChanged: winner !== remote,
+		entry,
+		localChanged: !deepEqual(entry as any, local as any),
+		remoteChanged: !deepEqual(entry as any, remote as any),
 	};
 }
 
@@ -310,7 +337,8 @@ async function probeRegistryCapability(token: string): Promise<'supported' | 'un
 function getOwnerToken(owner: { host: string; accountId: string }): string | null {
 	if (owner.host !== host) return null;
 	const account = getAuthAccountSnapshot(authAccountKey(owner.host, owner.accountId));
-	return account?.token ?? null;
+	if (account == null || account.status === 'invalid') return null;
+	return account.token ?? null;
 }
 
 function normalizePreferenceSlot(slot: ClientStoragePreferenceSlot | undefined): Required<ClientStoragePreferenceSlot> {
@@ -412,10 +440,30 @@ async function isActiveSyncLink(profileId: string): Promise<boolean> {
 	return current?.status === 'active';
 }
 
+async function recordSyncError(profileId: string, error: unknown): Promise<void> {
+	const current = await getSyncLink(profileId);
+	if (current == null) return;
+	const lastError = error instanceof Error ? error.message : String(error);
+	if (current.lastError === lastError) return;
+	await putSyncLink({
+		...current,
+		lastError,
+		updatedAt: Date.now(),
+	});
+}
+
+async function clearSyncError(profileId: string): Promise<void> {
+	const current = await getSyncLink(profileId);
+	if (current?.lastError == null) return;
+	const next = { ...current, updatedAt: Date.now() };
+	delete next.lastError;
+	await putSyncLink(next);
+}
+
 async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 	const token = getOwnerToken(link.owner);
 	if (token == null) {
-		await putSyncLink({ ...link, status: 'detached', updatedAt: Date.now() });
+		await putSyncLink({ ...link, status: 'detached', lastError: 'Sync owner credential is unavailable', updatedAt: Date.now() });
 		return;
 	}
 
@@ -451,7 +499,7 @@ async function reconcileProfile(link: ClientStorageSyncLink): Promise<void> {
 
 		if (remoteDocument == null) {
 			if (remoteExists && remoteSchemaVersion !== 2) {
-				await putSyncLink({ ...link, status: 'paused', updatedAt: Date.now() });
+				await putSyncLink({ ...link, status: 'paused', lastError: 'Preference profile replica has an incompatible schema', updatedAt: Date.now() });
 				console.error('Preference profile replica has an incompatible schema');
 				return;
 			}
@@ -534,7 +582,18 @@ async function syncNow(): Promise<void> {
 			const link = await getSyncLink(documents.profileDocument.id);
 			if (link?.status !== 'active') return;
 			if (link.capability === 'unsupported') return;
-			await reconcileProfile(link);
+			try {
+				await reconcileProfile(link);
+				const current = await getSyncLink(link.profileId);
+				if (current?.status === 'active') {
+					await clearSyncError(link.profileId);
+				}
+			} catch (err) {
+				await recordSyncError(link.profileId, err).catch(recordErr => {
+					console.error('Failed to record preference profile sync error', recordErr);
+				});
+				throw err;
+			}
 		} while (syncPending);
 	} catch (err) {
 		console.error('Failed to synchronize preference profile', err);
@@ -565,6 +624,19 @@ export async function getPreferenceProfileSyncState(): Promise<'active' | 'pause
 	return link?.status ?? 'off';
 }
 
+export async function getPreferenceProfileSyncInfo(): Promise<{
+	state: 'active' | 'paused' | 'unsupported' | 'detached' | 'off';
+	lastError?: string;
+}> {
+	const documents = getPreferenceDocumentsSnapshot();
+	if (documents == null) return { state: 'off' };
+	const link = await getSyncLink(documents.profileDocument.id);
+	return {
+		state: link?.status ?? 'off',
+		lastError: link?.lastError,
+	};
+}
+
 export async function pausePreferenceProfileSync(): Promise<void> {
 	const documents = getPreferenceDocumentsSnapshot();
 	if (documents == null) return;
@@ -583,10 +655,15 @@ export async function setPreferenceProfileSyncEnabled(enabled: boolean): Promise
 	if (documents == null) throw new Error('preference workspace is not ready');
 
 	const existing = await getSyncLink(documents.profileDocument.id);
-	const owner = existing?.owner ?? {
+	const currentOwner = {
 		host,
 		accountId: $i.id,
 	};
+	const existingOwnerUsable = existing != null && getOwnerToken(existing.owner) != null;
+	const owner = existing != null && existingOwnerUsable ? existing.owner : currentOwner;
+	const ownerChanged = existing != null && (
+		existing.owner.host !== owner.host || existing.owner.accountId !== owner.accountId
+	);
 	const token = getOwnerToken(owner);
 	const link: ClientStorageSyncLink = {
 		schemaVersion: 2,
@@ -596,7 +673,7 @@ export async function setPreferenceProfileSyncEnabled(enabled: boolean): Promise
 			scope: PROFILE_SYNC_SCOPE,
 			key: registryKey(documents.profileDocument.id),
 		},
-		capability: existing?.capability ?? 'unknown',
+		capability: ownerChanged ? 'unknown' : existing?.capability ?? 'unknown',
 		status: enabled ? 'active' : 'paused',
 		updatedAt: Date.now(),
 	};

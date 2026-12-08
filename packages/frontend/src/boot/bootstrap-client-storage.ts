@@ -218,7 +218,14 @@ async function migrateAuthBook(): Promise<boolean> {
 
 async function migrateAuthBookWithLock(): Promise<boolean> {
 	if (!('locks' in navigator)) return migrateAuthBook();
-	return navigator.locks.request('misskey-tempura-authbook-migration', () => migrateAuthBook());
+	const migration = navigator.locks.request('misskey-tempura-authbook-migration', () => migrateAuthBook());
+	return Promise.race([
+		migration,
+		new Promise<boolean>(resolve => window.setTimeout(() => {
+			console.warn('Timed out waiting for the AuthBook migration lock');
+			resolve(false);
+		}, 5000)),
+	]);
 }
 
 async function recoverCurrentAuthAccount(): Promise<void> {

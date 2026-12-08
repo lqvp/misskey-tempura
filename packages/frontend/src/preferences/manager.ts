@@ -16,6 +16,7 @@ import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 import { deepClone } from '@/utility/clone.js';
+import { getClientDeviceId } from '@/utility/logical-clock.js';
 
 // NOTE: 明示的な設定値のひとつとして null もあり得るため、設定が存在しないかどうかを判定する目的で null で比較したり ?? を使ってはいけない
 
@@ -384,6 +385,29 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		}
 	}
 
+	public commitDevice<K extends keyof PREF>(key: K, value: ValueOf<K>) {
+		const v = JSON.parse(JSON.stringify(value));
+		const deviceScope = makeScope({
+			server: host,
+			account: this.currentAccount?.id ?? null,
+			device: getClientDeviceId(),
+		});
+		const existing = this.findRecordByScope(key, deviceScope);
+		const oldValue = this.s[key];
+		if (existing != null) {
+			existing[1] = v;
+		} else {
+			this.profile.preferences[key].push([deviceScope, v, {}]);
+		}
+		this.rewriteRawState(key, v);
+		this.save();
+		this.emit('committed', {
+			key,
+			value: v,
+			oldValue,
+		});
+	}
+
 	/**
 	 * 特定のキーの、簡易的なcomputed refを作ります
 	 * 主にvue上で設定コントロールのmodelとして使う用
@@ -497,11 +521,23 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 	public getMatchedRecordOf<K extends keyof PREF>(key: K): PrefRecord<K> {
 		const currentAccount = this.currentAccount; // TSを黙らせるため
+		const deviceId = getClientDeviceId();
 
 		const records = this.profile.preferences[key];
+		const parsedRecords = records.map(record => [record, parseScope(record[0])] as const);
+		const findByScope = (predicate: (scope: ReturnType<typeof parseScope>) => boolean) =>
+			parsedRecords.find(([, scope]) => predicate(scope))?.[0];
 
 		if (currentAccount == null) {
-			const record = records.find(([scope, v]) => parseScope(scope).account == null);
+			const record = findByScope(scope =>
+				scope.server === host && scope.account == null && scope.device === deviceId,
+			) ?? findByScope(scope =>
+				scope.server === host && scope.account == null && scope.device == null,
+			) ?? findByScope(scope =>
+				scope.server == null && scope.account == null && scope.device === deviceId,
+			) ?? findByScope(scope =>
+				scope.server == null && scope.account == null && scope.device == null,
+			);
 
 			// 設計上あり得ないけどTSに怒られるため
 			if (record == null) throw new Error(`no record found for key: ${key}`);
@@ -509,13 +545,19 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			return record;
 		}
 
-		const accountOverrideRecord = records.find(([scope, v]) => parseScope(scope).server === host && parseScope(scope).account === currentAccount.id);
-		if (accountOverrideRecord) return accountOverrideRecord;
-
-		const serverOverrideRecord = records.find(([scope, v]) => parseScope(scope).server === host && parseScope(scope).account == null);
-		if (serverOverrideRecord) return serverOverrideRecord;
-
-		const record = records.find(([scope, v]) => parseScope(scope).account == null);
+		const record = findByScope(scope =>
+			scope.server === host && scope.account === currentAccount.id && scope.device === deviceId,
+		) ?? findByScope(scope =>
+			scope.server === host && scope.account === currentAccount.id && scope.device == null,
+		) ?? findByScope(scope =>
+			scope.server === host && scope.account == null && scope.device === deviceId,
+		) ?? findByScope(scope =>
+			scope.server === host && scope.account == null && scope.device == null,
+		) ?? findByScope(scope =>
+			scope.server == null && scope.account == null && scope.device === deviceId,
+		) ?? findByScope(scope =>
+			scope.server == null && scope.account == null && scope.device == null,
+		);
 
 		// 設計上あり得ないけどTSに怒られるため
 		if (record == null) throw new Error(`no record found for key: ${key}`);

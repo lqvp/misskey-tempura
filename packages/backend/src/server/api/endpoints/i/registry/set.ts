@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { RegistryApiService, RegistryConflictError } from '@/core/RegistryApiService.js';
+import { RegistryApiService, RegistryConflictError, RegistryValueTooLargeError } from '@/core/RegistryApiService.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
@@ -17,6 +17,11 @@ export const meta = {
 			message: 'Registry item conflict.',
 			code: 'REGISTRY_CONFLICT',
 			id: 'e7d2c233-0fbd-4f6a-aa08-65736ccc1b2c',
+		},
+		registryValueTooLarge: {
+			message: 'Registry value is too large.',
+			code: 'REGISTRY_VALUE_TOO_LARGE',
+			id: '7495241e-45ce-4d25-ac7e-436906aef6ac',
 		},
 	},
 
@@ -63,9 +68,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					updatedAt: result.updatedAt.toISOString(),
 				};
 			} catch (err) {
+				if (err instanceof RegistryValueTooLargeError) {
+					throw new ApiError(meta.errors.registryValueTooLarge, {
+						size: err.size,
+						maxSize: err.maxSize,
+					});
+				}
 				if (err instanceof RegistryConflictError) {
 					throw new ApiError(meta.errors.registryConflict, {
 						current: err.current == null ? null : {
+							value: err.current.value,
 							revision: err.current.revision,
 							updatedAt: err.current.updatedAt.toISOString(),
 						},

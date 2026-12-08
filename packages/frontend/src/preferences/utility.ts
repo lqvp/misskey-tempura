@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { getInitialPrefValue } from './manager.js';
 import type { PreferencesProfile } from './manager.js';
 import type { MenuItem } from '@/types/menu.js';
@@ -16,7 +16,7 @@ import { store } from '@/store.js';
 import { $i } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { unisonReload } from '@/utility/unison-reload.js';
-import { getPreferenceProfileSyncState, pausePreferenceProfileSync, setPreferenceProfileSyncEnabled } from '@/preferences/profile-sync.js';
+import { getPreferenceProfileSyncInfo, pausePreferenceProfileSync, setPreferenceProfileSyncEnabled } from '@/preferences/profile-sync.js';
 import {
 	composeLegacyPreferenceProfile,
 	getPreferenceDocumentsSnapshot,
@@ -27,7 +27,9 @@ import {
 import type { PreferenceDocuments } from '@/client-storage/preferences.js';
 import { genId, timeFromId } from '@/utility/id.js';
 import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
+import { host } from '@@/js/config.js';
 import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
+import { portableDocumentsForOwner, portableProfileForOwner } from '@/preferences/portable.js';
 import type { ClientStoragePreferenceSlot } from '@@/js/client-storage.js';
 
 function canAutoBackup() {
@@ -120,6 +122,13 @@ function stripLocalOnlyProfile(profile: PreferencesProfile): PreferencesProfile 
 		delete (copy.preferences as Record<string, unknown>)[key];
 	}
 	return copy;
+}
+
+function currentPortableOwner(): { host: string; accountId: string } {
+	return {
+		host,
+		accountId: $i?.id ?? '',
+	};
 }
 
 function touchDocuments(documents: PreferenceDocuments, updatedAt = Date.now()): PreferenceDocuments {
@@ -359,10 +368,16 @@ export function getPreferencesProfileMenu(): MenuItem[] {
 	});
 
 	const profileSyncEnabled = ref(false);
+	const profileSyncError = ref<string | null>(null);
 	let profileSyncState = 'off';
-	void getPreferenceProfileSyncState().then(state => {
-		profileSyncState = state;
-		profileSyncEnabled.value = state === 'active';
+	void getPreferenceProfileSyncInfo().then(info => {
+		profileSyncState = info.state;
+		profileSyncError.value = info.lastError ?? null;
+		profileSyncEnabled.value = info.state === 'active';
+	});
+	const profileSyncCaption = computed(() => {
+		if (profileSyncError.value == null) return null;
+		return `${i18n.ts._preferencesProfile.profileSyncFailed}: ${profileSyncError.value}`;
 	});
 
 	watch(profileSyncEnabled, () => {
@@ -410,6 +425,7 @@ export function getPreferencesProfileMenu(): MenuItem[] {
 		type: 'switch',
 		icon: 'ti ti-refresh',
 		text: i18n.ts._preferencesProfile.syncProfile,
+		caption: profileSyncCaption,
 		ref: profileSyncEnabled,
 	}, {
 		text: i18n.ts.export,
@@ -467,12 +483,17 @@ async function renameProfile() {
 
 function exportCurrentProfile() {
 	const p = prefer.profile;
-	const documents = stripLocalOnlyDocuments(getPreferenceDocumentsSnapshot() ?? documentsFromProfile(p));
+	const owner = currentPortableOwner();
+	const documents = portableDocumentsForOwner(
+		stripLocalOnlyDocuments(getPreferenceDocumentsSnapshot() ?? documentsFromProfile(p)),
+		owner,
+	);
+	const portableProfile = portableProfileForOwner(stripLocalOnlyProfile(p), owner);
 	const bundle: PreferenceBundle = {
 		schemaVersion: 2,
 		type: 'misskey-preference-profile-bundle',
 		exportedAt: Date.now(),
-		profile: stripLocalOnlyProfile(p),
+		profile: portableProfile,
 		documents,
 	};
 	const txtBlob = new Blob([JSON.stringify(bundle)], { type: 'text/plain' });
@@ -489,14 +510,22 @@ function importProfile() {
 	input.onchange = async () => {
 		if (input.files == null || input.files.length === 0) return;
 
-		const file = input.files[0];
-		const txt = await file.text();
-		const imported = JSON.parse(txt) as unknown;
-		const workspace = workspaceFromImported(imported, false);
+		try {
+			const file = input.files[0];
+			const txt = await file.text();
+			const imported = JSON.parse(txt) as unknown;
+			const workspace = workspaceFromImported(imported, false);
 
-		miLocalStorage.setItem('hidePreferencesRestoreSuggestion', 'true');
-		shouldSuggestRestoreBackup.value = false;
-		applyWorkspace(workspace);
+			miLocalStorage.setItem('hidePreferencesRestoreSuggestion', 'true');
+			shouldSuggestRestoreBackup.value = false;
+			applyWorkspace(workspace);
+		} catch (err) {
+			console.error('Failed to import preference profile', err);
+			await os.alert({
+				type: 'error',
+				title: i18n.ts.somethingHappened,
+			});
+		}
 	};
 
 	input.click();
@@ -637,13 +666,77 @@ async function pruneSupersededGenerationBackups(profileId: string, generation: s
 	})));
 }
 
+async function publishBackupPointer(profileId: string, generation: string): Promise<void> {
+	const generationTime = timeFromId(generation) ?? 0;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		let currentValue: { generation?: unknown; updatedAt?: unknown } | null = null;
+		let expectedRevision: number | null | undefined;
+		try {
+			const detail = await misskeyApi('i/registry/get-detail', {
+				scope: V2_BACKUP_SCOPE,
+				key: backupPointerKey(profileId),
+			}) as { value?: { generation?: unknown; updatedAt?: unknown }; revision?: number };
+			currentValue = detail.value ?? null;
+			expectedRevision = detail.revision ?? null;
+		} catch (err) {
+			const code = (err as { code?: string }).code;
+			if (code === 'NO_SUCH_KEY') {
+				expectedRevision = null;
+			} else if (code === 'UNKNOWN_API_ENDPOINT') {
+				// 旧サーバーではCASを提供できない。Tempura backendではdetail/CASを使い、
+				// 旧サーバーでは従来互換のlast-write-winsに留める。
+				await misskeyApi('i/registry/set', {
+					scope: V2_BACKUP_SCOPE,
+					key: backupPointerKey(profileId),
+					value: {
+						schemaVersion: 2,
+						generation,
+						updatedAt: Date.now(),
+					},
+				});
+				return;
+			} else {
+				throw err;
+			}
+		}
+
+		const publishedGeneration = typeof currentValue?.generation === 'string' ? currentValue.generation : null;
+		const publishedTime = publishedGeneration == null ? null : timeFromId(publishedGeneration);
+		if (publishedTime != null && (
+			publishedTime > generationTime ||
+			(publishedTime === generationTime && publishedGeneration != null && publishedGeneration >= generation)
+		)) return;
+
+		try {
+			await misskeyApi('i/registry/set', {
+				scope: V2_BACKUP_SCOPE,
+				key: backupPointerKey(profileId),
+				value: {
+					schemaVersion: 2,
+					generation,
+					updatedAt: Date.now(),
+				},
+				...(expectedRevision !== undefined ? { expectedRevision } : {}),
+			});
+			return;
+		} catch (err) {
+			if ((err as { code?: string }).code !== 'REGISTRY_CONFLICT') throw err;
+		}
+	}
+
+	throw new Error('backup pointer conflict retry limit exceeded');
+}
+
 export async function cloudBackup() {
 	if ($i == null) return;
 	if (!canAutoBackup()) {
 		throw new Error('cannot auto backup for this profile');
 	}
 
-	const documents = stripLocalOnlyDocuments(getPreferenceDocumentsSnapshot() ?? documentsFromProfile(prefer.profile));
+	const documents = portableDocumentsForOwner(
+		stripLocalOnlyDocuments(getPreferenceDocumentsSnapshot() ?? documentsFromProfile(prefer.profile)),
+		{ host, accountId: $i.id },
+	);
 	const profileId = documents.profileDocument.id;
 	const generation = genId();
 	await Promise.all([
@@ -675,15 +768,7 @@ export async function cloudBackup() {
 			},
 		}),
 	]);
-	await misskeyApi('i/registry/set', {
-		scope: V2_BACKUP_SCOPE,
-		key: backupPointerKey(profileId),
-		value: {
-			schemaVersion: 2,
-			generation,
-			updatedAt: Date.now(),
-		},
-	});
+	await publishBackupPointer(profileId, generation);
 	try {
 		await pruneSupersededGenerationBackups(profileId, generation);
 	} catch (err) {

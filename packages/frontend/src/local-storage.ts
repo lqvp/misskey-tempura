@@ -38,6 +38,8 @@ export type Keys = (
 	`localOnlyPreferenceCloudValuesRemovedV2:${string}` |
 	'isSafeMode' |
 	'loginDeviceToken' |
+	'clientDeviceId' |
+	'clientLogicalClockCounter' |
 	`miux:${string}` |
 	`ui:folder:${string}` |
 	`themes:${string}` | // DEPRECATED

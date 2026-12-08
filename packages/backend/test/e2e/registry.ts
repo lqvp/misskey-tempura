@@ -60,7 +60,7 @@ describe('Registry', () => {
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
 		assert.strictEqual(castAsError(res.body).error.info.current.revision, 1);
-		assert.strictEqual('value' in castAsError(res.body).error.info.current, false);
+		assert.deepStrictEqual(castAsError(res.body).error.info.current.value, { version: 1 });
 	});
 
 	test('expectedRevisionが一致すれば更新できる', async () => {
@@ -123,7 +123,7 @@ describe('Registry', () => {
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_CONFLICT');
 		assert.strictEqual(castAsError(res.body).error.info.current.revision, 2);
-		assert.strictEqual('value' in castAsError(res.body).error.info.current, false);
+		assert.deepStrictEqual(castAsError(res.body).error.info.current.value, { version: 2 });
 	});
 
 	test('expectedRevision省略時は従来通りupsertできる', async () => {
@@ -318,6 +318,19 @@ describe('Registry', () => {
 			user: alice,
 		});
 		assert.strictEqual(updated.revision, 4);
+	});
+
+	test('上限を超える値は拒否される', async () => {
+		const res = await api('i/registry/set', {
+			scope,
+			key: 'too-large',
+			value: 'x'.repeat(768 * 1024),
+			expectedRevision: null,
+		}, alice);
+
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body).error.code, 'REGISTRY_VALUE_TOO_LARGE');
+		assert.strictEqual(castAsError(res.body).error.info.maxSize, 768 * 1024);
 	});
 
 	test('domainありとdomainなしを分けて保存できる', async () => {

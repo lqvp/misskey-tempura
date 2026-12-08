@@ -10,6 +10,7 @@ import {
 	splitLegacyPreferenceProfile,
 } from '@/client-storage/preferences.js';
 import { mergeProfileDocuments } from '@/preferences/profile-sync.js';
+import { portableDocumentsForOwner, portableProfileForOwner } from '@/preferences/portable.js';
 
 describe('preference workspace documents', () => {
 	test('splits base and owner-scoped values into profile, overlay, and sync manifest documents', () => {
@@ -54,10 +55,11 @@ describe('preference workspace documents', () => {
 			} as any,
 		}, previous);
 
-		assert.deepEqual(next.profileDocument.baseValues.mutingEmojis.itemTombstones, [{
-			value: 'emoji-b',
-			updatedAt: 200,
-		}]);
+		const tombstones = next.profileDocument.baseValues.mutingEmojis.itemTombstones;
+		assert.lengthOf(tombstones ?? [], 1);
+		assert.equal(tombstones?.[0].value, 'emoji-b');
+		assert.equal(tombstones?.[0].updatedAt, 200);
+		assert.ok(tombstones?.[0].clock);
 	});
 
 	test('records an item addition clock when a tombstoned array item is added again', () => {
@@ -84,10 +86,11 @@ describe('preference workspace documents', () => {
 			modifiedAt: 300,
 		}, removed);
 
-		assert.deepEqual(readded.profileDocument.baseValues.mutingEmojis.itemAdditions, [{
-			value: 'emoji-b',
-			updatedAt: 300,
-		}]);
+		const additions = readded.profileDocument.baseValues.mutingEmojis.itemAdditions;
+		assert.lengthOf(additions ?? [], 1);
+		assert.equal(additions?.[0].value, 'emoji-b');
+		assert.equal(additions?.[0].updatedAt, 300);
+		assert.ok(additions?.[0].clock);
 		assert.equal(readded.profileDocument.baseValues.mutingEmojis.itemTombstones, undefined);
 	});
 
@@ -220,6 +223,81 @@ describe('preference workspace documents', () => {
 
 		assert.deepEqual(merged.merged.baseValues.mutingEmojis.value, ['emoji-a', 'emoji-y']);
 		assert.deepEqual(merged.merged.baseValues.mutingEmojis.itemTombstones, [{ value: 'emoji-x', updatedAt: 200 }]);
+	});
+
+	test('prefers a causally newer logical-clock entry even when its wall time is older', () => {
+		const baseProfile = {
+			id: 'profile-1',
+			version: '1.0.0',
+			type: 'main' as const,
+			modifiedAt: 100,
+			name: 'main',
+			preferences: {
+				theme: [[{}, 'remote-base', {}]],
+			} as any,
+		};
+		const previous = splitLegacyPreferenceProfile(baseProfile);
+		const local = splitLegacyPreferenceProfile({
+			...baseProfile,
+			modifiedAt: 50,
+			preferences: {
+				theme: [[{}, 'local-newer', {}]],
+			} as any,
+		}, previous);
+		const remote = {
+			...previous.profileDocument,
+			baseValues: {
+				theme: {
+					value: 'remote-stale',
+					updatedAt: 100,
+				},
+			},
+		};
+
+		const merged = mergeProfileDocuments(local.profileDocument, remote as any);
+		assert.equal(merged.merged.baseValues.theme.value, 'local-newer');
+		assert.equal(merged.merged.baseValues.theme.updatedAt, 100);
+	});
+
+	test('filters portable backup documents to the owning account and excludes device overlays', () => {
+		const split = splitLegacyPreferenceProfile({
+			id: 'profile-1',
+			version: '1.0.0',
+			type: 'main',
+			modifiedAt: 100,
+			name: 'main',
+			preferences: {
+				theme: [[{}, 'dark', { sync: true }]],
+				widgets: [
+					[{ server: 'misskey.local', account: 'owner' }, ['owner-widget'], { sync: true }],
+					[{ server: 'misskey.local', account: 'other' }, ['other-widget'], { sync: true }],
+					[{ server: 'misskey.local', device: 'device-1' }, ['device-widget'], { sync: true }],
+					[{ server: 'other.local' }, ['other-server-widget'], { sync: true }],
+				],
+			} as any,
+		});
+		const portable = portableDocumentsForOwner(split, {
+			host: 'misskey.local',
+			accountId: 'owner',
+		});
+
+		assert.deepEqual(portable.overlays.map(overlay => overlay.slot), [{
+			server: 'misskey.local',
+			account: 'owner',
+			device: null,
+		}]);
+		assert.deepEqual(Object.keys(portable.manifest.policies).sort(), [
+			serializeSyncSubject('theme', {}),
+			serializeSyncSubject('widgets', { server: 'misskey.local', account: 'owner' }),
+		].sort());
+
+		const legacyProfile = composeLegacyPreferenceProfile(split.profileDocument, split.overlays, split.manifest) as any;
+		const portableProfile = portableProfileForOwner(legacyProfile, {
+			host: 'misskey.local',
+			accountId: 'owner',
+		});
+		assert.lengthOf(portableProfile.preferences.widgets, 1);
+		assert.equal(portableProfile.preferences.widgets[0][0].account, 'owner');
 	});
 
 	test('does not put key-sync controlled values into the merged profile replica', () => {

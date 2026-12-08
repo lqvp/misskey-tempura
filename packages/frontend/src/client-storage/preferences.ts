@@ -16,6 +16,7 @@ import { openClientStorageDb } from '@/client-storage/db.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { TypedBroadcastChannel as BroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 import { deepEqual } from '@/utility/deep-equal.js';
+import { legacyLogicalClock, nextLogicalClock } from '@/utility/logical-clock.js';
 
 const PREFERENCE_WORKSPACE_KEY = 'preferenceWorkspace';
 const preferenceChannel = new BroadcastChannel<{
@@ -100,6 +101,7 @@ function resolveItemAdditions(
 	previousEntry: ClientStorageValueEntry | undefined,
 	value: unknown,
 	updatedAt: number,
+	clock: ClientStorageValueEntry['clock'],
 ): ClientStorageValueEntry['itemAdditions'] {
 	if (!Array.isArray(value)) return undefined;
 
@@ -114,10 +116,12 @@ function resolveItemAdditions(
 			const existing = additions.find(addition => deepEqual(addition.value as any, item as any));
 			if (existing != null) {
 				existing.updatedAt = updatedAt;
+				existing.clock = clock == null ? undefined : clone(clock);
 			} else {
 				additions.push({
 					value: clone(item),
 					updatedAt,
+					...(clock == null ? {} : { clock: clone(clock) }),
 				});
 			}
 		}
@@ -130,6 +134,7 @@ function resolveItemTombstones(
 	previousEntry: ClientStorageValueEntry | undefined,
 	value: unknown,
 	updatedAt: number,
+	clock: ClientStorageValueEntry['clock'],
 ): ClientStorageValueEntry['itemTombstones'] {
 	if (!Array.isArray(value)) return undefined;
 
@@ -144,6 +149,7 @@ function resolveItemTombstones(
 			tombstones.push({
 				value: clone(previousItem),
 				updatedAt,
+				...(clock == null ? {} : { clock: clone(clock) }),
 			});
 		}
 	}
@@ -154,12 +160,14 @@ function resolveItemTombstones(
 function makeEntry(
 	value: unknown,
 	updatedAt: number,
+	clock: ClientStorageValueEntry['clock'],
 	itemTombstones?: ClientStorageValueEntry['itemTombstones'],
 	itemAdditions?: ClientStorageValueEntry['itemAdditions'],
 ): ClientStorageValueEntry {
 	return {
 		value: clone(value),
 		updatedAt,
+		...(clock == null ? {} : { clock: clone(clock) }),
 		...(itemAdditions != null ? { itemAdditions } : {}),
 		...(itemTombstones != null ? { itemTombstones } : {}),
 	};
@@ -219,14 +227,21 @@ export function splitLegacyPreferenceProfile(
 			}
 
 			const previousEntry = findPreviousEntry(previousDocuments, key, normalizedSlot);
-			const entryUpdatedAt = previousEntry != null && deepEqual(previousEntry.value as any, value as any)
-				? previousEntry.updatedAt
-				: modifiedAt;
-			const itemTombstones = resolveItemTombstones(previousEntry, value, entryUpdatedAt);
-			const itemAdditions = resolveItemAdditions(previousEntry, value, entryUpdatedAt);
+			const valueUnchanged = previousEntry != null && deepEqual(previousEntry.value as any, value as any);
+			const entryUpdatedAt = valueUnchanged ? previousEntry.updatedAt : modifiedAt;
+			const previousClock = previousEntry == null
+				? undefined
+				: previousEntry.clock ?? legacyLogicalClock(previousEntry.updatedAt);
+			const entryClock = valueUnchanged
+				? previousEntry.clock
+				: previousEntry == null
+					? legacyLogicalClock(entryUpdatedAt)
+					: nextLogicalClock(previousClock, entryUpdatedAt);
+			const itemTombstones = resolveItemTombstones(previousEntry, value, entryUpdatedAt, entryClock);
+			const itemAdditions = resolveItemAdditions(previousEntry, value, entryUpdatedAt, entryClock);
 
 			if (isBaseSlot(normalizedSlot)) {
-				profileDocument.baseValues[key] = makeEntry(value, entryUpdatedAt, itemTombstones, itemAdditions);
+				profileDocument.baseValues[key] = makeEntry(value, entryUpdatedAt, entryClock, itemTombstones, itemAdditions);
 			} else {
 				const keyForOverlay = overlayKey(normalizedSlot);
 				const overlay = overlays.get(keyForOverlay) ?? {
@@ -236,7 +251,7 @@ export function splitLegacyPreferenceProfile(
 					values: Object.create(null),
 					updatedAt: modifiedAt,
 				};
-				overlay.values[key] = makeEntry(value, entryUpdatedAt, itemTombstones, itemAdditions);
+				overlay.values[key] = makeEntry(value, entryUpdatedAt, entryClock, itemTombstones, itemAdditions);
 				overlay.updatedAt = Math.max(overlay.updatedAt, entryUpdatedAt);
 				overlays.set(keyForOverlay, overlay);
 			}

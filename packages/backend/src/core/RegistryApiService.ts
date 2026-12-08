@@ -20,6 +20,17 @@ export class RegistryConflictError extends Error {
 	}
 }
 
+export class RegistryValueTooLargeError extends Error {
+	constructor(
+		public readonly size: number,
+		public readonly maxSize: number,
+	) {
+		super('Registry value is too large');
+	}
+}
+
+export const REGISTRY_VALUE_MAX_BYTES = 768 * 1024;
+
 type RegistryWriteResult = {
 	revision: number;
 	updatedAt: Date;
@@ -127,6 +138,10 @@ export class RegistryApiService {
 	@bindThis
 	public async set(userId: MiUser['id'], domain: string | null, scope: string[], key: string, value: any, expectedRevision?: number | null): Promise<RegistryWriteResult> {
 		// TODO: 作成できるキーの数を制限する
+		const serializedSize = Buffer.byteLength(serializeRegistryValue(value), 'utf8');
+		if (serializedSize > REGISTRY_VALUE_MAX_BYTES) {
+			throw new RegistryValueTooLargeError(serializedSize, REGISTRY_VALUE_MAX_BYTES);
+		}
 
 		let item: MiRegistryItem | null = null;
 
@@ -261,7 +276,7 @@ export class RegistryApiService {
 	@bindThis
 	public async remove(userId: MiUser['id'], domain: string | null, scope: string[], key: string) {
 		const hashes = coordinateHashes(domain, scope, key);
-		await this.registryItemsRepository.query(
+		const result = await this.registryItemsRepository.query(
 			`UPDATE "registry_item"
 			SET "updatedAt" = $5, "value" = NULL, "revision" = "revision" + 1, "deletedAt" = $5
 			WHERE "userId" = $1
@@ -271,8 +286,18 @@ export class RegistryApiService {
 				AND "keyHash" = $6
 				AND "scopeHash" = $7
 				AND (("domainHash" = $8) OR ($8::varchar IS NULL AND "domainHash" IS NULL))
-				AND "deletedAt" IS NULL`,
+				AND "deletedAt" IS NULL
+			RETURNING *`,
 			[userId, domain, scope, key, new Date(), hashes.keyHash, hashes.scopeHash, hashes.domainHash],
 		);
+		const item = returningRows(result)[0] as MiRegistryItem | undefined;
+		if (item != null && domain == null) {
+			this.globalEventService.publishMainStream(userId, 'registryRemoved', {
+				scope,
+				key,
+				revision: item.revision,
+				updatedAt: item.updatedAt instanceof Date ? item.updatedAt.toISOString() : new Date(item.updatedAt).toISOString(),
+			});
+		}
 	}
 }

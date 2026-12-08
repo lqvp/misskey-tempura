@@ -92,6 +92,12 @@ export interface MainEventTypes {
 		revision?: number;
 		updatedAt?: string;
 	};
+	registryRemoved: {
+		scope?: string[];
+		key: string;
+		revision: number;
+		updatedAt: string;
+	};
 	driveFileCreated: Packed<'DriveFile'>;
 	readAntenna: MiAntenna;
 	receiveFollowRequest: Packed<'UserLite'>;

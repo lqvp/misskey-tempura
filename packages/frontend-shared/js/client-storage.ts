@@ -47,19 +47,26 @@ export type ClientStoragePreferenceSlot = {
 	device?: string | null;
 };
 
+export type ClientStorageLogicalClock = {
+	deviceId: string;
+	counter: number;
+	wallTime: number;
+	versions: Record<string, number>;
+};
+
+export type ClientStorageItemClock = {
+	value: unknown;
+	updatedAt: number;
+	clock?: ClientStorageLogicalClock;
+};
+
 export type ClientStorageValueEntry = {
 	value: unknown;
 	updatedAt: number;
-	clock?: unknown;
+	clock?: ClientStorageLogicalClock;
 	tombstone?: boolean;
-	itemAdditions?: {
-		value: unknown;
-		updatedAt: number;
-	}[];
-	itemTombstones?: {
-		value: unknown;
-		updatedAt: number;
-	}[];
+	itemAdditions?: ClientStorageItemClock[];
+	itemTombstones?: ClientStorageItemClock[];
 };
 
 export type ClientStoragePreferenceProfileDocument = {
@@ -102,6 +109,7 @@ export type ClientStorageSyncLink = {
 	};
 	capability: 'supported' | 'unsupported' | 'unknown';
 	status: 'active' | 'paused' | 'unsupported' | 'detached';
+	lastError?: string;
 	updatedAt: number;
 };
 

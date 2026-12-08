@@ -15,19 +15,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { deleteCloudBackup, listCloudBackups } from '@/preferences/utility.js';
+import * as os from '@/os.js';
 
-const backups = await listCloudBackups();
+const backups = ref(await listCloudBackups());
 
 type CloudBackup = Awaited<ReturnType<typeof listCloudBackups>>[number];
 
-function del(backup: CloudBackup): void {
-	deleteCloudBackup(backup);
+async function del(backup: CloudBackup): Promise<void> {
+	try {
+		await deleteCloudBackup(backup);
+		backups.value = await listCloudBackups();
+	} catch (err) {
+		console.error('Failed to delete preference backup', err);
+		await os.alert({
+			type: 'error',
+			title: i18n.ts.somethingHappened,
+		});
+	}
 }
 
 const headerActions = computed(() => []);

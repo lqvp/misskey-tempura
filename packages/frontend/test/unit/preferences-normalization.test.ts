@@ -5,6 +5,7 @@
 
 import { describe, test, assert } from 'vitest';
 import { PreferencesManager } from '@/preferences/manager.js';
+import { getClientDeviceId } from '@/utility/logical-clock.js';
 
 function createPreferences(profile: unknown, account: { id: string } | null = null): PreferencesManager {
 	return new PreferencesManager({
@@ -33,5 +34,15 @@ describe('preferences normalization', () => {
 		assert.equal(matched[0].account ?? null, null);
 		assert.equal(matched[1], null);
 		assert.equal(prefer.profile.preferences.openaiToken.length, 2);
+	});
+
+	test('resolves and persists a device-scoped override without cloud sync metadata', () => {
+		const prefer = createPreferences(null);
+		prefer.commitDevice('postFormActions', ['poll']);
+
+		const matched = prefer.getMatchedRecordOf('postFormActions');
+		assert.deepEqual(matched[1], ['poll']);
+		assert.equal(matched[0].device, getClientDeviceId());
+		assert.equal(matched[2].sync ?? false, false);
 	});
 });

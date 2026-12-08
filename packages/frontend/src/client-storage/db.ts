@@ -68,7 +68,12 @@ export async function hydrateAuthBook(): Promise<void> {
 	authBookHydrated = true;
 }
 
-const clientStorageControlChannel = new BroadcastChannel<'close'>('client-storage-control');
+type ClientStorageControlMessage =
+	| { type: 'shutdown' }
+	| { type: 'cancel-shutdown' };
+
+const clientStorageControlChannel = new BroadcastChannel<ClientStorageControlMessage>('client-storage-control');
+let clientStorageShutdown = false;
 
 type AuthBookSyncMessage =
 	| { type: 'put'; account: ClientStorageAuthAccount }
@@ -98,12 +103,23 @@ authBookSyncChannel.addEventListener('message', event => {
 	}
 });
 
-clientStorageControlChannel.addEventListener('message', () => {
-	void closeClientStorageDb();
+clientStorageControlChannel.addEventListener('message', event => {
+	if (event.data.type === 'shutdown') {
+		clientStorageShutdown = true;
+		void closeClientStorageDb();
+	} else if (event.data.type === 'cancel-shutdown') {
+		clientStorageShutdown = false;
+	}
 });
 
 export function requestClientStorageClose(): void {
-	clientStorageControlChannel.postMessage('close');
+	clientStorageShutdown = true;
+	clientStorageControlChannel.postMessage({ type: 'shutdown' });
+}
+
+export function cancelClientStorageClose(): void {
+	clientStorageShutdown = false;
+	clientStorageControlChannel.postMessage({ type: 'cancel-shutdown' });
 }
 
 export async function closeClientStorageDb(): Promise<void> {
@@ -119,6 +135,9 @@ export async function closeClientStorageDb(): Promise<void> {
 }
 
 export function openClientStorageDb(): Promise<IDBDatabase> {
+	if (clientStorageShutdown) {
+		return Promise.reject(new Error('client storage is shutting down'));
+	}
 	if (dbPromise) return dbPromise;
 
 	dbPromise = new Promise((resolve, reject) => {
