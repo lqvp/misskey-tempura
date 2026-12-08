@@ -62,6 +62,7 @@ import {
 	cancelServerLlmJob,
 	clearLlmTaskHistory,
 	deleteLlmTaskHistoryEntry,
+	markStaleDirectLlmTasksInterrupted,
 	llmActiveTasks,
 	llmHistory,
 	loadLlmTaskHistory,
@@ -70,7 +71,7 @@ import {
 
 const zIndex = os.claimZIndex('low');
 const router = useRouter();
-const open = ref(router.currentRoute.value.query?.llmTaskCenter === '1');
+const open = ref(false);
 const activeTasks = computed(() => llmActiveTasks.value);
 const history = computed(() => llmHistory.value);
 
@@ -80,19 +81,30 @@ function openFromEvent(): void {
 
 watch(() => router.currentRoute.value.query?.llmTaskCenter, value => {
 	if (value === '1') open.value = true;
-});
+}, { immediate: true });
 
 function syncWhenVisible(): void {
-	if (!window.document.hidden) void syncServerLlmJobs();
+	if (window.document.hidden) return;
+	void syncServerLlmJobs();
+	void markStaleDirectLlmTasksInterrupted();
 }
 
+let maintenanceInterval: number | undefined;
+
 onMounted(() => {
-	void loadLlmTaskHistory().then(() => syncServerLlmJobs());
+	void loadLlmTaskHistory().then(() => syncWhenVisible());
+	maintenanceInterval = window.setInterval(() => {
+		if (history.value.some(task => task.mode === 'direct' && task.status === 'running')) {
+			void markStaleDirectLlmTasksInterrupted();
+		}
+		if (activeTasks.value.some(task => task.mode === 'server')) void syncServerLlmJobs();
+	}, 3000);
 	window.document.addEventListener('visibilitychange', syncWhenVisible);
 	window.addEventListener('tempura-open-llm-task-center', openFromEvent);
 });
 
 onUnmounted(() => {
+	if (maintenanceInterval != null) window.clearInterval(maintenanceInterval);
 	window.document.removeEventListener('visibilitychange', syncWhenVisible);
 	window.removeEventListener('tempura-open-llm-task-center', openFromEvent);
 });
@@ -137,7 +149,7 @@ async function clearAll(): Promise<void> {
 <style lang="scss" module>
 .root {
 	position: fixed;
-	left: var(--MI-margin);
+	right: var(--MI-margin);
 	bottom: calc(var(--MI-minBottomSpacing) + var(--MI-margin));
 	z-index: v-bind(zIndex);
 }
@@ -176,7 +188,7 @@ async function clearAll(): Promise<void> {
 
 .panel {
 	position: absolute;
-	left: 0;
+	right: 0;
 	bottom: 54px;
 	width: min(420px, calc(100vw - 32px));
 	max-height: min(620px, calc(100vh - 100px));

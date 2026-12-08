@@ -159,6 +159,28 @@ export async function archiveLlmTask(entry: LlmTaskHistoryEntry): Promise<void> 
 	});
 }
 
+export async function markStaleDirectLlmTasksInterrupted(): Promise<void> {
+	await enqueueHistoryWrite(async () => {
+		let entries = llmHistory.value;
+		try {
+			const saved = await get(HISTORY_KEY) as LlmTaskHistoryEntry[] | undefined;
+			if (Array.isArray(saved)) entries = saved;
+		} catch {
+			// Fall back to the in-memory history when IndexedDB is unavailable.
+		}
+
+		let changed = false;
+		const next = entries.map(entry => {
+			if (entry.mode !== 'direct' || isTerminal(entry.status)) return entry;
+			const heartbeatAt = entry.ownerHeartbeatAt ?? 0;
+			if (now() - heartbeatAt < DIRECT_OWNER_STALE_MS) return entry;
+			changed = true;
+			return { ...entry, status: 'interrupted' as const, updatedAt: now() };
+		});
+		if (changed) await persistHistory(next);
+	});
+}
+
 export async function deleteLlmTaskHistoryEntry(id: string): Promise<void> {
 	await enqueueHistoryWrite(() => persistHistory(llmHistory.value.filter(x => x.id !== id)));
 }
