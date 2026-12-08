@@ -139,6 +139,18 @@ export function compareLogicalClocks(
 	return left.deviceId < right.deviceId ? -1 : 1;
 }
 
+export function logicalClockCovers(
+	a: ClientStorageLogicalClock | undefined,
+	b: ClientStorageLogicalClock | undefined,
+	aUpdatedAt: number,
+	bUpdatedAt: number,
+): boolean {
+	const left = normalizeLogicalClock(a, aUpdatedAt);
+	const right = normalizeLogicalClock(b, bUpdatedAt);
+	const vectorOrder = compareVersionVectors(left.versions, right.versions);
+	return vectorOrder === 'after' || vectorOrder === 'equal';
+}
+
 export function mergeLogicalClocks(
 	a: ClientStorageLogicalClock | undefined,
 	b: ClientStorageLogicalClock | undefined,

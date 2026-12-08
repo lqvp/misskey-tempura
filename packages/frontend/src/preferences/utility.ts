@@ -30,7 +30,7 @@ import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import { host } from '@@/js/config.js';
 import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
 import { portableDocumentsForOwner, portableProfileForOwner } from '@/preferences/portable.js';
-import { compareLogicalClocks, legacyLogicalClock, mergeLogicalClocks, nextLogicalClock } from '@/utility/logical-clock.js';
+import { legacyLogicalClock, logicalClockCovers, mergeLogicalClocks, nextLogicalClock } from '@/utility/logical-clock.js';
 import type { ClientStorageLogicalClock, ClientStoragePreferenceSlot, ClientStorageValueEntry } from '@@/js/client-storage.js';
 
 function canAutoBackup() {
@@ -772,15 +772,12 @@ async function publishBackupPointer(profileId: string, generation: string, docum
 			}
 		}
 
-		if (currentValue?.clock != null) {
-			const order = compareLogicalClocks(
-				currentValue.clock,
-				candidateClock,
-				currentValue.clock.wallTime,
-				candidateClock.wallTime,
-			);
-			if (order >= 0) return;
-		}
+		if (currentValue?.clock != null && logicalClockCovers(
+			currentValue.clock,
+			candidateClock,
+			currentValue.clock.wallTime,
+			candidateClock.wallTime,
+		)) return;
 
 		try {
 			await misskeyApi('i/registry/set', {
