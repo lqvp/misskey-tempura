@@ -2807,8 +2807,7 @@ export type paths = {
          * i/export-antennas
          * @description No description provided.
          *
-         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
-         *     **Credential required**: *Yes*
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
          */
         post: operations['i___export-antennas'];
     };
@@ -2923,8 +2922,7 @@ export type paths = {
          * i/import-antennas
          * @description No description provided.
          *
-         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
-         *     **Credential required**: *Yes*
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
          */
         post: operations['i___import-antennas'];
     };

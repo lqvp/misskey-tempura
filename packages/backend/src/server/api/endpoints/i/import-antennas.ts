@@ -14,8 +14,8 @@ import { DownloadService } from '@/core/DownloadService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
-	secure: true,
 	requireCredential: true,
+	kind: 'write:account',
 	requiredRolePolicy: 'canImportAntennas',
 	prohibitMoved: true,
 

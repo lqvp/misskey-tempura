@@ -176,6 +176,29 @@ describe('API', () => {
 		});
 	});
 
+	test('アンテナimport/export APIをアプリトークンで利用できる', async () => {
+		const readToken = await createAppToken(bob, ['read:account']);
+		const writeToken = await createAppToken(bob, ['write:account']);
+
+		await successfulApiCall({
+			endpoint: 'i/export-antennas',
+			parameters: {},
+			user: { token: readToken },
+		});
+
+		// canImportAntennas が既定で無効なので、アプリトークンの権限判定を通過したうえで
+		// ロールポリシーで拒否されることを確認する。
+		await failedApiCall({
+			endpoint: 'i/import-antennas',
+			parameters: { fileId: bob.id },
+			user: { token: writeToken },
+		}, {
+			status: 403,
+			code: 'ROLE_PERMISSION_DENIED',
+			id: '7f86f06f-7e15-4057-8561-f4b6d4ac755a',
+		});
+	});
+
 	describe('Authentication header', () => {
 		test('一般リクエスト', async () => {
 			await successfulApiCall({
