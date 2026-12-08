@@ -16196,6 +16196,10 @@ export interface Locale extends ILocale {
          */
         "activeTasks": string;
         /**
+         * 実行中のLLMタスクはありません。
+         */
+        "activeEmpty": string;
+        /**
          * 履歴
          */
         "history": string;
@@ -16215,6 +16219,14 @@ export interface Locale extends ILocale {
          * 結果を表示
          */
         "showResult": string;
+        /**
+         * 結果
+         */
+        "result": string;
+        /**
+         * モデル
+         */
+        "model": string;
         /**
          * サーバー
          */

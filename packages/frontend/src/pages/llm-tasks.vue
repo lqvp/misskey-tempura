@@ -4,21 +4,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<PageWithHeader :actions="headerActions">
+<PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="headerTabs" :swipable="true">
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<MkLlmTaskCenter/>
+		<MkLlmTaskCenter :filter="filter"/>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { PageHeaderItem } from '@/types/page-header.js';
 import MkLlmTaskCenter from '@/components/MkLlmTaskCenter.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { clearLlmTaskHistory, llmHistory } from '@/utility/tempura-script/llm/task-center.js';
+
+const tab = ref('all');
+const filter = computed(() => tab.value as 'all' | 'active' | 'history');
 
 async function clearAll(): Promise<void> {
 	const confirm = await os.confirm({
@@ -37,6 +40,20 @@ const headerActions = computed<PageHeaderItem[]>(() => llmHistory.value.length >
 	icon: 'ti ti-trash',
 	handler: clearAll,
 }] : []);
+
+const headerTabs = computed(() => [{
+	key: 'all',
+	title: i18n.ts.all,
+	icon: 'ti ti-point',
+}, {
+	key: 'active',
+	title: i18n.ts._llm.activeTasks,
+	icon: 'ti ti-brain',
+}, {
+	key: 'history',
+	title: i18n.ts._llm.history,
+	icon: 'ti ti-history',
+}]);
 
 definePage(() => ({
 	title: i18n.ts._llm.taskCenter,

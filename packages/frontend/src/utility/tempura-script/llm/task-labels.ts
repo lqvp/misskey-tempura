@@ -6,13 +6,8 @@
 import { i18n } from '@/i18n.js';
 
 export function llmPurposeLabel(purpose: string): string {
-	switch (purpose) {
-		case 'note-summary': return i18n.ts._llm.summarizeNote;
-		case 'profile-summary': return i18n.ts._llm.summarizeProfile;
-		case 'post-review': return i18n.ts._llm.postReview;
-		case 'notification-digest': return i18n.ts._llm.notificationDigest;
-		default: return purpose;
-	}
+	const labels = i18n.ts._llmUsage.purposes as Record<string, string>;
+	return labels[purpose] ?? purpose;
 }
 
 export function llmTaskStatusLabel(status: string): string {
