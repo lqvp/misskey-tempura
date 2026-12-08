@@ -18,6 +18,7 @@ import { $i } from '@/i.js';
 import { authAccountKey, CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY } from '@@/js/client-storage.js';
 import { deleteAuthAccount, getAuthAccountSnapshot, getAuthAccountsSnapshot, getCurrentAuthAccountKeySnapshot, isAuthBookHydrated, putAuthAccount, putClientStorageMeta, setCurrentAuthAccountKey } from '@/client-storage/db.js';
 import { isIdbAvailable } from '@/utility/idb-proxy.js';
+import { scrubPreferenceValues } from '@/client-storage/preferences.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
 
@@ -146,6 +147,11 @@ async function addAccount(host: string, user: Misskey.entities.MeDetailed, token
 }
 
 export async function removeAccount(host: string, id: AccountWithToken['id']) {
+	await scrubPreferenceValues(['openaiToken'], {
+		account: { server: host, id },
+	});
+	prefer.reloadProfile();
+
 	const key = authAccountKey(host, id);
 	const authBookAvailable = isIdbAvailable();
 	const wasCurrent = isAuthBookHydrated() && getCurrentAuthAccountKeySnapshot() === key;
