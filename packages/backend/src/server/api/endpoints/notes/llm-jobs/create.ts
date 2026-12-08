@@ -19,6 +19,7 @@ export const meta = {
 	kind: 'write:notes',
 
 	limit: {
+		key: 'notes-llm-generation',
 		duration: ms('1hour'),
 		max: 30,
 		minInterval: ms('10sec'),
