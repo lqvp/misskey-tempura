@@ -133,25 +133,24 @@ function currentPortableOwner(): { host: string; accountId: string } {
 }
 
 function touchDocuments(documents: PreferenceDocuments, updatedAt = Date.now()): PreferenceDocuments {
+	const touchEntry = (entry: ClientStorageValueEntry): ClientStorageValueEntry => ({
+		...clone(entry),
+		updatedAt,
+		clock: entry.clock ?? legacyLogicalClock(entry.updatedAt),
+	});
 	return {
 		profileDocument: {
 			...clone(documents.profileDocument),
 			modifiedAt: updatedAt,
 			baseValues: Object.fromEntries(
-				Object.entries(documents.profileDocument.baseValues).map(([key, entry]) => [key, {
-					...clone(entry),
-					updatedAt,
-				}]),
+				Object.entries(documents.profileDocument.baseValues).map(([key, entry]) => [key, touchEntry(entry)]),
 			),
 		},
 		overlays: documents.overlays.map(overlay => ({
 			...clone(overlay),
 			updatedAt,
 			values: Object.fromEntries(
-				Object.entries(overlay.values).map(([key, entry]) => [key, {
-					...clone(entry),
-					updatedAt,
-				}]),
+				Object.entries(overlay.values).map(([key, entry]) => [key, touchEntry(entry)]),
 			),
 		})),
 		manifest: {
