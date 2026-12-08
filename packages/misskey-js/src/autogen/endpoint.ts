@@ -507,6 +507,8 @@ import type {
 	IRegistryGetResponse,
 	IRegistryGetAllRequest,
 	IRegistryGetAllResponse,
+	IRegistryGetAllDetailRequest,
+	IRegistryGetAllDetailResponse,
 	IRegistryGetDetailRequest,
 	IRegistryGetDetailResponse,
 	IRegistryKeysRequest,
@@ -516,6 +518,7 @@ import type {
 	IRegistryRemoveRequest,
 	IRegistryScopesWithDomainResponse,
 	IRegistrySetRequest,
+	IRegistrySetResponse,
 	IRevokeTokenRequest,
 	ISigninHistoryRequest,
 	ISigninHistoryResponse,
@@ -1090,12 +1093,13 @@ export type Endpoints = {
 	'i/regenerate-token': { req: IRegenerateTokenRequest; res: EmptyResponse };
 	'i/registry/get': { req: IRegistryGetRequest; res: IRegistryGetResponse };
 	'i/registry/get-all': { req: IRegistryGetAllRequest; res: IRegistryGetAllResponse };
+	'i/registry/get-all-detail': { req: IRegistryGetAllDetailRequest; res: IRegistryGetAllDetailResponse };
 	'i/registry/get-detail': { req: IRegistryGetDetailRequest; res: IRegistryGetDetailResponse };
 	'i/registry/keys': { req: IRegistryKeysRequest; res: IRegistryKeysResponse };
 	'i/registry/keys-with-type': { req: IRegistryKeysWithTypeRequest; res: IRegistryKeysWithTypeResponse };
 	'i/registry/remove': { req: IRegistryRemoveRequest; res: EmptyResponse };
 	'i/registry/scopes-with-domain': { req: EmptyRequest; res: IRegistryScopesWithDomainResponse };
-	'i/registry/set': { req: IRegistrySetRequest; res: EmptyResponse };
+	'i/registry/set': { req: IRegistrySetRequest; res: IRegistrySetResponse };
 	'i/revoke-token': { req: IRevokeTokenRequest; res: EmptyResponse };
 	'i/signin-history': { req: ISigninHistoryRequest; res: ISigninHistoryResponse };
 	'i/truncate-account': { req: ITruncateAccountRequest; res: EmptyResponse };

@@ -33,8 +33,13 @@ export type Keys = (
 	'preferences' |
 	'latestPreferencesUpdate' |
 	'hidePreferencesRestoreSuggestion' |
+	'localOnlyPreferenceCloudValuesRemoved' |
+	'localOnlyPreferenceCloudValuesRemovedV2' |
+	`localOnlyPreferenceCloudValuesRemovedV2:${string}` |
 	'isSafeMode' |
 	'loginDeviceToken' |
+	'clientDeviceId' |
+	'clientLogicalClockCounter' |
 	`miux:${string}` |
 	`ui:folder:${string}` |
 	`themes:${string}` | // DEPRECATED

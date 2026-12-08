@@ -29,6 +29,9 @@ const iconUrl = (name: BadgeNames): string => `/static-assets/tabler-badges/${na
  */
 
 export async function createNotification<K extends keyof PushNotificationDataMap>(data: PushNotificationDataMap[K]): Promise<void> {
+	const account = await getAccountFromId(data.userId);
+	if (account == null) return;
+
 	const n = await composeNotification(data);
 
 	if (n) {

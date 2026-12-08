@@ -11,6 +11,7 @@ import { createEmptyNotification, createNotification } from '@/scripts/create-no
 import { swLang } from '@/scripts/lang.js';
 import * as swos from '@/scripts/operations.js';
 import { renderOfflinePage, type OfflinePageConfig, type OfflineReason } from '@/scripts/offline-page.js';
+import { getAccounts } from '@/scripts/get-account-from-id.js';
 
 async function getOfflinePageConfig(): Promise<OfflinePageConfig | undefined> {
 	let raw: string | null | undefined;
@@ -224,8 +225,8 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 					case 'markAllAsRead':
 						await globalThis.registration.getNotifications()
 							.then(notifications => notifications.forEach(n => n.tag !== 'read_notification' && n.close()));
-						await get<Pick<Misskey.entities.SignupResponse, 'id' | 'token'>[]>('accounts').then(accounts => {
-							return Promise.all((accounts ?? []).map(async account => {
+						await getAccounts().then(accounts => {
+							return Promise.all(accounts.map(async account => {
 								await swos.sendMarkAllAsRead(account.id);
 							}));
 						});

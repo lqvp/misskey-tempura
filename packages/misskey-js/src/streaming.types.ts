@@ -59,6 +59,8 @@ export type Channels = {
 				key: string;
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any
 				value: any | null;
+				revision?: number;
+				updatedAt?: string;
 			}) => void;
 			driveFileCreated: (payload: DriveFile) => void;
 			readAntenna: (payload: Antenna) => void;

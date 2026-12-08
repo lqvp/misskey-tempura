@@ -280,11 +280,12 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 			]);
 		});
 
-		test('prefer.commit が同期例外を投げても accountTokens と accountInfos の削除と永続化待機を完了してから例外を再送出する', async () => {
+		test('prefer.commit が同期例外を投げても console.error に記録し、accountTokens と accountInfos の削除と永続化待機を完了する', async () => {
 			const quotaError = new DOMException('QuotaExceededError', 'QuotaExceededError');
 			preferCommitMock.mockImplementationOnce(() => {
 				throw quotaError;
 			});
+			const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 			const tokenDeferred = createDeferred();
 			const infoDeferred = createDeferred();
@@ -296,10 +297,7 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 			});
 
 			let settled = false;
-			let caughtError: unknown;
-			const removePromise = removeAccount(host, 'acct-current').catch(err => {
-				caughtError = err;
-			}).finally(() => {
+			const removePromise = removeAccount(host, 'acct-current').finally(() => {
 				settled = true;
 			});
 
@@ -331,13 +329,14 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 			infoDeferred.resolve();
 			await removePromise;
 			expect(settled).toBe(true);
-			expect(caughtError).toBe(quotaError);
+			expect(consoleErrorSpy).toHaveBeenCalledWith(quotaError);
 		});
 
-		test('1 つ目の store.set が reject しても 2 つ目の store.set が完了するまで待ってから reject する', async () => {
+		test('1 つ目の store.set が reject しても 2 つ目の store.set が完了するまで待ち、console.error に記録して失敗を返す', async () => {
 			const tokenError = new Error('TOKEN_IDB_FAILED');
 			const tokenDeferred = createDeferred();
 			const infoDeferred = createDeferred();
+			const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 			vi.spyOn(store, 'set').mockImplementation((key, value) => {
 				(store.s as Record<string, unknown>)[key] = value;
@@ -347,17 +346,14 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 			});
 
 			let settled = false;
-			let caughtError: unknown;
-			const removePromise = removeAccount(host, 'acct-current').catch(err => {
-				caughtError = err;
-			}).finally(() => {
+			const removePromise = removeAccount(host, 'acct-current').finally(() => {
 				settled = true;
 			});
 
 			tokenDeferred.reject(tokenError);
 			await Promise.resolve();
 			await Promise.resolve();
-			// 2 つ目の IndexedDB 書き込みが終わるまでは reject しない
+			// 2 つ目の IndexedDB 書き込みが終わるまでは完了しない
 			expect(settled).toBe(false);
 			expect(preferCommitMock).toHaveBeenCalledWith('accounts', [
 				[host, { id: 'acct-other', username: 'bob' }],
@@ -365,23 +361,21 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 			]);
 
 			infoDeferred.resolve();
-			await removePromise;
+			await expect(removePromise).rejects.toBe(tokenError);
 			expect(settled).toBe(true);
-			expect(caughtError).toBe(tokenError);
+			expect(consoleErrorSpy).toHaveBeenCalledWith(tokenError);
 		});
 
-		test('refreshCurrentAccount が失効アカウントを処理するとき、removeAccount の永続化完了後に signout を呼ぶ', async () => {
+		test('refreshCurrentAccount が失効アカウントを処理するとき、legacy token mirror の削除後に signed-out reload する', async () => {
 			store.s.accountTokens = { [currentKey]: 'token-current' };
 			store.s.accountInfos = { [currentKey]: makeAccountInfo('acct-current', 'alice') };
 			preferState.accounts = [[host, { id: 'acct-current', username: 'alice' }]];
 
 			const tokenDeferred = createDeferred();
-			const infoDeferred = createDeferred();
 
 			const setSpy = vi.spyOn(store, 'set').mockImplementation((key, value) => {
 				(store.s as Record<string, unknown>)[key] = value;
 				if (key === 'accountTokens') return tokenDeferred.promise;
-				if (key === 'accountInfos') return infoDeferred.promise;
 				return Promise.resolve();
 			});
 
@@ -397,24 +391,26 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 				await waitFor(() => {
 					expect(fetchSpy).toHaveBeenCalledTimes(1);
 					expect(alertMock).toHaveBeenCalledTimes(1);
-					expect(setSpy).toHaveBeenCalledTimes(2);
-					expect(preferCommitMock).toHaveBeenCalledWith('accounts', []);
+					expect(setSpy).toHaveBeenCalledTimes(1);
+					expect(setSpy).toHaveBeenCalledWith('accountTokens', {});
 				});
 
-				// removeAccount の store.set が完了する前は signout が呼ばれないこと
-				expect(signoutMock).not.toHaveBeenCalled();
+				// legacy token mirror の削除が完了する前は reload しないこと
+				expect(unisonReloadMock).not.toHaveBeenCalled();
+				expect(miLocalStorage.getItem('account')).not.toBeNull();
 
 				tokenDeferred.resolve();
-				infoDeferred.resolve();
 				await refreshPromise;
 
-				expect(signoutMock).toHaveBeenCalledTimes(1);
+				expect(miLocalStorage.getItem('account')).toBeNull();
+				expect(unisonReloadMock).toHaveBeenCalledWith('/');
+				expect(signoutMock).not.toHaveBeenCalled();
 			} finally {
 				window.fetch = originalFetch;
 			}
 		});
 
-		test('refreshCurrentAccount で removeAccount が失敗しても console.error を記録して signout を実行する', async () => {
+		test('refreshCurrentAccount で legacy token mirror の削除が失敗しても console.error を記録して signed-out reload する', async () => {
 			store.s.accountTokens = { [currentKey]: 'token-current' };
 			store.s.accountInfos = { [currentKey]: makeAccountInfo('acct-current', 'alice') };
 			preferState.accounts = [[host, { id: 'acct-current', username: 'alice' }]];
@@ -436,13 +432,15 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 				await refreshCurrentAccount();
 
 				expect(consoleErrorSpy).toHaveBeenCalledWith(idbError);
-				expect(signoutMock).toHaveBeenCalledTimes(1);
+				expect(miLocalStorage.getItem('account')).toBeNull();
+				expect(unisonReloadMock).toHaveBeenCalledWith('/');
+				expect(signoutMock).not.toHaveBeenCalled();
 			} finally {
 				window.fetch = originalFetch;
 			}
 		});
 
-		test('refreshCurrentAccount で他アカウントが残っているときに removeAccount が失敗しても console.error を記録して他アカウントへ login を実行する', async () => {
+		test('refreshCurrentAccount で他アカウントが残っているときは他アカウントへ login を実行する', async () => {
 			store.s.accountTokens = {
 				[currentKey]: 'token-current',
 				[otherSameHostKey]: 'token-other',
@@ -456,15 +454,10 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 				[host, { id: 'acct-other', username: 'bob' }],
 			];
 
-			const quotaError = new DOMException('QuotaExceededError', 'QuotaExceededError');
-			preferCommitMock.mockImplementationOnce(() => {
-				throw quotaError;
-			});
 			vi.spyOn(store, 'set').mockImplementation((key, value) => {
 				(store.s as Record<string, unknown>)[key] = value;
 				return Promise.resolve();
 			});
-			const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 			const originalFetch = window.fetch;
 			const fetchSpy = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -485,10 +478,13 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 					expect(unisonReloadMock).toHaveBeenCalledTimes(1);
 				});
 
-				expect(consoleErrorSpy).toHaveBeenCalledWith(quotaError);
 				expect(signoutMock).not.toHaveBeenCalled();
 				expect(fetchSpy).toHaveBeenCalledTimes(2);
 				expect(JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body ?? '{}'))).toEqual({ i: 'token-other' });
+				expect(miLocalStorage.getItem('account')).toBe(JSON.stringify({
+					...makeAccountInfo('acct-other', 'bob'),
+					token: 'token-other',
+				}));
 			} finally {
 				window.fetch = originalFetch;
 			}

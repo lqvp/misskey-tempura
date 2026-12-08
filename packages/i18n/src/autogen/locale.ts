@@ -4291,6 +4291,18 @@ export interface Locale extends ILocale {
      */
     "logoutWillClearClientData": string;
     /**
+     * ログアウトしてもクライアントの設定情報はブラウザに残ります。現在のアカウントのログイン情報とアカウント固有の状態のみ削除されます。
+     */
+    "logoutWillKeepClientData": string;
+    /**
+     * 端末のクライアントデータを初期化
+     */
+    "deviceDataReset": string;
+    /**
+     * この端末に保存された設定・状態・ログイン情報をすべて削除しますか？この操作は元に戻せません。
+     */
+    "deviceDataResetConfirm": string;
+    /**
      * 最終利用日時
      */
     "lastActiveDate": string;
@@ -6732,6 +6744,30 @@ export interface Locale extends ILocale {
          * 複数のデバイスで同期したい設定項目が存在する場合は、個別に「複数のデバイスで同期」オプションを有効にしてください。
          */
         "useSyncBetweenDevicesOptionIfYouWantToSyncSetting": string;
+        /**
+         * プロファイルをデバイス間で同期
+         */
+        "syncProfile": string;
+        /**
+         * このサーバーではプロファイルのライブ同期を利用できません。手動バックアップと復元を利用してください。
+         */
+        "profileSyncUnsupported": string;
+        /**
+         * 同期に使用するアカウントのログイン情報が見つかりません。再度ログインしてから同期を有効にしてください。
+         */
+        "profileSyncDetached": string;
+        /**
+         * プロファイル同期の設定を更新できませんでした。
+         */
+        "profileSyncFailed": string;
+        /**
+         * バックアップの復元は現在のプロファイルを上書きします。
+         */
+        "restoreBackupOverwritesCurrentProfile": string;
+        /**
+         * 復元したプロファイルは同じ識別子で同期へ再接続できます。復元後にプロファイルのデバイス間同期を有効にしてください。
+         */
+        "restoreBackupCanRelinkProfileSync": string;
     };
     "_preferencesBackup": {
         /**
@@ -6754,6 +6790,10 @@ export interface Locale extends ILocale {
          * 復元するバックアップを選択してください
          */
         "selectBackupToRestore": string;
+        /**
+         * バックアップの構成データが一致しません。複数の端末から同時に書き込まれた可能性があるため、もう一度バックアップしてから復元してください。
+         */
+        "backupInconsistent": string;
         /**
          * 自動バックアップを有効にするにはプロファイル名の設定が必要です。
          */

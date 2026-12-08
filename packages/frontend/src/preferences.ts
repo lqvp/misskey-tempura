@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { host } from '@@/js/config.js';
 import { createVisibilityAwareInterval } from '@@/js/interval.js';
+import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import * as Misskey from 'misskey-js';
 import type { StorageProvider } from '@/preferences/manager.js';
-import { cloudBackup } from '@/preferences/utility.js';
+import { cloudBackup, scrubLocalOnlyCloudBackups } from '@/preferences/utility.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { isSameScope, PreferencesManager } from '@/preferences/manager.js';
 import { store } from '@/store.js';
@@ -16,12 +18,21 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { normalizePostFormActions } from '@/utility/post-form.js';
 import { normalizeNoteFooterActions } from '@/utility/note-footer.js';
 import { TAB_ID } from '@/tab-id.js';
+import {
+	getPreferenceProfileSnapshot,
+	isPreferenceWorkspaceHydrated,
+	savePreferenceProfileSnapshot,
+} from '@/client-storage/preferences.js';
 
 // クラウド同期用グループ名
 const syncGroup = 'default';
 
 const io: StorageProvider = {
 	load: () => {
+		if (isPreferenceWorkspaceHydrated()) {
+			return getPreferenceProfileSnapshot();
+		}
+
 		const savedProfileRaw = miLocalStorage.getItem('preferences');
 		if (savedProfileRaw == null) {
 			return null;
@@ -31,7 +42,11 @@ const io: StorageProvider = {
 	},
 
 	save: (ctx) => {
-		miLocalStorage.setItem('preferences', JSON.stringify(ctx.profile));
+		if (isPreferenceWorkspaceHydrated()) {
+			savePreferenceProfileSnapshot(ctx.profile);
+		} else {
+			miLocalStorage.setItem('preferences', JSON.stringify(ctx.profile));
+		}
 	},
 
 	cloudGet: async (ctx) => {
@@ -60,36 +75,61 @@ const io: StorageProvider = {
 	},
 
 	cloudSet: async (ctx) => {
-		let cloudData: [any, any][] = [];
-		try {
-			cloudData = await misskeyApi<'i/registry/get', Misskey.Endpoints['i/registry/get']['req'], [any, any][]>(
-				'i/registry/get',
-				{
+		for (let attempt = 0; attempt < 3; attempt++) {
+			let cloudData: [any, any][] = [];
+			let expectedRevision: number | null = null;
+			let useLegacyReadModifyWrite = false;
+			try {
+				const current = await misskeyApi<'i/registry/get-detail', Misskey.Endpoints['i/registry/get-detail']['req'], Misskey.Endpoints['i/registry/get-detail']['res'] & { value: [any, any][] }>(
+					'i/registry/get-detail',
+					{
+						scope: ['client', 'preferences', 'sync'],
+						key: syncGroup + ':' + ctx.key,
+					},
+				);
+				cloudData = current.value;
+				expectedRevision = current.revision;
+			} catch (err: any) {
+				if (err.code === 'UNKNOWN_API_ENDPOINT') {
+					useLegacyReadModifyWrite = true;
+					try {
+						cloudData = await misskeyApi<'i/registry/get', Misskey.Endpoints['i/registry/get']['req'], [any, any][]>(
+							'i/registry/get',
+							{
+								scope: ['client', 'preferences', 'sync'],
+								key: syncGroup + ':' + ctx.key,
+							},
+						);
+					} catch (legacyErr: any) {
+						if (legacyErr.code !== 'NO_SUCH_KEY') throw legacyErr;
+					}
+				} else if (err.code !== 'NO_SUCH_KEY') {
+					throw err;
+				}
+			}
+
+			const i = cloudData.findIndex(([scope]) => isSameScope(scope, ctx.scope));
+
+			if (i === -1) {
+				cloudData.push([ctx.scope, ctx.value]);
+			} else {
+				cloudData[i] = [ctx.scope, ctx.value];
+			}
+
+			try {
+				await misskeyApi('i/registry/set', {
 					scope: ['client', 'preferences', 'sync'],
 					key: syncGroup + ':' + ctx.key,
-				},
-			);
-		} catch (err: any) {
-			if (err.code === 'NO_SUCH_KEY') { // TODO: いちいちエラーキャッチするのは面倒なのでキーが無くてもエラーにならない maybe-get のようなエンドポイントをバックエンドに実装する
-				cloudData = [];
-			} else {
-				throw err;
+					value: cloudData,
+					expectedRevision: useLegacyReadModifyWrite ? undefined : expectedRevision,
+				});
+				return;
+			} catch (err: any) {
+				if (err.code !== 'REGISTRY_CONFLICT') throw err;
 			}
 		}
 
-		const i = cloudData.findIndex(([scope]) => isSameScope(scope, ctx.scope));
-
-		if (i === -1) {
-			cloudData.push([ctx.scope, ctx.value]);
-		} else {
-			cloudData[i] = [ctx.scope, ctx.value];
-		}
-
-		await misskeyApi('i/registry/set', {
-			scope: ['client', 'preferences', 'sync'],
-			key: syncGroup + ':' + ctx.key,
-			value: cloudData,
-		});
+		throw new Error('preference cloud sync conflict retry limit exceeded');
 	},
 
 	cloudGetBulk: async (ctx) => {
@@ -109,6 +149,30 @@ const io: StorageProvider = {
 };
 
 export const prefer = new PreferencesManager(io, $i);
+
+async function removeLocalOnlyCloudValues(): Promise<void> {
+	if ($i == null) return;
+	const cleanupKey = `localOnlyPreferenceCloudValuesRemovedV2:${host}/${$i.id}` as const;
+	if (miLocalStorage.getItem(cleanupKey) === 'true') return;
+
+	try {
+		await Promise.all([...LOCAL_ONLY_PREFERENCE_KEYS].map(key =>
+			misskeyApi('i/registry/remove', {
+				scope: ['client', 'preferences', 'sync'],
+				key: `${syncGroup}:${key}`,
+			}).catch(err => {
+				if ((err as { code?: string }).code === 'NO_SUCH_KEY') return;
+				throw err;
+			}),
+		));
+		await scrubLocalOnlyCloudBackups();
+		miLocalStorage.setItem(cleanupKey, 'true');
+	} catch (err) {
+		console.error('Failed to remove local-only preference cloud values', err);
+	}
+}
+
+void removeLocalOnlyCloudValues();
 
 function sanitizeActionPreferences() {
 	const normalizedPostFormActions = normalizePostFormActions(prefer.s.postFormActions);
@@ -170,6 +234,16 @@ preferencesChannel.addEventListener('message', (ev) => {
 		};
 	}
 });
+
+const preferenceWorkspaceChannel = new BroadcastChannel<{
+	type: 'replace';
+}>('client-storage-preferences');
+
+preferenceWorkspaceChannel.addEventListener('message', (ev) => {
+	if (ev.data.type !== 'replace') return;
+	prefer.reloadProfile();
+	sanitizeActionPreferences();
+});
 //#endregion
 
 //#region 定期クラウドバックアップ
@@ -183,6 +257,8 @@ createVisibilityAwareInterval(() => {
 
 	cloudBackup().then(() => {
 		latestBackupAt = Date.now();
+	}).catch(err => {
+		console.error('Failed to backup preferences automatically', err);
 	});
 }, 1000 * 60 * 3);
 //#endregion

@@ -4,6 +4,7 @@
  */
 
 import { describe, test, assert } from 'vitest';
+import { host } from '@@/js/config.js';
 import { PreferencesManager } from '@/preferences/manager.js';
 
 function createPreferences(
@@ -174,5 +175,91 @@ describe('preferences cloud sync', () => {
 		await new Promise(resolve => setTimeout(resolve, 5));
 
 		assert.equal(written.length, 1);
+	});
+
+	test('does not fetch cloud preference values while signed out', async () => {
+		let fetched = false;
+		const prefer = createPreferences(async () => {}, {
+			load: () => ({
+				id: 'test',
+				version: 'test',
+				type: 'main',
+				modifiedAt: 0,
+				name: '',
+				preferences: {
+					postFormActions: [[{}, [], { sync: true }]],
+				},
+			}),
+			cloudGetBulk: async () => {
+				fetched = true;
+				return {};
+			},
+		});
+
+		await prefer.cloudReady;
+		assert.equal(fetched, false);
+	});
+
+	test('does not reject cloudReady when cloud preference fetching fails', async () => {
+		const prefer = createPreferences(async () => {}, {
+			account: { id: 'acct-a' },
+			load: () => ({
+				id: 'test',
+				version: 'test',
+				type: 'main',
+				modifiedAt: 0,
+				name: '',
+				preferences: {
+					postFormActions: [[{}, [], { sync: true }]],
+				},
+			}),
+			cloudGetBulk: async () => {
+				throw new Error('network unavailable');
+			},
+		});
+
+		await prefer.cloudReady;
+	});
+
+	test('deletes only requested scoped values and keeps a fallback record', () => {
+		const prefer = createPreferences(async () => {}, {
+			account: { id: 'acct-a' },
+		});
+		prefer.profile.preferences.openaiToken = [
+			[{}, 'base-token', {}],
+			[{ server: host, account: 'acct-a' }, 'token-a', {}],
+			[{ server: host, account: 'acct-b' }, 'token-b', {}],
+		] as any;
+
+		const removed = prefer.deleteScopedValues('openaiToken', [
+			{ server: host, account: 'acct-a' },
+			{},
+		]);
+
+		assert.equal(removed, true);
+		assert.deepEqual(prefer.profile.preferences.openaiToken.map(([scope, value]) => [scope, value]), [
+			[{ server: host, account: 'acct-b' }, 'token-b'],
+			[{}, null],
+		]);
+		assert.equal(prefer.s.openaiToken, null);
+	});
+
+	test('preserves unknown preference keys while normalizing known keys', () => {
+		const unknownRecord = [[{}, 'survives-v2-roundtrip', {}]];
+		const prefer = createPreferences(async () => {}, {
+			load: () => ({
+				id: 'test',
+				version: 'test',
+				type: 'main',
+				modifiedAt: 0,
+				name: '',
+				preferences: {
+					unknownE2EKey: unknownRecord,
+				},
+			}),
+		});
+
+		assert.equal((prefer.profile.preferences as Record<string, unknown>).unknownE2EKey, unknownRecord);
+		assert.equal(Array.isArray(prefer.profile.preferences.postFormActions), true);
 	});
 });

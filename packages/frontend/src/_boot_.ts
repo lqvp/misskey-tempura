@@ -10,13 +10,16 @@ if (import.meta.env.DEV) {
 }
 
 import '@/style.scss';
-import { mainBoot } from '@/boot/main-boot.js';
-import { subBoot } from '@/boot/sub-boot.js';
+import { bootstrapClientStorage } from '@/boot/bootstrap-client-storage.js';
 
 const subBootPaths = ['/share', '/auth', '/miauth', '/oauth', '/signup-complete', '/verify-email', '/install-extensions'];
 
+await bootstrapClientStorage();
+
 if (subBootPaths.some(i => window.location.pathname === i || window.location.pathname.startsWith(i + '/'))) {
+	const { subBoot } = await import('@/boot/sub-boot.js');
 	subBoot();
 } else {
+	const { mainBoot } = await import('@/boot/main-boot.js');
 	mainBoot();
 }

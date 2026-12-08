@@ -302,6 +302,7 @@ export * as 'i/read-announcement' from './endpoints/i/read-announcement.js';
 export * as 'i/regenerate-token' from './endpoints/i/regenerate-token.js';
 export * as 'i/registry/get' from './endpoints/i/registry/get.js';
 export * as 'i/registry/get-all' from './endpoints/i/registry/get-all.js';
+export * as 'i/registry/get-all-detail' from './endpoints/i/registry/get-all-detail.js';
 export * as 'i/registry/get-detail' from './endpoints/i/registry/get-detail.js';
 export * as 'i/registry/keys' from './endpoints/i/registry/keys.js';
 export * as 'i/registry/keys-with-type' from './endpoints/i/registry/keys-with-type.js';

@@ -6,6 +6,7 @@
 import { customRef, ref, watch, onScopeDispose } from 'vue';
 import { EventEmitter } from 'eventemitter3';
 import { host, version } from '@@/js/config.js';
+import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import { PREF_DEF } from './def.js';
 import type { Ref } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
@@ -15,6 +16,7 @@ import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { deepEqual } from '@/utility/deep-equal.js';
 import { deepClone } from '@/utility/clone.js';
+import { getClientDeviceId } from '@/utility/logical-clock.js';
 
 // NOTE: 明示的な設定値のひとつとして null もあり得るため、設定が存在しないかどうかを判定する目的で null で比較したり ?? を使ってはいけない
 
@@ -163,6 +165,11 @@ function createEmptyProfile(): PossiblyNonNormalizedPreferencesProfile {
 
 function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfile['preferences'], account: { id: string } | null): PreferencesProfile['preferences'] {
 	const data = {} as Record<string, [scope: Scope, value: any, meta: ValueMeta][]>;
+	for (const key in preferences) {
+		if (!Object.hasOwn(PREF_DEF, key)) {
+			data[key] = preferences[key];
+		}
+	}
 	for (const key in PREF_DEF) {
 		const records = preferences[key];
 		if (records == null || records.length === 0) {
@@ -181,22 +188,35 @@ function normalizePreferences(preferences: PossiblyNonNormalizedPreferencesProfi
 			}
 			continue;
 		} else {
-			if (account && isAccountDependentKey(key as keyof typeof PREF_DEF) && !records.some(([scope]) => parseScope(scope).server === host && parseScope(scope).account === account.id)) {
-				data[key] = records.concat([[makeScope({
+			let normalizedRecords = records;
+			if (account && isAccountDependentKey(key as keyof typeof PREF_DEF) && !normalizedRecords.some(([scope]) => parseScope(scope).server === host && parseScope(scope).account === account.id)) {
+				normalizedRecords = normalizedRecords.concat([[makeScope({
 					server: host,
 					account: account.id,
 				}), getInitialPrefValue(key as keyof typeof PREF_DEF), {}]]);
-				continue;
 			}
-			if (account && isServerDependentKey(key as keyof typeof PREF_DEF) && !records.some(([scope]) => parseScope(scope).server === host)) {
-				data[key] = records.concat([[makeScope({
+			if (account && isServerDependentKey(key as keyof typeof PREF_DEF) && !normalizedRecords.some(([scope]) => parseScope(scope).server === host)) {
+				normalizedRecords = normalizedRecords.concat([[makeScope({
 					server: host,
 				}), getInitialPrefValue(key as keyof typeof PREF_DEF), {}]]);
-				continue;
 			}
 
-			data[key] = records;
+			if (!normalizedRecords.some(([scope]) => parseScope(scope).account == null)) {
+				normalizedRecords = normalizedRecords.concat([[makeScope({}), getInitialPrefValue(key as keyof typeof PREF_DEF), {}]]);
+			}
+
+			data[key] = normalizedRecords;
 		}
+	}
+
+	for (const key in data) {
+		if (!LOCAL_ONLY_PREFERENCE_KEYS.has(key)) continue;
+		data[key] = data[key].map(record => {
+			if (record[2].sync !== true) return record;
+			const meta = { ...record[2] };
+			delete meta.sync;
+			return [record[0], record[1], meta];
+		});
 	}
 
 	return data as PreferencesProfile['preferences'];
@@ -365,6 +385,29 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		}
 	}
 
+	public commitDevice<K extends keyof PREF>(key: K, value: ValueOf<K>) {
+		const v = JSON.parse(JSON.stringify(value));
+		const deviceScope = makeScope({
+			server: host,
+			account: this.currentAccount?.id ?? null,
+			device: getClientDeviceId(),
+		});
+		const existing = this.findRecordByScope(key, deviceScope);
+		const oldValue = this.s[key];
+		if (existing != null) {
+			existing[1] = v;
+		} else {
+			this.profile.preferences[key].push([deviceScope, v, {}]);
+		}
+		this.rewriteRawState(key, v);
+		this.save();
+		this.emit('committed', {
+			key,
+			value: v,
+			oldValue,
+		});
+	}
+
 	/**
 	 * 特定のキーの、簡易的なcomputed refを作ります
 	 * 主にvue上で設定コントロールのmodelとして使う用
@@ -417,6 +460,8 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	}
 
 	private async fetchCloudValues() {
+		if (this.currentAccount == null) return;
+
 		const needs = [] as {
 			key: keyof PREF;
 			scope: Scope;
@@ -436,8 +481,15 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			}
 		}
 
-		const cloudValues = await this.io.cloudGetBulk({ needs });
+		let cloudValues: Partial<Record<keyof PREF, any>>;
+		try {
+			cloudValues = await this.io.cloudGetBulk({ needs });
+		} catch (err) {
+			console.warn('Failed to fetch cloud preference values', err);
+			return;
+		}
 
+		let changed = false;
 		for (const need of needs) {
 			const { key, record } = need;
 			if (!Object.hasOwn(cloudValues, key) || cloudValues[key] === undefined) continue;
@@ -448,11 +500,12 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			if (!deepEqual(cloudValue, record[1])) {
 				this.rewriteRawState(key, cloudValue);
 				record[1] = cloudValue;
+				changed = true;
 				if (_DEV_) console.log('cloud fetched', key, cloudValue);
 			}
 		}
 
-		this.save();
+		if (changed) this.save();
 		if (_DEV_) console.log('cloud fetch completed');
 	}
 
@@ -462,13 +515,29 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		this.io.save({ profile: this.profile });
 	}
 
+	private findRecordByScope<K extends keyof PREF>(key: K, targetScope: Scope): PrefRecord<K> | undefined {
+		return this.profile.preferences[key].find(([scope]) => isSameScope(scope, targetScope));
+	}
+
 	public getMatchedRecordOf<K extends keyof PREF>(key: K): PrefRecord<K> {
 		const currentAccount = this.currentAccount; // TSを黙らせるため
+		const deviceId = getClientDeviceId();
 
 		const records = this.profile.preferences[key];
+		const parsedRecords = records.map(record => [record, parseScope(record[0])] as const);
+		const findByScope = (predicate: (scope: ReturnType<typeof parseScope>) => boolean) =>
+			parsedRecords.find(([, scope]) => predicate(scope))?.[0];
 
 		if (currentAccount == null) {
-			const record = records.find(([scope, v]) => parseScope(scope).account == null);
+			const record = findByScope(scope =>
+				scope.server === host && scope.account == null && scope.device === deviceId,
+			) ?? findByScope(scope =>
+				scope.server === host && scope.account == null && scope.device == null,
+			) ?? findByScope(scope =>
+				scope.server == null && scope.account == null && scope.device === deviceId,
+			) ?? findByScope(scope =>
+				scope.server == null && scope.account == null && scope.device == null,
+			);
 
 			// 設計上あり得ないけどTSに怒られるため
 			if (record == null) throw new Error(`no record found for key: ${key}`);
@@ -476,13 +545,19 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			return record;
 		}
 
-		const accountOverrideRecord = records.find(([scope, v]) => parseScope(scope).server === host && parseScope(scope).account === currentAccount.id);
-		if (accountOverrideRecord) return accountOverrideRecord;
-
-		const serverOverrideRecord = records.find(([scope, v]) => parseScope(scope).server === host && parseScope(scope).account == null);
-		if (serverOverrideRecord) return serverOverrideRecord;
-
-		const record = records.find(([scope, v]) => parseScope(scope).account == null);
+		const record = findByScope(scope =>
+			scope.server === host && scope.account === currentAccount.id && scope.device === deviceId,
+		) ?? findByScope(scope =>
+			scope.server === host && scope.account === currentAccount.id && scope.device == null,
+		) ?? findByScope(scope =>
+			scope.server === host && scope.account == null && scope.device === deviceId,
+		) ?? findByScope(scope =>
+			scope.server === host && scope.account == null && scope.device == null,
+		) ?? findByScope(scope =>
+			scope.server == null && scope.account == null && scope.device === deviceId,
+		) ?? findByScope(scope =>
+			scope.server == null && scope.account == null && scope.device == null,
+		);
 
 		// 設計上あり得ないけどTSに怒られるため
 		if (record == null) throw new Error(`no record found for key: ${key}`);
@@ -529,11 +604,40 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		this.save();
 	}
 
+	public deleteScopedValues<K extends keyof PREF>(key: K, targetScopes: Scope[]): boolean {
+		const records = this.profile.preferences[key];
+		let changed = false;
+
+		for (let i = records.length - 1; i >= 0; i--) {
+			const record = records[i];
+			if (!targetScopes.some(scope => isSameScope(record[0], scope))) continue;
+			this.cancelQueuedCloudSet(key, record);
+			records.splice(i, 1);
+			changed = true;
+		}
+		if (!changed) return false;
+
+		if (!records.some(([scope]) => parseScope(scope).account == null)) {
+			records.push([{}, getInitialPrefValue(key), {}]);
+		}
+
+		const oldValue = this.s[key];
+		this.rewriteRawState(key, this.getMatchedRecordOf(key)[1]);
+		this.save();
+		this.emit('committed', {
+			key,
+			value: this.s[key],
+			oldValue,
+		});
+		return true;
+	}
+
 	public isSyncEnabled<K extends keyof PREF>(key: K): boolean {
 		return this.getMatchedRecordOf(key)[2].sync ?? false;
 	}
 
 	public async enableSync<K extends keyof PREF>(key: K): Promise<{ enabled: boolean; } | null> {
+		if (LOCAL_ONLY_PREFERENCE_KEYS.has(key)) return { enabled: false };
 		if (this.isSyncEnabled(key)) return Promise.resolve(null);
 
 		// undefined ... cancel
@@ -588,11 +692,13 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 		}
 
 		this.commit(key, newValue);
+		const committedRecord = this.getMatchedRecordOf(key);
+		const targetScope = deepClone(committedRecord[0]);
 
 		const done = os.waiting();
 
 		try {
-			await this.io.cloudSet({ key, scope: record[0], value: newValue });
+			await this.io.cloudSet({ key, scope: targetScope, value: newValue });
 		} catch (err) {
 			done();
 
@@ -608,7 +714,16 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 
 		done({ success: true });
 
-		record[2].sync = true;
+		const targetRecord = this.findRecordByScope(key, targetScope);
+		if (targetRecord == null || !deepEqual(targetRecord[1], newValue)) {
+			os.alert({
+				type: 'error',
+				title: i18n.ts.somethingHappened,
+			});
+			return { enabled: false };
+		}
+
+		targetRecord[2].sync = true;
 		this.save();
 
 		return { enabled: true };
@@ -669,7 +784,7 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			}
 		});
 
-		return [{
+		const menu: MenuItem[] = [{
 			icon: 'ti ti-copy',
 			text: i18n.ts.copyPreferenceId,
 			action: () => {
@@ -689,11 +804,17 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 			icon: 'ti ti-user-cog',
 			text: i18n.ts.overrideByAccount,
 			ref: overrideByAccount,
-		}, {
-			type: 'switch',
-			icon: 'ti ti-cloud-cog',
-			text: i18n.ts.syncBetweenDevices,
-			ref: sync,
 		}];
+
+		if (!LOCAL_ONLY_PREFERENCE_KEYS.has(key)) {
+			menu.push({
+				type: 'switch',
+				icon: 'ti ti-cloud-cog',
+				text: i18n.ts.syncBetweenDevices,
+				ref: sync,
+			});
+		}
+
+		return menu;
 	}
 }

@@ -9,6 +9,7 @@ import { isServerLLMPreferred } from './preferences.js';
 import { LLM_RETRY_POLICY_IDEMPOTENT, computeLLMRetryDelay, requestWithRetry } from './retry.js';
 import { classifyFetchResponse, currentModelListEndpoint, directEndpointFromUrl, serverModelListEndpoint } from './transport.js';
 import type { LLMDestination } from './types.js';
+import { normalizeOpenaiBaseUrl } from './endpoint.js';
 
 /** モデル一覧取得全体 (全試行とバックオフ待機の合計) のタイムアウト予算 */
 const MODEL_LIST_TIMEOUT_MS = 30_000;
@@ -327,7 +328,7 @@ export async function fetchAvailableModels(): Promise<LLMModelInfo[]> {
 	// ユーザー直指定モード: ブラウザから直接取得する (サーバーは経由しない)
 	// 鍵はこの呼び出しが実際に使う baseURL から作る (設定を読み直さない。取得中に
 	// 接続先が変わっても、結果は送った先に紐づける)
-	const baseURL = (openaiBaseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+	const baseURL = normalizeOpenaiBaseUrl(openaiBaseUrl);
 	const modelListFetch: ModelInfosFetch = { generation: nextModelInfoGeneration(), key: directEndpointFromUrl(baseURL) };
 	try {
 		// 一覧取得も一時的な失敗 (429 / 5xx 等) で空配列に落とさないようリトライする

@@ -26,13 +26,19 @@ import MkButton from '@/components/MkButton.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
+import { host as currentHost } from '@@/js/config.js';
 import { switchAccount, removeAccount, login, getAccountWithSigninDialog, getAccountWithSignupDialog, getAccounts } from '@/accounts.js';
+import { signout } from '@/signout.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
-import { prefer } from '@/preferences.js';
+import { scrubAccountLlmCredentialPreferences } from '@/preferences/utility.js';
 
-const accounts = await getAccounts();
+const accounts = ref(await getAccounts());
+
+async function refreshAccounts() {
+	accounts.value = await getAccounts();
+}
 
 function refreshAllAccounts() {
 	// TODO
@@ -41,14 +47,31 @@ function refreshAllAccounts() {
 function showMenu(host: string, id: string, ev: PointerEvent) {
 	let menu: MenuItem[];
 
+	const isCurrentAccount = $i?.id === id && host === currentHost;
 	menu = [{
 		text: i18n.ts.switch,
 		icon: 'ti ti-switch-horizontal',
 		action: () => switchAccount(host, id),
-	}, {
+	}, isCurrentAccount ? {
+		text: i18n.ts.logout,
+		icon: 'ti ti-logout',
+		action: () => signout(),
+	} : {
 		text: i18n.ts.remove,
 		icon: 'ti ti-trash',
-		action: () => removeAccount(host, id),
+		action: async () => {
+			try {
+				await scrubAccountLlmCredentialPreferences(host, id);
+				await removeAccount(host, id);
+			} catch (err) {
+				console.error('Failed to remove account', err);
+				await os.alert({
+					type: 'error',
+					title: i18n.ts.somethingHappened,
+				});
+			}
+			await refreshAccounts();
+		},
 	}];
 
 	os.popupMenu(menu, ev.currentTarget ?? ev.target);
@@ -65,8 +88,9 @@ function addAccount(ev: PointerEvent) {
 }
 
 function addExistingAccount() {
-	getAccountWithSigninDialog().then((res) => {
+	getAccountWithSigninDialog().then(async (res) => {
 		if (res != null) {
+			await refreshAccounts();
 			os.success();
 		}
 	});
