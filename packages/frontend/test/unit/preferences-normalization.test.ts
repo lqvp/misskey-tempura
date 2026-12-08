@@ -6,6 +6,8 @@
 import { describe, test, assert } from 'vitest';
 import { PreferencesManager } from '@/preferences/manager.js';
 import { getClientDeviceId } from '@/utility/logical-clock.js';
+import { scrubPreferenceValues } from '@/client-storage/preferences.js';
+import { miLocalStorage } from '@/local-storage.js';
 
 function createPreferences(profile: unknown, account: { id: string } | null = null): PreferencesManager {
 	return new PreferencesManager({
@@ -44,5 +46,27 @@ describe('preferences normalization', () => {
 		assert.deepEqual(matched[1], ['poll']);
 		assert.equal(matched[0].device, getClientDeviceId());
 		assert.equal(matched[2].sync ?? false, false);
+	});
+
+	test('scrubs scoped local-only values from the legacy mirror before workspace hydration', async () => {
+		miLocalStorage.setItem('preferences', JSON.stringify({
+			preferences: {
+				openaiToken: [
+					[{}, 'base-secret', {}],
+					[{ server: 'example.local', account: 'user-1' }, 'user-secret', {}],
+					[{ server: 'example.local', account: 'user-2' }, 'other-secret', {}],
+				],
+			},
+		}));
+
+		await scrubPreferenceValues(['openaiToken'], {
+			account: { server: 'example.local', id: 'user-1' },
+			fallbackSlot: {},
+		});
+
+		const profile = miLocalStorage.getItemAsJson('preferences');
+		assert.deepEqual(profile.preferences.openaiToken, [
+			[{ server: 'example.local', account: 'user-2' }, 'other-secret', {}],
+		]);
 	});
 });

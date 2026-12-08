@@ -372,8 +372,35 @@ async function writeWorkspace(
 	}
 }
 
+function scrubLegacyPreferenceMirror(keys: string[], options?: PreferenceValueScrubOptions): void {
+	const profile = miLocalStorage.getItemAsJson('preferences') as PossiblyNonNormalizedPreferencesProfile | undefined;
+	if (profile?.preferences == null || typeof profile.preferences !== 'object') return;
+
+	let changed = false;
+	const preferences = profile.preferences as Record<string, unknown>;
+	for (const key of keys) {
+		const records = preferences[key];
+		if (!Array.isArray(records)) continue;
+		const remaining = records.filter(record => !Array.isArray(record) || !shouldScrubSlot(record[0] as ClientStoragePreferenceSlot | undefined, options));
+		if (remaining.length === records.length) continue;
+		changed = true;
+		if (remaining.length === 0) {
+			delete preferences[key];
+		} else {
+			preferences[key] = remaining;
+		}
+	}
+
+	if (changed) {
+		miLocalStorage.setItem('preferences', JSON.stringify(profile));
+	}
+}
+
 export async function scrubPreferenceValues(keys: string[], options?: PreferenceValueScrubOptions): Promise<void> {
-	if (!hydrated) return;
+	if (!hydrated) {
+		scrubLegacyPreferenceMirror(keys, options);
+		return;
+	}
 
 	await enqueuePreferenceWrite(async () => {
 		const db = await openClientStorageDb();
