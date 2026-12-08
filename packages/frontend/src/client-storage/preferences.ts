@@ -397,10 +397,8 @@ function scrubLegacyPreferenceMirror(keys: string[], options?: PreferenceValueSc
 }
 
 export async function scrubPreferenceValues(keys: string[], options?: PreferenceValueScrubOptions): Promise<void> {
-	if (!hydrated) {
-		scrubLegacyPreferenceMirror(keys, options);
-		return;
-	}
+	scrubLegacyPreferenceMirror(keys, options);
+	if (!window.indexedDB) return;
 
 	await enqueuePreferenceWrite(async () => {
 		const db = await openClientStorageDb();
