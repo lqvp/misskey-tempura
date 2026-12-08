@@ -17,6 +17,7 @@ import { store } from '@/store.js';
 import { $i } from '@/i.js';
 import { authAccountKey, CLIENT_STORAGE_AUTH_BOOT_RECOVERY_KEY } from '@@/js/client-storage.js';
 import { deleteAuthAccount, getAuthAccountSnapshot, getAuthAccountsSnapshot, getCurrentAuthAccountKeySnapshot, isAuthBookHydrated, putAuthAccount, putClientStorageMeta, setCurrentAuthAccountKey } from '@/client-storage/db.js';
+import { isIdbAvailable } from '@/utility/idb-proxy.js';
 
 type AccountWithToken = Misskey.entities.MeDetailed & { token: string };
 
@@ -146,7 +147,7 @@ async function addAccount(host: string, user: Misskey.entities.MeDetailed, token
 
 export async function removeAccount(host: string, id: AccountWithToken['id']) {
 	const key = authAccountKey(host, id);
-	const authBookAvailable = typeof window.indexedDB !== 'undefined';
+	const authBookAvailable = isIdbAvailable();
 	const wasCurrent = isAuthBookHydrated() && getCurrentAuthAccountKeySnapshot() === key;
 	let authBookError: unknown = null;
 	if (authBookAvailable) {
