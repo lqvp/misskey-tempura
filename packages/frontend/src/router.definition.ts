@@ -27,7 +27,6 @@ export const ROUTE_DEF = [{
 }, {
 	name: 'index',
 	path: '/',
-	query: { llmTaskCenter: 'llmTaskCenter' },
 	component: $i ? PageTimeline : page(() => import('@/pages/welcome.vue')),
 }, {
 	path: '/timeline',
@@ -593,6 +592,10 @@ export const ROUTE_DEF = [{
 		path: '/',
 		component: page(() => import('@/pages/_empty_.vue')),
 	}],
+}, {
+	path: '/my/llm-tasks',
+	component: page(() => import('@/pages/llm-tasks.vue')),
+	loginRequired: true,
 }, {
 	path: '/my/notifications',
 	component: page(() => import('@/pages/notifications.vue')),

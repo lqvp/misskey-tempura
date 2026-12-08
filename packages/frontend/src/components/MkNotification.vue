@@ -158,7 +158,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ i18n.ts._notification.llmModerationQueueDescription }}</span>
 				<MkA to="/admin/llm-moderation">{{ i18n.ts._notification.llmModerationQueueLink }}</MkA>
 			</div>
-			<MkA v-else-if="notification.type === 'llmJobCompleted'" :class="$style.text" to="/?llmTaskCenter=1" @click="openLlmTaskCenter">
+			<MkA v-else-if="notification.type === 'llmJobCompleted'" :class="$style.text" to="/my/llm-tasks">
 				{{ llmPurposeLabel(notification.purpose) }} · {{ llmTaskStatusLabel(notification.jobStatus) }}
 			</MkA>
 			<template v-else-if="notification.type === 'follow'">
@@ -281,10 +281,6 @@ const exportEntityName = {
 } as const satisfies Record<ExportCompletedNotification['exportedEntity'], string>;
 
 const followRequestDone = ref(false);
-
-function openLlmTaskCenter(): void {
-	window.dispatchEvent(new Event('tempura-open-llm-task-center'));
-}
 
 const acceptFollowRequest = () => {
 	if (!('user' in props.notification)) return;

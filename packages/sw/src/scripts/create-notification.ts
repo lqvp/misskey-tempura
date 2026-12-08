@@ -330,7 +330,8 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 				case 'llmJobCompleted':
 					return [i18n.ts._notification.llmJobCompleted, {
 						body: `${llmPurposeLabel(data.body.purpose, i18n)} · ${llmTaskStatusLabel(data.body.jobStatus, i18n)}`,
-						badge: iconUrl('circle-check'),
+						icon: '/static-assets/icons/192.png',
+						badge: iconUrl('brain'),
 						data,
 					}];
 

@@ -191,7 +191,7 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 					case 'accept':
 						switch (data.body.type) {
 							case 'llmJobCompleted':
-								client = await swos.openClient('push', '/?llmTaskCenter=1', loginId);
+								client = await swos.openClient('push', '/my/llm-tasks', loginId);
 								break;
 							case 'receiveFollowRequest':
 								await swos.api('following/requests/accept', loginId, { userId: data.body.userId });
@@ -201,7 +201,7 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 					case 'reject':
 						switch (data.body.type) {
 							case 'llmJobCompleted':
-								client = await swos.openClient('push', '/?llmTaskCenter=1', loginId);
+								client = await swos.openClient('push', '/my/llm-tasks', loginId);
 								break;
 							case 'receiveFollowRequest':
 								await swos.api('following/requests/reject', loginId, { userId: data.body.userId });
@@ -214,7 +214,7 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 					default:
 						switch (data.body.type) {
 							case 'llmJobCompleted':
-								client = await swos.openClient('push', '/?llmTaskCenter=1', loginId);
+								client = await swos.openClient('push', '/my/llm-tasks', loginId);
 								break;
 							case 'receiveFollowRequest':
 								client = await swos.openClient('push', '/my/follow-requests', loginId);
