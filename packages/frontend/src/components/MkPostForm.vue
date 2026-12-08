@@ -450,6 +450,7 @@ async function reviewDraftWithLLM() {
 		return;
 	}
 
+	const reviewFileIds = files.value.map(file => file.id);
 	let review: Awaited<ReturnType<typeof reviewPostDraft>>;
 	try {
 		review = await reviewPostDraft({
@@ -472,8 +473,12 @@ async function reviewDraftWithLLM() {
 			cw.value = value;
 		},
 		applyAlt: (fileIndex: number, value: string) => {
-			const file = files.value[fileIndex - 1];
-			if (file == null) return;
+			const fileId = reviewFileIds[fileIndex - 1];
+			const file = files.value.find(x => x.id === fileId);
+			if (fileId == null || file == null) {
+				os.alert({ type: 'error', text: i18n.ts._llm.altTextApplyFailed });
+				return;
+			}
 			misskeyApi('drive/files/update', {
 				fileId: file.id,
 				comment: value,
