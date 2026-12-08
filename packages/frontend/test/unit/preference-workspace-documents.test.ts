@@ -365,13 +365,22 @@ describe('preference workspace documents', () => {
 		};
 		const current = makeDocuments('current', currentClock);
 		const imported = makeDocuments('restored', backupClock);
+		(imported.profileDocument.baseValues as any).mutingEmojis = {
+			value: ['emoji-a'],
+			updatedAt: 100,
+			clock: backupClock,
+			itemTombstones: [{ value: 'emoji-b', updatedAt: 100, clock: backupClock }],
+		};
 
 		const rebased = rebaseRestoredDocuments(current, imported, 200);
 		const rebasedEntry = rebased.profileDocument.baseValues.theme;
+		const rebasedArrayEntry = rebased.profileDocument.baseValues.mutingEmojis;
 
 		assert.equal(rebasedEntry.value, 'restored');
 		assert.isAtLeast(compareLogicalClocks(rebasedEntry.clock, currentClock, 200, 100), 1);
-		assert.equal(rebasedEntry.itemTombstones, undefined);
+		assert.equal(rebasedArrayEntry.itemTombstones?.[0]?.value, 'emoji-b');
+		assert.ok(rebasedArrayEntry.itemTombstones?.[0]?.clock);
+		assert.ok(rebased.manifest.clock);
 	});
 
 	test('does not put key-sync controlled values into the merged profile replica', () => {

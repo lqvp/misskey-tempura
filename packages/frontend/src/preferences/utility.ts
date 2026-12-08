@@ -170,10 +170,19 @@ function reclockRestoredEntry(entry: ClientStorageValueEntry, previous: ClientSt
 			previous.updatedAt,
 		);
 	}
+	const reclockItem = (item: { value: unknown; updatedAt: number; clock?: ClientStorageLogicalClock }) => ({
+		value: clone(item.value),
+		updatedAt,
+		clock: nextLogicalClock(causalClock, updatedAt),
+	});
+	const itemTombstones = entry.itemTombstones?.map(reclockItem);
+	const itemAdditions = entry.itemAdditions?.map(reclockItem);
 	return {
 		value: clone(entry.value),
 		updatedAt,
 		clock: nextLogicalClock(causalClock, updatedAt),
+		...(itemAdditions != null ? { itemAdditions } : {}),
+		...(itemTombstones != null ? { itemTombstones } : {}),
 	};
 }
 
