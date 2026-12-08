@@ -26,6 +26,7 @@ import {
 } from '@/client-storage/preferences.js';
 import type { PreferenceDocuments } from '@/client-storage/preferences.js';
 import { genId, timeFromId } from '@/utility/id.js';
+import { dateTimeFormat } from '@/utility/intl-const.js';
 import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import { host } from '@@/js/config.js';
 import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
@@ -79,6 +80,24 @@ function parseGenerationBackupId(id: string): { profileId: string; generation: s
 		profileId: rest.slice(0, separator),
 		generation: rest.slice(separator + 1),
 	};
+}
+
+function parseGenerationDocumentKey(key: string): { profileId: string; generation: string; kind: 'profile' | 'overlays' | 'manifest' } | null {
+	for (const kind of ['profile', 'overlays', 'manifest'] as const) {
+		const suffix = `.${kind}`;
+		if (!key.endsWith(suffix)) continue;
+		const stem = key.slice(0, -suffix.length);
+		const separator = stem.lastIndexOf('.');
+		if (separator <= 0 || separator === stem.length - 1) continue;
+		const profileWithGenerationMarker = stem.slice(0, separator);
+		if (!profileWithGenerationMarker.endsWith('.generation')) continue;
+		return {
+			profileId: profileWithGenerationMarker.slice(0, -'.generation'.length),
+			generation: stem.slice(separator + 1),
+			kind,
+		};
+	}
+	return null;
 }
 
 function reidentifyDocuments(documents: PreferenceDocuments, profileId: string): PreferenceDocuments {
@@ -760,8 +779,7 @@ function documentsLogicalClock(documents: PreferenceDocuments): ClientStorageLog
 	return merged ?? legacyLogicalClock(documents.profileDocument.modifiedAt);
 }
 
-async function publishBackupPointer(profileId: string, generation: string, documents: PreferenceDocuments): Promise<void> {
-	const candidateClock = documentsLogicalClock(documents);
+async function publishBackupPointer(profileId: string, generation: string, documents: PreferenceDocuments, candidateClock = documentsLogicalClock(documents)): Promise<void> {
 	for (let attempt = 0; attempt < 3; attempt++) {
 		let currentValue: { generation?: unknown; updatedAt?: unknown; clock?: ClientStorageLogicalClock } | null = null;
 		let expectedRevision: number | null | undefined;
@@ -844,6 +862,7 @@ export async function cloudBackup() {
 	);
 	const profileId = documents.profileDocument.id;
 	const generation = genId();
+	const backupClock = documentsLogicalClock(documents);
 	await Promise.all([
 		misskeyApi('i/registry/set', {
 			scope: V2_BACKUP_SCOPE,
@@ -851,6 +870,7 @@ export async function cloudBackup() {
 			value: {
 				schemaVersion: 2,
 				generation,
+				clock: backupClock,
 				document: documents.profileDocument,
 			},
 		}),
@@ -873,7 +893,7 @@ export async function cloudBackup() {
 			},
 		}),
 	]);
-	await publishBackupPointer(profileId, generation, documents);
+	await publishBackupPointer(profileId, generation, documents, backupClock);
 	try {
 		await pruneSupersededGenerationBackups(profileId, generation);
 	} catch (err) {
@@ -894,38 +914,66 @@ export async function listCloudBackups(): Promise<CloudBackupReference[]> {
 		}),
 	]);
 
-	const generationBackups = (await Promise.all(v2Keys.filter(key => key.endsWith('.current')).map(async key => {
-		const backupId = key.slice(0, -'.current'.length);
-		const pointer = await misskeyApi('i/registry/get', {
+	const pointerValues = new Map<string, { generation?: unknown; clock?: ClientStorageLogicalClock }>();
+	await Promise.all(v2Keys.filter(key => key.endsWith('.current')).map(async key => {
+		const value = await misskeyApi('i/registry/get', {
 			scope: V2_BACKUP_SCOPE,
 			key,
 		}).catch(() => null);
-		const generation = (pointer as unknown as { generation?: unknown } | null)?.generation;
-		if (typeof generation !== 'string' || generation === '') return null;
-		const requiredKeys = (['profile', 'overlays', 'manifest'] as const).map(kind => backupGenerationKey(backupId, generation, kind));
-		let v2KeySet = new Set<string>(v2Keys);
-		if (!requiredKeys.every(requiredKey => v2KeySet.has(requiredKey))) {
-			const refreshedKeys = await misskeyApi('i/registry/keys', {
-				scope: V2_BACKUP_SCOPE,
-			}).catch(() => null);
-			if (refreshedKeys != null) v2KeySet = new Set<string>(refreshedKeys);
-			if (!requiredKeys.every(requiredKey => v2KeySet.has(requiredKey))) return null;
+		if (value != null && typeof value === 'object') {
+			pointerValues.set(key.slice(0, -'.current'.length), value as { generation?: unknown; clock?: ClientStorageLogicalClock });
 		}
+	}));
 
-		let name = decodeURIComponent(backupId);
-		const value = await misskeyApi('i/registry/get', {
-			scope: V2_BACKUP_SCOPE,
-			key: backupGenerationKey(backupId, generation, 'profile'),
-		}).catch(() => null);
-		const documentName = (value as unknown as { document?: { name?: unknown } } | null)?.document?.name;
-		if (typeof documentName === 'string' && documentName !== '') name = documentName;
-		return {
-			id: `v2-generation:${backupId}:${generation}`,
-			name,
-			version: 2 as const,
-			backupId,
+	const generationGroups = new Map<string, {
+		profileId: string;
+		generation: string;
+		kinds: Set<'profile' | 'overlays' | 'manifest'>;
+	}>();
+	for (const key of v2Keys) {
+		const parsed = parseGenerationDocumentKey(key);
+		if (parsed == null) continue;
+		const groupId = `${parsed.profileId}:${parsed.generation}`;
+		const group = generationGroups.get(groupId) ?? {
+			profileId: parsed.profileId,
+			generation: parsed.generation,
+			kinds: new Set<'profile' | 'overlays' | 'manifest'>(),
 		};
-	}))).filter((backup): backup is NonNullable<typeof backup> => backup != null);
+		group.kinds.add(parsed.kind);
+		generationGroups.set(groupId, group);
+	}
+
+	const generationBackups = (await Promise.all([...generationGroups.values()]
+		.filter(group => group.kinds.has('profile') && group.kinds.has('overlays') && group.kinds.has('manifest'))
+		.map(async group => {
+			let name = decodeURIComponent(group.profileId);
+			const value = await misskeyApi('i/registry/get', {
+				scope: V2_BACKUP_SCOPE,
+				key: backupGenerationKey(group.profileId, group.generation, 'profile'),
+			}).catch(() => null);
+			const generationClock = (value as unknown as { clock?: ClientStorageLogicalClock } | null)?.clock;
+			const pointer = pointerValues.get(group.profileId);
+			if (pointer?.generation != null && pointer.generation !== group.generation && pointer.clock != null && generationClock != null) {
+				const pointerCoversGeneration = logicalClockCovers(pointer.clock, generationClock, pointer.clock.wallTime, generationClock.wallTime);
+				const generationCoversPointer = logicalClockCovers(generationClock, pointer.clock, generationClock.wallTime, pointer.clock.wallTime);
+				if (pointerCoversGeneration && !generationCoversPointer) return null;
+			} else if (pointer?.generation != null && pointer.generation !== group.generation) {
+				return null;
+			}
+			const documentName = (value as unknown as { document?: { name?: unknown } } | null)?.document?.name;
+			if (typeof documentName === 'string' && documentName !== '') name = documentName;
+			const createdAt = timeFromId(group.generation);
+			if (createdAt != null) name = `${name} (${dateTimeFormat.format(createdAt)})`;
+			return {
+				id: `v2-generation:${group.profileId}:${group.generation}`,
+				name,
+				version: 2 as const,
+				backupId: group.profileId,
+				createdAt: createdAt ?? 0,
+			};
+		})))
+		.filter((backup): backup is NonNullable<typeof backup> => backup != null)
+		.sort((a, b) => b.createdAt - a.createdAt);
 	const generationBackupIds = new Set(generationBackups.map(backup => backup.backupId));
 
 	const fixedBackups = await Promise.all(v2Keys
@@ -947,7 +995,7 @@ export async function listCloudBackups(): Promise<CloudBackupReference[]> {
 			};
 		}));
 	const v2Backups = [
-		...generationBackups.map(({ backupId: _backupId, ...backup }) => backup),
+		...generationBackups.map(({ backupId: _backupId, createdAt: _createdAt, ...backup }) => backup),
 		...fixedBackups,
 	];
 
@@ -975,10 +1023,16 @@ export async function deleteCloudBackup(backup: CloudBackupReference) {
 		const keys = await misskeyApi('i/registry/keys', {
 			scope: V2_BACKUP_SCOPE,
 		});
-		const prefix = `${generationBackup.profileId}.generation.`;
+		const generationPrefix = `${generationBackup.profileId}.generation.${generationBackup.generation}.`;
 		const fixedKeys = new Set((['profile', 'overlays', 'manifest'] as const).map(kind => backupKey(generationBackup.profileId, kind)));
+		const pointerKey = backupPointerKey(generationBackup.profileId);
+		const pointer = await misskeyApi('i/registry/get', {
+			scope: V2_BACKUP_SCOPE,
+			key: pointerKey,
+		}).catch(() => null);
+		const deletePointer = (pointer as { generation?: unknown } | null)?.generation === generationBackup.generation;
 		await Promise.all(keys
-			.filter(key => key === backupPointerKey(generationBackup.profileId) || key.startsWith(prefix) || fixedKeys.has(key))
+			.filter(key => key.startsWith(generationPrefix) || fixedKeys.has(key) || (deletePointer && key === pointerKey))
 			.map(key => misskeyApi('i/registry/remove', {
 				scope: V2_BACKUP_SCOPE,
 				key,
