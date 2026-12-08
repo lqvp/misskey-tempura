@@ -58,6 +58,7 @@ import { ScheduledNoteDeleteProcessorService } from './processors/ScheduledNoteD
 import { CleanExpiredMultipartUploadsProcessorService } from './processors/CleanExpiredMultipartUploadsProcessorService.js';
 import { CleanFollowHistoryProcessorService } from './processors/CleanFollowHistoryProcessorService.js';
 import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntelligenceProcessorService.js';
+import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
 
 // ref. https://github.com/misskey-dev/misskey/pull/7635#issue-971097019
 function httpRelatedBackoff(attemptsMade: number) {
@@ -150,6 +151,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private cleanExpiredMultipartUploadsProcessorService: CleanExpiredMultipartUploadsProcessorService,
 		private updateIpIntelligenceProcessorService: UpdateIpIntelligenceProcessorService,
 		private cleanFollowHistoryProcessorService: CleanFollowHistoryProcessorService,
+		private backfillRemoteRegisteredAtProcessorService: BackfillRemoteRegisteredAtProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
 
@@ -198,6 +200,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'cleanExpiredMultipartUploads': return this.cleanExpiredMultipartUploadsProcessorService.process();
 					case 'updateIpIntelligence': return this.updateIpIntelligenceProcessorService.process();
 					case 'cleanFollowHistory': return this.cleanFollowHistoryProcessorService.process();
+					case 'backfillRemoteRegisteredAt': return this.backfillRemoteRegisteredAtProcessorService.process();
 					default: throw new Error(`unrecognized job type ${job.name} for system`);
 				}
 			};
