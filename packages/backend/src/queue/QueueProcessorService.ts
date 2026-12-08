@@ -100,6 +100,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 	private endedPollNotificationQueueWorker: Bull.Worker;
 	private postScheduledNoteQueueWorker: Bull.Worker;
 	private scheduledNoteDeleteQueueWorker: Bull.Worker;
+	private backfillQueueWorker: Bull.Worker;
 
 	constructor(
 		@Inject(DI.config)
@@ -200,7 +201,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'cleanExpiredMultipartUploads': return this.cleanExpiredMultipartUploadsProcessorService.process();
 					case 'updateIpIntelligence': return this.updateIpIntelligenceProcessorService.process();
 					case 'cleanFollowHistory': return this.cleanFollowHistoryProcessorService.process();
-					case 'backfillRemoteRegisteredAt': return this.backfillRemoteRegisteredAtProcessorService.process();
 					default: throw new Error(`unrecognized job type ${job.name} for system`);
 				}
 			};
@@ -579,6 +579,38 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			autorun: false,
 		});
 		//#endregion
+
+		//#region backfill
+		{
+			const logger = this.logger.createSubLogger('backfill');
+
+			this.backfillQueueWorker = new Bull.Worker(QUEUE.BACKFILL, (job) => {
+				return runQueueJob(
+					this.telemetryService,
+					'Queue: Backfill: ' + job.name,
+					() => job.name === 'backfillRemoteRegisteredAt'
+						? this.backfillRemoteRegisteredAtProcessorService.process()
+						: Promise.reject(new Error(`unrecognized job type ${job.name} for backfill`)),
+					err => {
+						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: Backfill: ${job.name}: ${err.name}: ${err.message}`, {
+							level: 'error',
+							extra: { job, err },
+						});
+					},
+				);
+			}, {
+				...baseWorkerOptions(this.config, QUEUE.BACKFILL),
+				autorun: false,
+			});
+
+			this.backfillQueueWorker
+				.on('active', (job) => logger.debug(`active id=${job.id}`))
+				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
+				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
+				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
+		}
+		//#endregion
 	}
 
 	@bindThis
@@ -595,6 +627,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.endedPollNotificationQueueWorker.run(),
 			this.postScheduledNoteQueueWorker.run(),
 			this.scheduledNoteDeleteQueueWorker.run(),
+			this.backfillQueueWorker.run(),
 		]);
 	}
 
@@ -612,6 +645,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.endedPollNotificationQueueWorker.close(),
 			this.postScheduledNoteQueueWorker.close(),
 			this.scheduledNoteDeleteQueueWorker.close(),
+			this.backfillQueueWorker.close(),
 		]);
 	}
 

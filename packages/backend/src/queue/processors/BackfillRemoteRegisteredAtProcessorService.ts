@@ -50,7 +50,7 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 	@bindThis
 	public async onApplicationBootstrap(): Promise<void> {
 		try {
-			await this.queueService.systemQueue.add('backfillRemoteRegisteredAt', {}, {
+			await this.queueService.backfillQueue.add('backfillRemoteRegisteredAt', {}, {
 				jobId: 'backfillRemoteRegisteredAt-v1',
 				attempts: 3,
 				removeOnComplete: false,
