@@ -20,6 +20,27 @@ const closeNotificationsByTags = async (tags: string[]): Promise<void> => {
 };
 
 const iconUrl = (name: BadgeNames): string => `/static-assets/tabler-badges/${name}.png`;
+
+function llmPurposeLabel(purpose: string, i18n: Awaited<ReturnType<typeof swLang.fetchLocale>>): string {
+	switch (purpose) {
+		case 'note-summary': return i18n.ts._llm.summarizeNote;
+		case 'profile-summary': return i18n.ts._llm.summarizeProfile;
+		case 'post-review': return i18n.ts._llm.postReview;
+		case 'notification-digest': return i18n.ts._llm.notificationDigest;
+		default: return purpose;
+	}
+}
+
+function llmTaskStatusLabel(status: string, i18n: Awaited<ReturnType<typeof swLang.fetchLocale>>): string {
+	switch (status) {
+		case 'succeeded': return i18n.ts._llm.statusSucceeded;
+		case 'failed': return i18n.ts._llm.statusFailed;
+		case 'canceled': return i18n.ts._llm.statusCanceled;
+		case 'expired': return i18n.ts._llm.statusExpired;
+		default: return status;
+	}
+}
+
 /* How to add a new badge:
  * 1. Find the icon and download png from https://tabler-icons.io/
  * 2. vips resize ~/Downloads/icon-name.png vipswork.png 0.4; vips scRGB2BW vipswork.png ~/icon-name.png"[compression=9,strip]"; rm vipswork.png;
@@ -308,7 +329,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 
 				case 'llmJobCompleted':
 					return [i18n.ts._notification.llmJobCompleted, {
-						body: `${data.body.purpose} · ${data.body.jobStatus}`,
+						body: `${llmPurposeLabel(data.body.purpose, i18n)} · ${llmTaskStatusLabel(data.body.jobStatus, i18n)}`,
 						badge: iconUrl('circle-check'),
 						data,
 					}];

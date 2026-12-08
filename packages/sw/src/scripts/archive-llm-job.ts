@@ -11,7 +11,7 @@ const HISTORY_LIMIT = 100;
 let historyWriteChain: Promise<void> = Promise.resolve();
 
 async function withHistoryLock<T>(operation: () => Promise<T>): Promise<T> {
-	if ('locks' in navigator) {
+	if ('locks' in navigator && navigator.locks != null) {
 		return await navigator.locks.request('tempura-llm-task-history-write', operation);
 	}
 	return await operation();

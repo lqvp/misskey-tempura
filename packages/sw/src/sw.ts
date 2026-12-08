@@ -139,7 +139,9 @@ globalThis.addEventListener('push', ev => {
 				// 1日以上経過している場合は無視
 				if (Date.now() - data.dateTime > 1000 * 60 * 60 * 24) break;
 				if (data.body.type === 'llmJobCompleted' && 'jobId' in data.body) {
-					await archiveServerLlmJob(data.userId, data.body.jobId);
+					await archiveServerLlmJob(data.userId, data.body.jobId).catch(error => {
+						console.warn('failed to archive LLM job result', error);
+					});
 				}
 				return createNotification(data);
 			}
