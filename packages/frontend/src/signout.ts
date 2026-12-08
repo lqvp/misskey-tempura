@@ -16,6 +16,7 @@ import { cancelClientStorageClose, closeClientStorageDb, requestClientStorageClo
 import { getAccounts, removeAccount } from '@/accounts.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { i18n } from '@/i18n.js';
+import { stopTlDigestActivity } from '@/utility/tempura-script/tl-digest/activity.js';
 
 async function getPushSubscription(): Promise<PushSubscription | null> {
 	if (!('serviceWorker' in navigator) || navigator.serviceWorker.controller == null) return null;
@@ -143,6 +144,7 @@ export async function signout(showWaiting = true) {
  * 通常のログアウトとは分離された破壊的操作。
  */
 export async function resetDevice(showWaiting = true) {
+	stopTlDigestActivity();
 	const doneWaiting = showWaiting ? waiting() : null;
 
 	if ($i && store.s.enablePreferencesAutoCloudBackup) {

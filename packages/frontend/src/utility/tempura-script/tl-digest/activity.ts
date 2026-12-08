@@ -233,6 +233,16 @@ export function getActivePendingWindow(thresholdMinutes: number): { since: numbe
 	return { since, until };
 }
 
+export function stopTlDigestActivity(): void {
+	activeUserId = null;
+	pendingSinceRef.value = null;
+	pendingUntilRef.value = null;
+	if (heartbeatTimer != null) {
+		window.clearInterval(heartbeatTimer);
+		heartbeatTimer = null;
+	}
+}
+
 /**
  * グローバルな離席トラッキングを開始する (`mainBoot()` から 1 回呼ぶ)
  */
