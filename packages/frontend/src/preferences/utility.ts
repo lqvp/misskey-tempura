@@ -30,7 +30,8 @@ import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import { host } from '@@/js/config.js';
 import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
 import { portableDocumentsForOwner, portableProfileForOwner } from '@/preferences/portable.js';
-import type { ClientStoragePreferenceSlot } from '@@/js/client-storage.js';
+import { legacyLogicalClock, mergeLogicalClocks, nextLogicalClock } from '@/utility/logical-clock.js';
+import type { ClientStoragePreferenceSlot, ClientStorageValueEntry } from '@@/js/client-storage.js';
 
 function canAutoBackup() {
 	return prefer.profile.name != null && prefer.profile.name.trim() !== '';
@@ -155,6 +156,56 @@ function touchDocuments(documents: PreferenceDocuments, updatedAt = Date.now()):
 		})),
 		manifest: {
 			...clone(documents.manifest),
+			updatedAt,
+		},
+	};
+}
+
+function reclockRestoredEntry(entry: ClientStorageValueEntry, previous: ClientStorageValueEntry | undefined, updatedAt: number): ClientStorageValueEntry {
+	let causalClock = entry.clock ?? legacyLogicalClock(entry.updatedAt);
+	if (previous != null) {
+		causalClock = mergeLogicalClocks(
+			causalClock,
+			previous.clock ?? legacyLogicalClock(previous.updatedAt),
+			entry.updatedAt,
+			previous.updatedAt,
+		);
+	}
+	return {
+		value: clone(entry.value),
+		updatedAt,
+		clock: nextLogicalClock(causalClock, updatedAt),
+	};
+}
+
+export function rebaseRestoredDocuments(current: PreferenceDocuments | null, imported: PreferenceDocuments, updatedAt = Date.now()): PreferenceDocuments {
+	const currentOverlays = new Map((current?.overlays ?? []).map(overlay => [overlay.key, overlay]));
+	return {
+		profileDocument: {
+			...clone(imported.profileDocument),
+			modifiedAt: updatedAt,
+			baseValues: Object.fromEntries(
+				Object.entries(imported.profileDocument.baseValues).map(([key, entry]) => [
+					key,
+					reclockRestoredEntry(entry, current?.profileDocument.baseValues[key], updatedAt),
+				]),
+			),
+		},
+		overlays: imported.overlays.map(overlay => {
+			const currentOverlay = currentOverlays.get(overlay.key);
+			return {
+				...clone(overlay),
+				updatedAt,
+				values: Object.fromEntries(
+					Object.entries(overlay.values).map(([key, entry]) => [
+						key,
+						reclockRestoredEntry(entry, currentOverlay?.values[key], updatedAt),
+					]),
+				),
+			};
+		}),
+		manifest: {
+			...clone(imported.manifest),
 			updatedAt,
 		},
 	};
@@ -334,9 +385,10 @@ function reconcileOpenaiTokenEntries(current: PreferenceDocuments, imported: Pre
 function applyWorkspace(workspace: { profile: PreferencesProfile; documents: PreferenceDocuments }): void {
 	if (isPreferenceWorkspaceHydrated()) {
 		const currentDocuments = getPreferenceDocumentsSnapshot();
-		const documents = currentDocuments == null
+		const reconciledDocuments = currentDocuments == null
 			? workspace.documents
 			: reconcileOpenaiTokenEntries(currentDocuments, workspace.documents);
+		const documents = rebaseRestoredDocuments(currentDocuments, reconciledDocuments);
 		replacePreferenceWorkspace(workspace.profile, documents, { mergeOverlays: true });
 		prefer.reloadProfile();
 	} else {
