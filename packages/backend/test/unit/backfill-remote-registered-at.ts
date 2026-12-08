@@ -87,7 +87,8 @@ describe('BackfillRemoteRegisteredAtProcessorService', () => {
 
 		assert.deepStrictEqual(JSON.parse((httpRequestService.send.mock.calls[0][1] as any).body), { userIds: ['remote1', 'remote2'] });
 		assert.strictEqual(usersRepository.update.mock.calls.length, 1);
-		assert.strictEqual(usersRepository.update.mock.calls[0][0], 'local1');
+		assert.strictEqual(usersRepository.update.mock.calls[0][0].id, 'local1');
+		assert.strictEqual(usersRepository.update.mock.calls[0][0].registeredAt._type, 'isNull');
 		assert.strictEqual(usersRepository.update.mock.calls[0][1].registeredAt.toISOString(), '2023-01-02T03:04:05.000Z');
 	});
 
@@ -124,7 +125,8 @@ describe('BackfillRemoteRegisteredAtProcessorService', () => {
 		await service.process();
 
 		assert.strictEqual(usersRepository.update.mock.calls.length, 1);
-		assert.strictEqual(usersRepository.update.mock.calls[0][0], 'local1');
+		assert.strictEqual(usersRepository.update.mock.calls[0][0].id, 'local1');
+		assert.strictEqual(usersRepository.update.mock.calls[0][0].registeredAt._type, 'isNull');
 		assert.strictEqual(usersRepository.update.mock.calls[0][1].registeredAt.toISOString(), '2022-03-04T05:06:07.000Z');
 	});
 

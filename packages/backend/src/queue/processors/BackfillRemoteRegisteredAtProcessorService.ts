@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
 import promiseLimit from 'promise-limit';
+import { IsNull, type UpdateResult } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { UsersRepository } from '@/models/_.js';
 import type { MiRemoteUser } from '@/models/User.js';
@@ -133,7 +134,7 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 						if (remoteUser.username !== user.username) continue;
 
 						backfilledUserIds.add(user.id);
-						const result = await this.usersRepository.update(user.id, { registeredAt });
+						const result = await this.updateRegisteredAtIfNull(user.id, registeredAt);
 						updated += result.affected ?? 0;
 					}
 				}
@@ -164,12 +165,16 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 				const registeredAt = await this.fetchActorPublishedAt(user.uri, resolver);
 				if (registeredAt == null) continue;
 
-				const result = await this.usersRepository.update(user.id, { registeredAt });
+				const result = await this.updateRegisteredAtIfNull(user.id, registeredAt);
 				updated += result.affected ?? 0;
 			}
 		}
 
 		return updated;
+	}
+
+	private async updateRegisteredAtIfNull(userId: string, registeredAt: Date): Promise<UpdateResult> {
+		return await this.usersRepository.update({ id: userId, registeredAt: IsNull() }, { registeredAt });
 	}
 
 	private async fetchActorPublishedAt(uri: string, resolver: Resolver): Promise<Date | null> {
