@@ -30,8 +30,8 @@ import { LOCAL_ONLY_PREFERENCE_KEYS } from '@@/js/client-storage.js';
 import { host } from '@@/js/config.js';
 import { sameOpenaiBaseUrl } from '@/utility/tempura-script/llm/endpoint.js';
 import { portableDocumentsForOwner, portableProfileForOwner } from '@/preferences/portable.js';
-import { legacyLogicalClock, mergeLogicalClocks, nextLogicalClock } from '@/utility/logical-clock.js';
-import type { ClientStoragePreferenceSlot, ClientStorageValueEntry } from '@@/js/client-storage.js';
+import { compareLogicalClocks, legacyLogicalClock, mergeLogicalClocks, nextLogicalClock } from '@/utility/logical-clock.js';
+import type { ClientStorageLogicalClock, ClientStoragePreferenceSlot, ClientStorageValueEntry } from '@@/js/client-storage.js';
 
 function canAutoBackup() {
 	return prefer.profile.name != null && prefer.profile.name.trim() !== '';
@@ -718,16 +718,35 @@ async function pruneSupersededGenerationBackups(profileId: string, generation: s
 	})));
 }
 
-async function publishBackupPointer(profileId: string, generation: string): Promise<void> {
-	const generationTime = timeFromId(generation) ?? 0;
+function documentsLogicalClock(documents: PreferenceDocuments): ClientStorageLogicalClock {
+	let merged: ClientStorageLogicalClock | null = null;
+	const fold = (entry: ClientStorageValueEntry) => {
+		const entryClock = entry.clock ?? legacyLogicalClock(entry.updatedAt);
+		merged = merged == null
+			? entryClock
+			: mergeLogicalClocks(merged, entryClock, merged.wallTime, entry.updatedAt);
+	};
+	for (const entry of Object.values(documents.profileDocument.baseValues)) {
+		fold(entry);
+	}
+	for (const overlay of documents.overlays) {
+		for (const entry of Object.values(overlay.values)) {
+			fold(entry);
+		}
+	}
+	return merged ?? legacyLogicalClock(documents.profileDocument.modifiedAt);
+}
+
+async function publishBackupPointer(profileId: string, generation: string, documents: PreferenceDocuments): Promise<void> {
+	const candidateClock = documentsLogicalClock(documents);
 	for (let attempt = 0; attempt < 3; attempt++) {
-		let currentValue: { generation?: unknown; updatedAt?: unknown } | null = null;
+		let currentValue: { generation?: unknown; updatedAt?: unknown; clock?: ClientStorageLogicalClock } | null = null;
 		let expectedRevision: number | null | undefined;
 		try {
 			const detail = await misskeyApi('i/registry/get-detail', {
 				scope: V2_BACKUP_SCOPE,
 				key: backupPointerKey(profileId),
-			}) as { value?: { generation?: unknown; updatedAt?: unknown }; revision?: number };
+			}) as { value?: { generation?: unknown; updatedAt?: unknown; clock?: ClientStorageLogicalClock }; revision?: number };
 			currentValue = detail.value ?? null;
 			expectedRevision = detail.revision ?? null;
 		} catch (err) {
@@ -744,6 +763,7 @@ async function publishBackupPointer(profileId: string, generation: string): Prom
 						schemaVersion: 2,
 						generation,
 						updatedAt: Date.now(),
+						clock: candidateClock,
 					},
 				});
 				return;
@@ -752,12 +772,15 @@ async function publishBackupPointer(profileId: string, generation: string): Prom
 			}
 		}
 
-		const publishedGeneration = typeof currentValue?.generation === 'string' ? currentValue.generation : null;
-		const publishedTime = publishedGeneration == null ? null : timeFromId(publishedGeneration);
-		if (publishedTime != null && (
-			publishedTime > generationTime ||
-			(publishedTime === generationTime && publishedGeneration != null && publishedGeneration >= generation)
-		)) return;
+		if (currentValue?.clock != null) {
+			const order = compareLogicalClocks(
+				currentValue.clock,
+				candidateClock,
+				currentValue.clock.wallTime,
+				candidateClock.wallTime,
+			);
+			if (order >= 0) return;
+		}
 
 		try {
 			await misskeyApi('i/registry/set', {
@@ -820,7 +843,7 @@ export async function cloudBackup() {
 			},
 		}),
 	]);
-	await publishBackupPointer(profileId, generation);
+	await publishBackupPointer(profileId, generation, documents);
 	try {
 		await pruneSupersededGenerationBackups(profileId, generation);
 	} catch (err) {
