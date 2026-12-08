@@ -79,7 +79,7 @@ function openFromEvent(): void {
 	open.value = true;
 }
 
-watch(() => router.currentRoute.value.query?.llmTaskCenter, value => {
+watch(() => router.currentRef.value.props.get('llmTaskCenter'), value => {
 	if (value === '1') open.value = true;
 }, { immediate: true });
 

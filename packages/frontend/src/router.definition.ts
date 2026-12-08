@@ -27,6 +27,7 @@ export const ROUTE_DEF = [{
 }, {
 	name: 'index',
 	path: '/',
+	query: { llmTaskCenter: 'llmTaskCenter' },
 	component: $i ? PageTimeline : page(() => import('@/pages/welcome.vue')),
 }, {
 	path: '/timeline',
