@@ -157,6 +157,36 @@ describe('BackfillRemoteRegisteredAtProcessorService', () => {
 		assert.strictEqual(usersRepository.update.mock.calls[0][1].registeredAt.toISOString(), '2021-05-06T07:08:09.000Z');
 	});
 
+	test('bulk応答が大きすぎるときは個別取得へ分割する', async () => {
+		const users = [
+			remoteUser('local1', 'Alice', 'remote1'),
+			remoteUser('local2', 'Bob', 'remote2'),
+		];
+		const { service, usersRepository, httpRequestService } = createService(users, []);
+		const maxSizeError = Object.assign(new Error('content size over limit'), { type: 'max-size' });
+		httpRequestService.send
+			.mockResolvedValueOnce({
+				ok: true,
+				json: vi.fn().mockRejectedValue(maxSizeError),
+			})
+			.mockImplementation(async (_url, args) => {
+				const [id] = JSON.parse((args as any).body).userIds;
+				return {
+					ok: true,
+					json: async () => [{
+						id,
+						username: id === 'remote1' ? 'Alice' : 'Bob',
+						createdAt: '2023-01-02T03:04:05.000Z',
+					}],
+				};
+			});
+
+		await service.process();
+
+		assert.strictEqual(httpRequestService.send.mock.calls.length, 3);
+		assert.strictEqual(usersRepository.update.mock.calls.length, 2);
+	});
+
 	test('連合が拒否されたホストへは照会しない', async () => {
 		const user = remoteUser('local1', 'Alice', 'remote1');
 		const { service, usersRepository, httpRequestService, apResolverService, utilityService } = createService([user], []);

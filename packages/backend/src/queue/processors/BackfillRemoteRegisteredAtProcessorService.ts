@@ -26,6 +26,10 @@ const HOST_CONCURRENCY = 8;
 const REQUEST_INTERVAL_MS = 100;
 const ACTOR_FETCHES_PER_RESOLVER = 200;
 
+function isMaxSizeError(err: unknown): boolean {
+	return typeof err === 'object' && err !== null && 'type' in err && err.type === 'max-size';
+}
+
 @Injectable()
 export class BackfillRemoteRegisteredAtProcessorService implements OnApplicationBootstrap {
 	private logger: Logger;
@@ -119,25 +123,25 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 		const remoteUserIds = [...usersByRemoteId.keys()];
 		let hostReachable = remoteUserIds.length === 0;
 		for (let i = 0; i < remoteUserIds.length; i += API_BATCH_SIZE) {
-			const fetchResult = await this.fetchRemoteUsers(host, remoteUserIds.slice(i, i + API_BATCH_SIZE));
+			const remoteUserIdChunk = remoteUserIds.slice(i, i + API_BATCH_SIZE);
+			const fetchResult = await this.fetchRemoteUsers(host, remoteUserIdChunk);
 			if (!fetchResult.reachable) break;
 			hostReachable = true;
 
-			if (Array.isArray(fetchResult.users)) {
-				for (const remoteUser of fetchResult.users) {
-					if (!isObjectRecord(remoteUser) || typeof remoteUser.id !== 'string') continue;
-
-					const registeredAt = parsePastDate(remoteUser.createdAt);
-					if (registeredAt == null) continue;
-
-					for (const user of usersByRemoteId.get(remoteUser.id) ?? []) {
-						if (remoteUser.username !== user.username) continue;
-
-						backfilledUserIds.add(user.id);
-						const result = await this.updateRegisteredAtIfNull(user.id, registeredAt);
-						updated += result.affected ?? 0;
+			if (fetchResult.sizeExceeded && remoteUserIdChunk.length > 1) {
+				let needsInterval = false;
+				for (const remoteUserId of remoteUserIdChunk) {
+					if (needsInterval) {
+						await sleep(REQUEST_INTERVAL_MS);
 					}
+					needsInterval = true;
+
+					const individualResult = await this.fetchRemoteUsers(host, [remoteUserId]);
+					if (!individualResult.reachable) break;
+					updated += await this.applyRemoteUsers(individualResult.users, usersByRemoteId, backfilledUserIds);
 				}
+			} else {
+				updated += await this.applyRemoteUsers(fetchResult.users, usersByRemoteId, backfilledUserIds);
 			}
 
 			if (i + API_BATCH_SIZE < remoteUserIds.length) {
@@ -173,6 +177,27 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 		return updated;
 	}
 
+	private async applyRemoteUsers(remoteUsers: unknown, usersByRemoteId: Map<string, MiRemoteUser[]>, backfilledUserIds: Set<string>): Promise<number> {
+		if (!Array.isArray(remoteUsers)) return 0;
+
+		let updated = 0;
+		for (const remoteUser of remoteUsers) {
+			if (!isObjectRecord(remoteUser) || typeof remoteUser.id !== 'string') continue;
+
+			const registeredAt = parsePastDate(remoteUser.createdAt);
+			if (registeredAt == null) continue;
+
+			for (const user of usersByRemoteId.get(remoteUser.id) ?? []) {
+				if (remoteUser.username !== user.username) continue;
+
+				backfilledUserIds.add(user.id);
+				const result = await this.updateRegisteredAtIfNull(user.id, registeredAt);
+				updated += result.affected ?? 0;
+			}
+		}
+		return updated;
+	}
+
 	private async updateRegisteredAtIfNull(userId: string, registeredAt: Date): Promise<UpdateResult> {
 		return await this.usersRepository.update({ id: userId, registeredAt: IsNull() }, { registeredAt });
 	}
@@ -187,7 +212,7 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 		}
 	}
 
-	private async fetchRemoteUsers(host: string, remoteUserIds: string[]): Promise<{ reachable: boolean; users: unknown }> {
+	private async fetchRemoteUsers(host: string, remoteUserIds: string[]): Promise<{ reachable: boolean; users: unknown; sizeExceeded: boolean }> {
 		try {
 			const res = await this.httpRequestService.send(`https://${host}/api/users/show`, {
 				method: 'POST',
@@ -204,12 +229,16 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 
 			if (!res.ok) {
 				await res.text().catch(() => '');
-				return { reachable: true, users: null };
+				return { reachable: true, users: null, sizeExceeded: false };
 			}
 
-			return { reachable: true, users: await res.json().catch(() => null) };
+			try {
+				return { reachable: true, users: await res.json(), sizeExceeded: false };
+			} catch (err) {
+				return { reachable: true, users: null, sizeExceeded: isMaxSizeError(err) };
+			}
 		} catch {
-			return { reachable: false, users: null };
+			return { reachable: false, users: null, sizeExceeded: false };
 		}
 	}
 }
