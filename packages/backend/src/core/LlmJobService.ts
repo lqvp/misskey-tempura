@@ -72,13 +72,13 @@ export class LlmJobService {
 	) {}
 
 	@bindThis
-	public pack(job: MiLlmJob): Packed<'LlmJob'> {
+	public pack(job: MiLlmJob, options: { includeResult?: boolean } = {}): Packed<'LlmJob'> {
 		return {
 			id: job.id,
 			userId: job.userId,
 			purpose: job.purpose,
 			status: job.status,
-			...(job.result != null ? { result: job.result } : {}),
+			...(options.includeResult !== false && job.result != null ? { result: job.result } : {}),
 			errorCode: job.errorCode,
 			errorMessage: job.errorMessage,
 			upstreamOutcome: job.upstreamOutcome,

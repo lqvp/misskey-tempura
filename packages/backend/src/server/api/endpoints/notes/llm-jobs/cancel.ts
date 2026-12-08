@@ -60,7 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			try {
 				const job = await this.llmJobService.cancel(me.id, ps.jobId);
-				return { job: this.llmJobService.pack(job) };
+				return { job: this.llmJobService.pack(job, { includeResult: false }) };
 			} catch (error) {
 				if (error instanceof LlmJobServiceError && error.code === 'NO_SUCH_JOB') {
 					throw new ApiError(meta.errors.noSuchJob);

@@ -138,6 +138,24 @@ describe('LlmJobService', () => {
 		expect(JSON.stringify(streamEvents.at(-1))).not.toContain('generated secret');
 	});
 
+	test('pack can omit the generated result for mutation responses', async () => {
+		const { service } = makeService();
+		const job = await service.create(USER, {
+			text: 'note text',
+			prompt: 'summarize',
+			purpose: 'note-summary',
+		});
+		const terminal = await service.markTerminal(job, 'succeeded', {
+			result: { choices: [{ message: { content: 'generated secret' } }] },
+			model: 'test-model',
+			upstreamOutcome: 'succeeded',
+		});
+
+		const packed = service.pack(terminal, { includeResult: false });
+		expect(JSON.stringify(packed)).not.toContain('generated secret');
+		expect(packed.result).toBeUndefined();
+	});
+
 	test('a canceled queued job cannot transition back to running', async () => {
 		const { service, rows } = makeService();
 		const job = await service.create(USER, {
