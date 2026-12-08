@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Bull from 'bullmq';
-import { In, LessThan } from 'typeorm';
+import { DataSource, In, LessThan } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { LlmJobsRepository, MiMeta } from '@/models/_.js';
 import { MiLlmJob, type LlmJobStatus } from '@/models/LlmJob.js';
@@ -59,6 +59,9 @@ export class LlmJobService {
 		@Inject(DI.meta)
 		private serverSettings: MiMeta,
 
+		@Inject(DI.db)
+		private db: DataSource,
+
 		@Inject(DI.llmJobsRepository)
 		private llmJobsRepository: LlmJobsRepository,
 
@@ -70,6 +73,20 @@ export class LlmJobService {
 		private notificationService: NotificationService,
 		private llmJobCancellationService: LlmJobCancellationService,
 	) {}
+
+	private async runOnMaster<T>(operation: (manager: DataSource['manager']) => Promise<T>): Promise<T> {
+		const queryRunner = this.db.createQueryRunner('master');
+		try {
+			return await operation(queryRunner.manager);
+		} finally {
+			await queryRunner.release();
+		}
+	}
+
+	@bindThis
+	public async getJobFromMaster(jobId: string): Promise<MiLlmJob | null> {
+		return await this.runOnMaster(manager => manager.findOneBy(MiLlmJob, { id: jobId }));
+	}
 
 	@bindThis
 	public pack(job: MiLlmJob, options: { includeResult?: boolean } = {}): Packed<'LlmJob'> {
@@ -150,14 +167,14 @@ export class LlmJobService {
 			throw err;
 		}
 
-		const latest = await this.llmJobsRepository.findOneBy({ id: job.id }) ?? job;
+		const latest = await this.getJobFromMaster(job.id) ?? job;
 		this.publishJobUpdated(latest);
 		return latest;
 	}
 
 	@bindThis
 	public async getOwnedJob(userId: MiUser['id'], jobId: string): Promise<MiLlmJob | null> {
-		return await this.llmJobsRepository.findOneBy({ id: jobId, userId });
+		return await this.runOnMaster(manager => manager.findOneBy(MiLlmJob, { id: jobId, userId }));
 	}
 
 	@bindThis
@@ -182,10 +199,10 @@ export class LlmJobService {
 			.where('id = :id AND status IN (:...activeStatuses)', { id: job.id, activeStatuses: ['queued', 'running'] })
 			.execute();
 		if (cancelUpdate.affected !== 1) {
-			return await this.llmJobsRepository.findOneBy({ id: job.id }) ?? job;
+			return await this.getJobFromMaster(job.id) ?? job;
 		}
 
-		const latest = await this.llmJobsRepository.findOneBy({ id: job.id }) ?? job;
+		const latest = await this.getJobFromMaster(job.id) ?? job;
 		if (latest.status === 'queued') {
 			await this.llmQueue.remove(job.id).catch(() => {});
 			const canceled = await this.markTerminal(latest, 'canceled', {
@@ -197,7 +214,7 @@ export class LlmJobService {
 		}
 
 		this.llmJobCancellationService.cancel(job.id);
-		const running = await this.llmJobsRepository.findOneBy({ id: job.id }) ?? latest;
+		const running = await this.getJobFromMaster(job.id) ?? latest;
 		this.publishJobUpdated(running);
 		return running;
 	}
@@ -210,7 +227,7 @@ export class LlmJobService {
 			.set({ status: 'running', startedAt: now, updatedAt: now })
 			.where('id = :id AND status = :status AND "cancelRequested" = false', { id: job.id, status: 'queued' })
 			.execute();
-		const latest = await this.llmJobsRepository.findOneBy({ id: job.id }) ?? job;
+		const latest = await this.getJobFromMaster(job.id) ?? job;
 		if (result.affected === 1) {
 			this.publishJobUpdated(latest);
 		}
@@ -225,7 +242,7 @@ export class LlmJobService {
 		errorMessage?: string | null;
 		upstreamOutcome?: 'notSent' | 'sentOrUnknown' | 'succeeded' | null;
 	}): Promise<MiLlmJob> {
-		const latest = await this.llmJobsRepository.findOneBy({ id: job.id }) ?? job;
+		const latest = await this.getJobFromMaster(job.id) ?? job;
 		if (!['queued', 'running'].includes(latest.status)) return latest;
 
 		const now = new Date();
@@ -248,9 +265,9 @@ export class LlmJobService {
 			.where('id = :id AND status IN (:...activeStatuses)', { id: latest.id, activeStatuses: ['queued', 'running'] })
 			.execute();
 		if (result.affected !== 1) {
-			return await this.llmJobsRepository.findOneBy({ id: job.id }) ?? latest;
+			return await this.getJobFromMaster(job.id) ?? latest;
 		}
-		const terminal = await this.llmJobsRepository.findOneBy({ id: latest.id }) ?? latest;
+		const terminal = await this.getJobFromMaster(latest.id) ?? latest;
 		this.llmJobCancellationService.unregister(terminal.id);
 		this.publishJobUpdated(terminal);
 		this.notificationService.createNotification(terminal.userId, 'llmJobCompleted', {
@@ -296,13 +313,13 @@ export class LlmJobService {
 
 	@bindThis
 	public async deleteUserJobs(userId: MiUser['id']): Promise<void> {
-		const activeJobs = await this.llmJobsRepository.find({
+		const activeJobs = await this.runOnMaster(manager => manager.find(MiLlmJob, {
 			where: {
 				userId,
 				status: In(['queued', 'running']),
 			},
 			select: { id: true },
-		});
+		}));
 		if (activeJobs.length > 0) {
 			await this.llmJobsRepository.createQueryBuilder()
 				.update(MiLlmJob)

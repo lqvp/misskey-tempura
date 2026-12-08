@@ -89,8 +89,19 @@ function makeService() {
 		}),
 	};
 	const cancellationService = new LlmJobCancellationService();
+	const masterManager = {
+		findOneBy: async (_entity: unknown, where: Record<string, unknown>) => repository.findOneBy(where),
+		find: async (_entity: unknown, options: { where: { userId: string } }) => repository.find(options),
+	};
+	const db = {
+		createQueryRunner: () => ({
+			manager: masterManager,
+			release: async () => {},
+		}),
+	};
 	const service = new LlmJobService(
 		META,
+		db as never,
 		repository as never,
 		{
 			add: async (name: string, data: unknown, options: Record<string, unknown>) => {

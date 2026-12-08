@@ -3,10 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import * as Bull from 'bullmq';
-import { DI } from '@/di-symbols.js';
-import type { LlmJobsRepository } from '@/models/_.js';
 import { LlmJobService, LlmJobCancellationService } from '@/core/LlmJobService.js';
 import { ServerLlmGenerationService, ServerLlmGenerationError } from '@/core/ServerLlmGenerationService.js';
 import type { LlmUsagePurpose } from '@/core/LlmUsageService.js';
@@ -16,9 +14,6 @@ import { bindThis } from '@/decorators.js';
 @Injectable()
 export class LlmJobProcessorService {
 	constructor(
-		@Inject(DI.llmJobsRepository)
-		private llmJobsRepository: LlmJobsRepository,
-
 		private llmJobService: LlmJobService,
 		private llmJobCancellationService: LlmJobCancellationService,
 		private serverLlmGenerationService: ServerLlmGenerationService,
@@ -32,7 +27,7 @@ export class LlmJobProcessorService {
 
 	@bindThis
 	public async process(job: Bull.Job<LlmJobData>): Promise<void> {
-		const entity = await this.llmJobsRepository.findOneBy({ id: job.data.jobId });
+		const entity = await this.llmJobService.getJobFromMaster(job.data.jobId);
 		if (entity == null) return;
 
 		const unexpired = await this.llmJobService.expireIfNeeded(entity);
@@ -58,7 +53,7 @@ export class LlmJobProcessorService {
 		const prompt = unexpired.prompt;
 		const running = await this.llmJobService.markRunning(unexpired);
 		if (running.status !== 'running') return;
-		const beforeSend = await this.llmJobsRepository.findOneBy({ id: running.id });
+		const beforeSend = await this.llmJobService.getJobFromMaster(running.id);
 		if (beforeSend == null || beforeSend.status !== 'running') return;
 		const controller = this.llmJobCancellationService.register(running.id);
 		if (beforeSend.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
@@ -67,7 +62,7 @@ export class LlmJobProcessorService {
 		const cancelPolling = setInterval(() => {
 			if (cancelCheckInFlight || controller.signal.aborted) return;
 			cancelCheckInFlight = true;
-			void this.llmJobsRepository.findOneBy({ id: running.id }).then(latest => {
+			void this.llmJobService.getJobFromMaster(running.id).then(latest => {
 				if (latest == null || latest.status !== 'running' || latest.cancelRequested) {
 					controller.abort(new DOMException('Canceled', 'AbortError'));
 				}
@@ -86,7 +81,7 @@ export class LlmJobProcessorService {
 				expectedDestinationId: running.expectedDestinationId,
 				signal: controller.signal,
 			});
-			const latest = await this.llmJobsRepository.findOneBy({ id: running.id }) ?? running;
+			const latest = await this.llmJobService.getJobFromMaster(running.id) ?? running;
 			if (latest.cancelRequested || controller.signal.aborted) {
 				await this.llmJobService.markTerminal(latest, 'canceled', {
 					errorCode: 'CANCELED',
@@ -101,7 +96,7 @@ export class LlmJobProcessorService {
 				});
 			}
 		} catch (error) {
-			const latest = await this.llmJobsRepository.findOneBy({ id: running.id }) ?? running;
+			const latest = await this.llmJobService.getJobFromMaster(running.id) ?? running;
 			const generationError = error instanceof ServerLlmGenerationError ? error : null;
 			const canceled = latest.cancelRequested || controller.signal.aborted || generationError?.code === 'ABORTED';
 			await this.llmJobService.markTerminal(latest, canceled ? 'canceled' : 'failed', {
