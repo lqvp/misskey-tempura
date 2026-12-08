@@ -790,6 +790,7 @@ async function publishBackupPointer(profileId: string, generation: string, docum
 					schemaVersion: 2,
 					generation,
 					updatedAt: Date.now(),
+					clock: candidateClock,
 				},
 				...(expectedRevision !== undefined ? { expectedRevision } : {}),
 			});
