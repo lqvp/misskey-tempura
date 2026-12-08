@@ -193,6 +193,16 @@ function findPreviousEntry(
 	return overlay?.values[key];
 }
 
+function sameSyncPolicies(
+	a: ClientStorageSyncManifest['policies'],
+	b: ClientStorageSyncManifest['policies'] | undefined,
+): boolean {
+	if (b == null) return false;
+	const aKeys = Object.keys(a);
+	const bKeys = Object.keys(b);
+	return aKeys.length === bKeys.length && aKeys.every(key => a[key]?.enabled === b[key]?.enabled);
+}
+
 export function splitLegacyPreferenceProfile(
 	profile: PossiblyNonNormalizedPreferencesProfile,
 	previousDocuments?: PreferenceDocuments | null,
@@ -257,6 +267,17 @@ export function splitLegacyPreferenceProfile(
 				overlays.set(keyForOverlay, overlay);
 			}
 		}
+	}
+
+	const previousManifest = previousDocuments?.manifest;
+	if (previousManifest != null && sameSyncPolicies(manifest.policies, previousManifest.policies)) {
+		manifest.updatedAt = previousManifest.updatedAt;
+		if (previousManifest.clock != null) {
+			manifest.clock = clone(previousManifest.clock);
+		}
+	} else {
+		const previousClock = previousManifest?.clock ?? legacyLogicalClock(previousManifest?.updatedAt ?? modifiedAt);
+		manifest.clock = nextLogicalClock(previousClock, modifiedAt);
 	}
 
 	return {

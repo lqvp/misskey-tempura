@@ -179,6 +179,15 @@ function reclockRestoredEntry(entry: ClientStorageValueEntry, previous: ClientSt
 
 export function rebaseRestoredDocuments(current: PreferenceDocuments | null, imported: PreferenceDocuments, updatedAt = Date.now()): PreferenceDocuments {
 	const currentOverlays = new Map((current?.overlays ?? []).map(overlay => [overlay.key, overlay]));
+	let manifestClock = imported.manifest.clock ?? legacyLogicalClock(imported.manifest.updatedAt);
+	if (current?.manifest != null) {
+		manifestClock = mergeLogicalClocks(
+			manifestClock,
+			current.manifest.clock ?? legacyLogicalClock(current.manifest.updatedAt),
+			imported.manifest.updatedAt,
+			current.manifest.updatedAt,
+		);
+	}
 	return {
 		profileDocument: {
 			...clone(imported.profileDocument),
@@ -206,6 +215,7 @@ export function rebaseRestoredDocuments(current: PreferenceDocuments | null, imp
 		manifest: {
 			...clone(imported.manifest),
 			updatedAt,
+			clock: nextLogicalClock(manifestClock, updatedAt),
 		},
 	};
 }
@@ -733,6 +743,11 @@ function documentsLogicalClock(documents: PreferenceDocuments): ClientStorageLog
 			fold(entry);
 		}
 	}
+	fold({
+		value: null,
+		updatedAt: documents.manifest.updatedAt,
+		clock: documents.manifest.clock,
+	});
 	return merged ?? legacyLogicalClock(documents.profileDocument.modifiedAt);
 }
 

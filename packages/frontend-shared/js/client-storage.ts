@@ -96,6 +96,7 @@ export type ClientStorageSyncManifest = {
 		updatedAt: number;
 	}>;
 	updatedAt: number;
+	clock?: ClientStorageLogicalClock;
 };
 
 export type ClientStorageSyncLink = {

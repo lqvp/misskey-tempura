@@ -37,6 +37,34 @@ describe('preference workspace documents', () => {
 		assert.equal(split.manifest.policies[serializeSyncSubject('unknownFutureKey', { server: 'misskey.local' })]?.enabled, true);
 	});
 
+	test('advances the sync manifest clock when item sync is disabled', () => {
+		const baseProfile = {
+			id: 'profile-1',
+			version: '1.0.0',
+			type: 'main' as const,
+			modifiedAt: 100,
+			name: 'main',
+			preferences: {
+				theme: [[{}, 'dark', { sync: true }]],
+			} as any,
+		};
+		const synced = splitLegacyPreferenceProfile(baseProfile);
+		const unchanged = splitLegacyPreferenceProfile({
+			...baseProfile,
+			modifiedAt: 150,
+		}, synced);
+		const unsynced = splitLegacyPreferenceProfile({
+			...baseProfile,
+			modifiedAt: 200,
+			preferences: {
+				theme: [[{}, 'dark', {}]],
+			} as any,
+		}, synced);
+
+		assert.deepEqual(unchanged.manifest.clock, synced.manifest.clock);
+		assert.isAtLeast(compareLogicalClocks(unsynced.manifest.clock, synced.manifest.clock, 200, 100), 1);
+	});
+
 	test('keeps tombstones for array items removed from a previous document', () => {
 		const baseProfile = {
 			id: 'profile-1',
