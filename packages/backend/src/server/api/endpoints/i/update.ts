@@ -10,7 +10,7 @@ import ms from 'ms';
 import { collectProfileEmojis } from '@/misc/collect-profile-emojis.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import * as Acct from '@/misc/acct.js';
-import type { UsersRepository, DriveFilesRepository, MiMeta, UserProfilesRepository, PagesRepository } from '@/models/_.js';
+import type { UsersRepository, DriveFilesRepository, MiMeta, UserProfilesRepository, PagesRepository, UserListsRepository } from '@/models/_.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
 import { birthdaySchema, listenbrainzSchema, descriptionSchema, followedMessageSchema, locationSchema, nameSchema } from '@/models/User.js';
 import type { MiUserProfile } from '@/models/UserProfile.js';
@@ -50,6 +50,12 @@ export const meta = {
 	},
 
 	errors: {
+		noSuchUserList: {
+			message: 'No such user list.',
+			code: 'NO_SUCH_USER_LIST',
+			id: 'a9c8e1f2-3b4d-4c5e-9f6a-7b8c9d0e1f2a',
+		},
+
 		noSuchAvatar: {
 			message: 'No such avatar file.',
 			code: 'NO_SUCH_AVATAR',
@@ -320,6 +326,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.pagesRepository)
 		private pagesRepository: PagesRepository,
 
+		@Inject(DI.userListsRepository)
+		private userListsRepository: UserListsRepository,
+
 		private userEntityService: UserEntityService,
 		private driveFileEntityService: DriveFileEntityService,
 		private globalEventService: GlobalEventService,
@@ -437,7 +446,23 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (ps.mutedInstances !== undefined) profileUpdates.mutedInstances = ps.mutedInstances;
 			if (ps.blockedInstances !== undefined) profileUpdates.blockedInstances = normalizeInstanceHosts(ps.blockedInstances);
-			if (ps.notificationRecieveConfig !== undefined) profileUpdates.notificationRecieveConfig = ps.notificationRecieveConfig;
+			if (ps.notificationRecieveConfig !== undefined) {
+				// リスト指定の通知受信設定は自分のリストだけ参照できるようにする。
+				// 他人の非公開リストを指定すると、通知の有無からメンバー是否を推測できる (IDOR)。
+				const listIds = new Set<string>();
+				for (const config of Object.values(ps.notificationRecieveConfig)) {
+					if (config != null && typeof config === 'object' && 'type' in config && config.type === 'list' && 'userListId' in config && typeof config.userListId === 'string') {
+						listIds.add(config.userListId);
+					}
+				}
+				for (const listId of listIds) {
+					const list = await this.userListsRepository.findOneBy({ id: listId, userId: user.id });
+					if (list == null) {
+						throw new ApiError(meta.errors.noSuchUserList);
+					}
+				}
+				profileUpdates.notificationRecieveConfig = ps.notificationRecieveConfig;
+			}
 			if (typeof ps.isLocked === 'boolean') updates.isLocked = ps.isLocked;
 			if (typeof ps.isExplorable === 'boolean') updates.isExplorable = ps.isExplorable;
 			if (typeof ps.hideOnlineStatus === 'boolean') updates.hideOnlineStatus = ps.hideOnlineStatus;
