@@ -12,6 +12,7 @@ import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import { MiMeta, SoftwareSuspension } from '@/models/Meta.js';
 import { MiInstance } from '@/models/Instance.js';
+import { normalizeDeliveryTargetHost, normalizeDeliveryTargetHostname } from '@/misc/delivery-targets.js';
 
 @Injectable()
 export class UtilityService {
@@ -32,7 +33,9 @@ export class UtilityService {
 	@bindThis
 	public isSelfHost(host: string | null): boolean {
 		if (host == null) return true;
-		return this.toPuny(this.config.host) === this.toPuny(host);
+		const selfHost = normalizeDeliveryTargetHost(this.config.host);
+		const normalizedHost = normalizeDeliveryTargetHost(host);
+		return normalizedHost != null && selfHost === normalizedHost;
 	}
 
 	@bindThis
@@ -48,22 +51,41 @@ export class UtilityService {
 		return regexp.test(email);
 	}
 
+	private normalizeHostForListMatch(host: string | null | undefined): string | null {
+		return normalizeDeliveryTargetHostname(host ?? '');
+	}
+
+	private isHostOrSubdomainOfListedHost(listedHost: string, host: string): boolean {
+		return host === listedHost || host.endsWith(`.${listedHost}`);
+	}
+
 	@bindThis
 	public isBlockedHost(blockedHosts: string[], host: string | null): boolean {
-		if (host == null) return false;
-		return blockedHosts.some(x => `.${host.toLowerCase()}`.endsWith(`.${x}`));
+		const normalizedHost = this.normalizeHostForListMatch(host);
+		if (normalizedHost == null) return false;
+		return blockedHosts.some(x => {
+			const normalizedBlockedHost = this.normalizeHostForListMatch(x);
+			return normalizedBlockedHost != null && this.isHostOrSubdomainOfListedHost(normalizedBlockedHost, normalizedHost);
+		});
 	}
 
 	@bindThis
 	public isSilencedHost(silencedHosts: string[] | undefined, host: string | null): boolean {
-		if (!silencedHosts || host == null) return false;
-		return silencedHosts.some(x => `.${host.toLowerCase()}`.endsWith(`.${x}`));
+		if (!silencedHosts) return false;
+		const normalizedHost = this.normalizeHostForListMatch(host);
+		if (normalizedHost == null) return false;
+		return silencedHosts.some(x => {
+			const normalizedSilencedHost = this.normalizeHostForListMatch(x);
+			return normalizedSilencedHost != null && this.isHostOrSubdomainOfListedHost(normalizedSilencedHost, normalizedHost);
+		});
 	}
 
 	@bindThis
 	public isMediaSilencedHost(silencedHosts: string[] | undefined, host: string | null): boolean {
-		if (!silencedHosts || host == null) return false;
-		return silencedHosts.some(x => host.toLowerCase() === x);
+		if (!silencedHosts) return false;
+		const normalizedHost = this.normalizeHostForListMatch(host);
+		if (normalizedHost == null) return false;
+		return silencedHosts.some(x => this.normalizeHostForListMatch(x) === normalizedHost);
 	}
 
 	@bindThis
@@ -135,7 +157,14 @@ export class UtilityService {
 	public isFederationAllowedHost(host: string): boolean {
 		if (this.isSelfHost(host)) return true;
 		if (this.meta.federation === 'none') return false;
-		if (this.meta.federation === 'specified' && !this.meta.federationHosts.some(x => `.${host.toLowerCase()}`.endsWith(`.${x}`))) return false;
+		if (this.meta.federation === 'specified') {
+			const normalizedHost = this.normalizeHostForListMatch(host);
+			const isListed = normalizedHost != null && this.meta.federationHosts.some(x => {
+				const normalizedFederationHost = this.normalizeHostForListMatch(x);
+				return normalizedFederationHost != null && this.isHostOrSubdomainOfListedHost(normalizedFederationHost, normalizedHost);
+			});
+			if (!isListed) return false;
+		}
 		if (this.isBlockedHost(this.meta.blockedHosts, host)) return false;
 
 		return true;

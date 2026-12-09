@@ -177,6 +177,23 @@ export const meta = {
 	},
 } as const;
 
+const credentialRequestHeaders = new Set([
+	'authorization',
+	'proxy-authorization',
+	'cookie',
+	'x-api-key',
+	'x-access-token',
+	'x-auth-token',
+]);
+
+function redactCredentialHeaders(headers: Record<string, string> | null): Record<string, string> | null {
+	if (headers == null) return null;
+	return Object.fromEntries(Object.entries(headers).map(([name, value]) => [
+		name,
+		credentialRequestHeaders.has(name.toLowerCase()) ? '(redacted)' : value,
+	]));
+}
+
 export const paramDef = {
 	anyOf: [
 		{
@@ -254,7 +271,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				md5: file.md5,
 				createdAt: this.idService.parse(file.id).date.toISOString(),
 				requestIp: iAmModerator ? file.requestIp : null,
-				requestHeaders: iAmModerator && !ownerIsModerator ? file.requestHeaders : null,
+				requestHeaders: iAmModerator && !ownerIsModerator ? redactCredentialHeaders(file.requestHeaders) : null,
 			};
 		});
 	}

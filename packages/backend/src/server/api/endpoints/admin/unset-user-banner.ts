@@ -11,6 +11,8 @@ import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { AccountUpdateService } from '@/core/AccountUpdateService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { ApiError } from '../../error.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -18,6 +20,14 @@ export const meta = {
 	requireCredential: true,
 	requireModerator: true,
 	kind: 'write:admin:user-banner',
+
+	errors: {
+		accessDenied: {
+			message: 'Access denied.',
+			code: 'ACCESS_DENIED',
+			id: '9dd2bda1-9a9b-4d24-9f53-6e6a43228ab5',
+		},
+	},
 } as const;
 
 export const paramDef = {
@@ -39,12 +49,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private globalEventService: GlobalEventService,
 		private userEntityService: UserEntityService,
 		private accountUpdateService: AccountUpdateService,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });
 
 			if (user == null) {
 				throw new Error('user not found');
+			}
+
+			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'updateUserAccount')) {
+				throw new ApiError(meta.errors.accessDenied);
 			}
 
 			if (user.bannerId == null) return;

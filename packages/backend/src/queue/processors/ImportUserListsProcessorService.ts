@@ -14,6 +14,7 @@ import { DownloadService } from '@/core/DownloadService.js';
 import { UserListService } from '@/core/UserListService.js';
 import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -39,6 +40,7 @@ export class ImportUserListsProcessorService {
 		private utilityService: UtilityService,
 		private idService: IdService,
 		private userListService: UserListService,
+		private roleService: RoleService,
 		private remoteUserResolveService: RemoteUserResolveService,
 		private downloadService: DownloadService,
 		private queueLoggerService: QueueLoggerService,
@@ -90,6 +92,11 @@ export class ImportUserListsProcessorService {
 				});
 
 				if (list == null) {
+					const currentCount = await this.userListsRepository.countBy({ userId: user.id });
+					if (currentCount >= (await this.roleService.getUserPolicies(user.id)).userListLimit) {
+						throw new Error('Too many user lists');
+					}
+
 					list = await this.userListsRepository.insertOne({
 						id: this.idService.gen(),
 						userId: user.id,

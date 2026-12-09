@@ -49,7 +49,11 @@ export class AbuseReportNotificationRecipientEntityService {
 			userId: recipient.userId ?? undefined,
 			user: user,
 			systemWebhookId: recipient.systemWebhookId ?? undefined,
-			systemWebhook: webhook,
+			// 通報通知先の管理は moderator も行えるため、管理者専用の webhook 管理 API と違い secret は返さない。
+			systemWebhook: webhook == null ? undefined : {
+				...webhook,
+				secret: webhook.secret === '' ? '' : '(redacted)',
+			},
 		};
 	}
 

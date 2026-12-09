@@ -214,9 +214,15 @@ export class InboxProcessorService implements OnApplicationShutdown {
 			}
 		}
 
+		// keyId が無効・未登録で activity.actor へ fallback した場合も、最終的な署名者のホストで連合可否を再評価する。
+		// ここで確認しないと、ブロック済みホストの actor が未ブロックホスト上の keyId を名乗って inbox を通過できる。
+		const signerHost = this.utilityService.extractDbHost(authUser.user.uri!);
+		if (!this.utilityService.isFederationAllowedHost(signerHost)) {
+			throw new Bull.UnrecoverableError(`Blocked request: ${signerHost}`);
+		}
+
 		// activity.idがあればホストが署名者のホストであることを確認する
 		if (typeof activity.id === 'string') {
-			const signerHost = this.utilityService.extractDbHost(authUser.user.uri!);
 			const activityIdHost = this.utilityService.extractDbHost(activity.id);
 			if (signerHost !== activityIdHost) {
 				throw new Bull.UnrecoverableError(`skip: signerHost(${signerHost}) !== activity.id host(${activityIdHost}`);

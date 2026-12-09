@@ -15,7 +15,7 @@ export class DriveChannel extends Channel {
 	public readonly chName = 'drive';
 	public static shouldShare = true;
 	public static requireCredential = true as const;
-	public static kind = 'read:account';
+	public static kind = 'read:drive';
 
 	constructor(
 		@Inject(REQUEST)

@@ -121,7 +121,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.limit(ps.limit)
 				.getMany();
 
-			return await this.noteEntityService.packMany(notes, me);
+			const packedNotes = await this.noteEntityService.packMany(notes, me);
+			// 検索は DB 層で本文へ行うため、後から非公開化されたノートを結果に残すと
+			// 語句のヒット有無が分かる。検索時は hidden placeholder を返さない。
+			return ps.search == null ? packedNotes : packedNotes.filter(note => !note.isHidden);
 		});
 	}
 }
