@@ -91,7 +91,7 @@ describe('visitor visibility before limits', () => {
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ packMany: async (notes: any[]) => { packedInputs.push(notes); return notes.filter(note => note.userHost !== 'blocked.example'); } } as any,
-			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) }, findUserById: async () => ({ makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null }) } as any,
 			{ parse: () => ({ date: new Date() }) } as any,
 		);
 
@@ -137,7 +137,7 @@ describe('visitor visibility before limits', () => {
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ packMany: async (notes: any[]) => { packedInputs.push(notes); return notes; } } as any,
-			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) }, findUserById: async () => ({ makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null }) } as any,
 			{ parse: () => ({ date: new Date() }) } as any,
 		);
 
@@ -184,7 +184,7 @@ describe('visitor visibility before limits', () => {
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ packMany: async (notes: any[]) => notes } as any,
-			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) }, findUserById: async () => ({ makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null }) } as any,
 			{ parse: () => ({ date: new Date() }) } as any,
 		);
 
@@ -228,7 +228,7 @@ describe('visitor visibility before limits', () => {
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ packMany: async (notes: any[]) => notes } as any,
-			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) }, findUserById: async () => ({ makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null }) } as any,
 			{ parse: () => ({ date: new Date() }) } as any,
 		);
 
