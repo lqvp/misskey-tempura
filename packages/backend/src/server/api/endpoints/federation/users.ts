@@ -6,6 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { MiMeta, UsersRepository } from '@/models/_.js';
+import { RoleService } from '@/core/RoleService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { DI } from '@/di-symbols.js';
@@ -49,6 +50,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private userEntityService: UserEntityService,
 		private queryService: QueryService,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (!me && (this.serverSettings.ugcVisibilityForVisitor !== 'all' || !this.serverSettings.allowAnonymousFederationUsers)) {
@@ -56,6 +58,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			};
 			const query = this.queryService.makePaginationQuery(this.usersRepository.createQueryBuilder('user'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
 				.andWhere('user.host = :host', { host: ps.host });
+
+			// users/show や users と同じく、凍結済み・削除済みのユーザーは
+			// モデレーター以外には返さない(凍結で利用者の目から外した情報が残らないように)
+			const iAmModerator = me != null && (await this.roleService.isModerator(me));
+			if (!iAmModerator) {
+				query.andWhere('user.isSuspended = FALSE');
+				query.andWhere('user.isDeleted = FALSE');
+			}
 
 			const users = await query
 				.limit(ps.limit)
