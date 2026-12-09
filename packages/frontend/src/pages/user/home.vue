@@ -71,7 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										:style="role.isRainbow || !role.color ? {} : { '--color': role.color }"
 									>
 										<MkA v-adaptive-bg :to="`/roles/${role.id}`">
-											<img v-if="role.iconUrl" style="height: 1.3em; vertical-align: -22%;" :src="role.iconUrl"/>
+											<img v-if="role.iconUrl" style="height: 1.3em; vertical-align: -22%;" :src="getProxiedImageUrl(role.iconUrl, 'preview')"/>
 											{{ role.name }}
 										</MkA>
 									</span>
