@@ -23,6 +23,7 @@ import { SignupInvitationService, invitationCodeMailTimeoutMs } from './SignupIn
 import { SignupNotificationService } from './SignupNotificationService.js';
 import { SignupSlotService } from './SignupSlotService.js';
 import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.js';
+import { RoleService } from '@/core/RoleService.js';
 import type { SignupAccess, SignupFlowInput, SignupFlowResult, SignupPendingCompletionResult, SignupRoute } from './SignupFlowTypes.js';
 
 @Injectable()
@@ -54,6 +55,7 @@ export class SignupUsecaseService {
 		private signupNotificationService: SignupNotificationService,
 		private signupSlotService: SignupSlotService,
 		private signupRoleAssignmentService: SignupRoleAssignmentService,
+		private roleService: RoleService,
 	) {
 	}
 
@@ -72,7 +74,7 @@ export class SignupUsecaseService {
 		let ticket = access.type === 'ticket' ? access.ticket : null;
 		const hasStaticSignupCode = access.type === 'static';
 
-		if (this.requiresEmailVerification(ticket)) {
+		if (this.requiresEmailVerification(await this.resolveEffectiveSkipFlags(ticket))) {
 			if (input.emailAddress == null || typeof input.emailAddress !== 'string') {
 				return { type: 'rejected', statusCode: 400 };
 			}
@@ -106,7 +108,8 @@ export class SignupUsecaseService {
 
 		try {
 			const roleIds = this.resolveSignupRoleIds(access, ticket);
-			switch (this.resolveRoute(ticket)) {
+			const skipFlags = await this.resolveEffectiveSkipFlags(ticket);
+			switch (this.resolveRoute(skipFlags)) {
 				case 'emailVerificationPending':
 					return await this.signupWithEmailVerification(input, ticket, roleIds);
 				case 'approvalPending':
@@ -133,7 +136,7 @@ export class SignupUsecaseService {
 		// 承認制では承認完了までロールを付与しない。
 		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
 		const ticketForDeferral = await this.signupInvitationService.findByPendingUserId(pendingUser.id);
-		const deferRoleAssignment = this.requiresApprovalPending(ticketForDeferral) && pendingUser.roleIds.length > 0;
+		const deferRoleAssignment = this.requiresApprovalPending(await this.resolveEffectiveSkipFlags(ticketForDeferral)) && pendingUser.roleIds.length > 0;
 
 		const { account } = await this.signupService.signup({
 			username: pendingUser.username,
@@ -159,7 +162,7 @@ export class SignupUsecaseService {
 			await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { clearPendingUser: true });
 		}
 
-		if (this.requiresApprovalPending(ticket)) {
+		if (this.requiresApprovalPending(await this.resolveEffectiveSkipFlags(ticket))) {
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
 				reason: pendingUser.reason,
@@ -176,17 +179,37 @@ export class SignupUsecaseService {
 		return { type: 'approved', account: account as MiLocalUser };
 	}
 
-	private requiresEmailVerification(ticket: MiRegistrationTicket | null): boolean {
-		return this.meta.emailRequiredForSignup && !(ticket != null && ticket.skipEmailAuth);
+	// スキップフラグは発行時ではなく利用時に発行者の権限を再評価する。
+	// 権限剥奪や凍結の後も溜め置きしたコードで承認・メール認証を迂回されるのを防ぐ。
+	private async resolveEffectiveSkipFlags(ticket: MiRegistrationTicket | null): Promise<{ skipEmailAuth: boolean; skipApproval: boolean }> {
+		if (ticket == null || (!ticket.skipEmailAuth && !ticket.skipApproval)) {
+			return { skipEmailAuth: false, skipApproval: false };
+		}
+		if (ticket.createdById == null) {
+			return { skipEmailAuth: false, skipApproval: false };
+		}
+		const inviter = await this.usersRepository.findOneBy({ id: ticket.createdById });
+		if (inviter == null || inviter.isSuspended) {
+			return { skipEmailAuth: false, skipApproval: false };
+		}
+		const policies = await this.roleService.getUserPolicies(inviter.id);
+		return {
+			skipEmailAuth: ticket.skipEmailAuth && policies.canSkipInviteEmailAuth,
+			skipApproval: ticket.skipApproval && policies.canSkipInviteApproval,
+		};
 	}
 
-	private requiresApprovalPending(ticket: MiRegistrationTicket | null): boolean {
-		return this.meta.approvalRequiredForSignup && (ticket == null || ticket.skipApproval === false);
+	private requiresEmailVerification(skipFlags: { skipEmailAuth: boolean }): boolean {
+		return this.meta.emailRequiredForSignup && !skipFlags.skipEmailAuth;
 	}
 
-	private resolveRoute(ticket: MiRegistrationTicket | null): SignupRoute {
-		if (this.requiresEmailVerification(ticket)) return 'emailVerificationPending';
-		if (this.requiresApprovalPending(ticket)) return 'approvalPending';
+	private requiresApprovalPending(skipFlags: { skipApproval: boolean }): boolean {
+		return this.meta.approvalRequiredForSignup && !skipFlags.skipApproval;
+	}
+
+	private resolveRoute(skipFlags: { skipEmailAuth: boolean; skipApproval: boolean }): SignupRoute {
+		if (this.requiresEmailVerification(skipFlags)) return 'emailVerificationPending';
+		if (this.requiresApprovalPending(skipFlags)) return 'approvalPending';
 		return 'immediate';
 	}
 
@@ -356,7 +379,7 @@ export class SignupUsecaseService {
 				password,
 				host,
 				reason,
-				approved: (ticket != null && ticket.skipApproval) || !this.meta.approvalRequiredForSignup,
+				approved: (await this.resolveEffectiveSkipFlags(ticket)).skipApproval || !this.meta.approvalRequiredForSignup,
 			});
 
 			if (ticket) {
