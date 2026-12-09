@@ -45,7 +45,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-
 			// 匿名には非公開ロールの ID を返さない(get-avatar-decorations の vuln-0046 と同じ境界)
 			const allRoles = await this.roleService.getRoles();
 			const visibleRoleIds = me == null
