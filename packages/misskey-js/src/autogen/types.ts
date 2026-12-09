@@ -5229,6 +5229,14 @@ export type components = {
             reactionAcceptance: 'likeOnly' | 'likeOnlyForRemote' | 'nonSensitiveOnly' | 'nonSensitiveOnlyForLocalLikeOnlyForRemote' | null;
             scheduledAt: number | null;
             isActuallyScheduled: boolean;
+            deleteAt: number | null;
+            deleteAfter: number | null;
+            isScheduledForPrivate: boolean;
+            deliveryTargets: {
+                /** @enum {string} */
+                mode: 'include' | 'exclude';
+                hosts: string[];
+            } | null;
         };
         NoteReaction: {
             /** Format: id */
@@ -34468,6 +34476,16 @@ export interface operations {
                     scheduledAt?: number | null;
                     /** @default false */
                     isActuallyScheduled?: boolean;
+                    scheduledDelete?: {
+                        deleteAt?: number | null;
+                        deleteAfter?: number | null;
+                        isScheduledForPrivate?: boolean | null;
+                    } | null;
+                    deliveryTargets?: {
+                        /** @enum {string} */
+                        mode: 'include' | 'exclude';
+                        hosts: string[];
+                    } | null;
                 };
             };
         };
@@ -34705,6 +34723,16 @@ export interface operations {
                     } | null;
                     scheduledAt?: number | null;
                     isActuallyScheduled?: boolean;
+                    scheduledDelete?: {
+                        deleteAt?: number | null;
+                        deleteAfter?: number | null;
+                        isScheduledForPrivate?: boolean | null;
+                    } | null;
+                    deliveryTargets?: {
+                        /** @enum {string} */
+                        mode: 'include' | 'exclude';
+                        hosts: string[];
+                    } | null;
                 };
             };
         };

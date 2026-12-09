@@ -10,6 +10,7 @@ import { MiUser } from './User.js';
 import { MiChannel } from './Channel.js';
 import { MiNote } from './Note.js';
 import type { MiDriveFile } from './DriveFile.js';
+import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 
 @Entity('note_draft')
 @Index('IDX_NOTE_DRAFT_FILE_IDS', { synchronize: false }) // GIN for fileIds in production
@@ -160,9 +161,37 @@ export class MiNoteDraft {
 	})
 	public scheduledAt: Date | null;
 
-	// scheduledAtに基づいて実際にスケジュールされているか
+	// scheduledAtに基づいて実際に予約されているか
 	@Column('boolean', {
 		default: false,
 	})
 	public isActuallyScheduled: boolean;
+
+	@Column('jsonb', {
+		nullable: true,
+		default: {},
+	})
+	public deliveryTargets: DeliveryTargets | null;
+
+	@Column('timestamp with time zone', {
+		nullable: true,
+	})
+	public deleteAt: Date | null;
+
+	// 投稿時刻からの相対ミリ秒で指定された自動削除。
+	// deleteAt と排他で、予約実行時に投稿時刻へ換算する
+	@Column('bigint', {
+		nullable: true,
+		transformer: {
+			to: (value: number | null) => value,
+			from: (value: string | null) => value == null ? null : Number(value),
+		},
+	})
+	public deleteAfter: number | null;
+
+	@Column('boolean', {
+		default: false,
+		comment: 'When true, the note will be made private instead of deleted at deleteAt.',
+	})
+	public isScheduledForPrivate: boolean;
 }
