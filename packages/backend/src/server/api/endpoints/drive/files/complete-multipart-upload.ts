@@ -152,6 +152,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.multipartUploadNotComplete);
 			}
 
+			// 完了処理の開始時点でアップロードレコードを消し、その削除を一度きりの
+			// ゲートにする。結合やオブジェクトストレージへの送信がロックの有効期限を
+			// 超えても、並行する完了リクエストは削除 0 件で失敗し二重登録できない。
+			// 失敗した場合はアップロードをやり直す必要があるが、
+			// 容量超過の登録を防ぐ方を優先する
+			const deleteResult = await this.multipartUploadsRepository.delete({
+				id: multipartUpload.id,
+			});
+			if (deleteResult.affected === 0) {
+				throw new ApiError(meta.errors.noSuchMultipartUpload);
+			}
+
 			// Create a temporary file for the complete file
 			const [completeFilePath] = await createTemp();
 
@@ -208,14 +220,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					sensitive: multipartUpload.isSensitive,
 					requestIp: this.serverSettings.enableIpLogging ? ip : null,
 					requestHeaders: this.serverSettings.enableIpLogging ? headers : null,
-				});
-
-				// Delete the multipart upload record
-				// (レコードを先に消す: 逆順だとタイムスリップしたパート書き込みが
-				//  ディレクトリを再生成して孤立バイトになり、クリーンアップは
-				//  レコードを辿るため永久に残る。残りは再検証と orphan reap で回収する)
-				await this.multipartUploadsRepository.delete({
-					id: multipartUpload.id,
 				});
 
 				// Clean up temp files（新旧どちらのスティージングディレクトリも削除する）

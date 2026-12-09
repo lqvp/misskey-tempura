@@ -48,14 +48,11 @@ export const LEGACY_MULTIPART_STAGING_PREFIX = 'misskey_multipart_';
  * パート追記・完了・クリーンアップのすべてでこの関数を使うこと。
  */
 export function resolveMultipartStagingDir(dataDir: string, uploadId: string): string {
-	const dir = getMultipartStagingDir(dataDir, uploadId);
-	if (!fs.existsSync(dir)) {
-		const legacy = getLegacyMultipartStagingDir(uploadId);
-		if (fs.existsSync(legacy)) {
-			return legacy;
-		}
-	}
-	return dir;
+	// 共有の /tmp 配下にあった旧スティージングへの切り替えは行わない。
+	// アップロードは 24 時間で期限切れになるため移行期間はとっくに終わっていて、
+	// 残った切り替え経路は同じホストの別 OS ユーザーが先回りして作った
+	// ディレクトリやシンボリックリンクを信用するだけの攻撃面になっていた
+	return getMultipartStagingDir(dataDir, uploadId);
 }
 
 /**
@@ -63,14 +60,8 @@ export function resolveMultipartStagingDir(dataDir: string, uploadId: string): s
  * ブロッキングを避けるため、API エンドポイントからはこちらを使う。
  */
 export async function resolveMultipartStagingDirAsync(dataDir: string, uploadId: string): Promise<string> {
-	const dir = getMultipartStagingDir(dataDir, uploadId);
-	if (!await pathExists(dir)) {
-		const legacy = getLegacyMultipartStagingDir(uploadId);
-		if (await pathExists(legacy)) {
-			return legacy;
-		}
-	}
-	return dir;
+	// resolveMultipartStagingDir と同じく、旧 /tmp スティージングへの切り替えは行わない
+	return getMultipartStagingDir(dataDir, uploadId);
 }
 
 export async function pathExists(path: string): Promise<boolean> {
@@ -87,11 +78,7 @@ export async function pathExists(path: string): Promise<boolean> {
  * クォータ判定など、場所に依存しない集計に使う。
  */
 export async function getUploadStagedBytes(dataDir: string, uploadId: string): Promise<number> {
-	const [current, legacy] = await Promise.all([
-		getStagedBytesOfUpload(getMultipartStagingDir(dataDir, uploadId)),
-		getStagedBytesOfUpload(getLegacyMultipartStagingDir(uploadId)),
-	]);
-	return current + legacy;
+	return getStagedBytesOfUpload(getMultipartStagingDir(dataDir, uploadId));
 }
 
 /**
