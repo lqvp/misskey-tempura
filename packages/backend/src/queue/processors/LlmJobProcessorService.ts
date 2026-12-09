@@ -61,8 +61,6 @@ export class LlmJobProcessorService {
 		const prompt = unexpired.prompt;
 		const running = await this.llmJobService.markRunning(unexpired);
 		if (running.status !== 'running') return;
-		const beforeSend = await this.llmJobService.getJobFromMaster(running.id);
-		if (beforeSend == null || beforeSend.status !== 'running') return;
 		if (await this.llmJobService.isUserDeletedFromMaster(running.userId)) {
 			await this.llmJobService.markTerminal(running, 'failed', {
 				errorCode: 'ACCOUNT_DELETED',
@@ -71,6 +69,8 @@ export class LlmJobProcessorService {
 			});
 			return;
 		}
+		const beforeSend = await this.llmJobService.getJobFromMaster(running.id);
+		if (beforeSend == null || beforeSend.status !== 'running') return;
 		const controller = this.llmJobCancellationService.register(running.id);
 		if (beforeSend.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
 
