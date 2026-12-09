@@ -59,6 +59,7 @@ export const QUEUE_TYPES = [
 	'systemWebhookDeliver',
 	'scheduledNoteDelete',
 	'backfill',
+	'truncateAccount',
 	'llm',
 ] as const;
 
@@ -144,6 +145,7 @@ export class QueueService {
 		@Inject('queue:scheduledNoteDelete') public scheduledNoteDeleteQueue: ScheduledNoteDeleteQueue,
 		@Inject('queue:backfill') public backfillQueue: BackfillQueue,
 		@Inject('queue:llm') public llmQueue: LlmQueue,
+		@Inject('queue:truncateAccount') public truncateAccountQueue: import('bullmq').Queue,
 	) {
 		for (const def of REPEATABLE_SYSTEM_JOB_DEF) {
 			this.systemQueue.upsertJobScheduler(def.name, {
@@ -660,7 +662,7 @@ export class QueueService {
 
 	@bindThis
 	public createTruncateAccountJob(user: ThinUser) {
-		return this.dbQueue.add('truncateAccount', {
+		return this.truncateAccountQueue.add('truncateAccount', {
 			user: { id: user.id },
 		}, {
 			removeOnComplete: {
@@ -915,6 +917,7 @@ export class QueueService {
 			case 'scheduledNoteDelete': return this.scheduledNoteDeleteQueue;
 			case 'backfill': return this.backfillQueue;
 			case 'llm': return this.llmQueue;
+			case 'truncateAccount': return this.truncateAccountQueue;
 			default: throw new Error(`Unrecognized queue type: ${type}`);
 		}
 	}

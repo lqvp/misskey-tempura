@@ -21,6 +21,7 @@ export const QUEUE = {
 	SCHEDULED_NOTE_DELETE: 'scheduledNoteDelete',
 	BACKFILL: 'backfill',
 	LLM: 'llm',
+	TRUNCATE_ACCOUNT: 'truncateAccount',
 };
 
 export function baseQueueOptions(config: Config, queueName: typeof QUEUE[keyof typeof QUEUE]): Bull.QueueOptions {

@@ -3689,7 +3689,7 @@ type QueueStats = {
 type QueueStatsLog = QueueStats[];
 
 // @public (undocumented)
-export const queueTypes: readonly ["system", "endedPollNotification", "postScheduledNote", "scheduledNoteDelete", "deliver", "inbox", "db", "relationship", "objectStorage", "userWebhookDeliver", "systemWebhookDeliver", "backfill", "llm"];
+export const queueTypes: readonly ["system", "endedPollNotification", "postScheduledNote", "scheduledNoteDelete", "deliver", "inbox", "db", "relationship", "objectStorage", "userWebhookDeliver", "systemWebhookDeliver", "backfill", "truncateAccount", "llm"];
 
 // @public (undocumented)
 type QuoteMuteCreateRequest = operations['quote-mute___create']['requestBody']['content']['application/json'];
