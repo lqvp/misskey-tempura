@@ -49,6 +49,7 @@ describe('note translation', () => {
 		}));
 		expect(vi.mocked(generateLLMResponse).mock.calls[0][0]).not.toHaveProperty('note');
 		expect(vi.mocked(generateLLMResponse).mock.calls[0][0].systemInstruction).toContain('Translate the entire SNS post');
+		expect(vi.mocked(generateLLMResponse).mock.calls[0][0].systemInstruction).toContain('Both translations are mandatory');
 	});
 
 	it('rejects notes without translatable text', async () => {
