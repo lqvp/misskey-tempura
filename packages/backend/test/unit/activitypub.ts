@@ -800,8 +800,8 @@ describe('ActivityPub', () => {
 							ok: true,
 							json: async () => [{
 								id: decoration.id,
-								name: 'import_deco-blocked-origin.test_deco-blocked-origin-target',
-								description: 'Imported from deco-blocked-origin.test',
+								name: 'import_deco-blocked-origin.test:443_deco-blocked-origin-target',
+								description: 'Imported from deco-blocked-origin.test:443',
 								category: null,
 								url: decoration.url,
 							}],
@@ -813,7 +813,7 @@ describe('ActivityPub', () => {
 
 				await personService.createPerson(actor.id, resolver);
 
-				assert.strictEqual(requestedUrls.some(url => url.startsWith('https://deco-blocked-origin.test/')), false);
+				assert.strictEqual(requestedUrls.some(url => new URL(url).hostname === 'deco-blocked-origin.test'), false);
 				const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
 				assert.strictEqual(stored?.isRemoteMetadataPending, true);
 			} finally {

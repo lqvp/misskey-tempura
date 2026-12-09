@@ -53,6 +53,17 @@ function importedFallbackHost(decoration: Pick<MiAvatarDecoration, 'id' | 'name'
 	return host;
 }
 
+function normalizeRemoteCatalogHost(host: string): string | null {
+	try {
+		const url = new URL(`https://${host}`);
+		const hostname = url.hostname.replace(/\.$/, '');
+		if (hostname.length === 0) return null;
+		return url.port.length > 0 ? `${hostname}:${url.port}` : hostname;
+	} catch {
+		return null;
+	}
+}
+
 @Injectable()
 export class AvatarDecorationService implements OnApplicationShutdown {
 	public cache: MemorySingleCache<MiAvatarDecoration[]>;
@@ -153,38 +164,39 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 	}
 
 	private async fetchRemoteCatalogEntries(host: string, forceRefresh = false): Promise<SanitizedRemoteAvatarDecorationCatalogEntry[] | null> {
-		if (!this.utilityService.isFederationAllowedHost(host)) return null;
+		const normalizedHost = normalizeRemoteCatalogHost(host);
+		if (normalizedHost == null || !this.utilityService.isFederationAllowedHost(normalizedHost)) return null;
 		if (!forceRefresh) {
-			const cached = this.remoteCatalogCache.get(host);
+			const cached = this.remoteCatalogCache.get(normalizedHost);
 			if (cached != null && cached.expiresAt > Date.now()) return cached.entries;
 		}
 
-		const inFlight = this.remoteCatalogFetches.get(host);
+		const inFlight = this.remoteCatalogFetches.get(normalizedHost);
 		if (inFlight != null) return inFlight;
 
 		const promise = (async () => {
-			const rawEntries = await fetchRemoteMisskeyAvatarDecorations(this.httpRequestService, host).catch(() => null);
+			const rawEntries = await fetchRemoteMisskeyAvatarDecorations(this.httpRequestService, normalizedHost).catch(() => null);
 			const entries = rawEntries == null
 				? null
 				: rawEntries
 					.map(entry => sanitizeRemoteAvatarDecorationCatalogEntry(entry))
 					.filter((entry): entry is SanitizedRemoteAvatarDecorationCatalogEntry => entry != null);
 			const expiresAt = Date.now() + REMOTE_CATALOG_CACHE_TTL_MS;
-			this.remoteCatalogCache.set(host, { expiresAt, entries });
+			this.remoteCatalogCache.set(normalizedHost, { expiresAt, entries });
 			setTimeout(() => {
-				if (this.remoteCatalogCache.get(host)?.expiresAt === expiresAt) {
-					this.remoteCatalogCache.delete(host);
+				if (this.remoteCatalogCache.get(normalizedHost)?.expiresAt === expiresAt) {
+					this.remoteCatalogCache.delete(normalizedHost);
 				}
 			}, REMOTE_CATALOG_CACHE_TTL_MS).unref();
 			return entries;
 		})();
 
-		this.remoteCatalogFetches.set(host, promise);
+		this.remoteCatalogFetches.set(normalizedHost, promise);
 		try {
 			return await promise;
 		} finally {
-			if (this.remoteCatalogFetches.get(host) === promise) {
-				this.remoteCatalogFetches.delete(host);
+			if (this.remoteCatalogFetches.get(normalizedHost) === promise) {
+				this.remoteCatalogFetches.delete(normalizedHost);
 			}
 		}
 	}
@@ -199,24 +211,29 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 	}
 
 	private async resolveRemoteCatalogMetadata(host: string, id: string, expectedUrl: string, initialCatalog?: Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>, fallbackMetadata?: SanitizedRemoteAvatarDecorationCatalogEntry): Promise<RemoteCatalogMetadataResolution | null> {
-		let sourceHost = host;
-		let metadata = (initialCatalog ?? await this.fetchRemoteCatalogMap(host)).get(id) ?? fallbackMetadata;
+		const normalizedHost = normalizeRemoteCatalogHost(host);
+		if (normalizedHost == null) return null;
+		let sourceHost = normalizedHost;
+		let metadata = (initialCatalog ?? await this.fetchRemoteCatalogMap(normalizedHost)).get(id) ?? fallbackMetadata;
 		if (metadata == null) return null;
 
-		const seen = new Set([`${host}/${id}`]);
+		const seen = new Set([`${normalizedHost}/${id}`]);
 		for (let hop = 0; hop < MAX_REMOTE_METADATA_HOPS; hop++) {
 			const nextHost = importedFallbackHost(metadata);
 			if (nextHost == null || nextHost === sourceHost) break;
 
-			const key = `${nextHost}/${id}`;
+			const normalizedNextHost = normalizeRemoteCatalogHost(nextHost);
+			if (normalizedNextHost == null) break;
+
+			const key = `${normalizedNextHost}/${id}`;
 			if (seen.has(key)) break;
 			seen.add(key);
 
-			const nextMetadata = (await this.fetchRemoteCatalogMap(nextHost)).get(id);
+			const nextMetadata = (await this.fetchRemoteCatalogMap(normalizedNextHost)).get(id);
 			if (nextMetadata == null) break;
 			if (nextMetadata.url !== expectedUrl) break;
 
-			sourceHost = nextHost;
+			sourceHost = normalizedNextHost;
 			metadata = nextMetadata;
 		}
 
