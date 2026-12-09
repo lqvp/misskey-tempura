@@ -103,6 +103,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 	private postScheduledNoteQueueWorker: Bull.Worker;
 	private scheduledNoteDeleteQueueWorker: Bull.Worker;
 	private backfillQueueWorker: Bull.Worker;
+	private truncateAccountQueueWorker: Bull.Worker;
 	private llmQueueWorker: Bull.Worker;
 
 	constructor(
@@ -261,7 +262,6 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'importCustomEmojis': return this.importCustomEmojisProcessorService.process(job);
 					case 'importAntennas': return this.importAntennasProcessorService.process(job);
 					case 'deleteAccount': return this.deleteAccountProcessorService.process(job);
-					case 'truncateAccount': return this.truncateAccountProcessorService.process(job);
 					case 'makePrivateMany': return this.makePrivateManyProcessorService.process(job);
 					default: throw new Error(`unrecognized job type ${job.name} for db`);
 				}
@@ -622,6 +622,41 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		}
 		//#endregion
 
+		//#region truncateAccount
+		{
+			const logger = this.logger.createSubLogger('truncateAccount');
+
+			this.truncateAccountQueueWorker = new Bull.Worker(QUEUE.TRUNCATE_ACCOUNT, (job) => {
+				return runQueueJob(
+					this.telemetryService,
+					'Queue: TruncateAccount: ' + job.name,
+					() => {
+						switch (job.name) {
+							case 'truncateAccount': return this.truncateAccountProcessorService.process(job);
+							default: return Promise.reject(new Error(`unrecognized job type ${job.name} for truncateAccount`));
+						}
+					},
+					err => {
+						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: TruncateAccount: ${job.name}: ${err.name}: ${err.message}`, {
+							level: 'error',
+							extra: { job, err },
+						});
+					},
+				);
+			}, {
+				...baseWorkerOptions(this.config, QUEUE.TRUNCATE_ACCOUNT),
+				autorun: false,
+			});
+
+			this.truncateAccountQueueWorker
+				.on('active', (job) => logger.debug(`active id=${job.id}`))
+				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
+				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
+				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
+		}
+		//#endregion
+
 		//#region llm
 		{
 			const logger = this.logger.createSubLogger('llm');
@@ -674,6 +709,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.postScheduledNoteQueueWorker.run(),
 			this.scheduledNoteDeleteQueueWorker.run(),
 			this.backfillQueueWorker.run(),
+			this.truncateAccountQueueWorker.run(),
 			this.llmQueueWorker.run(),
 		]);
 	}
@@ -693,6 +729,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.postScheduledNoteQueueWorker.close(),
 			this.scheduledNoteDeleteQueueWorker.close(),
 			this.backfillQueueWorker.close(),
+			this.truncateAccountQueueWorker.close(),
 			this.llmQueueWorker.close(),
 		]);
 	}
