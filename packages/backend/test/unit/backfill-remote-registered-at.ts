@@ -140,6 +140,22 @@ describe('BackfillRemoteRegisteredAtProcessorService', () => {
 		assert.strictEqual(apResolverService.createResolver.mock.calls.length, 0);
 	});
 
+	test('bulk API が途中で到達不能になったホストでは actor fetch しない', async () => {
+		const users = Array.from({ length: 101 }, (_, i) => remoteUser(`local${i}`, `User${i}`, `remote${i}`));
+		const { service, httpRequestService, apResolverService } = createService(users, []);
+		httpRequestService.send
+			.mockResolvedValueOnce({
+				ok: true,
+				json: async () => [],
+			})
+			.mockRejectedValueOnce(new Error('connect timeout'));
+
+		await service.process();
+
+		assert.strictEqual(httpRequestService.send.mock.calls.length, 2);
+		assert.strictEqual(apResolverService.createResolver.mock.calls.length, 0);
+	});
+
 	test('Misskey 形式でない URI でも actor の published を使う', async () => {
 		const user = {
 			...remoteUser('local1', 'Alice', 'remote1'),

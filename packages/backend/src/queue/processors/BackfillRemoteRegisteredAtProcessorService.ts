@@ -118,10 +118,14 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 		const backfilledUserIds = new Set<string>();
 		const remoteUserIds = [...usersByRemoteId.keys()];
 		let hostReachable = remoteUserIds.length === 0;
+		let hostUnreachable = false;
 		for (let i = 0; i < remoteUserIds.length; i += API_BATCH_SIZE) {
 			const remoteUserIdChunk = remoteUserIds.slice(i, i + API_BATCH_SIZE);
 			const fetchResult = await fetchRemoteMisskeyUsers(this.httpRequestService, host, remoteUserIdChunk);
-			if (!fetchResult.reachable) break;
+			if (!fetchResult.reachable) {
+				hostUnreachable = true;
+				break;
+			}
 			hostReachable = true;
 
 			if (fetchResult.sizeExceeded && remoteUserIdChunk.length > 1) {
@@ -133,19 +137,24 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 					needsInterval = true;
 
 					const individualResult = await fetchRemoteMisskeyUsers(this.httpRequestService, host, [remoteUserId]);
-					if (!individualResult.reachable) break;
+					if (!individualResult.reachable) {
+						hostUnreachable = true;
+						break;
+					}
 					updated += await this.applyRemoteUsers(individualResult.users, usersByRemoteId, backfilledUserIds);
 				}
 			} else {
 				updated += await this.applyRemoteUsers(fetchResult.users, usersByRemoteId, backfilledUserIds);
 			}
 
+			if (hostUnreachable) break;
+
 			if (i + API_BATCH_SIZE < remoteUserIds.length) {
 				await sleep(REQUEST_INTERVAL_MS);
 			}
 		}
 
-		const actorFallbackUsers = hostReachable
+		const actorFallbackUsers = hostReachable && !hostUnreachable
 			? [...new Map(users.map(user => [user.id, user])).values()]
 				.filter(user => !backfilledUserIds.has(user.id))
 			: [];
