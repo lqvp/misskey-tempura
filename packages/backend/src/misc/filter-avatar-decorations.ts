@@ -8,7 +8,7 @@ import type { MiAvatarDecoration } from '@/models/AvatarDecoration.js';
 
 export type AvatarDecorationOrigin = 'local' | 'remote' | 'combined';
 
-type FilterableDecoration = Pick<MiAvatarDecoration, 'name' | 'description' | 'category'>;
+type FilterableDecoration = Pick<MiAvatarDecoration, 'name' | 'description' | 'category' | 'host'>;
 
 /**
  * 管理画面向けにデコレーションを絞り込み、ローカル優先・名前順に並べた新しい配列を返す。

@@ -64,6 +64,10 @@ export const meta = {
 					type: 'string',
 					optional: true, nullable: true,
 				},
+				host: {
+					type: 'string',
+					optional: false, nullable: true,
+				},
 			},
 		},
 	},
@@ -100,6 +104,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				url: avatarDecoration.url,
 				roleIdsThatCanBeUsedThisDecoration: avatarDecoration.roleIdsThatCanBeUsedThisDecoration,
 				category: avatarDecoration.category,
+				host: avatarDecoration.host,
 			}));
 		});
 	}

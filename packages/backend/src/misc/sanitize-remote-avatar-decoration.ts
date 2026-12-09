@@ -21,6 +21,14 @@ export type SanitizedRemoteAvatarDecoration = {
 	decoration: MiUser['avatarDecorations'][number];
 };
 
+export type SanitizedRemoteAvatarDecorationCatalogEntry = {
+	id: string;
+	name: string;
+	description: string;
+	category: string | null;
+	host: string | null;
+};
+
 /**
  * リモートサーバーの users/show が返したデコレーション 1 件を検証し、保存してよい形に整える。
  * 不正な要素は null を返す。数値は `i/update` と同じ範囲に丸め、未知のフィールドは捨てる。
@@ -42,5 +50,32 @@ export function sanitizeRemoteAvatarDecoration(raw: unknown): SanitizedRemoteAva
 			offsetY: clampNumber(deco.offsetY, -0.25, 0.25),
 			showBehind: deco.showBehind === true,
 		},
+	};
+}
+
+function sanitizeCatalogHost(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	const host = value.trim().toLowerCase();
+	if (host.length === 0 || host.length > 256 || /[\s/@?#\\]/.test(host)) return null;
+	return host;
+}
+
+/**
+ * リモートサーバーの get-avatar-decorations が返した catalog entry を検証する。
+ * name/id が保存できない entry だけを落とし、optional metadata は安全な値へ丸める。
+ */
+export function sanitizeRemoteAvatarDecorationCatalogEntry(raw: unknown): SanitizedRemoteAvatarDecorationCatalogEntry | null {
+	if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+	const deco = raw as Record<string, unknown>;
+
+	if (typeof deco.id !== 'string' || deco.id.length === 0 || deco.id.length > MAX_ID_LENGTH) return null;
+	if (typeof deco.name !== 'string' || deco.name.trim().length === 0 || deco.name.length > 256) return null;
+
+	return {
+		id: deco.id,
+		name: deco.name,
+		description: typeof deco.description === 'string' && deco.description.length <= 2048 ? deco.description : '',
+		category: typeof deco.category === 'string' && deco.category.length <= 128 ? deco.category : null,
+		host: sanitizeCatalogHost(deco.host),
 	};
 }
