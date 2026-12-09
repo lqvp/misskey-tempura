@@ -82,6 +82,9 @@ export class UserService {
 			this.globalEventService.publishInternalEvent('userTokenRegenerated', { id: user.id, oldToken, newToken });
 			this.globalEventService.publishMainStream(user.id, 'myTokenRegenerated');
 		}
+
+		// native token の更新後に送らないと、切断されたクライアントが旧トークンで再接続できる。
+		this.globalEventService.publishInternalEvent('userCredentialTokensRevoked', { id: user.id });
 	}
 
 	/**

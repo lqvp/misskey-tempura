@@ -86,6 +86,20 @@ export class ImportUserListsProcessorService {
 					}
 				}
 
+				// リスト作成前に対象ユーザーを解決する。解決失敗で空リストだけが残り、
+				// userListLimit の枠を使い潰すのを防ぐ。
+				let target = this.utilityService.isSelfHost(host!) ? await this.usersRepository.findOneBy({
+					host: IsNull(),
+					usernameLower: username.toLowerCase(),
+				}) : await this.usersRepository.findOneBy({
+					host: this.utilityService.toPuny(host!),
+					usernameLower: username.toLowerCase(),
+				});
+
+				if (target == null) {
+					target = await this.remoteUserResolveService.resolveUser(username, host);
+				}
+
 				let list = await this.userListsRepository.findOneBy({
 					userId: user.id,
 					name: listName,
@@ -104,19 +118,7 @@ export class ImportUserListsProcessorService {
 					});
 				}
 
-				let target = this.utilityService.isSelfHost(host!) ? await this.usersRepository.findOneBy({
-					host: IsNull(),
-					usernameLower: username.toLowerCase(),
-				}) : await this.usersRepository.findOneBy({
-					host: this.utilityService.toPuny(host!),
-					usernameLower: username.toLowerCase(),
-				});
-
-				if (target == null) {
-					target = await this.remoteUserResolveService.resolveUser(username, host);
-				}
-
-				if (await this.userListMembershipsRepository.findOneBy({ userListId: list!.id, userId: target.id }) != null) continue;
+				if (await this.userListMembershipsRepository.findOneBy({ userListId: list.id, userId: target.id }) != null) continue;
 
 				await this.userListService.addMember(target, list, user, {
 					withReplies: withReplies,

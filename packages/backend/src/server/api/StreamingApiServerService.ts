@@ -114,7 +114,7 @@ export class StreamingApiServerService {
 			user: MiLocalUser | null;
 			app: MiAccessToken | null
 		}) => {
-			const { stream, user } = ctx;
+			const { stream, user, app } = ctx;
 
 			const ev = new EventEmitter();
 
@@ -124,6 +124,17 @@ export class StreamingApiServerService {
 			}
 
 			globalEv.on('message', onRedisMessage);
+
+			// 認証情報が失効したユーザーの既存接続は、pong を返し続けていても残さない。
+			// API トークン削除と native token 再生成の両方を対象にする。
+			function onInternalEvent(data: { type: string; body: { id?: string } | null }): void {
+				if (user == null || data.body?.id !== user.id) return;
+				if (data.type === 'userCredentialTokensRevoked' || (data.type === 'userTokenRegenerated' && app == null)) {
+					connection.terminate();
+				}
+			}
+
+			ev.on('internal', onInternalEvent);
 
 			await stream.listen(ev, connection);
 

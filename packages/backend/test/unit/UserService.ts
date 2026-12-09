@@ -36,6 +36,7 @@ describe('UserService revokeCredentialTokens', () => {
 			token: expect.not.stringMatching(/^old-token$/),
 		});
 		const newToken = usersRepository.update.mock.calls[0][1].token;
+		expect(globalEventService.publishInternalEvent).toHaveBeenCalledWith('userCredentialTokensRevoked', { id: user.id });
 		expect(globalEventService.publishInternalEvent).toHaveBeenCalledWith('userTokenRegenerated', {
 			id: user.id,
 			oldToken: 'old-token',

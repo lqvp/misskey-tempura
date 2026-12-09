@@ -128,6 +128,32 @@ describe('Streaming', () => {
 
 				assert.strictEqual(fired, true);
 			});
+
+			test.each([
+				{ label: 'native token', useAppToken: false },
+				{ label: 'access token', useAppToken: true },
+			])('password change closes existing websocket connections using $label', async ({ useAppToken }) => {
+				const user = await signup();
+				const streamUser = useAppToken
+					? { token: await createAppToken(user, ['read:account']), bearer: true }
+					: user;
+				const ws = await connectStream(streamUser, 'main', () => {});
+				const closed = new Promise<boolean>(resolve => {
+					ws.once('close', () => resolve(true));
+					setTimeout(() => resolve(false), 3000);
+				});
+
+				try {
+					await api('i/change-password', {
+						currentPassword: 'test',
+						newPassword: 'new-password',
+					}, user);
+
+					assert.strictEqual(await closed, true);
+				} finally {
+					ws.close();
+				}
+			});
 		});
 
 		describe('Home Timeline', () => {
