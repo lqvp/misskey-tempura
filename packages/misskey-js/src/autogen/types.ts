@@ -35184,7 +35184,7 @@ export interface operations {
                      * @default other
                      * @enum {string}
                      */
-                    purpose?: 'note-summary' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'post-review' | 'notification-digest' | 'other';
+                    purpose?: 'note-summary' | 'note-translation' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'post-review' | 'notification-digest' | 'other';
                     expectedDestinationId?: string | null;
                     fileUris?: string[] | null;
                 };
@@ -35340,7 +35340,7 @@ export interface operations {
                      * @default other
                      * @enum {string}
                      */
-                    purpose?: 'note-summary' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'post-review' | 'notification-digest' | 'other';
+                    purpose?: 'note-summary' | 'note-translation' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'post-review' | 'notification-digest' | 'other';
                     expectedDestinationId?: string | null;
                     fileUris?: string[] | null;
                 };
