@@ -4957,7 +4957,7 @@ _tempuraFutureAntenna:
   regexModeWarningToLiteral: "通常モードに戻すと、登録した式はただの文字列として扱われます。「\\d+」や「(abc|def)」のような式はその文字列を含むノートにしか一致しなくなるため、意図しない結果になりやすいです。入力内容は自動では変換されません。"
   addRegexPattern: "正規表現を追加 (例: りんご|みかん)"
   invalidRegex: "正規表現を解釈できませんでした。"
-  invalidRegexTooComplex: "回数指定の繰り返しが大きすぎます。{n} の回数は32以下にしてください。"
+  invalidRegexTooComplex: "回数指定の繰り返しが大きすぎます。32以下にしてください。"
   invalidRegexPattern: "問題のある式: {pattern}"
   invalidRegexTooLong: "正規表現が長すぎます (1項目 {max} 文字まで)。"
   keywordLimitExceeded: "キーワードが多すぎます。超過分を削除すると保存できます。"
