@@ -5,6 +5,7 @@
 
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import * as Redis from 'ioredis';
+import { IsNull } from 'typeorm';
 import type { AvatarDecorationsRepository, MiAvatarDecoration, MiUser } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
@@ -15,6 +16,7 @@ import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { UtilityService } from '@/core/UtilityService.js';
 import { fetchRemoteMisskeyAvatarDecorations } from '@/core/activitypub/remote-misskey-user.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { MAX_REMOTE_AVATAR_DECORATIONS, sanitizeRemoteAvatarDecoration, sanitizeRemoteAvatarDecorationCatalogEntry, type SanitizedRemoteAvatarDecoration, type SanitizedRemoteAvatarDecorationCatalogEntry } from '@/misc/sanitize-remote-avatar-decoration.js';
@@ -69,6 +71,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		private globalEventService: GlobalEventService,
 		private systemDriveFileService: SystemDriveFileService,
 		private httpRequestService: HttpRequestService,
+		private utilityService: UtilityService,
 	) {
 		this.cache = new MemorySingleCache<MiAvatarDecoration[]>(1000 * 60 * 30); // 30m
 
@@ -150,6 +153,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 	}
 
 	private async fetchRemoteCatalogEntries(host: string, forceRefresh = false): Promise<SanitizedRemoteAvatarDecorationCatalogEntry[] | null> {
+		if (!this.utilityService.isFederationAllowedHost(host)) return null;
 		if (!forceRefresh) {
 			const cached = this.remoteCatalogCache.get(host);
 			if (cached != null && cached.expiresAt > Date.now()) return cached.entries;
@@ -194,9 +198,9 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		return catalog;
 	}
 
-	private async resolveRemoteCatalogMetadata(host: string, id: string, expectedUrl: string, initialCatalog?: Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>): Promise<RemoteCatalogMetadataResolution | null> {
+	private async resolveRemoteCatalogMetadata(host: string, id: string, expectedUrl: string, initialCatalog?: Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>, fallbackMetadata?: SanitizedRemoteAvatarDecorationCatalogEntry): Promise<RemoteCatalogMetadataResolution | null> {
 		let sourceHost = host;
-		let metadata = (initialCatalog ?? await this.fetchRemoteCatalogMap(host)).get(id);
+		let metadata = (initialCatalog ?? await this.fetchRemoteCatalogMap(host)).get(id) ?? fallbackMetadata;
 		if (metadata == null) return null;
 
 		const seen = new Set([`${host}/${id}`]);
@@ -216,10 +220,13 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 			metadata = nextMetadata;
 		}
 
+		const isFallback = importedFallbackHost(metadata) != null;
+		if (!isFallback && metadata.url !== expectedUrl) return null;
+
 		return {
 			metadata,
 			sourceHost,
-			isFallback: importedFallbackHost(metadata) != null,
+			isFallback,
 		};
 	}
 
@@ -246,6 +253,8 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 			host,
 			name: decoration.name,
 			description: decoration.description,
+			category: decoration.category ?? IsNull(),
+			url: decoration.url,
 			isRemoteMetadataPending: false,
 		}, {
 			updatedAt: new Date(),
@@ -294,7 +303,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 				if (existing.url !== url) continue;
 
 				if (existing.host === host && (existing.isRemoteMetadataPending || importedFallbackHost(existing) != null)) {
-					const resolution = await this.resolveRemoteCatalogMetadata(host, decoration.id, url, catalog);
+					const resolution = await this.resolveRemoteCatalogMetadata(host, decoration.id, url, catalog, importedFallbackHost(existing) != null ? existing : undefined);
 					if (resolution != null && !resolution.isFallback) {
 						const updated = await this.updateRemoteMetadataIfResolvable(existing, resolution.metadata, resolution.sourceHost);
 						if (updated != null) {
@@ -356,7 +365,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 			if (decoration.host == null || decoration.host !== host) continue;
 			if (!decoration.isRemoteMetadataPending && importedFallbackHost(decoration) == null) continue;
 
-			const resolution = await this.resolveRemoteCatalogMetadata(host, decoration.id, decoration.url, catalog);
+			const resolution = await this.resolveRemoteCatalogMetadata(host, decoration.id, decoration.url, catalog, importedFallbackHost(decoration) != null ? decoration : undefined);
 			if (resolution == null || resolution.isFallback) continue;
 
 			if (await this.updateRemoteMetadataIfResolvable(decoration, resolution.metadata, resolution.sourceHost) != null) {
