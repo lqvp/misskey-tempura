@@ -207,7 +207,10 @@ export async function archiveLlmTask(entry: LlmTaskHistoryEntry): Promise<void> 
 		if (existingIndex >= 0) {
 			const existing = next[existingIndex];
 			if (isTerminal(existing.status) && !isTerminal(entry.status)) return;
-			if (isTerminal(existing.status) && isTerminal(entry.status) && existing.updatedAt === entry.updatedAt) return;
+			if (isTerminal(existing.status) && isTerminal(entry.status) && existing.updatedAt === entry.updatedAt) {
+				llmHistory.value = entries.slice(0, HISTORY_LIMIT);
+				return;
+			}
 			next[existingIndex] = { ...existing, ...entry };
 		} else {
 			next.unshift(entry);

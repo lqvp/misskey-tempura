@@ -450,13 +450,14 @@ async function reviewDraftWithLLM() {
 		return;
 	}
 
-	const reviewFileIds = files.value.map(file => file.id);
+	const reviewFiles = files.value.slice();
+	const reviewFileIds = reviewFiles.map(file => file.id);
 	let review: Awaited<ReturnType<typeof reviewPostDraft>>;
 	try {
 		review = await reviewPostDraft({
 			text: text.value,
 			cw: useCw.value ? cw.value : null,
-			files: files.value,
+			files: reviewFiles,
 		});
 	} catch (error) {
 		displayLlmError(error as Error, i18n.ts._llm._error.postReview);
@@ -466,7 +467,7 @@ async function reviewDraftWithLLM() {
 	// 読込失敗は popupAsyncWithDialog が通知するため、ここでは重複表示しない
 	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkLlmPostReviewDialog.vue').then(x => x.default), {
 		review,
-		files: files.value,
+		files: reviewFiles,
 	}, {
 		applyCw: (value: string) => {
 			useCw.value = true;
