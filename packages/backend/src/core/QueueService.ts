@@ -40,6 +40,7 @@ import type {
 	SystemWebhookDeliverQueue,
 	UserWebhookDeliverQueue,
 	ScheduledNoteDeleteQueue,
+	BackfillQueue,
 	LlmQueue,
 } from './QueueModule.js';
 import type httpSignature from '@peertube/http-signature';
@@ -57,6 +58,7 @@ export const QUEUE_TYPES = [
 	'userWebhookDeliver',
 	'systemWebhookDeliver',
 	'scheduledNoteDelete',
+	'backfill',
 	'llm',
 ] as const;
 
@@ -140,6 +142,7 @@ export class QueueService {
 		@Inject('queue:userWebhookDeliver') public userWebhookDeliverQueue: UserWebhookDeliverQueue,
 		@Inject('queue:systemWebhookDeliver') public systemWebhookDeliverQueue: SystemWebhookDeliverQueue,
 		@Inject('queue:scheduledNoteDelete') public scheduledNoteDeleteQueue: ScheduledNoteDeleteQueue,
+		@Inject('queue:backfill') public backfillQueue: BackfillQueue,
 		@Inject('queue:llm') public llmQueue: LlmQueue,
 	) {
 		for (const def of REPEATABLE_SYSTEM_JOB_DEF) {
@@ -910,6 +913,7 @@ export class QueueService {
 			case 'userWebhookDeliver': return this.userWebhookDeliverQueue;
 			case 'systemWebhookDeliver': return this.systemWebhookDeliverQueue;
 			case 'scheduledNoteDelete': return this.scheduledNoteDeleteQueue;
+			case 'backfill': return this.backfillQueue;
 			case 'llm': return this.llmQueue;
 			default: throw new Error(`Unrecognized queue type: ${type}`);
 		}

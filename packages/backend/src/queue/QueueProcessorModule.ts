@@ -52,6 +52,7 @@ import { ScheduledNoteDeleteProcessorService } from './processors/ScheduledNoteD
 import { CleanExpiredMultipartUploadsProcessorService } from './processors/CleanExpiredMultipartUploadsProcessorService.js';
 import { CleanFollowHistoryProcessorService } from './processors/CleanFollowHistoryProcessorService.js';
 import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntelligenceProcessorService.js';
+import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
 import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
 
 @Module({
@@ -107,6 +108,7 @@ import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
 		CleanExpiredMultipartUploadsProcessorService,
 		UpdateIpIntelligenceProcessorService,
 		CleanFollowHistoryProcessorService,
+		BackfillRemoteRegisteredAtProcessorService,
 		LlmJobProcessorService,
 	],
 	exports: [

@@ -58,6 +58,7 @@ import { ScheduledNoteDeleteProcessorService } from './processors/ScheduledNoteD
 import { CleanExpiredMultipartUploadsProcessorService } from './processors/CleanExpiredMultipartUploadsProcessorService.js';
 import { CleanFollowHistoryProcessorService } from './processors/CleanFollowHistoryProcessorService.js';
 import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntelligenceProcessorService.js';
+import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
 import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
 
 // ref. https://github.com/misskey-dev/misskey/pull/7635#issue-971097019
@@ -100,6 +101,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 	private endedPollNotificationQueueWorker: Bull.Worker;
 	private postScheduledNoteQueueWorker: Bull.Worker;
 	private scheduledNoteDeleteQueueWorker: Bull.Worker;
+	private backfillQueueWorker: Bull.Worker;
 	private llmQueueWorker: Bull.Worker;
 
 	constructor(
@@ -152,6 +154,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private cleanExpiredMultipartUploadsProcessorService: CleanExpiredMultipartUploadsProcessorService,
 		private updateIpIntelligenceProcessorService: UpdateIpIntelligenceProcessorService,
 		private cleanFollowHistoryProcessorService: CleanFollowHistoryProcessorService,
+		private backfillRemoteRegisteredAtProcessorService: BackfillRemoteRegisteredAtProcessorService,
 		private llmJobProcessorService: LlmJobProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
@@ -581,6 +584,38 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		});
 		//#endregion
 
+		//#region backfill
+		{
+			const logger = this.logger.createSubLogger('backfill');
+
+			this.backfillQueueWorker = new Bull.Worker(QUEUE.BACKFILL, (job) => {
+				return runQueueJob(
+					this.telemetryService,
+					'Queue: Backfill: ' + job.name,
+					() => job.name === 'backfillRemoteRegisteredAt'
+						? this.backfillRemoteRegisteredAtProcessorService.process()
+						: Promise.reject(new Error(`unrecognized job type ${job.name} for backfill`)),
+					err => {
+						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: Backfill: ${job.name}: ${err.name}: ${err.message}`, {
+							level: 'error',
+							extra: { job, err },
+						});
+					},
+				);
+			}, {
+				...baseWorkerOptions(this.config, QUEUE.BACKFILL),
+				autorun: false,
+			});
+
+			this.backfillQueueWorker
+				.on('active', (job) => logger.debug(`active id=${job.id}`))
+				.on('completed', (job, result) => logger.debug(`completed(${result}) id=${job.id}`))
+				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
+				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
+		}
+		//#endregion
+
 		//#region llm
 		{
 			const logger = this.logger.createSubLogger('llm');
@@ -632,6 +667,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.endedPollNotificationQueueWorker.run(),
 			this.postScheduledNoteQueueWorker.run(),
 			this.scheduledNoteDeleteQueueWorker.run(),
+			this.backfillQueueWorker.run(),
 			this.llmQueueWorker.run(),
 		]);
 	}
@@ -650,6 +686,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.endedPollNotificationQueueWorker.close(),
 			this.postScheduledNoteQueueWorker.close(),
 			this.scheduledNoteDeleteQueueWorker.close(),
+			this.backfillQueueWorker.close(),
 			this.llmQueueWorker.close(),
 		]);
 	}

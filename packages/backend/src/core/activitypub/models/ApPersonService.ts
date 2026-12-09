@@ -40,6 +40,7 @@ import type { AccountMoveService } from '@/core/AccountMoveService.js';
 import { checkHttps } from '@/misc/check-https.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
+import { fetchRemoteMisskeyUserProfile, parsePastDate } from '../remote-misskey-user.js';
 import { MAX_REMOTE_AVATAR_DECORATIONS, sanitizeRemoteAvatarDecoration } from '@/misc/sanitize-remote-avatar-decoration.js';
 import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '../type.js';
 import { extractApHashtags } from './tag.js';
@@ -63,11 +64,8 @@ function parseTotalItems(value: unknown): number | undefined {
 	return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
 }
 
-function parseActorPublishedAt(value: unknown): Date | null {
-	if (typeof value !== 'string') return null;
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime()) || date.getTime() > Date.now()) return null;
-	return date;
+function parseActorPublishedAt(published: unknown, misskeyApiCreatedAt: unknown): Date | null {
+	return parsePastDate(published) ?? parsePastDate(misskeyApiCreatedAt);
 }
 
 type CollectionInfo = {
@@ -277,7 +275,7 @@ export class ApPersonService implements OnModuleInit {
 		return null;
 	}
 
-	private async resolveAvatarAndBanner(user: MiRemoteUser, host: string | null, icon: any, image: any): Promise<Partial<Pick<MiRemoteUser, 'avatarId' | 'bannerId' | 'avatarUrl' | 'bannerUrl' | 'avatarBlurhash' | 'bannerBlurhash' | 'avatarDecorations'>>> {
+	private async resolveAvatarAndBanner(user: MiRemoteUser, host: string | null, icon: any, image: any, avatarDecorations: unknown = undefined): Promise<Partial<Pick<MiRemoteUser, 'avatarId' | 'bannerId' | 'avatarUrl' | 'bannerUrl' | 'avatarBlurhash' | 'bannerBlurhash' | 'avatarDecorations'>>> {
 		if (user == null) throw new Error('failed to create user: user is null');
 
 		const [avatar, banner] = await Promise.all([icon, image].map(img => {
@@ -321,61 +319,45 @@ export class ApPersonService implements OnModuleInit {
 			} : {}),
 		};
 
-		if (host) {
-			const instance = await this.federatedInstanceService.fetch(host);
-			if (instance?.softwareName === 'misskey') {
-				const remoteUserId = user.uri.split('/users/')[1];
-				const userMetaRequest = await this.httpRequestService.send(`https://${instance.host}/api/users/show`, {
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify({
-						'userId': remoteUserId,
-					}),
-				});
-				const res: any = await userMetaRequest.json();
-				if (Array.isArray(res.avatarDecorations)) {
-					const localDecos = await this.avatarDecorationService.getAll();
-					// ローカルのデコレーションとして登録する
-					// remote payload は untrusted として検証する (vuln-0018)
-					const collected: MiUser['avatarDecorations'] = [];
-					for (const raw of res.avatarDecorations.slice(0, MAX_REMOTE_AVATAR_DECORATIONS)) {
-						// 形式・範囲を検証し、保存するフィールドだけを取り出す
-						const sanitized = sanitizeRemoteAvatarDecoration(raw);
-						if (sanitized == null) continue;
-						const { url, decoration } = sanitized;
-						// 検証を通過した要素に対して重複チェックする
-						const existing = localDecos.find((v) => v.id === decoration.id);
-						if (existing != null) {
-							// 既に登録済みでも URL が一致すればユーザーの装飾として採用し、作成のみスキップする
-							if (existing.url === url) collected.push(decoration);
-							continue;
-						}
-						let decoHost: string | undefined;
-						try {
-							decoHost = new URL(url).host;
-						} catch {
-							// URL として解釈できないものは取り込まない
-						}
-						if (decoHost == null) continue;
-						// 画像 URL は actor の所属ホスト由来のものでなければ取り込まない
-						if (decoHost !== instance.host && !decoHost.endsWith(`.${instance.host}`)) continue;
-						await this.avatarDecorationService.create({
-							id: decoration.id,
-							updatedAt: null,
-							url,
-							name: `import_${host}_${decoration.id}`.slice(0, 256),
-							description: `Imported from ${host}`,
-						});
-						collected.push(decoration);
-					}
-					// 検証済み（または登録済みで一致）の装飾のみを設定する。
-					// remote が配列を返したなら、検証を全通過しなくても空配列で上書きし、
-					// 不正な装飾がユーザーデータに残らないようにする。
-					Object.assign(returnData, { avatarDecorations: collected });
+		if (host && Array.isArray(avatarDecorations)) {
+			const localDecos = await this.avatarDecorationService.getAll();
+			// ローカルのデコレーションとして登録する
+			// remote payload は untrusted として検証する (vuln-0018)
+			const collected: MiUser['avatarDecorations'] = [];
+			for (const raw of avatarDecorations.slice(0, MAX_REMOTE_AVATAR_DECORATIONS)) {
+				// 形式・範囲を検証し、保存するフィールドだけを取り出す
+				const sanitized = sanitizeRemoteAvatarDecoration(raw);
+				if (sanitized == null) continue;
+				const { url, decoration } = sanitized;
+				// 検証を通過した要素に対して重複チェックする
+				const existing = localDecos.find((v) => v.id === decoration.id);
+				if (existing != null) {
+					// 既に登録済みでも URL が一致すればユーザーの装飾として採用し、作成のみスキップする
+					if (existing.url === url) collected.push(decoration);
+					continue;
 				}
+				let decoHost: string | undefined;
+				try {
+					decoHost = new URL(url).host;
+				} catch {
+					// URL として解釈できないものは取り込まない
+				}
+				if (decoHost == null) continue;
+				// 画像 URL は actor の所属ホスト由来のものでなければ取り込まない
+				if (decoHost !== host && !decoHost.endsWith(`.${host}`)) continue;
+				await this.avatarDecorationService.create({
+					id: decoration.id,
+					updatedAt: null,
+					url,
+					name: `import_${host}_${decoration.id}`.slice(0, 256),
+					description: `Imported from ${host}`,
+				});
+				collected.push(decoration);
 			}
+			// 検証済み（または登録済みで一致）の装飾のみを設定する。
+			// remote が配列を返したなら、検証を全通過しなくても空配列で上書きし、
+			// 不正な装飾がユーザーデータに残らないようにする。
+			Object.assign(returnData, { avatarDecorations: collected });
 		}
 
 		return returnData;
@@ -436,7 +418,8 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
-		const registeredAt = parseActorPublishedAt(person.published);
+		const misskeyUserProfile = await fetchRemoteMisskeyUserProfile(this.httpRequestService, host, person);
+		const registeredAt = parseActorPublishedAt(person.published, misskeyUserProfile?.createdAt);
 
 		// Create user
 		let user: MiRemoteUser | null = null;
@@ -574,7 +557,7 @@ export class ApPersonService implements OnModuleInit {
 
 		//#region アバターとヘッダー画像をフェッチ
 		try {
-			const updates = await this.resolveAvatarAndBanner(user, host, person.icon, person.image);
+			const updates = await this.resolveAvatarAndBanner(user, host, person.icon, person.image, misskeyUserProfile?.avatarDecorations);
 			await this.usersRepository.update(user.id, updates);
 			user = { ...user, ...updates };
 
@@ -666,7 +649,8 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
-		const registeredAt = parseActorPublishedAt(person.published);
+		const misskeyUserProfile = await fetchRemoteMisskeyUserProfile(this.httpRequestService, host, person);
+		const registeredAt = parseActorPublishedAt(person.published, exist.registeredAt == null ? misskeyUserProfile?.createdAt : null);
 
 		const updates = {
 			lastFetchedAt: new Date(),
@@ -712,7 +696,7 @@ export class ApPersonService implements OnModuleInit {
 			requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
 			makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
 			makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
-			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image).catch(() => ({}))),
+			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image, misskeyUserProfile?.avatarDecorations).catch(() => ({}))),
 		} as Partial<MiRemoteUser> & Pick<MiRemoteUser, 'isBot' | 'isCat' | 'isLocked' | 'movedToUri' | 'alsoKnownAs' | 'isExplorable'>;
 
 		const moving = ((): boolean => {

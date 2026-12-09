@@ -31,6 +31,7 @@ import { MiMeta, MiNote, UserProfilesRepository, UsersRepository } from '@/model
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DownloadService } from '@/core/DownloadService.js';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { genAidx } from '@/misc/id/aidx.js';
 
 const _filename = fileURLToPath(import.meta.url);
@@ -104,6 +105,7 @@ describe('ActivityPub', () => {
 	let resolver: MockResolver;
 	let federatedInstanceService: FederatedInstanceService;
 	let cacheService: CacheService;
+	let httpRequestService: HttpRequestService;
 
 	const metaInitial = {
 		cacheRemoteFiles: true,
@@ -161,6 +163,7 @@ describe('ActivityPub', () => {
 
 		federatedInstanceService = app.get<FederatedInstanceService>(FederatedInstanceService);
 		cacheService = app.get<CacheService>(CacheService);
+		httpRequestService = app.get<HttpRequestService>(HttpRequestService);
 	});
 
 	beforeEach(() => {
@@ -355,6 +358,103 @@ describe('ActivityPub', () => {
 		});
 	});
 
+	describe('Misskey API createdAt fallback', () => {
+		function mockMisskeyApiUser(actor: NonTransientIActor, createdAt: string | null, overrides: Record<string, unknown> = {}) {
+			vi.spyOn(httpRequestService, 'send').mockResolvedValue({
+				ok: true,
+				json: async () => ({
+					id: actor.id.split('/users/')[1],
+					username: actor.preferredUsername,
+					host: null,
+					createdAt,
+					avatarDecorations: [],
+					...overrides,
+				}),
+			} as any);
+		}
+
+		test('createPerson は published が無いとき Misskey API の createdAt を登録日として保存する', async () => {
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const createdAt = '2023-01-02T03:04:05.000Z';
+			mockMisskeyApiUser(actor, createdAt);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.registeredAt?.toISOString(), createdAt);
+		});
+
+		test('updatePerson は published が無いとき Misskey API の createdAt を登録日へ反映する', async () => {
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+			};
+			mockMisskeyApiUser(actor, null);
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			assert.strictEqual(user.registeredAt, null);
+
+			const createdAt = '2021-02-03T04:05:06.000Z';
+			mockMisskeyApiUser(actor, createdAt);
+			await personService.updatePerson(actor.id, resolver, actor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), createdAt);
+		});
+
+		test('updatePerson は取得済みの登録日を Misskey API の createdAt で上書きしない', async () => {
+			const actor = {
+				...createRandomActor(),
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			assert.strictEqual(user.registeredAt?.toISOString(), actor.published);
+
+			const updatedActor = {
+				...actor,
+				_misskey_requireSigninToViewContents: false,
+			};
+			delete (updatedActor as { published?: unknown }).published;
+			mockMisskeyApiUser(updatedActor, '2023-01-02T03:04:05.000Z');
+
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), actor.published);
+		});
+
+		test('createPerson は actor.published を Misskey API の createdAt より優先する', async () => {
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			mockMisskeyApiUser(actor, '2023-01-02T03:04:05.000Z');
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.registeredAt?.toISOString(), actor.published);
+		});
+
+		test('createPerson は別ユーザーの Misskey API レスポンスを登録日に使わない', async () => {
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+			};
+			mockMisskeyApiUser(actor, '2023-01-02T03:04:05.000Z', { id: 'anotheruser' });
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.registeredAt, null);
+		});
+	});
+
 	describe('person.url', () => {
 		test('同一ホストの url は更新できる', async () => {
 			const actor = createRandomActor();
@@ -371,11 +471,24 @@ describe('ActivityPub', () => {
 		});
 
 		test('別ホストの url でも更新を止めず、装飾の取得先は actor のホストを使う', async () => {
-			const actor = createRandomActor();
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockResolvedValue({
+				ok: true,
+				json: async () => ({
+					id: actor.id.split('/users/')[1],
+					username: actor.preferredUsername,
+					host: null,
+					createdAt: null,
+					avatarDecorations: [],
+				}),
+			} as any);
 			resolver.register(actor.id, actor);
 			const user = await personService.createPerson(actor.id, resolver);
 
-			vi.mocked(federatedInstanceService.fetch).mockClear();
+			sendSpy.mockClear();
 
 			const updated = { ...actor, url: 'https://profile.example/@someone' };
 			resolver.register(actor.id, updated);
@@ -385,8 +498,8 @@ describe('ActivityPub', () => {
 			const profile = await userProfilesRepository.findOneByOrFail({ userId: user.id });
 			assert.strictEqual(profile.url, updated.url);
 			// 装飾取り込みの fetch 先は person.url ではなく actor のホスト
-			assert.ok(vi.mocked(federatedInstanceService.fetch).mock.calls.some(([h]) => h === 'host1.test'));
-			assert.ok(!vi.mocked(federatedInstanceService.fetch).mock.calls.some(([h]) => h === 'profile.example'));
+			assert.ok(sendSpy.mock.calls.some(([url]) => url === 'https://host1.test/api/users/show'));
+			assert.ok(!sendSpy.mock.calls.some(([url]) => typeof url === 'string' && url.startsWith('https://profile.example/')));
 		});
 
 		test('https でない url は拒否する', async () => {

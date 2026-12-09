@@ -19,6 +19,7 @@ export const QUEUE = {
 	USER_WEBHOOK_DELIVER: 'userWebhookDeliver',
 	SYSTEM_WEBHOOK_DELIVER: 'systemWebhookDeliver',
 	SCHEDULED_NOTE_DELETE: 'scheduledNoteDelete',
+	BACKFILL: 'backfill',
 	LLM: 'llm',
 };
 

@@ -308,6 +308,7 @@ export const queueTypes = [
 	'objectStorage',
 	'userWebhookDeliver',
 	'systemWebhookDeliver',
+	'backfill',
 	'llm',
 ] as const;
 

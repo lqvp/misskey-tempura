@@ -33,6 +33,7 @@ export type ObjectStorageQueue = Bull.Queue;
 export type UserWebhookDeliverQueue = Bull.Queue<UserWebhookDeliverJobData>;
 export type SystemWebhookDeliverQueue = Bull.Queue<SystemWebhookDeliverJobData>;
 export type ScheduledNoteDeleteQueue = Bull.Queue<ScheduledNoteDeleteJobData>;
+export type BackfillQueue = Bull.Queue<Record<string, unknown>>;
 export type LlmQueue = Bull.Queue<LlmJobData>;
 
 function createQueue<T extends object>(queueName: string, config: Config): Bull.Queue<T> {
@@ -111,6 +112,12 @@ const $scheduledNoteDeleted: Provider = {
 	inject: [DI.config],
 };
 
+const $backfill: Provider = {
+	provide: 'queue:backfill',
+	useFactory: (config: Config) => createQueue<Record<string, unknown>>(QUEUE.BACKFILL, config),
+	inject: [DI.config],
+};
+
 @Module({
 	imports: [
 	],
@@ -126,6 +133,7 @@ const $scheduledNoteDeleted: Provider = {
 		$userWebhookDeliver,
 		$systemWebhookDeliver,
 		$scheduledNoteDeleted,
+		$backfill,
 		$llm,
 	],
 	exports: [
@@ -140,6 +148,7 @@ const $scheduledNoteDeleted: Provider = {
 		$userWebhookDeliver,
 		$systemWebhookDeliver,
 		$scheduledNoteDeleted,
+		$backfill,
 		$llm,
 	],
 })
@@ -156,6 +165,7 @@ export class QueueModule implements OnApplicationShutdown {
 		@Inject('queue:userWebhookDeliver') public userWebhookDeliverQueue: UserWebhookDeliverQueue,
 		@Inject('queue:systemWebhookDeliver') public systemWebhookDeliverQueue: SystemWebhookDeliverQueue,
 		@Inject('queue:scheduledNoteDelete') public scheduledNoteDeleteQueue: ScheduledNoteDeleteQueue,
+		@Inject('queue:backfill') public backfillQueue: BackfillQueue,
 		@Inject('queue:llm') public llmQueue: LlmQueue,
 	) {}
 
@@ -175,6 +185,7 @@ export class QueueModule implements OnApplicationShutdown {
 			this.userWebhookDeliverQueue.close(),
 			this.systemWebhookDeliverQueue.close(),
 			this.scheduledNoteDeleteQueue.close(),
+			this.backfillQueue.close(),
 			this.llmQueue.close(),
 		]);
 	}
