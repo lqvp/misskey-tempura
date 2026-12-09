@@ -70,4 +70,19 @@ describe('BackfillRemoteAvatarDecorationMetadataProcessorService', () => {
 
 		assert.strictEqual(avatarDecorationService.syncRemoteAvatarDecorationMetadata.mock.calls.length, 0);
 	});
+
+	test('一部ホストの失敗でも他ホストを処理した後に例外を再送出する', async () => {
+		const { service, avatarDecorationService } = createService([
+			decoration('deco1', 'failed.test'),
+			decoration('deco2', 'ok.test'),
+		]);
+		avatarDecorationService.syncRemoteAvatarDecorationMetadata.mockImplementation(async (host: string) => {
+			if (host === 'failed.test') throw new Error('database timeout');
+			return 1;
+		});
+
+		await assert.rejects(service.process(), /failed\.test/);
+
+		assert.deepStrictEqual(avatarDecorationService.syncRemoteAvatarDecorationMetadata.mock.calls.map(([host]) => host).sort(), ['failed.test', 'ok.test']);
+	});
 });

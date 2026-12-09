@@ -50,5 +50,10 @@ export class MiAvatarDecoration {
 	@Column('boolean', {
 		default: false,
 	})
+	public isRemote: boolean;
+
+	@Column('boolean', {
+		default: false,
+	})
 	public isRemoteMetadataPending: boolean;
 }

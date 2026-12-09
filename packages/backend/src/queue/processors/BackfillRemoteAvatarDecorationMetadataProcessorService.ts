@@ -55,6 +55,7 @@ export class BackfillRemoteAvatarDecorationMetadataProcessorService implements O
 		}
 
 		const limit = promiseLimit<number>(HOST_CONCURRENCY);
+		const failedHosts: string[] = [];
 		const results = await Promise.all([...decorationsByHost.entries()]
 			.filter(([host]) => this.utilityService.isFederationAllowedHost(host))
 			.map(([host, decorations]) => limit(async () => {
@@ -62,9 +63,14 @@ export class BackfillRemoteAvatarDecorationMetadataProcessorService implements O
 					return await this.avatarDecorationService.syncRemoteAvatarDecorationMetadata(host, decorations);
 				} catch (err) {
 					this.logger.warn(`failed to backfill remote avatar decoration metadata for ${host}: ${err}`);
+					failedHosts.push(host);
 					return 0;
 				}
 			})));
+
+		if (failedHosts.length > 0) {
+			throw new Error(`failed to backfill remote avatar decoration metadata for hosts: ${failedHosts.join(', ')}`);
+		}
 
 		this.logger.succ(`remote avatar decoration metadata backfill finished: scanned=${pending.length}, updated=${results.reduce((total, count) => total + count, 0)}`);
 	}

@@ -8107,6 +8107,7 @@ export interface operations {
                         roleIdsThatCanBeUsedThisDecoration: string[];
                         category: string | null;
                         host: string | null;
+                        isRemote: boolean;
                     };
                 };
             };
@@ -8260,6 +8261,7 @@ export interface operations {
                         roleIdsThatCanBeUsedThisDecoration: string[];
                         category?: string | null;
                         host: string | null;
+                        isRemote: boolean;
                     }[];
                 };
             };
@@ -8351,6 +8353,7 @@ export interface operations {
                         roleIdsThatCanBeUsedThisDecoration: string[];
                         category: string | null;
                         host: string | null;
+                        isRemote: boolean;
                     }[];
                 };
             };
@@ -28067,6 +28070,7 @@ export interface operations {
                         roleIdsThatCanBeUsedThisDecoration: string[];
                         category?: string | null;
                         host: string | null;
+                        isRemote: boolean;
                     }[];
                 };
             };
@@ -40394,6 +40398,7 @@ export interface operations {
                         roleIdsThatCanBeUsedThisDecoration: string[];
                         category?: string | null;
                         host: string | null;
+                        isRemote: boolean;
                     }[];
                 };
             };

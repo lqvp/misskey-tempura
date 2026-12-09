@@ -57,6 +57,10 @@ export const meta = {
 					type: 'string',
 					optional: false, nullable: true,
 				},
+				isRemote: {
+					type: 'boolean',
+					optional: false, nullable: false,
+				},
 			},
 		},
 	},
@@ -93,6 +97,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				roleIdsThatCanBeUsedThisDecoration: decoration.roleIdsThatCanBeUsedThisDecoration.filter(isRoleIdVisible),
 				category: decoration.category,
 				host: decoration.host,
+				isRemote: decoration.isRemote,
 			}));
 		});
 	}

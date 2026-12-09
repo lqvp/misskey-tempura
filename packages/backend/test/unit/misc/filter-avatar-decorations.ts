@@ -6,13 +6,13 @@
 import { describe, expect, test } from 'vitest';
 import { filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
 
-const deco = (name: string, description = '', category: string | null = null, host: string | null = null) => ({ name, description, category, host });
+const deco = (name: string, description = '', category: string | null = null, isRemote = false) => ({ name, description, category, isRemote });
 
 const decorations = [
-	deco('import_remote.example_x1', 'Imported from remote.example', null, 'remote.example'),
+	deco('import_remote.example_x1', 'Imported from remote.example', null, true),
 	deco('Star', 'shiny', 'Seasonal'),
 	deco('cat_ears', 'nyan'),
-	deco('import_other.example_y2', 'Imported from other.example', 'Seasonal', 'other.example'),
+	deco('import_other.example_y2', 'Imported from other.example', 'Seasonal', true),
 	deco('100%_hat'),
 ];
 
@@ -41,9 +41,12 @@ describe('filterAvatarDecorations', () => {
 		expect(names(filterAvatarDecorations(decorations, { query: 't_e', origin: 'combined' }))).toEqual(['cat_ears']);
 	});
 
-	test('uses host rather than import_ prefix for origin', () => {
-		const input = [deco('original remote name', 'remote', null, 'remote.example')];
-		expect(names(filterAvatarDecorations(input, { query: '', origin: 'remote' }))).toEqual(['original remote name']);
+	test('uses isRemote rather than import_ prefix or host availability for origin', () => {
+		const input = [
+			deco('original remote name', 'remote', null, true),
+			deco('import_custom', 'renamed before host migration', null, true),
+		];
+		expect(names(filterAvatarDecorations(input, { query: '', origin: 'remote' }))).toEqual(['import_custom', 'original remote name']);
 		expect(filterAvatarDecorations(input, { query: '', origin: 'local' })).toEqual([]);
 	});
 
