@@ -27,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 				<MkButton rounded style="margin: 0 auto;" @click="selectImage($event)">{{ i18n.ts.selectFile }}</MkButton>
+				<MkInfo v-if="avatarDecoration?.isRemote">{{ i18n.ts.remote }}<template v-if="avatarDecoration.host">: {{ avatarDecoration.host }}</template></MkInfo>
 				<MkInput v-model="name">
 					<template #label>{{ i18n.ts.name }}</template>
 				</MkInput>
@@ -84,7 +85,7 @@ const $i = ensureSignin();
 
 type AvatarDecorationEditable = Pick<
 	Misskey.entities.AdminAvatarDecorationsListResponse[number],
-	'id' | 'name' | 'url' | 'category' | 'roleIdsThatCanBeUsedThisDecoration'
+	'id' | 'name' | 'url' | 'category' | 'roleIdsThatCanBeUsedThisDecoration' | 'host' | 'isRemote'
 > & {
 	description: string | null;
 };

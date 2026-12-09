@@ -546,6 +546,141 @@ describe('ActivityPub', () => {
 			assert.strictEqual(stored?.isRemoteMetadataPending, false);
 		});
 
+		test('中継サーバーのfallback名は由来hostのcatalogまで辿って解決する', async () => {
+			const actorHost = 'https://deco-relay.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-transitive',
+				url: 'https://storage.example.net/files/deco-transitive.png',
+			};
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-relay.test/api/users/show') {
+					return {
+						ok: true,
+						json: async () => ({
+							id: actor.id.split('/users/')[1],
+							username: actor.preferredUsername,
+							host: null,
+							createdAt: null,
+							avatarDecorations: [decoration],
+						}),
+					} as any;
+				}
+				if (url === 'https://deco-relay.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'import_deco-origin.test_deco-transitive',
+							description: 'Imported from deco-origin.test',
+							category: null,
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				if (url === 'https://deco-origin.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'かがみひらかない',
+							description: 'origin metadata',
+							category: '年末年始',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations[0]?.id, decoration.id);
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, 'かがみひらかない');
+			assert.strictEqual(stored?.description, 'origin metadata');
+			assert.strictEqual(stored?.category, '年末年始');
+			assert.strictEqual(stored?.host, 'deco-origin.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('取り込み済みのfallback名も由来hostのcatalogで更新する', async () => {
+			const actorHost = 'https://deco-relay-existing.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-transitive-existing',
+				url: 'https://storage.example.net/files/deco-transitive-existing.png',
+			};
+			await avatarDecorationService.create({
+				id: decoration.id,
+				updatedAt: null,
+				url: decoration.url,
+				name: 'import_deco-origin-existing.test_deco-transitive-existing',
+				description: 'Imported from deco-origin-existing.test',
+				category: null,
+				host: 'deco-relay-existing.test',
+				isRemote: true,
+				isRemoteMetadataPending: false,
+			});
+			avatarDecorationService.cache.delete();
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-relay-existing.test/api/users/show') {
+					return {
+						ok: true,
+						json: async () => ({
+							id: actor.id.split('/users/')[1],
+							username: actor.preferredUsername,
+							host: null,
+							createdAt: null,
+							avatarDecorations: [decoration],
+						}),
+					} as any;
+				}
+				if (url === 'https://deco-relay-existing.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'import_deco-origin-existing.test_deco-transitive-existing',
+							description: 'Imported from deco-origin-existing.test',
+							category: null,
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				if (url === 'https://deco-origin-existing.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: '原本の装飾名',
+							description: 'resolved through relay',
+							category: 'origin category',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+			resolver.register(actor.id, actor);
+
+			await personService.createPerson(actor.id, resolver);
+
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, '原本の装飾名');
+			assert.strictEqual(stored?.description, 'resolved through relay');
+			assert.strictEqual(stored?.category, 'origin category');
+			assert.strictEqual(stored?.host, 'deco-origin-existing.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
 		test('外部CDNのURLがcatalogに無いときは最新catalogへ再確認する', async () => {
 			const actorHost = 'https://deco-cdn-refresh.test';
 			const actor = {

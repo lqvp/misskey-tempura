@@ -20,6 +20,13 @@ import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js
 import { MAX_REMOTE_AVATAR_DECORATIONS, sanitizeRemoteAvatarDecoration, sanitizeRemoteAvatarDecorationCatalogEntry, type SanitizedRemoteAvatarDecoration, type SanitizedRemoteAvatarDecorationCatalogEntry } from '@/misc/sanitize-remote-avatar-decoration.js';
 
 const REMOTE_CATALOG_CACHE_TTL_MS = 1000 * 60 * 5;
+const MAX_REMOTE_METADATA_HOPS = 2;
+
+type RemoteCatalogMetadataResolution = {
+	metadata: SanitizedRemoteAvatarDecorationCatalogEntry;
+	sourceHost: string;
+	isFallback: boolean;
+};
 
 /**
  * リモートユーザーから取り込んだデコレーションかどうか。
@@ -30,6 +37,18 @@ export function isImportedAvatarDecoration(decoration: Pick<MiAvatarDecoration, 
 
 function fallbackRemoteAvatarDecorationName(host: string, id: string): string {
 	return `import_${host}_${id}`.slice(0, 256);
+}
+
+// 自動import時のfallbackだけを判定し、説明やカテゴリが編集済みのものは手動管理として辿らない
+function importedFallbackHost(decoration: Pick<MiAvatarDecoration, 'id' | 'name' | 'description' | 'category'> | SanitizedRemoteAvatarDecorationCatalogEntry): string | null {
+	const suffix = `_${decoration.id}`;
+	if (!decoration.name.startsWith('import_') || !decoration.name.endsWith(suffix)) return null;
+
+	const host = decoration.name.slice('import_'.length, -suffix.length).toLowerCase();
+	if (host.length === 0 || host.length > 256 || /[\s/@?#\\]/.test(host)) return null;
+	if (decoration.description !== `Imported from ${host}`) return null;
+	if (decoration.category != null && decoration.category !== '') return null;
+	return host;
 }
 
 @Injectable()
@@ -175,6 +194,35 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		return catalog;
 	}
 
+	private async resolveRemoteCatalogMetadata(host: string, id: string, expectedUrl: string, initialCatalog?: Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>): Promise<RemoteCatalogMetadataResolution | null> {
+		let sourceHost = host;
+		let metadata = (initialCatalog ?? await this.fetchRemoteCatalogMap(host)).get(id);
+		if (metadata == null) return null;
+
+		const seen = new Set([`${host}/${id}`]);
+		for (let hop = 0; hop < MAX_REMOTE_METADATA_HOPS; hop++) {
+			const nextHost = importedFallbackHost(metadata);
+			if (nextHost == null || nextHost === sourceHost) break;
+
+			const key = `${nextHost}/${id}`;
+			if (seen.has(key)) break;
+			seen.add(key);
+
+			const nextMetadata = (await this.fetchRemoteCatalogMap(nextHost)).get(id);
+			if (nextMetadata == null) break;
+			if (nextMetadata.url !== expectedUrl) break;
+
+			sourceHost = nextHost;
+			metadata = nextMetadata;
+		}
+
+		return {
+			metadata,
+			sourceHost,
+			isFallback: importedFallbackHost(metadata) != null,
+		};
+	}
+
 	private remoteMetadataUpdates(metadata: SanitizedRemoteAvatarDecorationCatalogEntry, fallbackHost: string): Partial<MiAvatarDecoration> {
 		return {
 			name: metadata.name,
@@ -186,18 +234,26 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		};
 	}
 
-	private async updateRemoteMetadataIfPending(id: MiAvatarDecoration['id'], host: string, metadata: SanitizedRemoteAvatarDecorationCatalogEntry): Promise<MiAvatarDecoration | null> {
-		const result = await this.avatarDecorationsRepository.update({
-			id,
+	private async updateRemoteMetadataIfResolvable(decoration: MiAvatarDecoration, metadata: SanitizedRemoteAvatarDecorationCatalogEntry, sourceHost: string): Promise<MiAvatarDecoration | null> {
+		if (decoration.host == null) return null;
+		const host = decoration.host;
+		const result = await this.avatarDecorationsRepository.update(decoration.isRemoteMetadataPending ? {
+			id: decoration.id,
 			host,
 			isRemoteMetadataPending: true,
+		} : {
+			id: decoration.id,
+			host,
+			name: decoration.name,
+			description: decoration.description,
+			isRemoteMetadataPending: false,
 		}, {
 			updatedAt: new Date(),
-			...this.remoteMetadataUpdates(metadata, host),
+			...this.remoteMetadataUpdates(metadata, sourceHost),
 		});
 		if ((result.affected ?? 0) === 0) return null;
 
-		const updated = await this.avatarDecorationsRepository.findOneBy({ id });
+		const updated = await this.avatarDecorationsRepository.findOneBy({ id: decoration.id });
 		if (updated != null) {
 			this.globalEventService.publishInternalEvent('avatarDecorationUpdated', updated);
 		}
@@ -218,7 +274,8 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		const needsCatalog = sanitizedDecorations.some(({ url, decoration }) => {
 			const existing = localById.get(decoration.id);
 			if (existing == null) return true;
-			return existing.host === host && existing.isRemoteMetadataPending && existing.url === url;
+			return existing.host === host && existing.url === url &&
+				(existing.isRemoteMetadataPending || importedFallbackHost(existing) != null);
 		});
 		let catalog = needsCatalog ? await this.fetchRemoteCatalogMap(host) : new Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>();
 		const hasUnverifiedExternalDecoration = sanitizedDecorations.some(({ url, decoration }) => {
@@ -236,10 +293,10 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 			if (existing != null) {
 				if (existing.url !== url) continue;
 
-				if (existing.host === host && existing.isRemoteMetadataPending) {
-					const metadata = catalog.get(decoration.id);
-					if (metadata != null) {
-						const updated = await this.updateRemoteMetadataIfPending(decoration.id, existing.host, metadata);
+				if (existing.host === host && (existing.isRemoteMetadataPending || importedFallbackHost(existing) != null)) {
+					const resolution = await this.resolveRemoteCatalogMetadata(host, decoration.id, url, catalog);
+					if (resolution != null && !resolution.isFallback) {
+						const updated = await this.updateRemoteMetadataIfResolvable(existing, resolution.metadata, resolution.sourceHost);
 						if (updated != null) {
 							localById.set(decoration.id, updated);
 						}
@@ -250,7 +307,8 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 				continue;
 			}
 
-			const metadata = catalog.get(decoration.id);
+			const resolution = await this.resolveRemoteCatalogMetadata(host, decoration.id, url, catalog);
+			const metadata = resolution?.metadata;
 			const isUrlVerified = this.isRemoteDecorationUrlAllowed(url, host) || metadata?.url === url;
 			if (!isUrlVerified) continue;
 
@@ -262,9 +320,9 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 					name: metadata?.name ?? fallbackRemoteAvatarDecorationName(host, decoration.id),
 					description: metadata?.description ?? `Imported from ${host}`,
 					category: metadata?.category ?? null,
-					host: metadata?.host ?? host,
+					host: metadata?.host ?? resolution?.sourceHost ?? host,
 					isRemote: true,
-					isRemoteMetadataPending: metadata == null,
+					isRemoteMetadataPending: resolution == null || resolution.isFallback,
 				});
 				localById.set(decoration.id, created);
 				collected.push(decoration);
@@ -284,8 +342,9 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 
 	@bindThis
 	public async listPendingRemoteAvatarDecorations(): Promise<MiAvatarDecoration[]> {
-		const decorations = await this.avatarDecorationsRepository.findBy({ isRemoteMetadataPending: true });
-		return decorations.filter(decoration => decoration.host != null);
+		const decorations = await this.avatarDecorationsRepository.findBy({ isRemote: true });
+		return decorations.filter(decoration => decoration.host != null &&
+			(decoration.isRemoteMetadataPending || importedFallbackHost(decoration) != null));
 	}
 
 	@bindThis
@@ -294,11 +353,13 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		let updated = 0;
 
 		for (const decoration of decorations) {
-			if (decoration.host == null || decoration.host !== host || !decoration.isRemoteMetadataPending) continue;
-			const metadata = catalog.get(decoration.id);
-			if (metadata == null) continue;
+			if (decoration.host == null || decoration.host !== host) continue;
+			if (!decoration.isRemoteMetadataPending && importedFallbackHost(decoration) == null) continue;
 
-			if (await this.updateRemoteMetadataIfPending(decoration.id, decoration.host, metadata) != null) {
+			const resolution = await this.resolveRemoteCatalogMetadata(host, decoration.id, decoration.url, catalog);
+			if (resolution == null || resolution.isFallback) continue;
+
+			if (await this.updateRemoteMetadataIfResolvable(decoration, resolution.metadata, resolution.sourceHost) != null) {
 				updated++;
 			}
 		}

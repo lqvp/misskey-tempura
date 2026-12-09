@@ -33,7 +33,7 @@ export class BackfillRemoteAvatarDecorationMetadataProcessorService implements O
 	public async onApplicationBootstrap(): Promise<void> {
 		try {
 			await this.queueService.backfillQueue.add('backfillRemoteAvatarDecorationMetadata', {}, {
-				jobId: 'backfillRemoteAvatarDecorationMetadata-v1',
+				jobId: 'backfillRemoteAvatarDecorationMetadata-v2',
 				attempts: 3,
 				removeOnComplete: false,
 				removeOnFail: false,

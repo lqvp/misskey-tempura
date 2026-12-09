@@ -42,6 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:class="$style.decoration"
 						@click="edit(avatarDecoration)"
 					>
+						<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ i18n.ts.remote }}</div>
 						<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
 						<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
 					</div>
@@ -197,7 +198,7 @@ async function add(ev: PointerEvent) {
 
 type AvatarDecorationEditable = Pick<
 	Misskey.entities.AdminAvatarDecorationsSearchResponse[number],
-	'id' | 'name' | 'url' | 'category' | 'roleIdsThatCanBeUsedThisDecoration'
+	'id' | 'name' | 'url' | 'category' | 'roleIdsThatCanBeUsedThisDecoration' | 'host' | 'isRemote'
 > & {
 	description: string | null;
 };
@@ -253,6 +254,7 @@ definePage(() => ({
 }
 
 .decoration {
+	position: relative;
 	cursor: pointer;
 	padding: 16px 16px 28px 16px;
 	border-radius: 8px;
@@ -260,6 +262,22 @@ definePage(() => ({
 	font-size: 90%;
 	overflow: clip;
 	contain: content;
+}
+
+.remoteLabel {
+	position: absolute;
+	z-index: 4;
+	top: 12px;
+	left: -34px;
+	width: 120px;
+	padding: 2px 0;
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	text-align: center;
+	font-size: 75%;
+	font-weight: bold;
+	transform: rotate(-45deg);
+	pointer-events: none;
 }
 
 .decorationName {
