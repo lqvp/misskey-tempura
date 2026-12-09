@@ -309,6 +309,7 @@ export const queueTypes = [
 	'userWebhookDeliver',
 	'systemWebhookDeliver',
 	'backfill',
+	'truncateAccount',
 	'llm',
 ] as const;
 

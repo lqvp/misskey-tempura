@@ -46,9 +46,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new Error('user not found');
 			}
 
-			// 管理者の詳細情報を閲覧できない非管理者は、モデレーションノートも編集できない
-			// (admin/show-user の inspectUser と同じ考え方)
-			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'inspectUser')) {
+			// モデレーションノートの編集はアカウント情報の書き換えなので、
+			// 閲覧ではなく updateUserAccount の対象保護を使う。
+			// これがないとサブモデレーターが上位モデレーターのノートを書き換えられる
+			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'updateUserAccount')) {
 				throw new Error('access denied');
 			}
 

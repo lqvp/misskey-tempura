@@ -10,6 +10,7 @@ import { NoteDraftService } from '@/core/NoteDraftService.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { NoteDraftEntityService } from '@/core/entities/NoteDraftEntityService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
+import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
@@ -177,6 +178,12 @@ export const meta = {
 			code: 'SCHEDULED_AT_MUST_BE_IN_FUTURE',
 			id: 'ed1a6673-d0d1-4364-aaae-9bf3f139cbc5',
 		},
+
+		writeNotesPermissionRequired: {
+			message: 'write:notes permission is required to schedule notes.',
+			code: 'WRITE_NOTES_PERMISSION_REQUIRED',
+			id: '4b2c8f1a-9e3d-4a5b-8c7e-2f1a3b4c5d6e',
+		},
 	},
 
 	limit: {
@@ -235,6 +242,29 @@ export const paramDef = {
 		},
 		scheduledAt: { type: 'integer', nullable: true },
 		isActuallyScheduled: { type: 'boolean' },
+		scheduledDelete: {
+			type: 'object',
+			nullable: true,
+			properties: {
+				deleteAt: { type: 'integer', nullable: true, minimum: 0, maximum: 8640000000000000 },
+				deleteAfter: { type: 'integer', nullable: true, minimum: 1 },
+				isScheduledForPrivate: { type: 'boolean', nullable: true },
+			},
+		},
+		deliveryTargets: {
+			type: 'object',
+			nullable: true,
+			properties: {
+				mode: { type: 'string', enum: ['include', 'exclude'] },
+				hosts: {
+					type: 'array',
+					maxItems: 256,
+					items: { type: 'string', minLength: 1, maxLength: 253 },
+					uniqueItems: true,
+				},
+			},
+			required: ['mode', 'hosts'],
+		},
 	},
 	required: ['draftId'],
 } as const;
@@ -245,7 +275,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private noteDraftService: NoteDraftService,
 		private noteDraftEntityService: NoteDraftEntityService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
+			// 予約投稿はサーバーがノートを作成するため、ノート作成権限を要求する。
+			// write:account だけのトークンでノートを投稿できないようにする
+			if (ps.isActuallyScheduled && token != null && !token.permission.includes('write:notes')) {
+				throw new ApiError(meta.errors.writeNotesPermissionRequired);
+			}
+
 			const draft = await this.noteDraftService.update(me, ps.draftId, {
 				fileIds: ps.fileIds,
 				pollChoices: ps.poll?.choices,
@@ -264,6 +300,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				channelId: ps.channelId,
 				scheduledAt: ps.scheduledAt ? new Date(ps.scheduledAt) : null,
 				isActuallyScheduled: ps.isActuallyScheduled,
+				...(ps.scheduledDelete !== undefined ? {
+					deleteAt: ps.scheduledDelete?.deleteAt ? new Date(ps.scheduledDelete.deleteAt) : null,
+					deleteAfter: ps.scheduledDelete?.deleteAfter ?? null,
+					isScheduledForPrivate: ps.scheduledDelete?.isScheduledForPrivate ?? false,
+				} : {}),
+				...(ps.deliveryTargets !== undefined ? {
+					deliveryTargets: normalizeDeliveryTargets(ps.deliveryTargets) ?? null,
+				} : {}),
 			}).catch((err) => {
 				if (err instanceof IdentifiableError) {
 					switch (err.id) {

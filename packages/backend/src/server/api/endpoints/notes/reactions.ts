@@ -114,7 +114,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (shouldHideNoteByTime(author.makeNotesHiddenBefore, createdAt)) {
 						throw new ApiError(meta.errors.noSuchNote);
 					}
-					if ((note.visibility === 'public' || note.visibility === 'home') &&
+					if ((note.visibility === 'public' || note.visibility === 'public_non_ltl' || note.visibility === 'home') &&
 						shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt) &&
 						!await this.noteEntityService.isVisibleForMe({ ...note, visibility: 'followers' as const }, me.id)) {
 						// public/home note demoted to followers-only and caller is not eligible

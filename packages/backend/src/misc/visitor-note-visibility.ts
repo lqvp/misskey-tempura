@@ -62,10 +62,11 @@ export function isNoteVisibleToAnonymousVisitor(args: {
 
 	// 時限による非表示・公開範囲の縮小
 	if (shouldHideNoteByTime(author.makeNotesHiddenBefore, note.createdAt)) return false;
-	if ((note.visibility === 'public' || note.visibility === 'home') &&
+	if ((note.visibility === 'public' || note.visibility === 'public_non_ltl' || note.visibility === 'home') &&
 		shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, note.createdAt)) {
-		// followers 扱いに降格されるノートは匿名には公開しない
-		// (NoteEntityService.treatVisibility と同じ対象範囲)
+		// followers 扱いに降格されるノートは匿名には公開しない。
+		// public_non_ltl は pack では public に変換されてから降格判定を受けるため、
+		// 生の公開範囲で判定するここでも同じ対象に含める
 		return false;
 	}
 

@@ -118,6 +118,12 @@ const $backfill: Provider = {
 	inject: [DI.config],
 };
 
+const $truncateAccount: Provider = {
+	provide: 'queue:truncateAccount',
+	useFactory: (config: Config) => createQueue(QUEUE.TRUNCATE_ACCOUNT, config),
+	inject: [DI.config],
+};
+
 @Module({
 	imports: [
 	],
@@ -135,6 +141,7 @@ const $backfill: Provider = {
 		$scheduledNoteDeleted,
 		$backfill,
 		$llm,
+		$truncateAccount,
 	],
 	exports: [
 		$system,
@@ -149,6 +156,7 @@ const $backfill: Provider = {
 		$systemWebhookDeliver,
 		$scheduledNoteDeleted,
 		$backfill,
+		$truncateAccount,
 		$llm,
 	],
 })
@@ -167,6 +175,7 @@ export class QueueModule implements OnApplicationShutdown {
 		@Inject('queue:scheduledNoteDelete') public scheduledNoteDeleteQueue: ScheduledNoteDeleteQueue,
 		@Inject('queue:backfill') public backfillQueue: BackfillQueue,
 		@Inject('queue:llm') public llmQueue: LlmQueue,
+		@Inject('queue:truncateAccount') public truncateAccountQueue: Bull.Queue,
 	) {}
 
 	public async dispose(): Promise<void> {
@@ -187,6 +196,7 @@ export class QueueModule implements OnApplicationShutdown {
 			this.scheduledNoteDeleteQueue.close(),
 			this.backfillQueue.close(),
 			this.llmQueue.close(),
+			this.truncateAccountQueue.close(),
 		]);
 	}
 

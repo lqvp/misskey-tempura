@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import ms from 'ms';
 import { IsNull } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
 import type { UsersRepository, FollowingsRepository, UserProfilesRepository } from '@/models/_.js';
@@ -22,6 +23,13 @@ export const meta = {
 	requireCredential: true,
 
 	kind: 'read:following',
+
+	// リモートユーザーの一覧取得はリモートサーバーへの問い合わせと
+	// 参照ユーザーの解決を伴うため、呼び出し回数に上限を設ける
+	limit: {
+		duration: ms('1hour'),
+		max: 120,
+	},
 
 	description: 'Show everyone that follows this user.',
 

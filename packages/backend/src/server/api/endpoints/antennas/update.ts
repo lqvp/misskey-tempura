@@ -88,7 +88,8 @@ export const paramDef = {
 		} },
 		expression: { type: 'string', nullable: true, maxLength: 2048 },
 		keywordMode: { type: 'string', enum: ['literal', 'regex'] },
-		users: { type: 'array', items: {
+		// 件数の上限。上限がないと受信した全ノートの判定がユーザー数に比例して重くなる
+		users: { type: 'array', maxItems: 256, items: {
 			type: 'string',
 		} },
 		caseSensitive: { type: 'boolean' },

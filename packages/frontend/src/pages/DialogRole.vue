@@ -8,7 +8,7 @@
 		<div :class="$style.title">
 			<span :class="$style.icon">
 				<template v-if="role.iconUrl">
-					<img :class="$style.badge" :src="role.iconUrl"/>
+					<img :class="$style.badge" :src="getProxiedImageUrl(role.iconUrl, 'preview')"/>
 				</template>
 			</span>
 			<span :class="$style.name">{{ role.name }}</span>
@@ -20,6 +20,7 @@
 import { defineAsyncComponent } from 'vue';
 import * as os from '@/os';
 import { i18n } from '@/i18n';
+import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 
 const props = defineProps<{
 	role: {

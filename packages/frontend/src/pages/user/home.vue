@@ -71,7 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										:style="role.isRainbow || !role.color ? {} : { '--color': role.color }"
 									>
 										<MkA v-adaptive-bg :to="`/roles/${role.id}`">
-											<img v-if="role.iconUrl" style="height: 1.3em; vertical-align: -22%;" :src="role.iconUrl"/>
+											<img v-if="role.iconUrl" style="height: 1.3em; vertical-align: -22%;" :src="getProxiedImageUrl(role.iconUrl, 'preview')"/>
 											{{ role.name }}
 										</MkA>
 									</span>
@@ -241,6 +241,7 @@ import * as Misskey from 'misskey-js';
 import { getScrollContainer } from '@@/js/scroll.js';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
 import MkNote from '@/components/MkNote.vue';
+import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import MkFollowButton from '@/components/MkFollowButton.vue';
 import MkAccountMoved from '@/components/MkAccountMoved.vue';
 import MkFukidashi from '@/components/MkFukidashi.vue';
