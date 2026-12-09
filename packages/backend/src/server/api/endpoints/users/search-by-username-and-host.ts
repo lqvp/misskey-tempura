@@ -3,9 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import type { MiMeta } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { UserSearchService } from '@/core/UserSearchService.js';
+import { DI } from '@/di-symbols.js';
 
 export const meta = {
 	tags: ['users'],
@@ -58,16 +60,31 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		private userSearchService: UserSearchService,
 	) {
-		super(meta, paramDef, (ps, me) => {
-			return this.userSearchService.searchByUsernameAndHost({
+		super(meta, paramDef, async (ps, me) => {
+			// 訪問者への公開範囲が 'none' の間は匿名には返さない(users/search と同じ訪問者ポリシーの扱い)
+			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
+				return [];
+			}
+
+			const users = await this.userSearchService.searchByUsernameAndHost({
 				username: 'username' in ps ? ps.username : undefined,
 				host: 'host' in ps ? ps.host : undefined,
 			}, {
 				limit: ps.limit,
 				detail: ps.detail,
 			}, me);
+
+			// 'local' の間は匿名の結果からリモートユーザーを除く(users/search と同じ扱い)
+			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'local') {
+				return users.filter(u => u.host == null);
+			}
+
+			return users;
 		});
 	}
 }
