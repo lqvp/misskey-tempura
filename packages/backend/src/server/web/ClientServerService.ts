@@ -670,6 +670,16 @@ export class ClientServerService {
 		});
 
 		// Page
+		// SSR/OGP は常に匿名の取得なので、API と同じ訪問者ポリシーをここで適用する。
+		// これをしないと HTML のメタタグ経由で設定済みの非公開情報が読めてしまう
+		const hiddenFromVisitor = (author: { host: string | null; requireSigninToViewContents: boolean } | null): boolean => {
+			if (this.meta.ugcVisibilityForVisitor === 'none') return true;
+			if (author == null) return false;
+			if (this.meta.ugcVisibilityForVisitor === 'local' && author.host != null) return true;
+			if (author.requireSigninToViewContents) return true;
+			return false;
+		};
+
 		fastify.get<{ Params: { user: string; page: string; } }>('/@:user/pages/:page', async (request, reply) => {
 			const { username, host } = Acct.parse(request.params.user);
 			const user = await this.usersRepository.findOneBy({
@@ -685,6 +695,7 @@ export class ClientServerService {
 			});
 
 			if (page) {
+				if (hiddenFromVisitor(user)) return await renderBase(reply);
 				const _page = await this.pageEntityService.pack(page);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: page.userId });
 				if (['public'].includes(page.visibility)) {
@@ -713,6 +724,8 @@ export class ClientServerService {
 			});
 
 			if (flash) {
+				const flashAuthor = await this.usersRepository.findOneBy({ id: flash.userId });
+				if (hiddenFromVisitor(flashAuthor)) return await renderBase(reply);
 				const _flash = await this.flashEntityService.pack(flash);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: flash.userId });
 				reply.header('Cache-Control', 'public, max-age=15');
@@ -737,6 +750,8 @@ export class ClientServerService {
 			});
 
 			if (clip && clip.isPublic) {
+				const clipAuthor = await this.usersRepository.findOneBy({ id: clip.userId });
+				if (hiddenFromVisitor(clipAuthor)) return await renderBase(reply);
 				const _clip = await this.clipEntityService.pack(clip);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: clip.userId });
 				reply.header('Cache-Control', 'public, max-age=15');
@@ -762,6 +777,8 @@ export class ClientServerService {
 			const post = await this.galleryPostsRepository.findOneBy({ id: request.params.post });
 
 			if (post) {
+				const postAuthor = await this.usersRepository.findOneBy({ id: post.userId });
+				if (hiddenFromVisitor(postAuthor)) return await renderBase(reply);
 				const _post = await this.galleryPostEntityService.pack(post);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: post.userId });
 				reply.header('Cache-Control', 'public, max-age=15');
@@ -786,6 +803,7 @@ export class ClientServerService {
 			});
 
 			if (channel) {
+				if (hiddenFromVisitor(null)) return await renderBase(reply);
 				const _channel = await this.channelEntityService.pack(channel);
 				reply.header('Cache-Control', 'public, max-age=15');
 				return await HtmlTemplateService.replyHtml(reply, ChannelPage({
@@ -824,7 +842,7 @@ export class ClientServerService {
 
 			// ロール限定お知らせは SSR (OGP) に内容を出さない。
 			// このルートは未ログインのクローラ等にも応答するため、API 側のロール確認を迂回しないよう本文を返さない。
-			if (announcement && !announcement.isRoleSpecified) {
+			if (announcement && !announcement.isRoleSpecified && !hiddenFromVisitor(null)) {
 				const _announcement = await this.announcementEntityService.pack(announcement);
 				reply.header('Cache-Control', 'public, max-age=3600');
 				return await HtmlTemplateService.replyHtml(reply, AnnouncementPage({
@@ -859,6 +877,7 @@ export class ClientServerService {
 
 			if (user == null) return;
 			if (user.host != null) return;
+			if (hiddenFromVisitor(user)) return;
 
 			const _user = await this.userEntityService.pack(user);
 
@@ -920,6 +939,8 @@ export class ClientServerService {
 			});
 
 			if (clip == null) return;
+			const embedClipAuthor = await this.usersRepository.findOneBy({ id: clip.userId });
+			if (hiddenFromVisitor(embedClipAuthor)) return;
 
 			const _clip = await this.clipEntityService.pack(clip);
 
