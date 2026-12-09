@@ -81,7 +81,6 @@ const locked = computed(() => props.decoration.roleIdsThatCanBeUsedThisDecoratio
 	font-size: 75%;
 	font-weight: bold;
 	transform: rotate(-45deg);
-	pointer-events: none;
 }
 
 .name {

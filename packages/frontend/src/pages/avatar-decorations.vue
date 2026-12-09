@@ -277,7 +277,6 @@ definePage(() => ({
 	font-size: 75%;
 	font-weight: bold;
 	transform: rotate(-45deg);
-	pointer-events: none;
 }
 
 .decorationName {
