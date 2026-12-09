@@ -262,6 +262,8 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'importCustomEmojis': return this.importCustomEmojisProcessorService.process(job);
 					case 'importAntennas': return this.importAntennasProcessorService.process(job);
 					case 'deleteAccount': return this.deleteAccountProcessorService.process(job);
+					// 専用キューへの分離前に db キューへ投入された滞留ジョブの互換経路
+					case 'truncateAccount': return this.truncateAccountProcessorService.process(job);
 					case 'makePrivateMany': return this.makePrivateManyProcessorService.process(job);
 					default: throw new Error(`unrecognized job type ${job.name} for db`);
 				}
