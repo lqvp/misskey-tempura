@@ -449,19 +449,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (ps.notificationRecieveConfig !== undefined) {
 				// リスト指定の通知受信設定は自分のリストだけ参照できるようにする。
 				// 他人の非公開リストを指定すると、通知の有無からメンバー是否を推測できる (IDOR)。
-				// ただし保存済みの設定に既にあるリスト参照は検証しない。
-				// 参照先のリストが後から削除されても設定の更新ができなくなるのを防ぐためで、
-				// 他人のリストは保存時点で必ず拒否されるため既存参照が悪用されることはない。
-				const existingListIds = new Set<string>();
-				for (const config of Object.values(profile.notificationRecieveConfig ?? {})) {
+				// ただし同じ通知種別で保存済みのリスト参照は検証しない。
+				// 参照先のリストが後から削除されても設定の更新ができなくなるのを防ぐため。
+				// 種別が違えば検証対象にするので、検証導入前に紛れ込んだ他人のリストを
+				// 別の通知種別へ拡散させることはできない。
+				const existingRefs = new Set<string>();
+				for (const [type, config] of Object.entries(profile.notificationRecieveConfig ?? {})) {
 					if (config != null && typeof config === 'object' && 'type' in config && config.type === 'list' && 'userListId' in config && typeof (config as { userListId?: unknown }).userListId === 'string') {
-						existingListIds.add((config as { userListId: string }).userListId);
+						existingRefs.add(`${type}:${(config as { userListId: string }).userListId}`);
 					}
 				}
 				const listIds = new Set<string>();
-				for (const config of Object.values(ps.notificationRecieveConfig)) {
+				for (const [type, config] of Object.entries(ps.notificationRecieveConfig)) {
 					if (config != null && typeof config === 'object' && 'type' in config && config.type === 'list' && 'userListId' in config && typeof config.userListId === 'string') {
-						if (!existingListIds.has(config.userListId)) {
+						if (!existingRefs.has(`${type}:${config.userListId}`)) {
 							listIds.add(config.userListId);
 						}
 					}
