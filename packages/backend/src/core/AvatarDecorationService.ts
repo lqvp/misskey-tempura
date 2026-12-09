@@ -181,6 +181,24 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		};
 	}
 
+	private async updateRemoteMetadataIfPending(id: MiAvatarDecoration['id'], host: string, metadata: SanitizedRemoteAvatarDecorationCatalogEntry): Promise<MiAvatarDecoration | null> {
+		const result = await this.avatarDecorationsRepository.update({
+			id,
+			host,
+			isRemoteMetadataPending: true,
+		}, {
+			updatedAt: new Date(),
+			...this.remoteMetadataUpdates(metadata, host),
+		});
+		if ((result.affected ?? 0) === 0) return null;
+
+		const updated = await this.avatarDecorationsRepository.findOneBy({ id });
+		if (updated != null) {
+			this.globalEventService.publishInternalEvent('avatarDecorationUpdated', updated);
+		}
+		return updated;
+	}
+
 	@bindThis
 	public async resolveRemoteAvatarDecorations(host: string, avatarDecorations: unknown): Promise<MiUser['avatarDecorations'] | null> {
 		if (!Array.isArray(avatarDecorations)) return null;
@@ -195,7 +213,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		const needsCatalog = sanitizedDecorations.some(({ url, decoration }) => {
 			const existing = localById.get(decoration.id);
 			if (existing == null) return this.isRemoteDecorationUrlAllowed(url, host);
-			return existing.host != null && existing.isRemoteMetadataPending && existing.url === url;
+			return existing.host === host && existing.isRemoteMetadataPending && existing.url === url;
 		});
 		const catalog = needsCatalog ? await this.fetchRemoteCatalogMap(host) : new Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>();
 
@@ -205,12 +223,13 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 			if (existing != null) {
 				if (existing.url !== url) continue;
 
-				if (existing.host != null && existing.isRemoteMetadataPending) {
+				if (existing.host === host && existing.isRemoteMetadataPending) {
 					const metadata = catalog.get(decoration.id);
 					if (metadata != null) {
-						const updates = this.remoteMetadataUpdates(metadata, existing.host ?? host);
-						await this.update(decoration.id, updates);
-						localById.set(decoration.id, { ...existing, ...updates });
+						const updated = await this.updateRemoteMetadataIfPending(decoration.id, existing.host, metadata);
+						if (updated != null) {
+							localById.set(decoration.id, updated);
+						}
 					}
 				}
 
@@ -260,12 +279,13 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		let updated = 0;
 
 		for (const decoration of decorations) {
-			if (decoration.host == null || !decoration.isRemoteMetadataPending) continue;
+			if (decoration.host == null || decoration.host !== host || !decoration.isRemoteMetadataPending) continue;
 			const metadata = catalog.get(decoration.id);
 			if (metadata == null) continue;
 
-			await this.update(decoration.id, this.remoteMetadataUpdates(metadata, decoration.host ?? host));
-			updated++;
+			if (await this.updateRemoteMetadataIfPending(decoration.id, decoration.host, metadata) != null) {
+				updated++;
+			}
 		}
 
 		return updated;

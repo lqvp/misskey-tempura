@@ -561,6 +561,38 @@ describe('ActivityPub', () => {
 			assert.strictEqual(stored?.isRemoteMetadataPending, false);
 		});
 
+		test('別hostのpending decorationはcatalogのmetadataで上書きしない', async () => {
+			const actorHost = 'https://deco-attacker.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decorationUrl = 'https://deco-origin.test/files/deco5.png';
+			await avatarDecorationService.create({
+				id: 'deco5',
+				updatedAt: null,
+				url: decorationUrl,
+				name: 'import_deco-origin.test_deco5',
+				description: 'pending metadata',
+				category: null,
+				host: 'deco-origin.test',
+				isRemoteMetadataPending: true,
+			});
+			mockMisskeyApiWithDecorations(actor, [{ id: 'deco5', url: decorationUrl }], () => [{
+				id: 'deco5',
+				name: 'overwrite attempt',
+				description: 'must not win',
+			}]);
+			resolver.register(actor.id, actor);
+
+			await personService.createPerson(actor.id, resolver);
+
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco5');
+			assert.strictEqual(stored?.name, 'import_deco-origin.test_deco5');
+			assert.strictEqual(stored?.description, 'pending metadata');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+		});
+
 		test('利用ロールだけの管理者更新ではpendingを解除しない', async () => {
 			await avatarDecorationService.create({
 				id: 'deco6',
