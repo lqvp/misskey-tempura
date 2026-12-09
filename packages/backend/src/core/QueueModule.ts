@@ -18,6 +18,7 @@ import {
 	SystemWebhookDeliverJobData,
 	PostScheduledNoteJobData,
 	ScheduledNoteDeleteJobData,
+	LlmJobData,
 } from '../queue/types.js';
 import type { Provider } from '@nestjs/common';
 
@@ -32,6 +33,7 @@ export type ObjectStorageQueue = Bull.Queue;
 export type UserWebhookDeliverQueue = Bull.Queue<UserWebhookDeliverJobData>;
 export type SystemWebhookDeliverQueue = Bull.Queue<SystemWebhookDeliverJobData>;
 export type ScheduledNoteDeleteQueue = Bull.Queue<ScheduledNoteDeleteJobData>;
+export type LlmQueue = Bull.Queue<LlmJobData>;
 
 function createQueue<T extends object>(queueName: string, config: Config): Bull.Queue<T> {
 	return new Bull.Queue<T>(queueName, baseQueueOptions(config, queueName));
@@ -97,6 +99,12 @@ const $systemWebhookDeliver: Provider = {
 	inject: [DI.config],
 };
 
+const $llm: Provider = {
+	provide: 'queue:llm',
+	useFactory: (config: Config) => createQueue<LlmJobData>(QUEUE.LLM, config),
+	inject: [DI.config],
+};
+
 const $scheduledNoteDeleted: Provider = {
 	provide: 'queue:scheduledNoteDelete',
 	useFactory: (config: Config) => createQueue<ScheduledNoteDeleteJobData>(QUEUE.SCHEDULED_NOTE_DELETE, config),
@@ -118,6 +126,7 @@ const $scheduledNoteDeleted: Provider = {
 		$userWebhookDeliver,
 		$systemWebhookDeliver,
 		$scheduledNoteDeleted,
+		$llm,
 	],
 	exports: [
 		$system,
@@ -131,6 +140,7 @@ const $scheduledNoteDeleted: Provider = {
 		$userWebhookDeliver,
 		$systemWebhookDeliver,
 		$scheduledNoteDeleted,
+		$llm,
 	],
 })
 export class QueueModule implements OnApplicationShutdown {
@@ -146,6 +156,7 @@ export class QueueModule implements OnApplicationShutdown {
 		@Inject('queue:userWebhookDeliver') public userWebhookDeliverQueue: UserWebhookDeliverQueue,
 		@Inject('queue:systemWebhookDeliver') public systemWebhookDeliverQueue: SystemWebhookDeliverQueue,
 		@Inject('queue:scheduledNoteDelete') public scheduledNoteDeleteQueue: ScheduledNoteDeleteQueue,
+		@Inject('queue:llm') public llmQueue: LlmQueue,
 	) {}
 
 	public async dispose(): Promise<void> {
@@ -164,6 +175,7 @@ export class QueueModule implements OnApplicationShutdown {
 			this.userWebhookDeliverQueue.close(),
 			this.systemWebhookDeliverQueue.close(),
 			this.scheduledNoteDeleteQueue.close(),
+			this.llmQueue.close(),
 		]);
 	}
 

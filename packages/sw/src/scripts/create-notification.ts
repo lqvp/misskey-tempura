@@ -20,6 +20,22 @@ const closeNotificationsByTags = async (tags: string[]): Promise<void> => {
 };
 
 const iconUrl = (name: BadgeNames): string => `/static-assets/tabler-badges/${name}.png`;
+
+function llmPurposeLabel(purpose: string, i18n: Awaited<ReturnType<typeof swLang.fetchLocale>>): string {
+	const labels = i18n.ts._llmUsage.purposes as Record<string, string>;
+	return labels[purpose] ?? purpose;
+}
+
+function llmTaskStatusLabel(status: string, i18n: Awaited<ReturnType<typeof swLang.fetchLocale>>): string {
+	switch (status) {
+		case 'succeeded': return i18n.ts._llm.statusSucceeded;
+		case 'failed': return i18n.ts._llm.statusFailed;
+		case 'canceled': return i18n.ts._llm.statusCanceled;
+		case 'expired': return i18n.ts._llm.statusExpired;
+		default: return status;
+	}
+}
+
 /* How to add a new badge:
  * 1. Find the icon and download png from https://tabler-icons.io/
  * 2. vips resize ~/Downloads/icon-name.png vipswork.png 0.4; vips scRGB2BW vipswork.png ~/icon-name.png"[compression=9,strip]"; rm vipswork.png;
@@ -303,6 +319,14 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 					return [data.body.header ?? data.body.body, {
 						body: data.body.header ? data.body.body : '',
 						icon: data.body.icon ?? undefined,
+						data,
+					}];
+
+				case 'llmJobCompleted':
+					return [i18n.ts._notification.llmJobCompleted, {
+						body: `${llmPurposeLabel(data.body.purpose, i18n)} · ${llmTaskStatusLabel(data.body.jobStatus, i18n)}`,
+						icon: '/static-assets/icons/192.png',
+						badge: iconUrl('brain'),
 						data,
 					}];
 

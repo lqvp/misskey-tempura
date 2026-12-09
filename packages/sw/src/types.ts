@@ -43,6 +43,7 @@ export type BadgeNames =
 	| 'arrow-back-up'
 	| 'at'
 	| 'bell'
+	| 'brain'
 	| 'chart-arrows'
 	| 'circle-check'
 	| 'ban'

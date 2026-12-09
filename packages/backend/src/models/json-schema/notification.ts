@@ -642,6 +642,30 @@ export const packedNotificationSchema = {
 			type: {
 				type: 'string',
 				optional: false, nullable: false,
+				enum: ['llmJobCompleted'],
+			},
+			jobId: {
+				type: 'string',
+				optional: false, nullable: false,
+				format: 'id',
+			},
+			purpose: {
+				type: 'string',
+				optional: false, nullable: false,
+			},
+			jobStatus: {
+				type: 'string',
+				optional: false, nullable: false,
+				enum: ['succeeded', 'failed', 'canceled', 'expired'],
+			},
+		},
+	}, {
+		type: 'object',
+		properties: {
+			...baseSchema.properties,
+			type: {
+				type: 'string',
+				optional: false, nullable: false,
 				enum: ['test'],
 			},
 		},

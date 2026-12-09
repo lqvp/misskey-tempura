@@ -85,6 +85,12 @@ export interface MainEventTypes {
 		headers: Record<string, any>;
 		success: boolean;
 	};
+	llmJobUpdated: {
+		jobId: string;
+		purpose: string;
+		status: string;
+		cancelRequested: boolean;
+	};
 	registryUpdated: {
 		scope?: string[];
 		key: string;
