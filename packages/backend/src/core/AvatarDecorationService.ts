@@ -160,7 +160,9 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		} catch {
 			return false;
 		}
-		return decoHost === host || decoHost.endsWith(`.${host}`);
+		const normalizedDecoHost = normalizeRemoteCatalogHost(decoHost);
+		if (normalizedDecoHost == null) return false;
+		return normalizedDecoHost === host || normalizedDecoHost.endsWith(`.${host}`);
 	}
 
 	private async fetchRemoteCatalogEntries(host: string, forceRefresh = false): Promise<SanitizedRemoteAvatarDecorationCatalogEntry[] | null> {
@@ -289,6 +291,9 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 	@bindThis
 	public async resolveRemoteAvatarDecorations(host: string, avatarDecorations: unknown): Promise<MiUser['avatarDecorations'] | null> {
 		if (!Array.isArray(avatarDecorations)) return null;
+		const normalizedHost = normalizeRemoteCatalogHost(host);
+		if (normalizedHost == null) return null;
+		host = normalizedHost;
 
 		const sanitizedDecorations: SanitizedRemoteAvatarDecoration[] = [];
 		for (const raw of avatarDecorations.slice(0, MAX_REMOTE_AVATAR_DECORATIONS)) {

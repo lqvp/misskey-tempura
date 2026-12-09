@@ -821,6 +821,40 @@ describe('ActivityPub', () => {
 			}
 		});
 
+		test('末尾ドット付きhostでも正規化後のhostで後続補完できる', async () => {
+			const decoration = {
+				id: 'deco-trailing-dot',
+				url: 'https://deco-trailing-dot.test./files/deco-trailing-dot.png',
+			};
+			let catalog: unknown[] = [];
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-trailing-dot.test/api/get-avatar-decorations') {
+					return { ok: true, json: async () => catalog } as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+
+			const first = await avatarDecorationService.resolveRemoteAvatarDecorations('deco-trailing-dot.test.', [decoration]);
+			assert.strictEqual(first?.[0]?.id, decoration.id);
+			let stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.host, 'deco-trailing-dot.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+
+			catalog = [{
+				id: decoration.id,
+				name: '末尾ドット後に解決した名前',
+				description: 'resolved after normalization',
+				url: decoration.url,
+			}];
+			(avatarDecorationService as any).remoteCatalogCache.clear();
+			const second = await avatarDecorationService.resolveRemoteAvatarDecorations('deco-trailing-dot.test.', [decoration]);
+
+			assert.strictEqual(second?.[0]?.id, decoration.id);
+			stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, '末尾ドット後に解決した名前');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
 		test('外部CDNのURLがcatalogに無いときは最新catalogへ再確認する', async () => {
 			const actorHost = 'https://deco-cdn-refresh.test';
 			const actor = {
