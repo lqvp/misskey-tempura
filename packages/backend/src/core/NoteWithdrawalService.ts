@@ -160,8 +160,18 @@ export class NoteWithdrawalService {
 
 	@bindThis
 	private async deliverToConcerned(user: { id: MiLocalUser['id']; host: null; }, note: MiNote, content: any) {
-		this.apDeliverManagerService.deliverToFollowers(user, content);
-		this.relayService.deliverToRelays(user, content);
+		// 配送先制御付きノートの取り下げは、元の配送先制御に従って配送する。
+		// 制御を無視して全フォロワーやリレーへ送ると、配送していないはずの
+		// サーバーにノート ID やリノート関係を知らせてしまう
+		if (note.deliveryTargets != null) {
+			const manager = this.apDeliverManagerService.createDeliverManager(user, content);
+			manager.addSelectiveFollowersRecipe(note.deliveryTargets);
+			await manager.execute();
+			this.relayService.deliverToRelays(user, content, note.deliveryTargets);
+		} else {
+			this.apDeliverManagerService.deliverToFollowers(user, content);
+			this.relayService.deliverToRelays(user, content);
+		}
 		this.apDeliverManagerService.deliverToUsers(user, content, [
 			...await this.getMentionedRemoteUsers(note),
 			...await this.getRenotedOrRepliedRemoteUsers(note),
