@@ -58,6 +58,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new Error('user not found');
 			}
 
+			// 管理者以外は、自分以外のモデレーター・管理者のアカウント情報を変更できない
+			// (admin/update-user-name や admin/suspend-user と同じ考え方)
 			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'updateUserAccount')) {
 				throw new ApiError(meta.errors.accessDenied);
 			}

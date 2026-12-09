@@ -64,6 +64,9 @@ function normalizeRemoteCatalogHost(host: string): string | null {
 	}
 }
 
+// リモートサーバー由来のアバターデコレーションのホストごとの登録上限
+const MAX_REMOTE_DECORATIONS_PER_HOST = 128;
+
 @Injectable()
 export class AvatarDecorationService implements OnApplicationShutdown {
 	public cache: MemorySingleCache<MiAvatarDecoration[]>;
@@ -342,6 +345,12 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 			const metadata = resolution?.metadata;
 			const isUrlVerified = this.isRemoteDecorationUrlAllowed(url, host) || metadata?.url === url;
 			if (!isUrlVerified) continue;
+
+			// リモート由来のデコレーションはホストごとの登録数に上限を設ける。
+			// 上限がないとプロフィール更新のたびに新しい ID で登録させられて
+			// DB とメモリを際限なく消費させられる
+			const hostCount = await this.avatarDecorationsRepository.countBy({ host, isRemote: true });
+			if (hostCount >= MAX_REMOTE_DECORATIONS_PER_HOST) continue;
 
 			try {
 				const created = await this.create({

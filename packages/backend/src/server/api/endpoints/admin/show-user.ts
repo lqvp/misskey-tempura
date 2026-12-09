@@ -287,13 +287,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.accessDenied);
 			}
 
-			const signins = await this.signinsRepository.findBy({ userId: user.id });
+			// ログイン IP 履歴とメールアドレスはメインモデレーター以上だけに返す。
+			// admin/get-user-ips やログインリスク記録はメインモデレーター以上向けなので、
+			// 通報対応用のサブモデレーターに同じ情報を出さない
+			const actorIsMainModeratorOrAbove = await this.roleService.isModerator(me);
+			const signins = actorIsMainModeratorOrAbove
+				? await this.signinsRepository.findBy({ userId: user.id })
+				: [];
 
 			const roleAssigns = await this.roleService.getUserAssigns(user.id);
 			const roles = await this.roleService.getUserRoles(user.id);
 
 			return {
-				email: profile.email,
+				email: actorIsMainModeratorOrAbove ? profile.email : null,
 				emailVerified: profile.emailVerified,
 				followedMessage: profile.followedMessage,
 				approved: user.approved,

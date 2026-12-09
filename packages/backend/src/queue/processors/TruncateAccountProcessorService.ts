@@ -192,9 +192,10 @@ export class TruncateAccountProcessorService {
 		while (true) {
 			const files = await this.driveFilesRepository.find({
 				where: {
-					id: In(deleteTargetFileIds),
+					// カーソル条件をスプレッドで足すと id キーが上書きされて
+					// 対象リストの絞り込みが消えるため、And で合成する
+					id: cursor != null ? And(In(deleteTargetFileIds), MoreThan(cursor)) : In(deleteTargetFileIds),
 					userId,
-					...(cursor ? { id: MoreThan(cursor) } : {}),
 				},
 				take: TruncateAccountProcessorService.FILE_BATCH_SIZE,
 				order: { id: 'ASC' },

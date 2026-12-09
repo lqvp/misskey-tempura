@@ -501,13 +501,20 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 				priority: number;
 				value: RolePolicies[T];
 			};
-			const policyEntries = roles.map(role => role.policies[name] as Policy | undefined);
+			// コミュニティロールはユーザーが自分で作成・参加できるため、
+			// ポリシーを持たないエントリが「優先度0の既定値」として集計に混ざると、
+			// 参加するだけで制限用ロールの値を既定値で薄めて無効化できてしまう。
+			// そのためポリシーを明示していないコミュニティロールは集計から除外する。
+			const policyEntries = roles
+				.filter(role => !(role.permissionGroup === 'Community' && role.policies[name] == null))
+				.map(role => role.policies[name] as Policy | undefined);
 			let policies: Policy[];
 			if (ignoreMissingPolicies) {
 				const explicitPolicies = policyEntries.filter((policy): policy is Policy => policy != null);
 				if (explicitPolicies.length === 0) return aggregate([basePolicies[name]]);
 				policies = explicitPolicies;
 			} else {
+				if (roles.length > 0 && policyEntries.length === 0) return aggregate([basePolicies[name]]);
 				policies = policyEntries.map(policy => policy ?? { priority: 0, useDefault: true, value: basePolicies[name] });
 			}
 
