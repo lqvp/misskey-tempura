@@ -17,7 +17,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { ApResolverService, type Resolver } from '@/core/activitypub/ApResolverService.js';
-import { extractMisskeyUserIdFromUri, isObjectRecord, parsePastDate } from '@/core/activitypub/models/ApPersonService.js';
+import { extractMisskeyUserIdFromUri, fetchRemoteMisskeyUsers, isObjectRecord, parsePastDate } from '@/core/activitypub/remote-misskey-user.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 
 const SCAN_BATCH_SIZE = 1000;
@@ -25,10 +25,6 @@ const API_BATCH_SIZE = 100;
 const HOST_CONCURRENCY = 8;
 const REQUEST_INTERVAL_MS = 100;
 const ACTOR_FETCHES_PER_RESOLVER = 200;
-
-function isMaxSizeError(err: unknown): boolean {
-	return typeof err === 'object' && err !== null && 'type' in err && err.type === 'max-size';
-}
 
 @Injectable()
 export class BackfillRemoteRegisteredAtProcessorService implements OnApplicationBootstrap {
@@ -124,7 +120,7 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 		let hostReachable = remoteUserIds.length === 0;
 		for (let i = 0; i < remoteUserIds.length; i += API_BATCH_SIZE) {
 			const remoteUserIdChunk = remoteUserIds.slice(i, i + API_BATCH_SIZE);
-			const fetchResult = await this.fetchRemoteUsers(host, remoteUserIdChunk);
+			const fetchResult = await fetchRemoteMisskeyUsers(this.httpRequestService, host, remoteUserIdChunk);
 			if (!fetchResult.reachable) break;
 			hostReachable = true;
 
@@ -136,7 +132,7 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 					}
 					needsInterval = true;
 
-					const individualResult = await this.fetchRemoteUsers(host, [remoteUserId]);
+					const individualResult = await fetchRemoteMisskeyUsers(this.httpRequestService, host, [remoteUserId]);
 					if (!individualResult.reachable) break;
 					updated += await this.applyRemoteUsers(individualResult.users, usersByRemoteId, backfilledUserIds);
 				}
@@ -209,36 +205,6 @@ export class BackfillRemoteRegisteredAtProcessorService implements OnApplication
 			return parsePastDate(actor.published);
 		} catch {
 			return null;
-		}
-	}
-
-	private async fetchRemoteUsers(host: string, remoteUserIds: string[]): Promise<{ reachable: boolean; users: unknown; sizeExceeded: boolean }> {
-		try {
-			const res = await this.httpRequestService.send(`https://${host}/api/users/show`, {
-				method: 'POST',
-				headers: {
-					Accept: 'application/json',
-					'Content-Type': 'application/json',
-				},
-				body: JSON.stringify({ userIds: remoteUserIds }),
-				timeout: 10000,
-				size: 1024 * 1024,
-			}, {
-				throwErrorWhenResponseNotOk: false,
-			});
-
-			if (!res.ok) {
-				await res.text().catch(() => '');
-				return { reachable: true, users: null, sizeExceeded: false };
-			}
-
-			try {
-				return { reachable: true, users: await res.json(), sizeExceeded: false };
-			} catch (err) {
-				return { reachable: true, users: null, sizeExceeded: isMaxSizeError(err) };
-			}
-		} catch {
-			return { reachable: false, users: null, sizeExceeded: false };
 		}
 	}
 }

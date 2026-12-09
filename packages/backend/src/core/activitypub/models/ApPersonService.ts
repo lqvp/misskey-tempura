@@ -40,6 +40,7 @@ import type { AccountMoveService } from '@/core/AccountMoveService.js';
 import { checkHttps } from '@/misc/check-https.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
+import { fetchRemoteMisskeyUserProfile, parsePastDate } from '../remote-misskey-user.js';
 import { MAX_REMOTE_AVATAR_DECORATIONS, sanitizeRemoteAvatarDecoration } from '@/misc/sanitize-remote-avatar-decoration.js';
 import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '../type.js';
 import { extractApHashtags } from './tag.js';
@@ -63,31 +64,8 @@ function parseTotalItems(value: unknown): number | undefined {
 	return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
 }
 
-export function parsePastDate(value: unknown): Date | null {
-	if (typeof value !== 'string') return null;
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime()) || date.getTime() > Date.now() || date.getUTCFullYear() < 1) return null;
-	return date;
-}
-
-export function isObjectRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function extractMisskeyUserIdFromUri(uri: string): string | null {
-	try {
-		const match = /^\/users\/([A-Za-z0-9]+)\/?$/.exec(new URL(uri).pathname);
-		return match?.[1] ?? null;
-	} catch {
-		return null;
-	}
-}
-
-function hasMisskeyApiHints(person: IActor): boolean {
-	return '_misskey_summary' in person ||
-		'_misskey_requireSigninToViewContents' in person ||
-		'_misskey_makeNotesFollowersOnlyBefore' in person ||
-		'_misskey_makeNotesHiddenBefore' in person;
+function parseActorPublishedAt(published: unknown, misskeyApiCreatedAt: unknown): Date | null {
+	return parsePastDate(published) ?? parsePastDate(misskeyApiCreatedAt);
 }
 
 type CollectionInfo = {
@@ -297,44 +275,7 @@ export class ApPersonService implements OnModuleInit {
 		return null;
 	}
 
-	private async fetchMisskeyApiUser(host: string, person: IActor): Promise<Record<string, unknown> | null> {
-		if (!hasMisskeyApiHints(person) || person.id == null) return null;
-
-		const remoteUserId = extractMisskeyUserIdFromUri(person.id);
-		if (remoteUserId == null) return null;
-
-		try {
-			const res = await this.httpRequestService.send(`https://${host}/api/users/show`, {
-				method: 'POST',
-				headers: {
-					Accept: 'application/json',
-					'Content-Type': 'application/json',
-				},
-				body: JSON.stringify({ userId: remoteUserId }),
-				timeout: 5000,
-				size: 1024 * 256,
-			}, {
-				throwErrorWhenResponseNotOk: false,
-			});
-
-			if (!res.ok) {
-				await res.text().catch(() => '');
-				return null;
-			}
-
-			const json: unknown = await res.json().catch(() => null);
-			if (!isObjectRecord(json)) return null;
-			if (json.id !== remoteUserId) return null;
-			if (json.username !== person.preferredUsername) return null;
-			if (json.host !== null && json.host !== undefined) return null;
-
-			return json;
-		} catch {
-			return null;
-		}
-	}
-
-	private async resolveAvatarAndBanner(user: MiRemoteUser, host: string | null, icon: any, image: any, misskeyApiUser: Record<string, unknown> | null = null): Promise<Partial<Pick<MiRemoteUser, 'avatarId' | 'bannerId' | 'avatarUrl' | 'bannerUrl' | 'avatarBlurhash' | 'bannerBlurhash' | 'avatarDecorations'>>> {
+	private async resolveAvatarAndBanner(user: MiRemoteUser, host: string | null, icon: any, image: any, avatarDecorations: unknown = undefined): Promise<Partial<Pick<MiRemoteUser, 'avatarId' | 'bannerId' | 'avatarUrl' | 'bannerUrl' | 'avatarBlurhash' | 'bannerBlurhash' | 'avatarDecorations'>>> {
 		if (user == null) throw new Error('failed to create user: user is null');
 
 		const [avatar, banner] = await Promise.all([icon, image].map(img => {
@@ -378,12 +319,12 @@ export class ApPersonService implements OnModuleInit {
 			} : {}),
 		};
 
-		if (host && misskeyApiUser && Array.isArray(misskeyApiUser.avatarDecorations)) {
+		if (host && Array.isArray(avatarDecorations)) {
 			const localDecos = await this.avatarDecorationService.getAll();
 			// ローカルのデコレーションとして登録する
 			// remote payload は untrusted として検証する (vuln-0018)
 			const collected: MiUser['avatarDecorations'] = [];
-			for (const raw of misskeyApiUser.avatarDecorations.slice(0, MAX_REMOTE_AVATAR_DECORATIONS)) {
+			for (const raw of avatarDecorations.slice(0, MAX_REMOTE_AVATAR_DECORATIONS)) {
 				// 形式・範囲を検証し、保存するフィールドだけを取り出す
 				const sanitized = sanitizeRemoteAvatarDecoration(raw);
 				if (sanitized == null) continue;
@@ -477,8 +418,8 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
-		const misskeyApiUser = await this.fetchMisskeyApiUser(host, person);
-		const registeredAt = parsePastDate(person.published) ?? parsePastDate(misskeyApiUser?.createdAt);
+		const misskeyUserProfile = await fetchRemoteMisskeyUserProfile(this.httpRequestService, host, person);
+		const registeredAt = parseActorPublishedAt(person.published, misskeyUserProfile?.createdAt);
 
 		// Create user
 		let user: MiRemoteUser | null = null;
@@ -616,7 +557,7 @@ export class ApPersonService implements OnModuleInit {
 
 		//#region アバターとヘッダー画像をフェッチ
 		try {
-			const updates = await this.resolveAvatarAndBanner(user, host, person.icon, person.image, misskeyApiUser);
+			const updates = await this.resolveAvatarAndBanner(user, host, person.icon, person.image, misskeyUserProfile?.avatarDecorations);
 			await this.usersRepository.update(user.id, updates);
 			user = { ...user, ...updates };
 
@@ -708,8 +649,8 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
-		const misskeyApiUser = await this.fetchMisskeyApiUser(host, person);
-		const registeredAt = parsePastDate(person.published) ?? parsePastDate(misskeyApiUser?.createdAt);
+		const misskeyUserProfile = await fetchRemoteMisskeyUserProfile(this.httpRequestService, host, person);
+		const registeredAt = parseActorPublishedAt(person.published, misskeyUserProfile?.createdAt);
 
 		const updates = {
 			lastFetchedAt: new Date(),
@@ -755,7 +696,7 @@ export class ApPersonService implements OnModuleInit {
 			requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
 			makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
 			makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
-			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image, misskeyApiUser).catch(() => ({}))),
+			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image, misskeyUserProfile?.avatarDecorations).catch(() => ({}))),
 		} as Partial<MiRemoteUser> & Pick<MiRemoteUser, 'isBot' | 'isCat' | 'isLocked' | 'movedToUri' | 'alsoKnownAs' | 'isExplorable'>;
 
 		const moving = ((): boolean => {
