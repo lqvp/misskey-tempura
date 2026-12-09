@@ -6,12 +6,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { RoleService } from '@/core/RoleService.js';
 import { DI } from '@/di-symbols.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { AccountUpdateService } from '@/core/AccountUpdateService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { ApiError } from '../../error.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -19,6 +20,14 @@ export const meta = {
 	requireCredential: true,
 	requireModerator: true,
 	kind: 'write:admin:user-banner',
+
+	errors: {
+		accessDenied: {
+			message: 'Access denied.',
+			code: 'ACCESS_DENIED',
+			id: '9dd2bda1-9a9b-4d24-9f53-6e6a43228ab5',
+		},
+	},
 } as const;
 
 export const paramDef = {
@@ -52,7 +61,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			// 管理者以外は、自分以外のモデレーター・管理者のアカウント情報を変更できない
 			// (admin/update-user-name や admin/suspend-user と同じ考え方)
 			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'updateUserAccount')) {
-				throw new Error('access denied');
+				throw new ApiError(meta.errors.accessDenied);
 			}
 
 			if (user.bannerId == null) return;

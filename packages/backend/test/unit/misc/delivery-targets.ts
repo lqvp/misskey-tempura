@@ -11,9 +11,10 @@ describe('normalizeDeliveryTargetHost', () => {
 		expect(normalizeDeliveryTargetHost('  Example.COM\t')).toBe('example.com');
 	});
 
-	test('IDN を punycode にそろえる', () => {
+	test('IDN を punycode にそろえ、末尾のドットを除去する', () => {
 		expect(normalizeDeliveryTargetHost('例え.jp')).toBe('xn--r8jz45g.jp');
 		expect(normalizeDeliveryTargetHost('XN--R8JZ45G.JP')).toBe('xn--r8jz45g.jp');
+		expect(normalizeDeliveryTargetHost('example.com.')).toBe('example.com');
 	});
 
 	test('既定の https ポートは落とし、既定以外のポートは残す', () => {

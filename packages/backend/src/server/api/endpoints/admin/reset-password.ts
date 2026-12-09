@@ -12,6 +12,7 @@ import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { RoleService } from '@/core/RoleService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { UserService } from '@/core/UserService.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -69,6 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private roleService: RoleService,
 		private moderationLogService: ModerationLogService,
+		private userService: UserService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });
@@ -91,6 +93,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}, {
 				password: hash,
 			});
+
+			await this.userService.revokeCredentialTokens(user.id);
 
 			this.moderationLogService.log(me, 'resetPassword', {
 				userId: user.id,

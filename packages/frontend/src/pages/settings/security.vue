@@ -144,11 +144,49 @@ async function change() {
 	const auth = await os.authenticateDialog();
 	if (auth.canceled) return;
 
-	os.apiWithDialog('i/change-password', {
-		currentPassword: auth.result.password,
-		token: auth.result.token,
-		newPassword,
-	});
+	// パスワード変更でトークンが無効化されるため、先にバックアップを終わらせる
+	await backupBeforeCredentialLoss();
+
+	try {
+		await os.apiWithDialog('i/change-password', {
+			currentPassword: auth.result.password,
+			token: auth.result.token,
+			newPassword,
+		});
+	} catch {
+		return;
+	}
+
+	await removeCurrentAccountAndReload();
+}
+
+async function backupBeforeCredentialLoss() {
+	if (store.s.enablePreferencesAutoCloudBackup) {
+		const abortController = new AbortController();
+		const timeoutId = window.setTimeout(() => abortController.abort(), 5000);
+		try {
+			await cloudBackup(abortController.signal);
+		} catch {
+			// nop
+		} finally {
+			window.clearTimeout(timeoutId);
+		}
+	}
+}
+
+async function removeCurrentAccountAndReload() {
+	// 対象アカウントのログイン情報だけを削除し、
+	// 他アカウントのトークン・端末設定・loginDeviceToken を保持したまま再ログインへ遷移する
+	try {
+		if ($i) {
+			await removeAccount(host, $i.id);
+		}
+	} catch (err) {
+		console.error(err);
+	} finally {
+		miLocalStorage.removeItem('account');
+		unisonReload('/');
+	}
 }
 
 async function regenerateToken() {
@@ -158,13 +196,7 @@ async function regenerateToken() {
 	const hideWaiting = os.waiting();
 
 	// トークンが消えるので先にバックアップを終わらせる
-	if (store.s.enablePreferencesAutoCloudBackup) {
-		try {
-			await cloudBackup();
-		} catch {
-			// nop
-		}
-	}
+	await backupBeforeCredentialLoss();
 
 	try {
 		await misskeyApi('i/regenerate-token', {
@@ -183,18 +215,7 @@ async function regenerateToken() {
 		return;
 	}
 
-	// トークン再生成後は対象アカウントのログイン情報だけを削除し、
-	// 他アカウントのトークン・端末設定・loginDeviceToken を保持したまま再ログインへ遷移する
-	try {
-		if ($i) {
-			await removeAccount(host, $i.id);
-		}
-	} catch (err) {
-		console.error(err);
-	} finally {
-		miLocalStorage.removeItem('account');
-		unisonReload('/');
-	}
+	await removeCurrentAccountAndReload();
 }
 
 const headerActions = computed(() => []);

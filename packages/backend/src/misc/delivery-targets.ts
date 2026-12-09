@@ -11,7 +11,7 @@ export type DeliveryTargets = {
 };
 
 function canonicalizeUrlHost(url: URL): string | null {
-	const hostname = domainToASCII(url.hostname.toLowerCase());
+	const hostname = domainToASCII(url.hostname.toLowerCase().replace(/\.+$/, ''));
 	if (hostname === '') return null;
 	return url.port === '' ? hostname : `${hostname}:${url.port}`;
 }

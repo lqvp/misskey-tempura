@@ -450,6 +450,24 @@ export class ActivityPubServerService {
 			return;
 		}
 
+		const userProfile = await this.userProfilesRepository.findOneBy({ userId: user.id });
+		if (userProfile == null) {
+			reply.code(404);
+			return;
+		}
+
+		const restrictedFromAnonymous = user.requireSigninToViewContents ||
+			this.meta.ugcVisibilityForVisitor === 'none' ||
+			(this.meta.ugcVisibilityForVisitor === 'local' && user.host != null);
+		if (restrictedFromAnonymous && !(await this.activityPubAccessControlService.isVerifiedRequester(request))) {
+			reply.code(404);
+			return;
+		}
+		const mayHideNotesFromAnonymous = userProfile.hidePublicNotes || userProfile.hideHomeNotes ||
+			user.makeNotesHiddenBefore != null || user.makeNotesFollowersOnlyBefore != null;
+		const filterAsAnonymous = mayHideNotesFromAnonymous &&
+			!(await this.activityPubAccessControlService.isVerifiedRequester(request));
+
 		const pinings = await this.userNotePiningsRepository.find({
 			where: { userId: user.id },
 			order: { id: 'DESC' },
@@ -458,7 +476,13 @@ export class ActivityPubServerService {
 		const pinnedNotes = (await Promise.all(pinings.map(pining =>
 			this.notesRepository.findOneByOrFail({ id: pining.noteId }))))
 			// 配送先を指定したノートは相手ごとに見せるかが変わるので、誰でも取れる featured には載せない
-			.filter(note => !note.localOnly && ['public', 'home'].includes(note.visibility) && note.deliveryTargets?.hosts == null);
+			.filter(note => !note.localOnly && ['public', 'home'].includes(note.visibility) && note.deliveryTargets?.hosts == null)
+			.filter(note => !filterAsAnonymous || isNoteVisibleToAnonymousVisitor({
+				note: { visibility: note.visibility, localOnly: note.localOnly, createdAt: this.idService.parse(note.id).date },
+				author: user,
+				profile: userProfile,
+				ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
+			}));
 
 		const renderedNotes = await Promise.all(pinnedNotes.map(note => this.apRendererService.renderNote(note)));
 
@@ -568,6 +592,16 @@ export class ActivityPubServerService {
 				return true;
 			};
 
+			const getVisibleUserNotesFromDb = async (untilId: string | null, sinceId: string | null, limit: number) => {
+				return (await this.getUserNotesFromDb({
+					untilId,
+					sinceId,
+					limit,
+					userId: user.id,
+					visibilities: visibilitiesToShow,
+				})).filter(noteFilter);
+			};
+
 			const notes = this.meta.enableFanoutTimeline ? await this.fanoutTimelineEndpointService.getMiNotes({
 				sinceId: sinceId ?? null,
 				untilId: untilId ?? null,
@@ -582,22 +616,8 @@ export class ActivityPubServerService {
 				ignoreAuthorFromMute: true,
 				excludePureRenotes: false,
 				noteFilter: noteFilter,
-				dbFallback: async (untilId, sinceId, limit) => {
-					return await this.getUserNotesFromDb({
-						untilId,
-						sinceId,
-						limit,
-						userId: user.id,
-						visibilities: visibilitiesToShow,
-					});
-				},
-			}) : await this.getUserNotesFromDb({
-				untilId: untilId ?? null,
-				sinceId: sinceId ?? null,
-				limit,
-				userId: user.id,
-				visibilities: visibilitiesToShow,
-			});
+				dbFallback: getVisibleUserNotesFromDb,
+			}) : await getVisibleUserNotesFromDb(untilId ?? null, sinceId ?? null, limit);
 
 			if (sinceId) notes.reverse();
 

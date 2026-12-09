@@ -18413,6 +18413,10 @@ export interface Locale extends ILocale {
          */
         "invalidRegex": string;
         /**
+         * 回数指定の繰り返しが大きすぎます。32以下にしてください。
+         */
+        "invalidRegexTooComplex": string;
+        /**
          * 問題のある式: {pattern}
          */
         "invalidRegexPattern": ParameterizedString<"pattern">;
