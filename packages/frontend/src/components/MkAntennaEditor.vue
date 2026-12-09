@@ -252,6 +252,7 @@ function describeKeywordError(info: unknown, isLimit: boolean, savable = false):
 		}
 		: {
 			invalidPattern: i18n.ts._tempuraFutureAntenna.invalidRegex,
+		patternTooComplex: i18n.ts._tempuraFutureAntenna.invalidRegexTooComplex,
 			patternTooLong: i18n.tsx._tempuraFutureAntenna.invalidRegexTooLong({ max: REGEX_PATTERN_MAX_LENGTH }),
 			tooManyGroups: i18n.tsx._tempuraFutureAntenna.invalidRegexTooManyGroups({ max: REGEX_GROUP_LIMIT }),
 			tooManyKeywords: i18n.tsx._tempuraFutureAntenna.invalidRegexTooManyKeywords({ max: REGEX_KEYWORDS_PER_GROUP_LIMIT }),
