@@ -506,7 +506,10 @@ export class UserFollowingService implements OnModuleInit {
 		if (!silent && this.userEntityService.isLocalUser(followee)) {
 			const policies = await this.roleService.getUserPolicies(follower.id);
 			if (policies.canUseUnFollowNotification) {
-				this.userEntityService.pack(followee.id, follower, {
+				// 受け取るのは followee なので、フォローを解除した follower を
+				// followee 視点で梱包する。followee 自身を follower 視点で梱包すると
+				// follower の非公開メモやミュート状態が followee に漏れる。
+				this.userEntityService.pack(follower.id, followee, {
 					schema: 'UserDetailedNotMe',
 				}).then(async packed => {
 					this.globalEventService.publishMainStream(followee.id, 'unfollow', packed);
