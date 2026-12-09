@@ -28,6 +28,11 @@ export type HttpRequestSendOptions = {
 	validators?: ((res: Response) => void)[];
 };
 
+export function discardResponseBody(res: Response): void {
+	// node-fetch already listens for body errors. Destroying the body tears down its pipeline.
+	if (res.body instanceof stream.Readable) res.body.destroy();
+}
+
 class HttpRequestServiceAgent extends http.Agent {
 	constructor(
 		private config: Config,

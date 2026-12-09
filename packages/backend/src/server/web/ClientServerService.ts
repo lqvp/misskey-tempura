@@ -822,7 +822,9 @@ export class ClientServerService {
 				userId: IsNull(),
 			});
 
-			if (announcement) {
+			// ロール限定お知らせは SSR (OGP) に内容を出さない。
+			// このルートは未ログインのクローラ等にも応答するため、API 側のロール確認を迂回しないよう本文を返さない。
+			if (announcement && !announcement.isRoleSpecified) {
 				const _announcement = await this.announcementEntityService.pack(announcement);
 				reply.header('Cache-Control', 'public, max-age=3600');
 				return await HtmlTemplateService.replyHtml(reply, AnnouncementPage({

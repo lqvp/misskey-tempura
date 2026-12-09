@@ -10,6 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		loading="lazy"
 		scrolling="no"
 		frameborder="0"
+		sandbox="allow-scripts"
+		referrerpolicy="strict-origin-when-cross-origin"
 		allowfullscreen
 		style="width: 100%; height: 100%; display: block; border: none;"
 	></iframe>

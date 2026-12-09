@@ -224,7 +224,8 @@ export const paramDef = {
 				mode: { type: 'string', enum: ['include', 'exclude'] },
 				hosts: {
 					type: 'array',
-					items: { type: 'string' },
+					maxItems: 256,
+					items: { type: 'string', minLength: 1, maxLength: 253 },
 					uniqueItems: true,
 				},
 			},
