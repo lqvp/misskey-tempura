@@ -33,7 +33,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		offset: { type: 'integer', default: 0 },
+		offset: { type: 'integer', minimum: 0, maximum: 1000, default: 0 },
 		excludeChannels: { type: 'boolean', default: false },
 	},
 	required: [],
@@ -178,8 +178,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const batchSize = Math.max(ps.limit, 20);
 			let rawOffset = 0;
 			let visibleSeen = 0;
+			// ブロック対象インスタンスを設定していると表示対象をアプリ側で読み飛ばすため、
+			// 走査が終わらない入力(巨大な offset と大量の非表示)で表全体を舐めさせられないよう
+			// 1 回の呼び出しで読む行数に上限を設ける。上限に達したらそこで打ち切る
+			const MAX_SCANNED_ROWS = 2000;
 
-			while (results.length < ps.limit) {
+			while (results.length < ps.limit && rawOffset < MAX_SCANNED_ROWS) {
 				const polls = await buildQuery()
 					.orderBy('poll.noteId', 'DESC')
 					.limit(batchSize)
