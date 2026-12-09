@@ -1587,7 +1587,7 @@ export type paths = {
          * charts/user/drive
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:stats*
          */
         post: operations['charts___user___drive'];
     };

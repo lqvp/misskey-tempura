@@ -10,6 +10,8 @@ import type { MiNote } from '@/models/Note.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { CacheService } from '@/core/CacheService.js';
+import { IdService } from '@/core/IdService.js';
+import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -56,6 +58,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private noteEntityService: NoteEntityService,
 		private cacheService: CacheService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const buildQuery = () => {
@@ -194,6 +197,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				await hydrateReferenceChains(notes);
 				for (const note of notes) {
 					if (isExistingReferenceInstanceBlocked(note)) continue;
+					// 時限で非表示・フォロワー限定になるノートはおすすめに載せない
+					// (非公開化したアンケートが作者ごと見え続けるのを防ぐ)
+					const noteCreatedAt = this.idService.parse(note.id).date.toISOString();
+					const noteAuthor = await this.cacheService.findUserById(note.userId);
+					if (shouldHideNoteByTime(noteAuthor.makeNotesHiddenBefore, noteCreatedAt)) continue;
+					if ((note.visibility === 'public' || note.visibility === 'public_non_ltl' || note.visibility === 'home') &&
+						shouldHideNoteByTime(noteAuthor.makeNotesFollowersOnlyBefore, noteCreatedAt)) continue;
 					if (visibleSeen < ps.offset) {
 						visibleSeen++;
 						continue;
