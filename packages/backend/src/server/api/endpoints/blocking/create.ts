@@ -115,8 +115,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			});
 
+			// 凍結済みユーザーには users/show と同じく詳細プロフィールを返さない
 			return await this.userEntityService.pack(blockee.id, blocker, {
-				schema: 'UserDetailedNotMe',
+				schema: blockee.isSuspended ? 'UserLite' : 'UserDetailedNotMe',
 			});
 		});
 	}
