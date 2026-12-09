@@ -24,8 +24,8 @@ const REMOTE_CATALOG_CACHE_TTL_MS = 1000 * 60 * 5;
 /**
  * リモートユーザーから取り込んだデコレーションかどうか。
  */
-export function isImportedAvatarDecoration(decoration: Pick<MiAvatarDecoration, 'host'>): boolean {
-	return decoration.host != null;
+export function isImportedAvatarDecoration(decoration: Pick<MiAvatarDecoration, 'isRemote'>): boolean {
+	return decoration.isRemote;
 }
 
 function fallbackRemoteAvatarDecorationName(host: string, id: string): string {
@@ -99,10 +99,12 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		const avatarDecoration = await this.avatarDecorationsRepository.findOneByOrFail({ id });
 
 		const date = new Date();
-		const editsRemoteMetadata = params.name !== undefined || params.description !== undefined || params.category !== undefined;
+		const editsRemoteMetadata = (params.name !== undefined && params.name !== avatarDecoration.name) ||
+			(params.description !== undefined && params.description !== avatarDecoration.description) ||
+			(params.category !== undefined && (params.category ?? '') !== (avatarDecoration.category ?? ''));
 		await this.avatarDecorationsRepository.update(avatarDecoration.id, {
 			updatedAt: date,
-			...(moderator != null && avatarDecoration.host != null && editsRemoteMetadata ? { isRemoteMetadataPending: false } : {}),
+			...(moderator != null && avatarDecoration.isRemote && editsRemoteMetadata ? { isRemoteMetadataPending: false } : {}),
 			...params,
 		});
 
@@ -177,6 +179,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 			description: metadata.description,
 			category: metadata.category,
 			host: metadata.host ?? fallbackHost,
+			isRemote: true,
 			isRemoteMetadataPending: false,
 		};
 	}
@@ -249,6 +252,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 					description: metadata?.description ?? `Imported from ${host}`,
 					category: metadata?.category ?? null,
 					host: metadata?.host ?? host,
+					isRemote: true,
 					isRemoteMetadataPending: metadata == null,
 				});
 				localById.set(decoration.id, created);

@@ -514,6 +514,7 @@ describe('ActivityPub', () => {
 			assert.strictEqual(stored?.description, 'remote catalog description');
 			assert.strictEqual(stored?.category, 'remote category');
 			assert.strictEqual(stored?.host, 'deco-catalog.test');
+			assert.strictEqual(stored?.isRemote, true);
 			assert.strictEqual(stored?.isRemoteMetadataPending, false);
 		});
 
@@ -532,6 +533,7 @@ describe('ActivityPub', () => {
 			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco2');
 			assert.strictEqual(stored?.name, 'import_deco-fallback.test_deco2');
 			assert.strictEqual(stored?.host, 'deco-fallback.test');
+			assert.strictEqual(stored?.isRemote, true);
 			assert.strictEqual(stored?.isRemoteMetadataPending, true);
 		});
 
@@ -576,6 +578,7 @@ describe('ActivityPub', () => {
 				description: 'pending metadata',
 				category: null,
 				host: 'deco-origin.test',
+				isRemote: true,
 				isRemoteMetadataPending: true,
 			});
 			mockMisskeyApiWithDecorations(actor, [{ id: 'deco5', url: decorationUrl }], () => [{
@@ -602,16 +605,17 @@ describe('ActivityPub', () => {
 				description: 'pending metadata',
 				category: null,
 				host: 'deco-origin.test',
+				isRemote: true,
 				isRemoteMetadataPending: true,
 			});
 			const moderator = await createRandomRemoteUser(resolver, personService);
 
 			await avatarDecorationService.update('deco6', {
-				name: undefined,
-				description: undefined,
+				name: 'import_deco-origin.test_deco6',
+				description: 'pending metadata',
 				url: undefined,
 				roleIdsThatCanBeUsedThisDecoration: ['role1'],
-				category: undefined,
+				category: '',
 			}, moderator);
 
 			let stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco6');
