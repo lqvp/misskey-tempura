@@ -8,6 +8,7 @@ import type { UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { RoleService } from '@/core/RoleService.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -36,12 +37,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userProfilesRepository: UserProfilesRepository,
 
 		private moderationLogService: ModerationLogService,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });
 
 			if (user == null) {
 				throw new Error('user not found');
+			}
+
+			// 管理者の詳細情報を閲覧できない非管理者は、モデレーションノートも編集できない
+			// (admin/show-user の inspectUser と同じ考え方)
+			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'inspectUser')) {
+				throw new Error('access denied');
 			}
 
 			const currentProfile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });

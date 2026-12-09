@@ -133,7 +133,13 @@ export class LlmModerationQueueService {
 
 		if (moderatorIds.length === 0) return;
 
+		// キューの閲覧 API はメインモデレーター以上向けなので、
+		// 通知もサブモデレーターには送らない。
+		// フラグ対象のノート ID や検出カテゴリは権限なしでは見られない情報のため
 		for (const moderatorId of moderatorIds) {
+			const tier = await this.roleService.getModerationTier({ id: moderatorId });
+			if (tier !== 'administrator' && tier !== 'mainModerator') continue;
+
 			this.globalEventService.publishAdminStream(
 				moderatorId,
 				'newLlmModerationQueueItem',

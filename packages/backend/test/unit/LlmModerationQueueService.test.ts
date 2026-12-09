@@ -68,7 +68,11 @@ function makeService(repo: FakeQueueRepository, moderators: string[] = []) {
 	} as unknown as UsersRepository;
 
 	const idService = { gen: () => 'queue1' } as unknown as IdService;
-	const roleService = { getModeratorIds: getModeratorIdsMock } as unknown as RoleService;
+	// 通知はメインモデレーター以上だけに送る仕様なので、既定ではメインモデレーター扱いにする
+	const roleService = {
+		getModeratorIds: getModeratorIdsMock,
+		getModerationTier: async () => 'mainModerator',
+	} as unknown as RoleService;
 	const globalEventService = { publishAdminStream: publishAdminStreamMock } as unknown as GlobalEventService;
 	const notificationService = { createNotification: createNotificationMock } as unknown as NotificationService;
 

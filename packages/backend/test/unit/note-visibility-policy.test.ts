@@ -108,11 +108,18 @@ describe('resolveNoteVisibilityForCreate', () => {
 			})).toBe('followers');
 		});
 
-		test('public_non_ltl は canPublicNote だけでは降格しない', () => {
+		test('public_non_ltl は canPublicNote 無効でも降格する (公開投稿の禁止はセミパブリックにも効く)', () => {
 			expect(resolveVisibility({
 				visibility: 'public_non_ltl',
 				policies: { canPublicNote: false },
-			})).toBe('public_non_ltl');
+			})).toBe('home');
+		});
+
+		test('public_non_ltl は canPublicNote 無効かつ canHomeNote 無効時に followers まで降格する', () => {
+			expect(resolveVisibility({
+				visibility: 'public_non_ltl',
+				policies: { canPublicNote: false, canHomeNote: false },
+			})).toBe('followers');
 		});
 
 		test('public_non_ltl は canPublicNonLtlNote 無効かつ canHomeNote 有効時に home へ降格する', () => {
