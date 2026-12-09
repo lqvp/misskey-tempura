@@ -236,7 +236,11 @@ export class SystemDriveFileService {
 
 	@bindThis
 	private async copyFileOnce(sourceFile: MiDriveFile | null, url: string, args: EnsureSystemDriveFileArgs): Promise<MiDriveFile> {
-		if (sourceFile?.storedInternal && sourceFile.accessKey != null) {
+		// 原本の直接コピーは原本の URL が指定されたときだけにする。
+		// webpublic/thumbnail の URL から原本 (EXIF を含む) へ到達できると、
+		// 公開用画像しか見せない設計を迂回されてしまう。
+		// 公開用 URL が指定された場合はその URL からダウンロードし直す
+		if (sourceFile?.storedInternal && sourceFile.accessKey != null && url === sourceFile.url) {
 			const sourcePath = this.internalStorageService.resolvePath(sourceFile.accessKey);
 			if (fs.existsSync(sourcePath)) {
 				try {

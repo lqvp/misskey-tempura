@@ -192,6 +192,11 @@ export class SignupUsecaseService {
 		if (inviter == null || inviter.isSuspended) {
 			return { skipEmailAuth: false, skipApproval: false };
 		}
+		// 管理者の発行したコードはロールポリシーを持たなくても有効にする。
+		// admin/invite/create はポリシー確認なしでスキップ付きコードを発行できるため
+		if (await this.roleService.isAdministrator(inviter)) {
+			return { skipEmailAuth: ticket.skipEmailAuth, skipApproval: ticket.skipApproval };
+		}
 		const policies = await this.roleService.getUserPolicies(inviter.id);
 		return {
 			skipEmailAuth: ticket.skipEmailAuth && policies.canSkipInviteEmailAuth,
