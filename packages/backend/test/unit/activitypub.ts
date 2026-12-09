@@ -518,6 +518,88 @@ describe('ActivityPub', () => {
 			assert.strictEqual(stored?.isRemoteMetadataPending, false);
 		});
 
+		test('外部CDNのURLでもcatalogのURL一致なら取り込む', async () => {
+			const actorHost = 'https://deco-cdn.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-cdn',
+				url: 'https://media.example.net/files/deco-cdn.png',
+			};
+			mockMisskeyApiWithDecorations(actor, [decoration], () => [{
+				id: 'deco-cdn',
+				name: 'CDN decoration',
+				description: 'served from object storage',
+				url: decoration.url,
+			}]);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations[0]?.id, 'deco-cdn');
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco-cdn');
+			assert.strictEqual(stored?.name, 'CDN decoration');
+			assert.strictEqual(stored?.url, decoration.url);
+			assert.strictEqual(stored?.host, 'deco-cdn.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('外部CDNのURLがcatalogに無いときは最新catalogへ再確認する', async () => {
+			const actorHost = 'https://deco-cdn-refresh.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-cdn-refresh',
+				url: 'https://media.example.net/files/deco-cdn-refresh.png',
+			};
+			let catalogCalls = 0;
+			mockMisskeyApiWithDecorations(actor, [decoration], () => {
+				catalogCalls++;
+				return catalogCalls === 1 ? [] : [{
+					id: 'deco-cdn-refresh',
+					name: 'new CDN decoration',
+					description: 'added after the cached catalog',
+					url: decoration.url,
+				}];
+			});
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(catalogCalls, 2);
+			assert.strictEqual(user.avatarDecorations[0]?.id, 'deco-cdn-refresh');
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco-cdn-refresh');
+			assert.strictEqual(stored?.name, 'new CDN decoration');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('外部CDNでもcatalogのURL不一致なら取り込まない', async () => {
+			const actorHost = 'https://deco-mismatch.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-mismatch',
+				url: 'https://evil.example.net/files/deco-mismatch.png',
+			};
+			mockMisskeyApiWithDecorations(actor, [decoration], () => [{
+				id: 'deco-mismatch',
+				name: 'catalog decoration',
+				url: 'https://media.example.net/files/deco-mismatch.png',
+			}]);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations.length, 0);
+			assert.strictEqual((await avatarDecorationService.getAll(true)).some(deco => deco.id === 'deco-mismatch'), false);
+		});
+
 		test('catalog に無い id は fallback 名で pending のまま取り込む', async () => {
 			const actorHost = 'https://deco-fallback.test';
 			const actor = {

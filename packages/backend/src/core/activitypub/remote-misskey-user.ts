@@ -111,6 +111,6 @@ export async function fetchRemoteMisskeyUsers(httpRequestService: HttpRequestSer
 }
 
 export async function fetchRemoteMisskeyAvatarDecorations(httpRequestService: HttpRequestService, host: string): Promise<unknown[] | null> {
-	const result = await postMisskeyApi(httpRequestService, host, 'get-avatar-decorations', {}, 5000, 1024 * 256);
+	const result = await postMisskeyApi(httpRequestService, host, 'get-avatar-decorations', {}, 10000, 1024 * 1024 * 2);
 	return result.responseOk && Array.isArray(result.json) ? result.json : null;
 }

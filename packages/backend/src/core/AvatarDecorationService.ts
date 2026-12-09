@@ -130,9 +130,11 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		return decoHost === host || decoHost.endsWith(`.${host}`);
 	}
 
-	private async fetchRemoteCatalogEntries(host: string): Promise<SanitizedRemoteAvatarDecorationCatalogEntry[] | null> {
-		const cached = this.remoteCatalogCache.get(host);
-		if (cached != null && cached.expiresAt > Date.now()) return cached.entries;
+	private async fetchRemoteCatalogEntries(host: string, forceRefresh = false): Promise<SanitizedRemoteAvatarDecorationCatalogEntry[] | null> {
+		if (!forceRefresh) {
+			const cached = this.remoteCatalogCache.get(host);
+			if (cached != null && cached.expiresAt > Date.now()) return cached.entries;
+		}
 
 		const inFlight = this.remoteCatalogFetches.get(host);
 		if (inFlight != null) return inFlight;
@@ -164,8 +166,8 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		}
 	}
 
-	private async fetchRemoteCatalogMap(host: string): Promise<Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>> {
-		const entries = await this.fetchRemoteCatalogEntries(host);
+	private async fetchRemoteCatalogMap(host: string, forceRefresh = false): Promise<Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>> {
+		const entries = await this.fetchRemoteCatalogEntries(host, forceRefresh);
 		const catalog = new Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>();
 		for (const entry of entries ?? []) {
 			if (!catalog.has(entry.id)) catalog.set(entry.id, entry);
@@ -215,10 +217,18 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		const localById = new Map((await this.getAll()).map(decoration => [decoration.id, decoration]));
 		const needsCatalog = sanitizedDecorations.some(({ url, decoration }) => {
 			const existing = localById.get(decoration.id);
-			if (existing == null) return this.isRemoteDecorationUrlAllowed(url, host);
+			if (existing == null) return true;
 			return existing.host === host && existing.isRemoteMetadataPending && existing.url === url;
 		});
-		const catalog = needsCatalog ? await this.fetchRemoteCatalogMap(host) : new Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>();
+		let catalog = needsCatalog ? await this.fetchRemoteCatalogMap(host) : new Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>();
+		const hasUnverifiedExternalDecoration = sanitizedDecorations.some(({ url, decoration }) => {
+			if (localById.has(decoration.id)) return false;
+			if (this.isRemoteDecorationUrlAllowed(url, host)) return false;
+			return catalog.get(decoration.id)?.url !== url;
+		});
+		if (hasUnverifiedExternalDecoration) {
+			catalog = await this.fetchRemoteCatalogMap(host, true);
+		}
 
 		const collected: MiUser['avatarDecorations'] = [];
 		for (const { url, decoration } of sanitizedDecorations) {
@@ -240,9 +250,10 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 				continue;
 			}
 
-			if (!this.isRemoteDecorationUrlAllowed(url, host)) continue;
-
 			const metadata = catalog.get(decoration.id);
+			const isUrlVerified = this.isRemoteDecorationUrlAllowed(url, host) || metadata?.url === url;
+			if (!isUrlVerified) continue;
+
 			try {
 				const created = await this.create({
 					id: decoration.id,
