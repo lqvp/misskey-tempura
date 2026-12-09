@@ -116,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="translating || translation" :class="$style.translation">
 						<MkLoading v-if="translating" mini/>
 						<div v-else-if="translation">
-							<b>{{ i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
+							<b>{{ translation.sourceLang === llmTranslationSourceLang ? i18n.ts._llm.translatedByLlm : i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
 							<Mfm :text="translation.text" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
 						</div>
 					</div>
@@ -285,6 +285,7 @@ import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDeliveryTargetsDisplay from '@/components/MkDeliveryTargetsDisplay.vue';
 import MkNoteFooter from '@/components/MkNoteFooter.vue';
+import { llmTranslationSourceLang } from '@/utility/tempura-script/note-translation.js';
 import type { NoteFooterActionKey } from '@/utility/note-footer.js';
 
 const props = withDefaults(defineProps<{

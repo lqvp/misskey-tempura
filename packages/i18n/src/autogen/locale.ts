@@ -7075,6 +7075,10 @@ export interface Locale extends ILocale {
              */
             "note-summary": string;
             /**
+             * ノート翻訳
+             */
+            "note-translation": string;
+            /**
              * プロフィール要約
              */
             "profile-summary": string;
@@ -15893,6 +15897,10 @@ export interface Locale extends ILocale {
              */
             "noteSummaryFetch": string;
             /**
+             * ノートの翻訳に失敗しました。
+             */
+            "noteTranslation": string;
+            /**
              * 投稿前レビューの取得に失敗しました。
              */
             "postReview": string;
@@ -15949,6 +15957,14 @@ export interface Locale extends ILocale {
          * ノートを要約
          */
         "summarizeNote": string;
+        /**
+         * ノートをLLMで翻訳
+         */
+        "translateNote": string;
+        /**
+         * LLMによる翻訳
+         */
+        "translatedByLlm": string;
         /**
          * プロフィールを要約
          */

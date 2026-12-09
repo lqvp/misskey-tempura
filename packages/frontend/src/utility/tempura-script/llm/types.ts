@@ -8,7 +8,7 @@ import type { LLMResponse } from '@/utility/tempura-script/llm-response.js';
 
 export type { LLMResponse };
 
-export type LlmUsagePurpose = 'note-summary' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'post-review' | 'notification-digest' | 'other';
+export type LlmUsagePurpose = 'note-summary' | 'note-translation' | 'profile-summary' | 'text-transform' | 'tl-digest' | 'post-review' | 'notification-digest' | 'other';
 
 /**
  * LLM の実際の送信先を表す識別子
