@@ -104,8 +104,13 @@ export class ServerLlmGenerationService {
 		}
 		const connection = connectionResolution.connection;
 		const apiKey = connection.apiKey;
-		const model = args.model || serverOpenAIModels || 'gpt-4o-mini';
 		const recordsServerUsage = !connection.userSpecified;
+		// サーバーの API キーで実行する場合はユーザー指定のモデルを許可しない。
+		// 許可すると管理者のキーで任意の高額モデルを呼び出せてしまう。
+		// モデルの上書きはユーザー自身の接続 (baseUrl/apiKey 指定) のときだけ有効。
+		const model = recordsServerUsage
+			? (serverOpenAIModels || 'gpt-4o-mini')
+			: (args.model || serverOpenAIModels || 'gpt-4o-mini');
 
 		let generationParams: Record<string, unknown> | undefined;
 		if (recordsServerUsage) {

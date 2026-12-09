@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</a>
 			<span :class="$style.authorScreenName">@{{ tweetData.author.screen_name }}</span>
 		</div>
-		<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.openLink" :title="i18n.ts.openInNewTab">
+		<a :href="safeTweetUrl" target="_blank" rel="noopener noreferrer" :class="$style.openLink" :title="i18n.ts.openInNewTab">
 			<i class="ti ti-brand-x"></i>
 		</a>
 	</header>
@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<Mfm v-if="mfmQuoteCommunityNoteText" :text="mfmQuoteCommunityNoteText" :class="$style.communityNoteText"/>
 		</div>
 		<footer :class="$style.quoteFooter">
-			<a :href="tweetData.quote.url" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
+			<a :href="safeQuoteUrl" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
 				<div :class="$style.stats">
 					<span v-if="tweetData.quote.replies != null" :class="$style.statItem">
 						<i class="ti ti-message-circle" :class="$style.iconReply"></i> {{ compactNumber(tweetData.quote.replies) }}
@@ -74,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</div>
 			</a>
-			<a :href="tweetData.quote.url" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
+			<a :href="safeQuoteUrl" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
 				<MkTime v-if="tweetData.quote.created_timestamp" :time="new Date(tweetData.quote.created_timestamp * 1000)" mode="detail"/>
 			</a>
 		</footer>
@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<footer :class="$style.footer">
-		<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
+		<a :href="safeTweetUrl" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
 			<div :class="$style.stats">
 				<span v-if="tweetData.replies != null" :class="$style.statItem">
 					<i class="ti ti-message-circle" :class="$style.iconReply"></i> {{ compactNumber(tweetData.replies) }}
@@ -112,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</a>
 		<div :class="$style.metaLine">
-			<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
+			<a :href="safeTweetUrl" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
 				<MkTime v-if="tweetData.created_timestamp" :time="new Date(tweetData.created_timestamp * 1000)" mode="detail"/>
 			</a>
 			<span v-if="sourceText" :class="$style.source">{{ sourceText }}</span>
@@ -127,6 +127,7 @@ import * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import MkMediaList from '@/components/MkMediaList.vue';
+import { safeHttpUrl } from '@@/js/url.js';
 
 interface FxTweetVerification {
 	verified?: boolean;
@@ -251,6 +252,8 @@ const props = defineProps<{
 
 const fetching = ref(true);
 const tweetData = ref<FxTweet | null>(null);
+const safeTweetUrl = computed(() => safeHttpUrl(tweetData.value?.url) ?? '#');
+const safeQuoteUrl = computed(() => safeHttpUrl(tweetData.value?.quote?.url) ?? '#');
 const error = ref<string | null>(null);
 
 const fetchTweetData = async () => {
