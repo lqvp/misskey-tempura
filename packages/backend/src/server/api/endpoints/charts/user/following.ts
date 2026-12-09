@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { UserProfilesRepository } from '@/models/_.js';
+import type { FollowingsRepository, UserProfilesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { getJsonSchema } from '@/core/chart/core.js';
 import PerUserFollowingChart from '@/core/chart/charts/per-user-following.js';
@@ -51,6 +51,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.userProfilesRepository)
 		private userProfilesRepository: UserProfilesRepository,
 
+		@Inject(DI.followingsRepository)
+		private followingsRepository: FollowingsRepository,
+
 		private roleService: RoleService,
 		private perUserFollowingChart: PerUserFollowingChart,
 	) {
@@ -60,6 +63,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: ps.userId });
 				if ((me == null || me.id !== ps.userId) && profile.hideActivity) {
 					throw new ApiError(meta.errors.activityNotPublic);
+				}
+
+				// フォロー/フォロワーの公開範囲で件数を隠しているユーザーは、
+				// チャートの件数時系列からも同じだけ読めてしまうため公開範囲に合わせる
+				if (me == null || me.id !== ps.userId) {
+					const visibilities = [profile.followingVisibility, profile.followersVisibility];
+					const hidden = visibilities.some(v => v === 'private');
+					const followersOnly = visibilities.some(v => v === 'followers');
+					if (hidden) {
+						throw new ApiError(meta.errors.activityNotPublic);
+					}
+					if (followersOnly) {
+						if (me == null) throw new ApiError(meta.errors.activityNotPublic);
+						const isFollowing = await this.followingsRepository.exists({
+							where: { followeeId: ps.userId, followerId: me.id },
+						});
+						if (!isFollowing) throw new ApiError(meta.errors.activityNotPublic);
+					}
 				}
 			}
 
