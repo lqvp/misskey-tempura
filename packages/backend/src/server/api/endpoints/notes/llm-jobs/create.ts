@@ -47,6 +47,12 @@ export const meta = {
 			id: '43634572-944c-4810-9ccc-9fad53680077',
 			httpStatusCode: 409,
 		},
+		accountDeleted: {
+			message: 'Account is being deleted.',
+			code: 'ACCOUNT_DELETED',
+			id: 'f038079b-d959-4f6c-9800-bf86d017fef0',
+			httpStatusCode: 403,
+		},
 	},
 
 	res: {
@@ -100,6 +106,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (error.code === 'EMPTY_PROMPT') throw new ApiError(meta.errors.emptyPrompt);
 					if (error.code === 'LLM_NOT_ENABLED') throw new ApiError(meta.errors.llmNotEnabled);
 					if (error.code === 'LLM_DESTINATION_MISMATCH') throw new ApiError(meta.errors.destinationMismatch);
+					if (error.code === 'ACCOUNT_DELETED') throw new ApiError(meta.errors.accountDeleted);
 				}
 				throw error;
 			}

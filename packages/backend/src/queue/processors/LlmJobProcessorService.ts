@@ -48,6 +48,14 @@ export class LlmJobProcessorService {
 			});
 			return;
 		}
+		if (await this.llmJobService.isUserDeletedFromMaster(unexpired.userId)) {
+			await this.llmJobService.markTerminal(unexpired, 'failed', {
+				errorCode: 'ACCOUNT_DELETED',
+				errorMessage: 'Account is being deleted.',
+				upstreamOutcome: 'notSent',
+			});
+			return;
+		}
 
 		const inputText = unexpired.inputText;
 		const prompt = unexpired.prompt;
@@ -55,6 +63,14 @@ export class LlmJobProcessorService {
 		if (running.status !== 'running') return;
 		const beforeSend = await this.llmJobService.getJobFromMaster(running.id);
 		if (beforeSend == null || beforeSend.status !== 'running') return;
+		if (await this.llmJobService.isUserDeletedFromMaster(running.userId)) {
+			await this.llmJobService.markTerminal(running, 'failed', {
+				errorCode: 'ACCOUNT_DELETED',
+				errorMessage: 'Account is being deleted.',
+				upstreamOutcome: 'notSent',
+			});
+			return;
+		}
 		const controller = this.llmJobCancellationService.register(running.id);
 		if (beforeSend.cancelRequested) controller.abort(new DOMException('Canceled', 'AbortError'));
 

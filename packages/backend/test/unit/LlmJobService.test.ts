@@ -5,7 +5,7 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import type { MiMeta } from '@/models/_.js';
-import type { MiUser } from '@/models/User.js';
+import { MiUser } from '@/models/User.js';
 import { MiLlmJob } from '@/models/LlmJob.js';
 import { LlmJobCancellationService, LlmJobService } from '@/core/LlmJobService.js';
 
@@ -48,12 +48,14 @@ class FakeUpdateBuilder {
 		const row = this.rows.get(this.params.id);
 		if (row == null) return { affected: 0 };
 		let matches = true;
-		if (this.condition.includes('cancelRequested')) {
-			matches = row.status === 'queued' && !row.cancelRequested;
-		} else if (this.condition.includes('activeStatuses')) {
+		if (this.condition.includes('activeStatuses')) {
 			matches = ['queued', 'running'].includes(row.status);
-		} else if (this.condition.includes('status = :status')) {
-			matches = row.status === this.params.status;
+		}
+		if (this.condition.includes('status = :status')) {
+			matches = matches && row.status === this.params.status;
+		}
+		if (this.condition.includes('"cancelRequested" = false')) {
+			matches = matches && !row.cancelRequested;
 		}
 		if (!matches) return { affected: 0 };
 		Object.assign(row, this.values);
@@ -89,8 +91,12 @@ function makeService() {
 		}),
 	};
 	const cancellationService = new LlmJobCancellationService();
+	const users = new Map<string, { id: string; isDeleted: boolean }>([[USER.id, { id: USER.id, isDeleted: false }]]);
 	const masterManager = {
-		findOneBy: async (_entity: unknown, where: Record<string, unknown>) => repository.findOneBy(where),
+		findOneBy: async (entity: unknown, where: Record<string, unknown>) => {
+			if (entity === MiUser) return users.get(where.id as string) ?? null;
+			return repository.findOneBy(where);
+		},
 		find: async (_entity: unknown, options: { where: { userId: string } }) => repository.find(options),
 	};
 	const db = {
@@ -123,7 +129,7 @@ function makeService() {
 		} as never,
 		cancellationService,
 	);
-	return { service, rows, queueAdds, streamEvents, notifications, cancellationService };
+	return { service, rows, users, queueAdds, streamEvents, notifications, cancellationService };
 }
 
 describe('LlmJobService', () => {
@@ -140,6 +146,20 @@ describe('LlmJobService', () => {
 		expect(queueAdds[0].data).toEqual({ jobId: job.id });
 		expect(JSON.stringify(queueAdds[0])).not.toContain('note text');
 		expect(rows.get(job.id)?.inputText).toBe('note text');
+	});
+
+	test('rejects creating a job for a deleted user', async () => {
+		const { service, users, queueAdds } = makeService();
+		const user = users.get(USER.id);
+		if (user == null) throw new Error('missing user');
+		user.isDeleted = true;
+
+		await expect(service.create(USER, {
+			text: 'note text',
+			prompt: 'summarize',
+			purpose: 'note-summary',
+		})).rejects.toMatchObject({ code: 'ACCOUNT_DELETED' });
+		expect(queueAdds).toHaveLength(0);
 	});
 
 	test('terminal transition clears input payload and emits no result in notification or stream payload', async () => {
@@ -225,5 +245,27 @@ describe('LlmJobService', () => {
 		const running = await service.markRunning(job);
 		expect(running.status).toBe('canceled');
 		expect(rows.get(job.id)?.startedAt).toBeNull();
+	});
+
+	test('a cancellation saved before terminal completion wins over success', async () => {
+		const { service, rows } = makeService();
+		const job = await service.create(USER, {
+			text: 'note text',
+			prompt: 'summarize',
+			purpose: 'note-summary',
+		});
+		const running = await service.markRunning(job);
+		const row = rows.get(job.id);
+		if (row == null) throw new Error('missing row');
+		row.cancelRequested = true;
+
+		const terminal = await service.markTerminal(running, 'succeeded', {
+			result: { choices: [{ message: { content: 'generated result' } }] },
+			upstreamOutcome: 'succeeded',
+		});
+
+		expect(terminal.status).toBe('canceled');
+		expect(terminal.errorCode).toBe('CANCELED');
+		expect(rows.get(job.id)?.result).toBeNull();
 	});
 });

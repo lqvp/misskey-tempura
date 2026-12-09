@@ -9,7 +9,7 @@ import { DataSource, In, LessThan } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { LlmJobsRepository, MiMeta } from '@/models/_.js';
 import { MiLlmJob, type LlmJobStatus } from '@/models/LlmJob.js';
-import type { MiUser } from '@/models/User.js';
+import { MiUser } from '@/models/User.js';
 import type { LlmJobData } from '@/queue/types.js';
 import { IdService } from '@/core/IdService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
@@ -25,7 +25,7 @@ export const LLM_JOB_ACTIVE_TIMEOUT_MS = 10 * 60 * 1000;
 export class LlmJobServiceError extends Error {
 	constructor(
 		message: string,
-		public readonly code: 'EMPTY_TEXT' | 'EMPTY_PROMPT' | 'LLM_NOT_ENABLED' | 'LLM_DESTINATION_MISMATCH' | 'NO_SUCH_JOB' | 'JOB_NOT_CANCELABLE',
+		public readonly code: 'EMPTY_TEXT' | 'EMPTY_PROMPT' | 'LLM_NOT_ENABLED' | 'LLM_DESTINATION_MISMATCH' | 'ACCOUNT_DELETED' | 'NO_SUCH_JOB' | 'JOB_NOT_CANCELABLE',
 	) {
 		super(message);
 		this.name = 'LlmJobServiceError';
@@ -89,6 +89,12 @@ export class LlmJobService {
 	}
 
 	@bindThis
+	public async isUserDeletedFromMaster(userId: MiUser['id']): Promise<boolean> {
+		const user = await this.runOnMaster(manager => manager.findOneBy(MiUser, { id: userId }));
+		return user == null || user.isDeleted;
+	}
+
+	@bindThis
 	public pack(job: MiLlmJob, options: { includeResult?: boolean } = {}): Packed<'LlmJob'> {
 		return {
 			id: job.id,
@@ -118,6 +124,9 @@ export class LlmJobService {
 	}): Promise<MiLlmJob> {
 		if (args.text === '') throw new LlmJobServiceError('Text is empty.', 'EMPTY_TEXT');
 		if (args.prompt === '') throw new LlmJobServiceError('Prompt is empty.', 'EMPTY_PROMPT');
+		if (await this.isUserDeletedFromMaster(user.id)) {
+			throw new LlmJobServiceError('Account is being deleted.', 'ACCOUNT_DELETED');
+		}
 		if (!this.serverSettings.serverOpenAIEnabled) {
 			throw new LlmJobServiceError('Server LLM feature is not enabled', 'LLM_NOT_ENABLED');
 		}
@@ -262,10 +271,18 @@ export class LlmJobService {
 				finishedAt: now,
 				updatedAt: now,
 			})
-			.where('id = :id AND status IN (:...activeStatuses)', { id: latest.id, activeStatuses: ['queued', 'running'] })
+			.where(`id = :id AND status IN (:...activeStatuses)${status !== 'canceled' ? ' AND "cancelRequested" = false' : ''}`, { id: latest.id, activeStatuses: ['queued', 'running'] })
 			.execute();
 		if (result.affected !== 1) {
-			return await this.getJobFromMaster(job.id) ?? latest;
+			const current = await this.getJobFromMaster(job.id) ?? latest;
+			if (status !== 'canceled' && ['queued', 'running'].includes(current.status) && current.cancelRequested) {
+				return await this.markTerminal(current, 'canceled', {
+					errorCode: 'CANCELED',
+					errorMessage: 'Canceled by user.',
+					upstreamOutcome: args.upstreamOutcome ?? null,
+				});
+			}
+			return current;
 		}
 		const terminal = await this.getJobFromMaster(latest.id) ?? latest;
 		this.llmJobCancellationService.unregister(terminal.id);
