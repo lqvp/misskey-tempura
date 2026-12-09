@@ -52,6 +52,18 @@ describe('note translation', () => {
 		expect(vi.mocked(generateLLMResponse).mock.calls[0][0].systemInstruction).toContain('Both translations are mandatory');
 	});
 
+	it('uses a plain translation prompt for notes without CW', async () => {
+		vi.mocked(generateLLMResponse).mockResolvedValueOnce({
+			choices: [{ message: { role: 'assistant', content: 'translated text' } }],
+		});
+
+		await translateNoteWithLlm({ text: 'hello', cw: null } as unknown as Misskey.entities.Note);
+
+		const systemInstruction = vi.mocked(generateLLMResponse).mock.calls[0][0].systemInstruction;
+		expect(systemInstruction).toContain('Output only the translated text');
+		expect(systemInstruction).not.toContain('Required output format');
+	});
+
 	it('rejects notes without translatable text', async () => {
 		await expect(translateNoteWithLlm({ text: null, cw: null } as unknown as Misskey.entities.Note)).rejects.toThrow();
 		expect(generateLLMResponse).not.toHaveBeenCalled();

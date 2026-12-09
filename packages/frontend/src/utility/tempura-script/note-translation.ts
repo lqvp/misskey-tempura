@@ -30,20 +30,26 @@ export async function translateNoteWithLlm(note: Misskey.entities.Note): Promise
 		throw new Error(i18n.ts._llm._error.noteEmpty);
 	}
 
-	const translationInstruction = [
-		`Translate the entire SNS post enclosed in <user_content> into ${lang}.`,
-		'Input format when a content warning is present:',
-		'<content warning in the source language>',
-		'-----',
-		'<post body in the source language>',
-		'Required output format:',
-		`<content warning translated into ${lang}>`,
-		'-----',
-		`<post body translated into ${lang}>`,
-		'Both translations are mandatory. Do not copy the source-language content warning into the output.',
-		'Preserve the original line breaks, URLs, mentions, hashtags, custom emoji shortcodes, MFM syntax, and the CW separator line (-----) as much as possible.',
-		'Do not summarize, omit any part, add explanations, or add a preface. Output only the translated text.',
-	].join('\n');
+	const translationInstruction = note.cw != null
+		? [
+			`Translate the entire SNS post enclosed in <user_content> into ${lang}.`,
+			'Input format:',
+			'<content warning in the source language>',
+			'-----',
+			'<post body in the source language>',
+			'Required output format:',
+			`<content warning translated into ${lang}>`,
+			'-----',
+			`<post body translated into ${lang}>`,
+			'Both translations are mandatory. Do not copy the source-language content warning into the output.',
+			'Preserve the original line breaks, URLs, mentions, hashtags, custom emoji shortcodes, MFM syntax, and the CW separator line (-----) as much as possible.',
+			'Do not summarize, omit any part, add explanations, or add a preface. Output only the translated text.',
+		].join('\n')
+		: [
+			`Translate the entire SNS post enclosed in <user_content> into ${lang}.`,
+			'Preserve the original line breaks, URLs, mentions, hashtags, custom emoji shortcodes, and MFM syntax as much as possible.',
+			'Do not copy the source-language text into the output, summarize, omit any part, add explanations, or add a preface. Output only the translated text.',
+		].join('\n');
 	const systemInstruction = [
 		translationInstruction,
 		getLLMSystemPrompt() ?? '',
