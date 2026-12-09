@@ -59,6 +59,7 @@ import { CleanExpiredMultipartUploadsProcessorService } from './processors/Clean
 import { CleanFollowHistoryProcessorService } from './processors/CleanFollowHistoryProcessorService.js';
 import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntelligenceProcessorService.js';
 import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
+import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
 
 // ref. https://github.com/misskey-dev/misskey/pull/7635#issue-971097019
 function httpRelatedBackoff(attemptsMade: number) {
@@ -101,6 +102,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 	private postScheduledNoteQueueWorker: Bull.Worker;
 	private scheduledNoteDeleteQueueWorker: Bull.Worker;
 	private backfillQueueWorker: Bull.Worker;
+	private llmQueueWorker: Bull.Worker;
 
 	constructor(
 		@Inject(DI.config)
@@ -153,6 +155,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private updateIpIntelligenceProcessorService: UpdateIpIntelligenceProcessorService,
 		private cleanFollowHistoryProcessorService: CleanFollowHistoryProcessorService,
 		private backfillRemoteRegisteredAtProcessorService: BackfillRemoteRegisteredAtProcessorService,
+		private llmJobProcessorService: LlmJobProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
 
@@ -201,6 +204,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'cleanExpiredMultipartUploads': return this.cleanExpiredMultipartUploadsProcessorService.process();
 					case 'updateIpIntelligence': return this.updateIpIntelligenceProcessorService.process();
 					case 'cleanFollowHistory': return this.cleanFollowHistoryProcessorService.process();
+					case 'cleanLlmJobs': return this.llmJobProcessorService.processCleanup();
 					default: throw new Error(`unrecognized job type ${job.name} for system`);
 				}
 			};
@@ -611,6 +615,42 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
 		}
 		//#endregion
+
+		//#region llm
+		{
+			const logger = this.logger.createSubLogger('llm');
+
+			this.llmQueueWorker = new Bull.Worker(QUEUE.LLM, (job) => {
+				return runQueueJob(
+					this.telemetryService,
+					'Queue: LLM',
+					() => this.llmJobProcessorService.process(job),
+					err => {
+						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { e: renderError(err) });
+						this.telemetryService.captureMessage(`Queue: LLM: ${err.name}: ${err.message}`, {
+							level: 'error',
+							extra: { err },
+						});
+					},
+				);
+			}, {
+				...baseWorkerOptions(this.config, QUEUE.LLM),
+				autorun: false,
+				concurrency: 4,
+				maxStalledCount: 0,
+				limiter: {
+					max: 4,
+					duration: 1000,
+				},
+			});
+
+			this.llmQueueWorker
+				.on('active', (job) => logger.debug(`active id=${job.id}`))
+				.on('completed', (job) => logger.debug(`completed id=${job.id}`))
+				.on('error', (err: Error) => logger.error(`error ${err.name}: ${err.message}`, { e: renderError(err) }))
+				.on('stalled', (jobId) => logger.warn(`stalled id=${jobId}`));
+		}
+		//#endregion
 	}
 
 	@bindThis
@@ -628,6 +668,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.postScheduledNoteQueueWorker.run(),
 			this.scheduledNoteDeleteQueueWorker.run(),
 			this.backfillQueueWorker.run(),
+			this.llmQueueWorker.run(),
 		]);
 	}
 
@@ -646,6 +687,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 			this.postScheduledNoteQueueWorker.close(),
 			this.scheduledNoteDeleteQueueWorker.close(),
 			this.backfillQueueWorker.close(),
+			this.llmQueueWorker.close(),
 		]);
 	}
 

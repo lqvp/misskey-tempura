@@ -3,12 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defineAsyncComponent, ref } from 'vue';
 import * as os from '@/os.js';
 import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { store } from '@/store.js';
 import { getLLMProfilePrompt, getLLMSystemPrompt } from '@/utility/tempura-script/llm/preferences.js';
 import { displayLlmError } from '@/utils/errorHandler.js';
 import { i18n } from '@/i18n.js';
@@ -48,13 +46,6 @@ const MAX_API_NOTES_PER_REQUEST = 100;
  * @param includeFollowers followersのノートを含めるかどうか（デフォルト: false）
  */
 export async function summarizeUserProfile(userId: string, notesLimit?: number, includeFollowers = false): Promise<void> {
-	const waitingFlag = ref(true);
-	const waitingPopup = os.popup(defineAsyncComponent(() => import('@/components/MkWaitingDialog.vue')), {
-		success: false,
-		showing: waitingFlag,
-	}, {
-		closed: () => { /* ... */ },
-	});
 	try {
 		// プロフィール情報を取得 (name, location, description)
 		const profile = await misskeyApi('users/show', { userId });
@@ -158,8 +149,5 @@ export async function summarizeUserProfile(userId: string, notesLimit?: number, 
 	} catch (error: unknown) {
 		// catch節内も統一してハンドリング（この呼び出しによりalertとthrowが行われる）
 		displayLlmError(error as Error, i18n.ts._llm._error.profileSummarization);
-	} finally {
-		waitingFlag.value = false;
-		waitingPopup.dispose();
 	}
 }

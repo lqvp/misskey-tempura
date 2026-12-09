@@ -53,6 +53,7 @@ import { CleanExpiredMultipartUploadsProcessorService } from './processors/Clean
 import { CleanFollowHistoryProcessorService } from './processors/CleanFollowHistoryProcessorService.js';
 import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntelligenceProcessorService.js';
 import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
+import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
 
 @Module({
 	imports: [
@@ -108,6 +109,7 @@ import { BackfillRemoteRegisteredAtProcessorService } from './processors/Backfil
 		UpdateIpIntelligenceProcessorService,
 		CleanFollowHistoryProcessorService,
 		BackfillRemoteRegisteredAtProcessorService,
+		LlmJobProcessorService,
 	],
 	exports: [
 		QueueProcessorService,

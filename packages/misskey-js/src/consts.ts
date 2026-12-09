@@ -42,6 +42,7 @@ export const notificationTypes = [
 	'login',
 	'createToken',
 	'llmModerationQueue',
+	'llmJobCompleted',
 ] as const;
 
 export const noteVisibilities = ['public', 'public_non_ltl', 'home', 'followers', 'specified'] as const;
@@ -308,6 +309,7 @@ export const queueTypes = [
 	'userWebhookDeliver',
 	'systemWebhookDeliver',
 	'backfill',
+	'llm',
 ] as const;
 
 // See: packages/backend/src/core/ReversiService.ts@L410

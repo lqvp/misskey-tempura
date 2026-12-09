@@ -41,6 +41,7 @@ import type {
 	UserWebhookDeliverQueue,
 	ScheduledNoteDeleteQueue,
 	BackfillQueue,
+	LlmQueue,
 } from './QueueModule.js';
 import type httpSignature from '@peertube/http-signature';
 import type * as Bull from 'bullmq';
@@ -58,6 +59,7 @@ export const QUEUE_TYPES = [
 	'systemWebhookDeliver',
 	'scheduledNoteDelete',
 	'backfill',
+	'llm',
 ] as const;
 
 const REPEATABLE_SYSTEM_JOB_DEF = [{
@@ -105,6 +107,9 @@ const REPEATABLE_SYSTEM_JOB_DEF = [{
 	name: 'cleanFollowHistory',
 	// 毎日午前4時30分に起動
 	pattern: '30 4 * * *',
+}, {
+	name: 'cleanLlmJobs',
+	pattern: '*/5 * * * *',
 }];
 
 function parseRedisInfo(infoText: string): Record<string, string> {
@@ -138,6 +143,7 @@ export class QueueService {
 		@Inject('queue:systemWebhookDeliver') public systemWebhookDeliverQueue: SystemWebhookDeliverQueue,
 		@Inject('queue:scheduledNoteDelete') public scheduledNoteDeleteQueue: ScheduledNoteDeleteQueue,
 		@Inject('queue:backfill') public backfillQueue: BackfillQueue,
+		@Inject('queue:llm') public llmQueue: LlmQueue,
 	) {
 		for (const def of REPEATABLE_SYSTEM_JOB_DEF) {
 			this.systemQueue.upsertJobScheduler(def.name, {
@@ -908,6 +914,7 @@ export class QueueService {
 			case 'systemWebhookDeliver': return this.systemWebhookDeliverQueue;
 			case 'scheduledNoteDelete': return this.scheduledNoteDeleteQueue;
 			case 'backfill': return this.backfillQueue;
+			case 'llm': return this.llmQueue;
 			default: throw new Error(`Unrecognized queue type: ${type}`);
 		}
 	}

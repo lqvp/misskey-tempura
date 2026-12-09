@@ -9,6 +9,8 @@ import { AbuseReportService } from '@/core/AbuseReportService.js';
 import { LlmModerationQueueService } from '@/core/LlmModerationQueueService.js';
 import { LlmUsageService } from '@/core/LlmUsageService.js';
 import { OpenAiCompatibleLlmService } from '@/core/OpenAiCompatibleLlmService.js';
+import { ServerLlmGenerationService } from '@/core/ServerLlmGenerationService.js';
+import { LlmJobCancellationService, LlmJobService } from '@/core/LlmJobService.js';
 import { SystemWebhookEntityService } from '@/core/entities/SystemWebhookEntityService.js';
 import {
 	AbuseReportNotificationRecipientEntityService,
@@ -360,6 +362,9 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		LlmModerationQueueService,
 		LlmUsageService,
 		OpenAiCompatibleLlmService,
+		ServerLlmGenerationService,
+		LlmJobService,
+		LlmJobCancellationService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,
@@ -705,6 +710,9 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		LlmModerationQueueService,
 		LlmUsageService,
 		OpenAiCompatibleLlmService,
+		ServerLlmGenerationService,
+		LlmJobService,
+		LlmJobCancellationService,
 		AbuseReportNotificationService,
 		AccountMoveService,
 		AccountUpdateService,

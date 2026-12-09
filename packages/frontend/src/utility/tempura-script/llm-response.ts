@@ -23,7 +23,13 @@ export type GeminiContent = LLMCandidateContent;
 export type GeminiCandidate = LLMCandidate;
 export type GeminiGenerateContentResponse = LLMCandidatesResponse;
 
-export type OpenAIChatChoice = { message?: { role?: string; content?: string | null } };
+export type OpenAIChatContentBlock = {
+	type?: string;
+	text?: string;
+	closed?: boolean;
+	thinking?: string | Array<{ text?: string }>;
+};
+export type OpenAIChatChoice = { message?: { role?: string; content?: string | OpenAIChatContentBlock[] | null } };
 export type OpenAIChatCompletionResponse = {
 	choices?: OpenAIChatChoice[];
 	error?: { message?: string; code?: number };
@@ -70,7 +76,13 @@ export function extractOpenAIChatText(result: OpenAIChatCompletionResponse): str
 	if (!result.choices || result.choices.length === 0 || !result.choices[0].message) {
 		throw new Error('LLM応答の形式が不正です。choices または message が存在しません。');
 	}
-	return result.choices[0].message.content ?? '';
+	const content = result.choices[0].message.content;
+	if (typeof content === 'string') return content;
+	if (!Array.isArray(content)) return '';
+	return content
+		.filter(part => part.type !== 'thinking')
+		.map(part => part.text ?? '')
+		.join('');
 }
 
 /**

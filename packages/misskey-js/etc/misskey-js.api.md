@@ -827,6 +827,12 @@ export type Channels = {
             readAntenna: (payload: Antenna) => void;
             receiveFollowRequest: (payload: User) => void;
             announcementCreated: (payload: AnnouncementCreated) => void;
+            llmJobUpdated: (payload: {
+                jobId: string;
+                purpose: string;
+                status: string;
+                cancelRequested: boolean;
+            }) => void;
         };
         receives: null;
     };
@@ -2336,6 +2342,14 @@ declare namespace entities {
         NotesHybridTimelineRequest,
         NotesHybridTimelineResponse,
         NotesLlmGenRequest,
+        NotesLlmJobsCancelRequest,
+        NotesLlmJobsCancelResponse,
+        NotesLlmJobsCreateRequest,
+        NotesLlmJobsCreateResponse,
+        NotesLlmJobsListRequest,
+        NotesLlmJobsListResponse,
+        NotesLlmJobsShowRequest,
+        NotesLlmJobsShowResponse,
         NotesLlmModelsRequest,
         NotesLlmModelsResponse,
         NotesLocalTimelineRequest,
@@ -2570,6 +2584,7 @@ declare namespace entities {
         UserWebhook,
         SystemWebhook,
         AbuseReportNotificationRecipient,
+        LlmJob,
         ChatMessage,
         ChatMessageLite,
         ChatMessageLiteFor1on1,
@@ -3188,6 +3203,9 @@ type IWebhooksTestRequest = operations['i___webhooks___test']['requestBody']['co
 type IWebhooksUpdateRequest = operations['i___webhooks___update']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type LlmJob = components['schemas']['LlmJob'];
+
+// @public (undocumented)
 type LlmModerationQueue = {
     id: ID;
     createdAt: DateString;
@@ -3387,6 +3405,30 @@ type NotesHybridTimelineResponse = operations['notes___hybrid-timeline']['respon
 type NotesLlmGenRequest = operations['notes___llm-gen']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type NotesLlmJobsCancelRequest = operations['notes___llm-jobs___cancel']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesLlmJobsCancelResponse = operations['notes___llm-jobs___cancel']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type NotesLlmJobsCreateRequest = operations['notes___llm-jobs___create']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesLlmJobsCreateResponse = operations['notes___llm-jobs___create']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type NotesLlmJobsListRequest = operations['notes___llm-jobs___list']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesLlmJobsListResponse = operations['notes___llm-jobs___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type NotesLlmJobsShowRequest = operations['notes___llm-jobs___show']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type NotesLlmJobsShowResponse = operations['notes___llm-jobs___show']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type NotesLlmModelsRequest = operations['notes___llm-models']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3534,7 +3576,7 @@ type Notification_2 = components['schemas']['Notification'];
 type NotificationsCreateRequest = operations['notifications___create']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-export const notificationTypes: readonly ["note", "follow", "unfollow", "mention", "reply", "renote", "quote", "reaction", "pollEnded", "scheduledNotePosted", "scheduledNotePostFailed", "receiveFollowRequest", "followRequestAccepted", "followRequestRejected", "blocked", "unblocked", "app", "roleAssigned", "chatRoomInvitationReceived", "achievementEarned", "exportCompleted", "test", "login", "createToken", "llmModerationQueue"];
+export const notificationTypes: readonly ["note", "follow", "unfollow", "mention", "reply", "renote", "quote", "reaction", "pollEnded", "scheduledNotePosted", "scheduledNotePostFailed", "receiveFollowRequest", "followRequestAccepted", "followRequestRejected", "blocked", "unblocked", "app", "roleAssigned", "chatRoomInvitationReceived", "achievementEarned", "exportCompleted", "test", "login", "createToken", "llmModerationQueue", "llmJobCompleted"];
 
 // @public (undocumented)
 export function nyaize(text: string): string;
@@ -3647,7 +3689,7 @@ type QueueStats = {
 type QueueStatsLog = QueueStats[];
 
 // @public (undocumented)
-export const queueTypes: readonly ["system", "endedPollNotification", "postScheduledNote", "scheduledNoteDelete", "deliver", "inbox", "db", "relationship", "objectStorage", "userWebhookDeliver", "systemWebhookDeliver", "backfill"];
+export const queueTypes: readonly ["system", "endedPollNotification", "postScheduledNote", "scheduledNoteDelete", "deliver", "inbox", "db", "relationship", "objectStorage", "userWebhookDeliver", "systemWebhookDeliver", "backfill", "llm"];
 
 // @public (undocumented)
 type QuoteMuteCreateRequest = operations['quote-mute___create']['requestBody']['content']['application/json'];
@@ -4222,8 +4264,8 @@ type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:57:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:256:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:271:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:257:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:272:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

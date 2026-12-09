@@ -64,6 +64,7 @@ export type Channels = {
 			readAntenna: (payload: Antenna) => void;
 			receiveFollowRequest: (payload: User) => void;
 			announcementCreated: (payload: AnnouncementCreated) => void;
+			llmJobUpdated: (payload: { jobId: string; purpose: string; status: string; cancelRequested: boolean }) => void;
 		};
 		receives: null;
 	};

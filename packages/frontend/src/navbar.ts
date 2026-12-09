@@ -14,6 +14,7 @@ import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { unisonReload } from '@/utility/unison-reload.js';
+import { llmActiveTasks } from '@/utility/tempura-script/llm/task-center.js';
 
 const roleManager = async () => {
 	try {
@@ -234,6 +235,14 @@ export const navbarItemDef = reactive<{
 		icon: 'ti ti-history-toggle',
 		to: '/my/follow-requests-history',
 		show: computed(() => $i != null && $i.policies.canReadFollowHistory),
+	},
+	llmTasks: {
+		title: i18n.ts._llm.taskCenter,
+		icon: 'ti ti-brain',
+		to: '/my/llm-tasks',
+		show: computed(() => $i != null),
+		indicated: computed(() => $i != null && llmActiveTasks.value.length > 0),
+		indicateValue: computed(() => llmActiveTasks.value.length > 0 ? llmActiveTasks.value.length.toString() : ''),
 	},
 	cacheClear: {
 		title: i18n.ts.clearCache,

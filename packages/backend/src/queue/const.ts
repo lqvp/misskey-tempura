@@ -20,6 +20,7 @@ export const QUEUE = {
 	SYSTEM_WEBHOOK_DELIVER: 'systemWebhookDeliver',
 	SCHEDULED_NOTE_DELETE: 'scheduledNoteDelete',
 	BACKFILL: 'backfill',
+	LLM: 'llm',
 };
 
 export function baseQueueOptions(config: Config, queueName: typeof QUEUE[keyof typeof QUEUE]): Bull.QueueOptions {

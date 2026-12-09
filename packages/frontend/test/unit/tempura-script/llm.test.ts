@@ -86,12 +86,22 @@ vi.mock('@/utility/misskey-api.js', async (importOriginal) => {
 	const original = await importOriginal() as Record<string, unknown>;
 	return {
 		...original,
-		misskeyApi: (endpoint: string, params?: Record<string, unknown>, _token?: string | null, signal?: AbortSignal) => {
+		misskeyApi: async (endpoint: string, params?: Record<string, unknown>, _token?: string | null, signal?: AbortSignal) => {
 			if (endpoint === 'notes/llm-models' && llmModelsEndpoint.respond != null) {
 				return llmModelsEndpoint.respond();
 			}
-			if (endpoint === 'notes/llm-gen' && llmGenEndpoint.respond != null) {
-				return llmGenEndpoint.respond(params ?? {}, signal);
+			if (endpoint === 'notes/llm-jobs/create' && llmGenEndpoint.respond != null) {
+				const result = await llmGenEndpoint.respond(params ?? {}, signal);
+				return {
+					job: {
+						id: 'job-test',
+						purpose: params?.purpose ?? 'other',
+						status: 'succeeded',
+						result,
+						createdAt: new Date().toISOString(),
+						updatedAt: new Date().toISOString(),
+					},
+				};
 			}
 			throw new Error(`unexpected misskeyApi call: ${endpoint}`);
 		},

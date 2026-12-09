@@ -12447,6 +12447,10 @@ export interface Locale extends ILocale {
          */
         "llmModerationQueue": string;
         /**
+         * LLMタスクが完了しました
+         */
+        "llmJobCompleted": string;
+        /**
          * LLMモデレーションキューに新しい項目があります。
          */
         "llmModerationQueueDescription": string;
@@ -12629,6 +12633,10 @@ export interface Locale extends ILocale {
              * LLMモデレーションキュー
              */
             "llmModerationQueue": string;
+            /**
+             * LLMタスクの完了
+             */
+            "llmJobCompleted": string;
             /**
              * 連携アプリからの通知
              */
@@ -16179,6 +16187,82 @@ export interface Locale extends ILocale {
          * 重要な通知は見つかりませんでした。
          */
         "notificationDigestEmpty": string;
+        /**
+         * LLMタスク
+         */
+        "taskCenter": string;
+        /**
+         * 実行中
+         */
+        "activeTasks": string;
+        /**
+         * 実行中のLLMタスクはありません。
+         */
+        "activeEmpty": string;
+        /**
+         * 履歴
+         */
+        "history": string;
+        /**
+         * LLMの実行履歴はまだありません。
+         */
+        "historyEmpty": string;
+        /**
+         * 履歴をすべて削除
+         */
+        "clearHistory": string;
+        /**
+         * LLMタスクの履歴をすべて削除しますか？この操作は元に戻せません。
+         */
+        "clearHistoryConfirm": string;
+        /**
+         * 結果を表示
+         */
+        "showResult": string;
+        /**
+         * 結果
+         */
+        "result": string;
+        /**
+         * モデル
+         */
+        "model": string;
+        /**
+         * サーバー
+         */
+        "modeServer": string;
+        /**
+         * ブラウザ直接
+         */
+        "modeDirect": string;
+        /**
+         * 待機中
+         */
+        "statusQueued": string;
+        /**
+         * 実行中
+         */
+        "statusRunning": string;
+        /**
+         * 完了
+         */
+        "statusSucceeded": string;
+        /**
+         * 失敗
+         */
+        "statusFailed": string;
+        /**
+         * キャンセル
+         */
+        "statusCanceled": string;
+        /**
+         * 期限切れ
+         */
+        "statusExpired": string;
+        /**
+         * 中断
+         */
+        "statusInterrupted": string;
     };
     "_noteSearch": {
         /**
