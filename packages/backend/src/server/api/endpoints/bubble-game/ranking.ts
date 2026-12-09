@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { MoreThan } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { BubbleGameRecordsRepository } from '@/models/_.js';
+import type { MiMeta, BubbleGameRecordsRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
@@ -56,9 +56,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.bubbleGameRecordsRepository)
 		private bubbleGameRecordsRepository: BubbleGameRecordsRepository,
 
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		private userEntityService: UserEntityService,
 	) {
-		super(meta, paramDef, async (ps) => {
+		super(meta, paramDef, async (ps, me) => {
+			// 訪問者への公開範囲が 'none' の間は匿名に返さない(users/search と同じ訪問者ポリシーの扱い)
+			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
+				return [];
+			}
+
 			const records = await this.bubbleGameRecordsRepository.find({
 				where: {
 					gameMode: ps.gameMode,
@@ -71,9 +79,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				relations: { user: true },
 			});
 
-			const users = await this.userEntityService.packMany(records.map(r => r.user!), null);
+			// 'local' の間は匿名の結果からリモートユーザーを除く(users/search と同じ扱い)
+			const visibleRecords = me == null && this.serverSettings.ugcVisibilityForVisitor === 'local'
+				? records.filter(r => r.user != null && r.user.host == null)
+				: records;
 
-			return records.map(r => ({
+			const users = await this.userEntityService.packMany(visibleRecords.map(r => r.user!), null);
+
+			return visibleRecords.map(r => ({
 				id: r.id,
 				score: r.score,
 				user: users.find(u => u.id === r.user!.id),
