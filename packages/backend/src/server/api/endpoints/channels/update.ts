@@ -43,6 +43,12 @@ export const meta = {
 			code: 'NO_SUCH_FILE',
 			id: 'e86c14a4-0da2-4032-8df3-e737a04c7f3b',
 		},
+
+		tooManyPinnedNotes: {
+			message: 'Too many pinned notes.',
+			code: 'TOO_MANY_PINNED_NOTES',
+			id: 'c3f92742-4b0a-4c8a-9b1f-8d7e6f5a4b3c',
+		},
 	},
 } as const;
 
@@ -56,7 +62,10 @@ export const paramDef = {
 		isArchived: { type: 'boolean', nullable: true },
 		pinnedNoteIds: {
 			type: 'array',
-			maxItems: MAX_CHANNEL_PINNED_NOTES,
+			// 通常の上限 (MAX_CHANNEL_PINNED_NOTES) はハンドラ側で検証する。
+			// 上限導入前に超過した既存チャンネルが一切編集できなくなるのを防ぐため、
+			// ここでは DoS 防止のサニティ上限だけを掛ける。
+			maxItems: 2048,
 			items: {
 				type: 'string', format: 'misskey:id',
 			},
@@ -93,6 +102,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const iAmModerator = await this.roleService.isModerator(me);
 			if (channel.userId !== me.id && !iAmModerator) {
 				throw new ApiError(meta.errors.accessDenied);
+			}
+
+			if (ps.pinnedNoteIds !== undefined && ps.pinnedNoteIds.length > MAX_CHANNEL_PINNED_NOTES) {
+				// 上限導入前に上限を超えてピン留めされた既存チャンネルでも、
+				// ピン留めを減らす方向の編集 (既存の部分集合への変更) は許可する。
+				const existingCounts = new Map<string, number>();
+				for (const id of channel.pinnedNoteIds) {
+					existingCounts.set(id, (existingCounts.get(id) ?? 0) + 1);
+				}
+				const submittedCounts = new Map<string, number>();
+				for (const id of ps.pinnedNoteIds) {
+					submittedCounts.set(id, (submittedCounts.get(id) ?? 0) + 1);
+				}
+				const isPureRemoval = [...submittedCounts.entries()]
+					.every(([id, count]) => (existingCounts.get(id) ?? 0) >= count);
+				if (!isPureRemoval) {
+					throw new ApiError(meta.errors.tooManyPinnedNotes);
+				}
 			}
 
 			// eslint:disable-next-line:no-unnecessary-initializer
