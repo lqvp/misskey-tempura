@@ -842,6 +842,17 @@ export class UserFollowingService implements OnModuleInit {
 	 */
 	@bindThis
 	public async rejectFollowRequest(user: Local, follower: Both, noSendActivity?: boolean): Promise<void> {
+		// 実際に存在するフォローリクエストへの拒否だけを許可する。
+		// 存在しないリクエストへの拒否でも履歴や unfollow イベントが発生し、
+		// 他人の履歴に偽の記録を無制限に書き込めてしまう
+		const request = await this.followRequestsRepository.findOneBy({
+			followeeId: user.id,
+			followerId: follower.id,
+		});
+		if (request == null) {
+			throw new IdentifiableError('f4f6f46a-4e2c-4b7f-9c8e-2d1a3b5c7d9e', 'No follow request from that user.');
+		}
+
 		if (this.userEntityService.isRemoteUser(follower) && !noSendActivity) {
 			this.deliverReject(user, follower);
 		}
