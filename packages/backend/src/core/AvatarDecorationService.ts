@@ -14,18 +14,29 @@ import { MemorySingleCache } from '@/misc/cache.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { fetchRemoteMisskeyAvatarDecorations } from '@/core/activitypub/remote-misskey-user.js';
+import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
+import { MAX_REMOTE_AVATAR_DECORATIONS, sanitizeRemoteAvatarDecoration, sanitizeRemoteAvatarDecorationCatalogEntry, type SanitizedRemoteAvatarDecoration, type SanitizedRemoteAvatarDecorationCatalogEntry } from '@/misc/sanitize-remote-avatar-decoration.js';
+
+const REMOTE_CATALOG_CACHE_TTL_MS = 1000 * 60 * 5;
 
 /**
  * リモートユーザーから取り込んだデコレーションかどうか。
- * 取り込み時に ApPersonService が `import_{host}_{id}` という名前で登録する。
  */
-export function isImportedAvatarDecoration(decoration: Pick<MiAvatarDecoration, 'name'>): boolean {
-	return decoration.name.startsWith('import_');
+export function isImportedAvatarDecoration(decoration: Pick<MiAvatarDecoration, 'host'>): boolean {
+	return decoration.host != null;
+}
+
+function fallbackRemoteAvatarDecorationName(host: string, id: string): string {
+	return `import_${host}_${id}`.slice(0, 256);
 }
 
 @Injectable()
 export class AvatarDecorationService implements OnApplicationShutdown {
 	public cache: MemorySingleCache<MiAvatarDecoration[]>;
+	private remoteCatalogCache = new Map<string, { expiresAt: number; entries: SanitizedRemoteAvatarDecorationCatalogEntry[] | null }>();
+	private remoteCatalogFetches = new Map<string, Promise<SanitizedRemoteAvatarDecorationCatalogEntry[] | null>>();
 
 	constructor(
 		@Inject(DI.redisForSub)
@@ -38,6 +49,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		private moderationLogService: ModerationLogService,
 		private globalEventService: GlobalEventService,
 		private systemDriveFileService: SystemDriveFileService,
+		private httpRequestService: HttpRequestService,
 	) {
 		this.cache = new MemorySingleCache<MiAvatarDecoration[]>(1000 * 60 * 30); // 30m
 
@@ -87,8 +99,10 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		const avatarDecoration = await this.avatarDecorationsRepository.findOneByOrFail({ id });
 
 		const date = new Date();
+		const editsRemoteMetadata = params.name !== undefined || params.description !== undefined || params.category !== undefined;
 		await this.avatarDecorationsRepository.update(avatarDecoration.id, {
 			updatedAt: date,
+			...(moderator != null && avatarDecoration.host != null && editsRemoteMetadata ? { isRemoteMetadataPending: false } : {}),
 			...params,
 		});
 
@@ -102,6 +116,179 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 				after: updated,
 			});
 		}
+	}
+
+	private isRemoteDecorationUrlAllowed(url: string, host: string): boolean {
+		let decoHost: string | undefined;
+		try {
+			decoHost = new URL(url).host;
+		} catch {
+			return false;
+		}
+		return decoHost === host || decoHost.endsWith(`.${host}`);
+	}
+
+	private async fetchRemoteCatalogEntries(host: string): Promise<SanitizedRemoteAvatarDecorationCatalogEntry[] | null> {
+		const cached = this.remoteCatalogCache.get(host);
+		if (cached != null && cached.expiresAt > Date.now()) return cached.entries;
+
+		const inFlight = this.remoteCatalogFetches.get(host);
+		if (inFlight != null) return inFlight;
+
+		const promise = (async () => {
+			const rawEntries = await fetchRemoteMisskeyAvatarDecorations(this.httpRequestService, host).catch(() => null);
+			const entries = rawEntries == null
+				? null
+				: rawEntries
+					.map(entry => sanitizeRemoteAvatarDecorationCatalogEntry(entry))
+					.filter((entry): entry is SanitizedRemoteAvatarDecorationCatalogEntry => entry != null);
+			const expiresAt = Date.now() + REMOTE_CATALOG_CACHE_TTL_MS;
+			this.remoteCatalogCache.set(host, { expiresAt, entries });
+			setTimeout(() => {
+				if (this.remoteCatalogCache.get(host)?.expiresAt === expiresAt) {
+					this.remoteCatalogCache.delete(host);
+				}
+			}, REMOTE_CATALOG_CACHE_TTL_MS).unref();
+			return entries;
+		})();
+
+		this.remoteCatalogFetches.set(host, promise);
+		try {
+			return await promise;
+		} finally {
+			if (this.remoteCatalogFetches.get(host) === promise) {
+				this.remoteCatalogFetches.delete(host);
+			}
+		}
+	}
+
+	private async fetchRemoteCatalogMap(host: string): Promise<Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>> {
+		const entries = await this.fetchRemoteCatalogEntries(host);
+		const catalog = new Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>();
+		for (const entry of entries ?? []) {
+			if (!catalog.has(entry.id)) catalog.set(entry.id, entry);
+		}
+		return catalog;
+	}
+
+	private remoteMetadataUpdates(metadata: SanitizedRemoteAvatarDecorationCatalogEntry, fallbackHost: string): Partial<MiAvatarDecoration> {
+		return {
+			name: metadata.name,
+			description: metadata.description,
+			category: metadata.category,
+			host: metadata.host ?? fallbackHost,
+			isRemoteMetadataPending: false,
+		};
+	}
+
+	private async updateRemoteMetadataIfPending(id: MiAvatarDecoration['id'], host: string, metadata: SanitizedRemoteAvatarDecorationCatalogEntry): Promise<MiAvatarDecoration | null> {
+		const result = await this.avatarDecorationsRepository.update({
+			id,
+			host,
+			isRemoteMetadataPending: true,
+		}, {
+			updatedAt: new Date(),
+			...this.remoteMetadataUpdates(metadata, host),
+		});
+		if ((result.affected ?? 0) === 0) return null;
+
+		const updated = await this.avatarDecorationsRepository.findOneBy({ id });
+		if (updated != null) {
+			this.globalEventService.publishInternalEvent('avatarDecorationUpdated', updated);
+		}
+		return updated;
+	}
+
+	@bindThis
+	public async resolveRemoteAvatarDecorations(host: string, avatarDecorations: unknown): Promise<MiUser['avatarDecorations'] | null> {
+		if (!Array.isArray(avatarDecorations)) return null;
+
+		const sanitizedDecorations: SanitizedRemoteAvatarDecoration[] = [];
+		for (const raw of avatarDecorations.slice(0, MAX_REMOTE_AVATAR_DECORATIONS)) {
+			const sanitized = sanitizeRemoteAvatarDecoration(raw);
+			if (sanitized != null) sanitizedDecorations.push(sanitized);
+		}
+
+		const localById = new Map((await this.getAll()).map(decoration => [decoration.id, decoration]));
+		const needsCatalog = sanitizedDecorations.some(({ url, decoration }) => {
+			const existing = localById.get(decoration.id);
+			if (existing == null) return this.isRemoteDecorationUrlAllowed(url, host);
+			return existing.host === host && existing.isRemoteMetadataPending && existing.url === url;
+		});
+		const catalog = needsCatalog ? await this.fetchRemoteCatalogMap(host) : new Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>();
+
+		const collected: MiUser['avatarDecorations'] = [];
+		for (const { url, decoration } of sanitizedDecorations) {
+			const existing = localById.get(decoration.id);
+			if (existing != null) {
+				if (existing.url !== url) continue;
+
+				if (existing.host === host && existing.isRemoteMetadataPending) {
+					const metadata = catalog.get(decoration.id);
+					if (metadata != null) {
+						const updated = await this.updateRemoteMetadataIfPending(decoration.id, existing.host, metadata);
+						if (updated != null) {
+							localById.set(decoration.id, updated);
+						}
+					}
+				}
+
+				collected.push(decoration);
+				continue;
+			}
+
+			if (!this.isRemoteDecorationUrlAllowed(url, host)) continue;
+
+			const metadata = catalog.get(decoration.id);
+			try {
+				const created = await this.create({
+					id: decoration.id,
+					updatedAt: null,
+					url,
+					name: metadata?.name ?? fallbackRemoteAvatarDecorationName(host, decoration.id),
+					description: metadata?.description ?? `Imported from ${host}`,
+					category: metadata?.category ?? null,
+					host: metadata?.host ?? host,
+					isRemoteMetadataPending: metadata == null,
+				});
+				localById.set(decoration.id, created);
+				collected.push(decoration);
+			} catch (err) {
+				if (!isDuplicateKeyValueError(err)) throw err;
+
+				const concurrentlyCreated = await this.avatarDecorationsRepository.findOneBy({ id: decoration.id });
+				if (concurrentlyCreated != null && concurrentlyCreated.url === url) {
+					localById.set(decoration.id, concurrentlyCreated);
+					collected.push(decoration);
+				}
+			}
+		}
+
+		return collected;
+	}
+
+	@bindThis
+	public async listPendingRemoteAvatarDecorations(): Promise<MiAvatarDecoration[]> {
+		const decorations = await this.avatarDecorationsRepository.findBy({ isRemoteMetadataPending: true });
+		return decorations.filter(decoration => decoration.host != null);
+	}
+
+	@bindThis
+	public async syncRemoteAvatarDecorationMetadata(host: string, decorations: MiAvatarDecoration[]): Promise<number> {
+		const catalog = await this.fetchRemoteCatalogMap(host);
+		let updated = 0;
+
+		for (const decoration of decorations) {
+			if (decoration.host == null || decoration.host !== host || !decoration.isRemoteMetadataPending) continue;
+			const metadata = catalog.get(decoration.id);
+			if (metadata == null) continue;
+
+			if (await this.updateRemoteMetadataIfPending(decoration.id, decoration.host, metadata) != null) {
+				updated++;
+			}
+		}
+
+		return updated;
 	}
 
 	@bindThis

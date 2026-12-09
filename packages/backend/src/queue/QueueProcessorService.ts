@@ -60,6 +60,7 @@ import { CleanFollowHistoryProcessorService } from './processors/CleanFollowHist
 import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntelligenceProcessorService.js';
 import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
 import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
+import { BackfillRemoteAvatarDecorationMetadataProcessorService } from './processors/BackfillRemoteAvatarDecorationMetadataProcessorService.js';
 
 // ref. https://github.com/misskey-dev/misskey/pull/7635#issue-971097019
 function httpRelatedBackoff(attemptsMade: number) {
@@ -156,6 +157,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private cleanFollowHistoryProcessorService: CleanFollowHistoryProcessorService,
 		private backfillRemoteRegisteredAtProcessorService: BackfillRemoteRegisteredAtProcessorService,
 		private llmJobProcessorService: LlmJobProcessorService,
+		private backfillRemoteAvatarDecorationMetadataProcessorService: BackfillRemoteAvatarDecorationMetadataProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
 
@@ -592,9 +594,13 @@ export class QueueProcessorService implements OnApplicationShutdown {
 				return runQueueJob(
 					this.telemetryService,
 					'Queue: Backfill: ' + job.name,
-					() => job.name === 'backfillRemoteRegisteredAt'
-						? this.backfillRemoteRegisteredAtProcessorService.process()
-						: Promise.reject(new Error(`unrecognized job type ${job.name} for backfill`)),
+					() => {
+						switch (job.name) {
+							case 'backfillRemoteRegisteredAt': return this.backfillRemoteRegisteredAtProcessorService.process();
+							case 'backfillRemoteAvatarDecorationMetadata': return this.backfillRemoteAvatarDecorationMetadataProcessorService.process();
+							default: return Promise.reject(new Error(`unrecognized job type ${job.name} for backfill`));
+						}
+					},
 					err => {
 						logger.error(`failed(${err.name}: ${err.message}) id=${job.id}`, { job: renderJob(job), e: renderError(err) });
 						this.telemetryService.captureMessage(`Queue: Backfill: ${job.name}: ${err.name}: ${err.message}`, {

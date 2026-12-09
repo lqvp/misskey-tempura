@@ -54,6 +54,7 @@ import { CleanFollowHistoryProcessorService } from './processors/CleanFollowHist
 import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntelligenceProcessorService.js';
 import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
 import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
+import { BackfillRemoteAvatarDecorationMetadataProcessorService } from './processors/BackfillRemoteAvatarDecorationMetadataProcessorService.js';
 
 @Module({
 	imports: [
@@ -110,6 +111,7 @@ import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
 		CleanFollowHistoryProcessorService,
 		BackfillRemoteRegisteredAtProcessorService,
 		LlmJobProcessorService,
+		BackfillRemoteAvatarDecorationMetadataProcessorService,
 	],
 	exports: [
 		QueueProcessorService,

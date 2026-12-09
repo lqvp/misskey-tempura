@@ -11,7 +11,7 @@ export type RemoteMisskeyUserProfile = {
 	avatarDecorations: unknown;
 };
 
-type UsersShowResult = {
+type MisskeyApiResult = {
 	reachable: boolean;
 	responseOk: boolean;
 	json: unknown;
@@ -49,9 +49,9 @@ function isMaxSizeError(err: unknown): boolean {
 	return typeof err === 'object' && err !== null && 'type' in err && err.type === 'max-size';
 }
 
-async function postUsersShow(httpRequestService: HttpRequestService, host: string, body: Record<string, unknown>, timeout: number, size: number): Promise<UsersShowResult> {
+async function postMisskeyApi(httpRequestService: HttpRequestService, host: string, endpoint: string, body: Record<string, unknown>, timeout: number, size: number): Promise<MisskeyApiResult> {
 	try {
-		const res = await httpRequestService.send(`https://${host}/api/users/show`, {
+		const res = await httpRequestService.send(`https://${host}/api/${endpoint}`, {
 			method: 'POST',
 			headers: {
 				Accept: 'application/json',
@@ -79,6 +79,10 @@ async function postUsersShow(httpRequestService: HttpRequestService, host: strin
 	}
 }
 
+function postUsersShow(httpRequestService: HttpRequestService, host: string, body: Record<string, unknown>, timeout: number, size: number): Promise<MisskeyApiResult> {
+	return postMisskeyApi(httpRequestService, host, 'users/show', body, timeout, size);
+}
+
 export async function fetchRemoteMisskeyUserProfile(httpRequestService: HttpRequestService, host: string, person: IActor): Promise<RemoteMisskeyUserProfile | null> {
 	if (!hasMisskeyApiHints(person) || person.id == null) return null;
 
@@ -104,4 +108,9 @@ export async function fetchRemoteMisskeyUsers(httpRequestService: HttpRequestSer
 		users: result.responseOk ? result.json : null,
 		sizeExceeded: result.sizeExceeded,
 	};
+}
+
+export async function fetchRemoteMisskeyAvatarDecorations(httpRequestService: HttpRequestService, host: string): Promise<unknown[] | null> {
+	const result = await postMisskeyApi(httpRequestService, host, 'get-avatar-decorations', {}, 5000, 1024 * 256);
+	return result.responseOk && Array.isArray(result.json) ? result.json : null;
 }
