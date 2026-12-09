@@ -70,7 +70,7 @@ const locked = computed(() => props.decoration.roleIdsThatCanBeUsedThisDecoratio
 
 .remoteLabel {
 	position: absolute;
-	z-index: 4;
+	z-index: 11;
 	top: 12px;
 	left: -34px;
 	width: 120px;
