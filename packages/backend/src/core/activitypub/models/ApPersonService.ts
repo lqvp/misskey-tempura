@@ -650,7 +650,7 @@ export class ApPersonService implements OnModuleInit {
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
 		const misskeyUserProfile = await fetchRemoteMisskeyUserProfile(this.httpRequestService, host, person);
-		const registeredAt = parseActorPublishedAt(person.published, misskeyUserProfile?.createdAt);
+		const registeredAt = parseActorPublishedAt(person.published, exist.registeredAt == null ? misskeyUserProfile?.createdAt : null);
 
 		const updates = {
 			lastFetchedAt: new Date(),

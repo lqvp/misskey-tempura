@@ -405,6 +405,28 @@ describe('ActivityPub', () => {
 			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), createdAt);
 		});
 
+		test('updatePerson は取得済みの登録日を Misskey API の createdAt で上書きしない', async () => {
+			const actor = {
+				...createRandomActor(),
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			assert.strictEqual(user.registeredAt?.toISOString(), actor.published);
+
+			const updatedActor = {
+				...actor,
+				_misskey_requireSigninToViewContents: false,
+			};
+			delete (updatedActor as { published?: unknown }).published;
+			mockMisskeyApiUser(updatedActor, '2023-01-02T03:04:05.000Z');
+
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), actor.published);
+		});
+
 		test('createPerson は actor.published を Misskey API の createdAt より優先する', async () => {
 			const actor = {
 				...createRandomActor(),
