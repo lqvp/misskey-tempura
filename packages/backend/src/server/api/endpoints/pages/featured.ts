@@ -53,6 +53,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.andWhere('page.likedCount > 0')
 				.orderBy('page.likedCount', 'DESC');
 
+			// 匿名にはログイン必須の作者のページを載せない(pages/show と同じ作者ポリシーの扱い)
+			if (me == null) {
+				query.innerJoin('page.user', 'pageAuthor')
+					.andWhere('pageAuthor.requireSigninToViewContents = FALSE');
+			}
+
 			const pages = await query.limit(10).getMany();
 
 			return await this.pageEntityService.packMany(pages, me);
