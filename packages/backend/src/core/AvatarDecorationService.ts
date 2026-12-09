@@ -99,9 +99,10 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		const avatarDecoration = await this.avatarDecorationsRepository.findOneByOrFail({ id });
 
 		const date = new Date();
+		const editsRemoteMetadata = params.name !== undefined || params.description !== undefined || params.category !== undefined;
 		await this.avatarDecorationsRepository.update(avatarDecoration.id, {
 			updatedAt: date,
-			...(moderator != null && avatarDecoration.host != null ? { isRemoteMetadataPending: false } : {}),
+			...(moderator != null && avatarDecoration.host != null && editsRemoteMetadata ? { isRemoteMetadataPending: false } : {}),
 			...params,
 		});
 

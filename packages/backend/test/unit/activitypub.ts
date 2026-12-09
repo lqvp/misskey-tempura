@@ -561,6 +561,42 @@ describe('ActivityPub', () => {
 			assert.strictEqual(stored?.isRemoteMetadataPending, false);
 		});
 
+		test('利用ロールだけの管理者更新ではpendingを解除しない', async () => {
+			await avatarDecorationService.create({
+				id: 'deco6',
+				updatedAt: null,
+				url: 'https://deco-origin.test/files/deco6.png',
+				name: 'import_deco-origin.test_deco6',
+				description: 'pending metadata',
+				category: null,
+				host: 'deco-origin.test',
+				isRemoteMetadataPending: true,
+			});
+			const moderator = await createRandomRemoteUser(resolver, personService);
+
+			await avatarDecorationService.update('deco6', {
+				name: undefined,
+				description: undefined,
+				url: undefined,
+				roleIdsThatCanBeUsedThisDecoration: ['role1'],
+				category: undefined,
+			}, moderator);
+
+			let stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco6');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+
+			await avatarDecorationService.update('deco6', {
+				name: 'manual name',
+				description: undefined,
+				url: undefined,
+				roleIdsThatCanBeUsedThisDecoration: undefined,
+				category: undefined,
+			}, moderator);
+
+			stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco6');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
 		test('local decoration と id が衝突しても上書きしない', async () => {
 			const actorHost = 'https://deco-collision.test';
 			const actor = {
