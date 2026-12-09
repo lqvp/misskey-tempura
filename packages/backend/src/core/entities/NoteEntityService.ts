@@ -769,7 +769,7 @@ export class NoteEntityService implements OnModuleInit {
 			// 時限でフォロワー限定になるノートの公開範囲ダウングレードは
 			// pack() の treatVisibility と同じく適用する(作者と管理者は shouldHideNote 準拠で免除)
 			if (!isAdmin && !(meId != null && meId === rawNote.userId) &&
-				(rawNote.visibility === 'public' || rawNote.visibility === 'home') &&
+				(rawNote.visibility === 'public' || rawNote.visibility === 'public_non_ltl' || rawNote.visibility === 'home') &&
 				shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt)) {
 				note = { ...rawNote, visibility: 'followers' as const };
 			}
