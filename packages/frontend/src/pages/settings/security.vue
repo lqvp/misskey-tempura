@@ -162,10 +162,14 @@ async function change() {
 
 async function backupBeforeCredentialLoss() {
 	if (store.s.enablePreferencesAutoCloudBackup) {
+		const abortController = new AbortController();
+		const timeoutId = window.setTimeout(() => abortController.abort(), 5000);
 		try {
-			await cloudBackup();
+			await cloudBackup(abortController.signal);
 		} catch {
 			// nop
+		} finally {
+			window.clearTimeout(timeoutId);
 		}
 	}
 }

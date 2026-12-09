@@ -150,6 +150,7 @@ describe('Streaming', () => {
 					}, user);
 
 					assert.strictEqual(await closed, true);
+					await assert.rejects(connectStream(streamUser, 'main', () => {}));
 				} finally {
 					ws.close();
 				}
