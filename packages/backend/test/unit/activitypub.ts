@@ -503,6 +503,7 @@ describe('ActivityPub', () => {
 				name: '原本のデコレーション',
 				description: 'remote catalog description',
 				category: 'remote category',
+				url: decoration.url,
 			}]);
 			resolver.register(actor.id, actor);
 
@@ -543,6 +544,314 @@ describe('ActivityPub', () => {
 			assert.strictEqual(stored?.name, 'CDN decoration');
 			assert.strictEqual(stored?.url, decoration.url);
 			assert.strictEqual(stored?.host, 'deco-cdn.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('中継サーバーのfallback名は由来hostのcatalogまで辿って解決する', async () => {
+			const actorHost = 'https://deco-relay.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-transitive',
+				url: 'https://storage.example.net/files/deco-transitive.png',
+			};
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-relay.test/api/users/show') {
+					return {
+						ok: true,
+						json: async () => ({
+							id: actor.id.split('/users/')[1],
+							username: actor.preferredUsername,
+							host: null,
+							createdAt: null,
+							avatarDecorations: [decoration],
+						}),
+					} as any;
+				}
+				if (url === 'https://deco-relay.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'import_deco-origin.test_deco-transitive',
+							description: 'Imported from deco-origin.test',
+							category: null,
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				if (url === 'https://deco-origin.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'かがみひらかない',
+							description: 'origin metadata',
+							category: '年末年始',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations[0]?.id, decoration.id);
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, 'かがみひらかない');
+			assert.strictEqual(stored?.description, 'origin metadata');
+			assert.strictEqual(stored?.category, '年末年始');
+			assert.strictEqual(stored?.host, 'deco-origin.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('取り込み済みのfallback名も由来hostのcatalogで更新する', async () => {
+			const actorHost = 'https://deco-relay-existing.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-transitive-existing',
+				url: 'https://storage.example.net/files/deco-transitive-existing.png',
+			};
+			await avatarDecorationService.create({
+				id: decoration.id,
+				updatedAt: null,
+				url: decoration.url,
+				name: 'import_deco-origin-existing.test_deco-transitive-existing',
+				description: 'Imported from deco-origin-existing.test',
+				category: null,
+				host: 'deco-relay-existing.test',
+				isRemote: true,
+				isRemoteMetadataPending: false,
+			});
+			avatarDecorationService.cache.delete();
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-relay-existing.test/api/users/show') {
+					return {
+						ok: true,
+						json: async () => ({
+							id: actor.id.split('/users/')[1],
+							username: actor.preferredUsername,
+							host: null,
+							createdAt: null,
+							avatarDecorations: [decoration],
+						}),
+					} as any;
+				}
+				if (url === 'https://deco-relay-existing.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'import_deco-origin-existing.test_deco-transitive-existing',
+							description: 'Imported from deco-origin-existing.test',
+							category: null,
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				if (url === 'https://deco-origin-existing.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: '原本の装飾名',
+							description: 'resolved through relay',
+							category: 'origin category',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+			resolver.register(actor.id, actor);
+
+			await personService.createPerson(actor.id, resolver);
+
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, '原本の装飾名');
+			assert.strictEqual(stored?.description, 'resolved through relay');
+			assert.strictEqual(stored?.category, 'origin category');
+			assert.strictEqual(stored?.host, 'deco-origin-existing.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('catalogから消えた既存fallbackでも由来hostを照会する', async () => {
+			const decoration = {
+				id: 'deco-relay-missing',
+				url: 'https://storage.example.net/files/deco-relay-missing.png',
+			};
+			await avatarDecorationService.create({
+				id: decoration.id,
+				updatedAt: null,
+				url: decoration.url,
+				name: 'import_deco-missing-origin.test_deco-relay-missing',
+				description: 'Imported from deco-missing-origin.test',
+				category: null,
+				host: 'deco-missing-relay.test',
+				isRemote: true,
+				isRemoteMetadataPending: false,
+			});
+			avatarDecorationService.cache.delete();
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-missing-relay.test/api/get-avatar-decorations') {
+					return { ok: true, json: async () => [] } as any;
+				}
+				if (url === 'https://deco-missing-origin.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'catalogから消えても解決した名前',
+							description: 'resolved from origin',
+							category: 'origin category',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+
+			const storedBefore = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			const updated = await avatarDecorationService.syncRemoteAvatarDecorationMetadata('deco-missing-relay.test', [storedBefore!]);
+
+			assert.strictEqual(updated, 1);
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, 'catalogから消えても解決した名前');
+			assert.strictEqual(stored?.host, 'deco-missing-origin.test');
+		});
+
+		test('catalogで画像が差し替えられた既存fallbackはmetadataで更新しない', async () => {
+			const decoration = {
+				id: 'deco-image-replaced',
+				url: 'https://deco-image-replaced.test/files/old.png',
+			};
+			await avatarDecorationService.create({
+				id: decoration.id,
+				updatedAt: null,
+				url: decoration.url,
+				name: 'import_deco-image-replaced.test_deco-image-replaced',
+				description: 'Imported from deco-image-replaced.test',
+				category: null,
+				host: 'deco-image-replaced.test',
+				isRemote: true,
+				isRemoteMetadataPending: true,
+			});
+			avatarDecorationService.cache.delete();
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-image-replaced.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: '差し替え後の名前',
+							description: 'must not be applied to the old image',
+							url: 'https://deco-image-replaced.test/files/new.png',
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+
+			const storedBefore = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			const updated = await avatarDecorationService.syncRemoteAvatarDecorationMetadata('deco-image-replaced.test', [storedBefore!]);
+
+			assert.strictEqual(updated, 0);
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, 'import_deco-image-replaced.test_deco-image-replaced');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+		});
+
+		test('連合を拒否した由来hostにはfallback解決のrequestを送らない', async () => {
+			updateMeta({ ...metaInitial, blockedHosts: ['deco-blocked-origin.test'] });
+			try {
+				const actorHost = 'https://deco-blocked-relay.test';
+				const actor = {
+					...createRandomActor({ actorHost }),
+					_misskey_requireSigninToViewContents: false,
+				};
+				const decoration = {
+					id: 'deco-blocked-origin-target',
+					url: 'https://storage.example.net/files/deco-blocked-origin-target.png',
+				};
+				const requestedUrls: string[] = [];
+				vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+					requestedUrls.push(String(url));
+					if (url === 'https://deco-blocked-relay.test/api/users/show') {
+						return {
+							ok: true,
+							json: async () => ({
+								id: actor.id.split('/users/')[1],
+								username: actor.preferredUsername,
+								host: null,
+								createdAt: null,
+								avatarDecorations: [decoration],
+							}),
+						} as any;
+					}
+					if (url === 'https://deco-blocked-relay.test/api/get-avatar-decorations') {
+						return {
+							ok: true,
+							json: async () => [{
+								id: decoration.id,
+								name: 'import_deco-blocked-origin.test:443_deco-blocked-origin-target',
+								description: 'Imported from deco-blocked-origin.test:443',
+								category: null,
+								url: decoration.url,
+							}],
+						} as any;
+					}
+					throw new Error(`unexpected request: ${url}`);
+				});
+				resolver.register(actor.id, actor);
+
+				await personService.createPerson(actor.id, resolver);
+
+				assert.strictEqual(requestedUrls.some(url => new URL(url).hostname === 'deco-blocked-origin.test'), false);
+				const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+				assert.strictEqual(stored?.isRemoteMetadataPending, true);
+			} finally {
+				updateMeta(metaInitial);
+			}
+		});
+
+		test('末尾ドット付きhostでも正規化後のhostで後続補完できる', async () => {
+			const decoration = {
+				id: 'deco-trailing-dot',
+				url: 'https://deco-trailing-dot.test./files/deco-trailing-dot.png',
+			};
+			let catalog: unknown[] = [];
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-trailing-dot.test/api/get-avatar-decorations') {
+					return { ok: true, json: async () => catalog } as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+
+			const first = await avatarDecorationService.resolveRemoteAvatarDecorations('deco-trailing-dot.test.', [decoration]);
+			assert.strictEqual(first?.[0]?.id, decoration.id);
+			let stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.host, 'deco-trailing-dot.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+
+			catalog = [{
+				id: decoration.id,
+				name: '末尾ドット後に解決した名前',
+				description: 'resolved after normalization',
+				url: decoration.url,
+			}];
+			(avatarDecorationService as any).remoteCatalogCache.clear();
+			const second = await avatarDecorationService.resolveRemoteAvatarDecorations('deco-trailing-dot.test.', [decoration]);
+
+			assert.strictEqual(second?.[0]?.id, decoration.id);
+			stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, '末尾ドット後に解決した名前');
 			assert.strictEqual(stored?.isRemoteMetadataPending, false);
 		});
 
@@ -635,6 +944,7 @@ describe('ActivityPub', () => {
 				name: '後から解決した名前',
 				description: 'resolved later',
 				category: null,
+				url: 'https://deco-retry.test/files/deco3.png',
 			}];
 			(avatarDecorationService as any).remoteCatalogCache.clear();
 			await personService.updatePerson(actor.id, resolver, actor);

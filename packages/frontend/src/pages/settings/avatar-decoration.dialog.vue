@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
 			<div style="text-align: center;">
 				<div :class="$style.name">{{ decoration.name }}</div>
+				<div v-if="decoration.isRemote" :class="$style.host">{{ i18n.ts.remote }}<template v-if="decoration.host">: {{ decoration.host }}</template></div>
 				<MkAvatar style="width: 64px; height: 64px; margin-bottom: 20px;" :user="$i" :decorations="decorationsForPreview" forceShowDecoration/>
 			</div>
 			<div class="_gaps_s">
@@ -65,6 +66,8 @@ const props = defineProps<{
 		url: string;
 		name: string;
 		roleIdsThatCanBeUsedThisDecoration: string[];
+		host?: string | null;
+		isRemote?: boolean;
 	};
 }>();
 
@@ -153,7 +156,15 @@ async function detach() {
 	position: relative;
 	z-index: 10;
 	font-weight: bold;
-	margin-bottom: 28px;
+	margin-bottom: 8px;
+}
+
+.host {
+	position: relative;
+	z-index: 10;
+	margin-bottom: 20px;
+	font-size: 85%;
+	opacity: 0.7;
 }
 
 .footer {
