@@ -93,6 +93,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchPage);
 			}
 
+			// 作者がコンテンツの表示にログインを必須にしている間は匿名に返さない
+			// (isNoteVisibleToAnonymousVisitor と同じ作者ポリシーの扱い)
+			if (me == null) {
+				const author = await this.usersRepository.findOneBy({ id: page.userId });
+				if (author == null || author.requireSigninToViewContents) {
+					throw new ApiError(meta.errors.noSuchPage);
+				}
+			}
+
 			return await this.pageEntityService.pack(page, me);
 		});
 	}
