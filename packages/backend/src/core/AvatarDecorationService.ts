@@ -141,10 +141,13 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 				: rawEntries
 					.map(entry => sanitizeRemoteAvatarDecorationCatalogEntry(entry))
 					.filter((entry): entry is SanitizedRemoteAvatarDecorationCatalogEntry => entry != null);
-			this.remoteCatalogCache.set(host, {
-				expiresAt: Date.now() + REMOTE_CATALOG_CACHE_TTL_MS,
-				entries,
-			});
+			const expiresAt = Date.now() + REMOTE_CATALOG_CACHE_TTL_MS;
+			this.remoteCatalogCache.set(host, { expiresAt, entries });
+			setTimeout(() => {
+				if (this.remoteCatalogCache.get(host)?.expiresAt === expiresAt) {
+					this.remoteCatalogCache.delete(host);
+				}
+			}, REMOTE_CATALOG_CACHE_TTL_MS).unref();
 			return entries;
 		})();
 
