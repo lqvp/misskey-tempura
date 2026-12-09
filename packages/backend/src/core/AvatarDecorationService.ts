@@ -215,7 +215,7 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 		const localById = new Map((await this.getAll()).map(decoration => [decoration.id, decoration]));
 		const needsCatalog = sanitizedDecorations.some(({ url, decoration }) => {
 			const existing = localById.get(decoration.id);
-			if (existing == null) return this.isRemoteDecorationUrlAllowed(url, host);
+			if (existing == null) return true;
 			return existing.host === host && existing.isRemoteMetadataPending && existing.url === url;
 		});
 		const catalog = needsCatalog ? await this.fetchRemoteCatalogMap(host) : new Map<string, SanitizedRemoteAvatarDecorationCatalogEntry>();
@@ -240,9 +240,10 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 				continue;
 			}
 
-			if (!this.isRemoteDecorationUrlAllowed(url, host)) continue;
-
 			const metadata = catalog.get(decoration.id);
+			const isUrlVerified = this.isRemoteDecorationUrlAllowed(url, host) || metadata?.url === url;
+			if (!isUrlVerified) continue;
+
 			try {
 				const created = await this.create({
 					id: decoration.id,
