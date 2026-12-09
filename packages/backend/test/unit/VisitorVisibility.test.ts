@@ -91,7 +91,8 @@ describe('visitor visibility before limits', () => {
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ packMany: async (notes: any[]) => { packedInputs.push(notes); return notes.filter(note => note.userHost !== 'blocked.example'); } } as any,
-			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) }, findUserById: async () => ({ makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null }) } as any,
+			{ parse: () => ({ date: new Date() }) } as any,
 		);
 
 		expect(await endpoint.exec({ limit: 1, offset: 1, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([rows[3]]);
@@ -136,7 +137,8 @@ describe('visitor visibility before limits', () => {
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ packMany: async (notes: any[]) => { packedInputs.push(notes); return notes; } } as any,
-			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) }, findUserById: async () => ({ makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null }) } as any,
+			{ parse: () => ({ date: new Date() }) } as any,
 		);
 
 		expect(await endpoint.exec({ limit: 1, offset: 1, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([visibleOlder]);
@@ -182,7 +184,8 @@ describe('visitor visibility before limits', () => {
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ packMany: async (notes: any[]) => notes } as any,
-			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) }, findUserById: async () => ({ makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null }) } as any,
+			{ parse: () => ({ date: new Date() }) } as any,
 		);
 
 		expect(await endpoint.exec({ limit: 1, offset: 0, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([poll]);
@@ -225,7 +228,8 @@ describe('visitor visibility before limits', () => {
 			{ createQueryBuilder: () => subQuery } as any,
 			{ createQueryBuilder: () => subQuery } as any,
 			{ packMany: async (notes: any[]) => notes } as any,
-			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) } } as any,
+			{ userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) }, findUserById: async () => ({ makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null }) } as any,
+			{ parse: () => ({ date: new Date() }) } as any,
 		);
 
 		expect(await endpoint.exec({ limit: 2, offset: 0, excludeChannels: true }, { id: 'me' } as any, null)).toEqual([visible]);
