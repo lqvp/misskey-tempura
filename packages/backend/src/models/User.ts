@@ -347,4 +347,6 @@ export const descriptionSchema = { type: 'string', minLength: 1, maxLength: 1500
 export const followedMessageSchema = { type: 'string', minLength: 1, maxLength: 256 } as const;
 export const locationSchema = { type: 'string', minLength: 1, maxLength: 50 } as const;
 export const listenbrainzSchema = { type: 'string', minLength: 1, maxLength: 128 } as const;
+export const fieldNameSchema = { type: 'string', maxLength: 256 } as const;
+export const fieldValueSchema = { type: 'string', maxLength: 1500 } as const;
 export const birthdaySchema = { type: 'string', pattern: /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.toString().slice(1, -1) } as const;
