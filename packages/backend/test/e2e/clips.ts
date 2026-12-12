@@ -24,6 +24,7 @@ describe('クリップ', () => {
 	let bobHomeNote: Misskey.entities.Note;
 	let bobFollowersNote: Misskey.entities.Note;
 	let bobSpecifiedNote: Misskey.entities.Note;
+	let bobSpecifiedMentionNote: Misskey.entities.Note;
 
 	const compareBy = <T extends { id: string }, >(selector: (s: T) => string = (s: T): string => s.id) => (a: T, b: T): number => {
 		return selector(a).localeCompare(selector(b));
@@ -129,6 +130,7 @@ describe('クリップ', () => {
 		bobHomeNote = await post(bob, { text: 'home only', visibility: 'home' });
 		bobFollowersNote = await post(bob, { text: 'followers only', visibility: 'followers' });
 		bobSpecifiedNote = await post(bob, { text: 'specified only', visibility: 'specified' });
+		bobSpecifiedMentionNote = await post(bob, { text: '@alice specified only', visibility: 'specified' });
 	}, 1000 * 60 * 2);
 
 	afterEach(async () => {
@@ -890,7 +892,7 @@ describe('クリップ', () => {
 		}));
 
 		test('を取得できる。', async () => {
-			const noteList = sampleNotes();
+			const noteList = [...sampleNotes(), bobSpecifiedMentionNote];
 			for (const note of noteList) {
 				await addNote({ clipId: aliceClip.id, noteId: note.id });
 			}
@@ -898,7 +900,7 @@ describe('クリップ', () => {
 			const res = await notes({ clipId: aliceClip.id });
 
 			// 自分のノートは非公開でも入れられるし、見える
-			// 他人の非公開ノートは入れられるけど、除外される
+			// 他人の非公開ノートは入れられるけど、除外される (メンションされていても指定されていない specified ノートを含む)
 			const expects = [
 				aliceNote, aliceHomeNote, aliceFollowersNote, aliceSpecifiedNote,
 				bobNote, bobHomeNote,
@@ -946,6 +948,55 @@ describe('クリップ', () => {
 			assert.deepStrictEqual(
 				res.sort(compareBy(s => s.id)).map(x => x.id),
 				expects.sort(compareBy(s => s.id)).map(x => x.id));
+		});
+
+		test('検索で時限非公開ノートが limit を消費せず、後続の一致ノートを返す。', async () => {
+			const hiddenAuthor = await signup({ username: 'hiddenAuthor' });
+			const hiddenBefore = Math.floor(Date.now() / 1000) + 3600;
+			await api('i/update', { makeNotesHiddenBefore: hiddenBefore }, hiddenAuthor);
+			await vi.waitFor(async () => {
+				const me = await api('i', {}, hiddenAuthor);
+				assert.strictEqual(me.body.makeNotesHiddenBefore, hiddenBefore);
+			});
+			const visibleMatch = await post(alice, { text: 'needle visible' });
+			const hiddenMatch = await post(hiddenAuthor, { text: 'needle hidden' });
+			const publicClip = await create({ isPublic: true });
+
+			await addNote({ clipId: publicClip.id, noteId: visibleMatch.id });
+			await addNote({ clipId: publicClip.id, noteId: hiddenMatch.id });
+
+			// 投稿者設定のキャッシュ無効化はRedis経由なので、反映を待ってから確認する
+			await vi.waitFor(async () => {
+				const res = await notes({
+					clipId: publicClip.id,
+					search: 'needle',
+					limit: 1,
+				}, { user: bob });
+
+				assert.deepStrictEqual(res.map(x => x.id), [visibleMatch.id]);
+			});
+		});
+
+		test('検索で時限非公開設定のある可視ノートを返せる。', async () => {
+			const timeLimitedAuthor = await signup({ username: 'timeLimitedAuthor' });
+			const hiddenBefore = -60 * 60 * 24 * 365;
+			await api('i/update', { makeNotesHiddenBefore: hiddenBefore }, timeLimitedAuthor);
+			await vi.waitFor(async () => {
+				const me = await api('i', {}, timeLimitedAuthor);
+				assert.strictEqual(me.body.makeNotesHiddenBefore, hiddenBefore);
+			});
+			const visibleMatch = await post(timeLimitedAuthor, { text: 'needle temporal visible' });
+			const publicClip = await create({ isPublic: true });
+
+			await addNote({ clipId: publicClip.id, noteId: visibleMatch.id });
+
+			const res = await notes({
+				clipId: publicClip.id,
+				search: 'needle temporal',
+				limit: 1,
+			}, { user: bob });
+
+			assert.deepStrictEqual(res.map(x => x.id), [visibleMatch.id]);
 		});
 
 		test.todo('Remoteのノートもクリップできる。どうテストしよう？');

@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</a>
 			<span :class="$style.authorScreenName">@{{ tweetData.author.screen_name }}</span>
 		</div>
-		<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.openLink" :title="i18n.ts.openInNewTab">
+		<a :href="safeTweetUrl" target="_blank" rel="noopener noreferrer" :class="$style.openLink" :title="i18n.ts.openInNewTab">
 			<i class="ti ti-brand-x"></i>
 		</a>
 	</header>
@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<Mfm v-if="mfmQuoteCommunityNoteText" :text="mfmQuoteCommunityNoteText" :class="$style.communityNoteText"/>
 		</div>
 		<footer :class="$style.quoteFooter">
-			<a :href="tweetData.quote.url" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
+			<a :href="safeQuoteUrl" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
 				<div :class="$style.stats">
 					<span v-if="tweetData.quote.replies != null" :class="$style.statItem">
 						<i class="ti ti-message-circle" :class="$style.iconReply"></i> {{ compactNumber(tweetData.quote.replies) }}
@@ -74,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</div>
 			</a>
-			<a :href="tweetData.quote.url" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
+			<a :href="safeQuoteUrl" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
 				<MkTime v-if="tweetData.quote.created_timestamp" :time="new Date(tweetData.quote.created_timestamp * 1000)" mode="detail"/>
 			</a>
 		</footer>
@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<footer :class="$style.footer">
-		<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
+		<a :href="safeTweetUrl" target="_blank" rel="noopener noreferrer" :class="$style.statsLink">
 			<div :class="$style.stats">
 				<span v-if="tweetData.replies != null" :class="$style.statItem">
 					<i class="ti ti-message-circle" :class="$style.iconReply"></i> {{ compactNumber(tweetData.replies) }}
@@ -112,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</a>
 		<div :class="$style.metaLine">
-			<a :href="tweetData.url" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
+			<a :href="safeTweetUrl" target="_blank" rel="noopener noreferrer" :class="$style.timestampLink">
 				<MkTime v-if="tweetData.created_timestamp" :time="new Date(tweetData.created_timestamp * 1000)" mode="detail"/>
 			</a>
 			<span v-if="sourceText" :class="$style.source">{{ sourceText }}</span>
@@ -127,6 +127,7 @@ import * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import MkMediaList from '@/components/MkMediaList.vue';
+import { safeHttpUrl } from '@@/js/url.js';
 
 interface FxTweetVerification {
 	verified?: boolean;
@@ -251,6 +252,8 @@ const props = defineProps<{
 
 const fetching = ref(true);
 const tweetData = ref<FxTweet | null>(null);
+const safeTweetUrl = computed(() => safeHttpUrl(tweetData.value?.url) ?? '#');
+const safeQuoteUrl = computed(() => safeHttpUrl(tweetData.value?.quote?.url) ?? '#');
 const error = ref<string | null>(null);
 
 const fetchTweetData = async () => {
@@ -326,25 +329,36 @@ const processTweetTextForTwitterContext = (tweet: FxTweet | null | undefined): s
 	const rawText = tweet.raw_text;
 	if (!rawText?.text) return processPlainTweetText(tweet.text);
 
+	// FxTwitterのfacet indicesはコードポイント基準なので、UTF-16基準のsliceだと絵文字を含む本文で位置がずれてサロゲートペアを切断する
+	const chars = [...rawText.text];
 	const displayStart = rawText.display_text_range?.[0] ?? 0;
-	const displayEnd = rawText.display_text_range?.[1] ?? rawText.text.length;
-	let processedText = rawText.text.slice(displayStart, displayEnd);
+	const displayEnd = Math.min(rawText.display_text_range?.[1] ?? chars.length, chars.length);
+	const processedChars = chars.slice(displayStart, displayEnd);
+	const processedLength = displayEnd - displayStart;
 	const facets = rawText.facets?.filter(facet => facet.indices[0] >= displayStart && facet.indices[0] < displayEnd) ?? [];
+	const seenMediaRanges = new Set<string>();
 
 	for (const facet of [...facets].sort((a, b) => b.indices[0] - a.indices[0])) {
-		const [from, to] = [facet.indices[0] - displayStart, facet.indices[1] - displayStart];
+		const from = facet.indices[0] - displayStart;
+		const to = Math.min(facet.indices[1] - displayStart, processedLength);
 		if (facet.type === 'media') {
-			processedText = processedText.slice(0, from) + processedText.slice(Math.min(to, displayEnd));
+			// 複数メディアでは同一範囲のfacetが枚数分重複して返る
+			const rangeKey = `${from}:${to}`;
+			if (seenMediaRanges.has(rangeKey)) continue;
+			seenMediaRanges.add(rangeKey);
+			// メディアのt.coリンクが本文に含まれないツイートではindicesが無関係な本文を指すので、リンクらしき場合だけ除去する
+			if (!/^https?:\/\/t\.co\//.test(processedChars.slice(from, to).join(''))) continue;
+			processedChars.splice(from, to - from);
 			continue;
 		}
 
-		const originalText = processedText.slice(from, Math.min(to, displayEnd));
+		const originalText = processedChars.slice(from, to).join('');
 		const link = facetLink(facet, originalText);
 		if (link == null) continue;
-		processedText = processedText.slice(0, from) + `[${link.label}](${link.url})` + processedText.slice(Math.min(to, displayEnd));
+		processedChars.splice(from, to - from, `[${link.label}](${link.url})`);
 	}
 
-	return processedText.trim() || tweet.text;
+	return processedChars.join('').trim() || tweet.text;
 };
 
 const mfmTweetText = computed(() => processTweetTextForTwitterContext(tweetData.value));
@@ -353,24 +367,21 @@ const mfmQuoteText = computed(() => processTweetTextForTwitterContext(tweetData.
 const processCommunityNoteText = (note: FxCommunityNote | null | undefined): string | undefined => {
 	if (!note?.text) return undefined;
 
-	let processedText = note.text;
 	const entities = note.entities;
 
-	if (entities?.length) {
-		const sortedEntities = [...entities].sort((a, b) => b.fromIndex - a.fromIndex);
+	if (!entities?.length) return note.text;
 
-		for (const entity of sortedEntities) {
-			const originalUrlText = processedText.substring(entity.fromIndex, entity.toIndex);
-			const targetUrl = entity.ref.url;
-			const markdownLink = `[${escapeMfmLinkText(originalUrlText)}](${targetUrl})`;
-			processedText =
-				processedText.substring(0, entity.fromIndex) +
-				markdownLink +
-				processedText.substring(entity.toIndex);
-		}
+	// indicesはコードポイント基準なのでコードポイント配列で処理する
+	const processedChars = [...note.text];
+	const sortedEntities = [...entities].sort((a, b) => b.fromIndex - a.fromIndex);
+
+	for (const entity of sortedEntities) {
+		const originalUrlText = processedChars.slice(entity.fromIndex, entity.toIndex).join('');
+		const markdownLink = `[${escapeMfmLinkText(originalUrlText)}](${entity.ref.url})`;
+		processedChars.splice(entity.fromIndex, entity.toIndex - entity.fromIndex, markdownLink);
 	}
 
-	return processedText;
+	return processedChars.join('');
 };
 
 const mfmCommunityNoteText = computed(() => processCommunityNoteText(tweetData.value?.community_note));

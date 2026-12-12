@@ -99,6 +99,23 @@ describe('extractOpenAIChatText', () => {
 
 		expect(result).toBe('');
 	});
+
+	test('content block配列から thinking を除いた本文を取り出す', () => {
+		const result = extractOpenAIChatText({
+			choices: [{
+				message: {
+					role: 'assistant',
+					content: [
+						{ type: 'thinking', thinking: [{ text: 'internal reasoning' }] },
+						{ type: 'text', text: '前半' },
+						{ type: 'text', text: '後半' },
+					],
+				},
+			}],
+		});
+
+		expect(result).toBe('前半後半');
+	});
 });
 
 describe('extractLLMText', () => {

@@ -25,6 +25,21 @@ describe('[NIRAX] フォールバック', () => {
 		assert.strictEqual(router.current.route.path, '/');
 	});
 
+	test('複数の先頭スラッシュは外部URLと解釈されないよう1つへ畳む', () => {
+		const router = createRouter('/');
+		const forcePushes: string[] = [];
+
+		router.addListener('forcePush', ctx => {
+			forcePushes.push(ctx.fullPath);
+		});
+
+		router.init();
+
+		router.pushByPath('//evil.example/phish');
+
+		assert.deepStrictEqual(forcePushes, ['/evil.example/phish']);
+	});
+
 	test('replaceの際、ページが見つからなかったらforceReplaceを発火する', () => {
 		const router = createRouter('/');
 		const forceReplacements: string[] = [];

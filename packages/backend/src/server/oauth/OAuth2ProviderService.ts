@@ -25,6 +25,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import type { AccessTokensRepository, UsersRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
@@ -415,6 +416,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private httpRequestService: HttpRequestService,
 		private cacheService: CacheService,
 		private htmlTemplateService: HtmlTemplateService,
+		private rateLimiterService: RateLimiterService,
 		loggerService: LoggerService,
 	) {
 		// 認可リクエストは無認証でエントリを作成できるため、エントリ数上限を設けてメモリ消費を抑える
@@ -548,6 +550,20 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		});
 
 		fastify.get('/authorize', async (request, reply) => {
+			// 未認証で呼べるため、短時間の連打で認可トランザクションのキャッシュを
+			// 満杯にして正規の保留中トランザクションを追い出せないよう回数を制限する
+			const limited = await this.rateLimiterService.limit({
+				key: 'oauth:authorize',
+				duration: 1000 * 60 * 60,
+				max: 60,
+				minInterval: 1000 * 3,
+			}, request.ip);
+			if (limited != null) {
+				reply.code(429);
+				reply.header('Retry-After', Math.max(1, Math.ceil((limited.info.resetMs - Date.now()) / 1000)).toString());
+				return;
+			}
+
 			let validatedRedirectUri: string | undefined;
 			let state: string | undefined;
 

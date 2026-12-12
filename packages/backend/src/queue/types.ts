@@ -157,6 +157,10 @@ export type UserWebhookDeliverJobData<T extends WebhookEventTypes = WebhookEvent
 	eventId: string;
 };
 
+export type LlmJobData = {
+	jobId: string;
+};
+
 export type ThinUser = {
 	id: MiUser['id'];
 };

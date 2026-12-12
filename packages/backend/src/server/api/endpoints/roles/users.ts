@@ -5,11 +5,12 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets } from 'typeorm';
-import type { RoleAssignmentsRepository, RolesRepository } from '@/models/_.js';
+import type { MiMeta, RoleAssignmentsRepository, RolesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -61,6 +62,9 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		@Inject(DI.rolesRepository)
 		private rolesRepository: RolesRepository,
 
@@ -69,8 +73,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private queryService: QueryService,
 		private userEntityService: UserEntityService,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			// users/show などと同じく、未ログイン向け公開範囲の設定を尊重する
+			if (this.serverSettings.ugcVisibilityForVisitor === 'none' && me == null) {
+				throw new ApiError(meta.errors.noSuchRole);
+			}
+
 			const role = await this.rolesRepository.findOneBy({
 				id: ps.roleId,
 				isPublic: true,
@@ -81,6 +91,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchRole);
 			}
 
+			// 凍結済み・削除済みのユーザーはサブモデレーター以上以外には見せない
+			const canSeeSuspended = await this.roleService.isSubModeratorOrAbove(me);
+
 			const query = this.queryService.makePaginationQuery(this.roleAssignmentsRepository.createQueryBuilder('assign'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
 				.andWhere('assign.roleId = :roleId', { roleId: role.id })
 				.andWhere(new Brackets(qb => {
@@ -89,6 +102,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						.orWhere('assign.expiresAt > :now', { now: new Date() });
 				}))
 				.innerJoinAndSelect('assign.user', 'user');
+
+			if (!canSeeSuspended) {
+				query.andWhere('user.isSuspended = FALSE');
+				query.andWhere('user.isDeleted = FALSE');
+			}
+
+			if (this.serverSettings.ugcVisibilityForVisitor === 'local' && me == null) {
+				query.andWhere('user.host IS NULL');
+			}
 
 			const assigns = await query
 				.limit(ps.limit)

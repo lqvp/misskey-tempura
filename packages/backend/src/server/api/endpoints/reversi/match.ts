@@ -8,6 +8,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ReversiService } from '@/core/ReversiService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { ApiError } from '../../error.js';
+import { UserBlockingService } from '@/core/UserBlockingService.js';
 import { GetterService } from '../../GetterService.js';
 
 export const meta = {
@@ -49,6 +50,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		private userBlockingService: UserBlockingService,
 		private getterService: GetterService,
 		private reversiService: ReversiService,
 		private reversiGameEntityService: ReversiGameEntityService,
@@ -60,6 +62,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (err.id === '15348ddd-432d-49c2-8a5a-8069753becff') throw new ApiError(meta.errors.noSuchUser);
 				throw err;
 			}) : null;
+
+			// ブロックされている相手には招待を送れないようにする。
+			// 招待は通知とストリーミングイベントで相手へ届くため、ブロックの意味がない状態だった
+			if (target != null && (
+				await this.userBlockingService.checkBlocked(target.id, me.id) ||
+				await this.userBlockingService.checkBlocked(me.id, target.id)
+			)) {
+				throw new ApiError(meta.errors.noSuchUser);
+			}
 
 			const game = target
 				? await this.reversiService.matchSpecificUser(me, target, ps.multiple)

@@ -80,7 +80,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkAcct :user="appearNote.user"/>
 						</div>
 						<div v-if="appearNote.user.badgeRoles" :class="$style.noteHeaderBadgeRoles">
-							<img v-for="(role, i) in appearNote.user.badgeRoles" :key="i" v-tooltip="role.name" :class="$style.noteHeaderBadgeRole" :src="role.iconUrl!"/>
+							<img v-for="(role, i) in appearNote.user.badgeRoles" :key="i" v-tooltip="role.name" :class="$style.noteHeaderBadgeRole" :src="getProxiedImageUrl(role.iconUrl!, 'preview')"/>
 						</div>
 					</div>
 					<MkInstanceTicker v-if="showTicker" :host="appearNote.user.host" :instance="appearNote.user.instance"/>
@@ -116,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="translating || translation" :class="$style.translation">
 						<MkLoading v-if="translating" mini/>
 						<div v-else-if="translation">
-							<b>{{ i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
+							<b>{{ translation.sourceLang === llmTranslationSourceLang ? i18n.ts._llm.translatedByLlm : i18n.tsx.translatedFrom({ x: translation.sourceLang }) }}: </b>
 							<Mfm :text="translation.text" :author="appearNote.user" :nyaize="'respect'" :emojiUrls="appearNote.emojis" class="_selectable"/>
 						</div>
 					</div>
@@ -199,7 +199,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkNoteSub v-for="note in replies" :key="note.id" :note="note" :class="$style.reply" :detail="true"/>
 			</div>
 			<div v-else-if="tab === 'renotes'" :class="$style.tab_renotes">
-				<MkPagination :paginator="renotesPaginator" :forceDisableInfiniteScroll="true">
+				<MkPagination :paginator="renotesPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
 					<template #default="{ items }">
 						<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px;">
 							<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
@@ -226,7 +226,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-if="!hideReactionCount" style="margin-left: 4px;">{{ $appearNote.reactions[reaction] }}</span>
 					</button>
 				</div>
-				<MkPagination v-if="reactionTabType" :key="reactionTabType" :paginator="reactionsPaginator" :forceDisableInfiniteScroll="true">
+				<MkPagination v-if="reactionTabType" :key="reactionTabType" :paginator="reactionsPaginator" :pullToRefresh="false" :forceDisableInfiniteScroll="true">
 					<template #default="{ items }">
 						<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px;">
 							<MkA v-for="item in items" :key="item.id" :to="userPage(item.user)">
@@ -262,6 +262,7 @@ import { isEnabledUrlPreview } from '@/utility/url-preview.js';
 import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { pleaseLogin } from '@/utility/please-login.js';
+import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 import { showMovedDialog } from '@/utility/show-moved-dialog.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
 import * as os from '@/os.js';
@@ -284,6 +285,7 @@ import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDeliveryTargetsDisplay from '@/components/MkDeliveryTargetsDisplay.vue';
 import MkNoteFooter from '@/components/MkNoteFooter.vue';
+import { llmTranslationSourceLang } from '@/utility/tempura-script/note-translation.js';
 import type { NoteFooterActionKey } from '@/utility/note-footer.js';
 
 const props = withDefaults(defineProps<{

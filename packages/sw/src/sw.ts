@@ -10,7 +10,18 @@ import type { PushNotificationDataMap } from '@/types.js';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
 import { swLang } from '@/scripts/lang.js';
 import * as swos from '@/scripts/operations.js';
+import { archiveServerLlmJob } from '@/scripts/archive-llm-job.js';
 import { renderOfflinePage, type OfflinePageConfig, type OfflineReason } from '@/scripts/offline-page.js';
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | undefined> {
+	let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
+	const timeoutPromise = new Promise<undefined>(resolve => {
+		timeout = globalThis.setTimeout(() => resolve(undefined), timeoutMs);
+	});
+	return Promise.race([promise, timeoutPromise]).finally(() => {
+		if (timeout != null) globalThis.clearTimeout(timeout);
+	});
+}
 
 async function getOfflinePageConfig(): Promise<OfflinePageConfig | undefined> {
 	let raw: string | null | undefined;
@@ -111,6 +122,8 @@ globalThis.addEventListener('activate', ev => {
 });
 
 globalThis.addEventListener('fetch', ev => {
+	if (ev.request.method !== 'GET') return;
+
 	let isHTMLRequest = false;
 	if (ev.request.headers.get('sec-fetch-dest') === 'document') {
 		isHTMLRequest = true;
@@ -134,7 +147,17 @@ globalThis.addEventListener('push', ev => {
 
 		switch (data.type) {
 			// case 'driveFileCreated':
-			case 'notification':
+			case 'notification': {
+				// 1日以上経過している場合は無視
+				if (Date.now() - data.dateTime > 1000 * 60 * 60 * 24) break;
+				if (data.body.type === 'llmJobCompleted' && 'jobId' in data.body) {
+					const archive = withTimeout(archiveServerLlmJob(data.userId, data.body.jobId), FETCH_TIMEOUT_MS).catch(error => {
+						console.warn('failed to archive LLM job result', error);
+					});
+					return await Promise.all([archive, createNotification(data)]).then(() => undefined);
+				}
+				return createNotification(data);
+			}
 			case 'unreadAntennaNote':
 			case 'newChatMessage':
 				// 1日以上経過している場合は無視
@@ -180,6 +203,9 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 						break;
 					case 'accept':
 						switch (data.body.type) {
+							case 'llmJobCompleted':
+								client = await swos.openClient('push', '/my/llm-tasks', loginId);
+								break;
 							case 'receiveFollowRequest':
 								await swos.api('following/requests/accept', loginId, { userId: data.body.userId });
 								break;
@@ -187,6 +213,9 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 						break;
 					case 'reject':
 						switch (data.body.type) {
+							case 'llmJobCompleted':
+								client = await swos.openClient('push', '/my/llm-tasks', loginId);
+								break;
 							case 'receiveFollowRequest':
 								await swos.api('following/requests/reject', loginId, { userId: data.body.userId });
 								break;
@@ -197,6 +226,9 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 						break;
 					default:
 						switch (data.body.type) {
+							case 'llmJobCompleted':
+								client = await swos.openClient('push', '/my/llm-tasks', loginId);
+								break;
 							case 'receiveFollowRequest':
 								client = await swos.openClient('push', '/my/follow-requests', loginId);
 								break;

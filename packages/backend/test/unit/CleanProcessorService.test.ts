@@ -12,6 +12,7 @@ import { ReversiService } from '../../src/core/ReversiService.js';
 import { GlobalEventService } from '../../src/core/GlobalEventService.js';
 import { IdService } from '../../src/core/IdService.js';
 import { LlmUsageService } from '../../src/core/LlmUsageService.js';
+import { LlmJobService } from '../../src/core/LlmJobService.js';
 import { DI } from '../../src/di-symbols.js';
 
 // 使われていないアンテナの停止が、実際に無効化された行だけ通知するかのテスト。
@@ -42,6 +43,7 @@ describe('CleanProcessorService', () => {
 				{ provide: QueueLoggerService, useValue: { logger: { createSubLogger: () => ({ info: vi.fn(), succ: vi.fn(), warn: vi.fn(), error: vi.fn() }) } } },
 				{ provide: ReversiService, useValue: { cleanOutdatedGames: vi.fn() } },
 				{ provide: LlmUsageService, useValue: { cleanup: vi.fn(async () => undefined) } },
+				{ provide: LlmJobService, useValue: { expireTimedOutActiveJobs: vi.fn(async () => undefined), deleteExpiredTerminalJobs: vi.fn(async () => undefined) } },
 				{ provide: GlobalEventService, useValue: { publishInternalEvent } },
 				{ provide: IdService, useValue: {} },
 			],

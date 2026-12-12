@@ -10,6 +10,8 @@ import type { MiNote } from '@/models/Note.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { CacheService } from '@/core/CacheService.js';
+import { IdService } from '@/core/IdService.js';
+import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -33,7 +35,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
-		offset: { type: 'integer', default: 0 },
+		offset: { type: 'integer', minimum: 0, maximum: 1000, default: 0 },
 		excludeChannels: { type: 'boolean', default: false },
 	},
 	required: [],
@@ -56,6 +58,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private noteEntityService: NoteEntityService,
 		private cacheService: CacheService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const buildQuery = () => {
@@ -178,8 +181,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const batchSize = Math.max(ps.limit, 20);
 			let rawOffset = 0;
 			let visibleSeen = 0;
+			// ブロック対象インスタンスを設定していると表示対象をアプリ側で読み飛ばすため、
+			// 走査が終わらない入力(巨大な offset と大量の非表示)で表全体を舐めさせられないよう
+			// 1 回の呼び出しで読む行数に上限を設ける。上限に達したらそこで打ち切る
+			const MAX_SCANNED_ROWS = 2000;
 
-			while (results.length < ps.limit) {
+			while (results.length < ps.limit && rawOffset < MAX_SCANNED_ROWS) {
 				const polls = await buildQuery()
 					.orderBy('poll.noteId', 'DESC')
 					.limit(batchSize)
@@ -194,6 +201,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				await hydrateReferenceChains(notes);
 				for (const note of notes) {
 					if (isExistingReferenceInstanceBlocked(note)) continue;
+					// 時限で非表示・フォロワー限定になるノートはおすすめに載せない
+					// (非公開化したアンケートが作者ごと見え続けるのを防ぐ)
+					const noteCreatedAt = this.idService.parse(note.id).date.toISOString();
+					const noteAuthor = await this.cacheService.findUserById(note.userId);
+					if (shouldHideNoteByTime(noteAuthor.makeNotesHiddenBefore, noteCreatedAt)) continue;
+					if ((note.visibility === 'public' || note.visibility === 'public_non_ltl' || note.visibility === 'home') &&
+						shouldHideNoteByTime(noteAuthor.makeNotesFollowersOnlyBefore, noteCreatedAt)) continue;
 					if (visibleSeen < ps.offset) {
 						visibleSeen++;
 						continue;

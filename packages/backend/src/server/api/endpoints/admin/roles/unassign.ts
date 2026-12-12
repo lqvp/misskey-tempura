@@ -82,6 +82,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchUser);
 			}
 
+			// 非管理者は自分以外のモデレーター以上のアカウントを操作できない
+			// (制限ロールを管理者や他のモデレーターに付けて妨害するのを防ぐ)
+			if (!await this.roleService.canOperateOnModerationTarget(me, user, 'updateUserAccount')) {
+				throw new ApiError(meta.errors.accessDenied);
+			}
+
+			// 権限階級を持つロールのメンバー編集は管理者だけにする。
+			// メインモデレーターが自分を管理者に昇格させたり、
+			// 管理者からロールを外したりするのを防ぐ
+			if (!await this.roleService.isAdministrator(me)
+				&& (role.permissionGroup === 'Admin' || role.permissionGroup === 'MainModerator')) {
+				throw new ApiError(meta.errors.accessDenied);
+			}
+
 			await this.roleService.unassign(user.id, role.id, me);
 		});
 	}

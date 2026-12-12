@@ -119,6 +119,8 @@ type DecorationItem = {
 	url: string;
 	roleIdsThatCanBeUsedThisDecoration: string[];
 	category?: string | null;
+	host?: string | null;
+	isRemote?: boolean;
 };
 
 const PAGE_SIZE = 50;

@@ -5624,6 +5624,10 @@ export interface Locale extends ILocale {
      */
     "noDescription": string;
     /**
+     * 一度に選択できるファイルは{max}件までです
+     */
+    "driveFileSelectionLimitReached": ParameterizedString<"max">;
+    /**
      * フォローの際常に確認する
      */
     "alwaysConfirmFollow": string;
@@ -6219,6 +6223,10 @@ export interface Locale extends ILocale {
          * フチの幅
          */
         "borderThickness": string;
+        /**
+         * 角丸
+         */
+        "borderRadius": string;
         /**
          * ラベルの幅
          */
@@ -7074,6 +7082,10 @@ export interface Locale extends ILocale {
              * ノート要約
              */
             "note-summary": string;
+            /**
+             * ノート翻訳
+             */
+            "note-translation": string;
             /**
              * プロフィール要約
              */
@@ -12447,6 +12459,10 @@ export interface Locale extends ILocale {
          */
         "llmModerationQueue": string;
         /**
+         * LLMタスクが完了しました
+         */
+        "llmJobCompleted": string;
+        /**
          * LLMモデレーションキューに新しい項目があります。
          */
         "llmModerationQueueDescription": string;
@@ -12629,6 +12645,10 @@ export interface Locale extends ILocale {
              * LLMモデレーションキュー
              */
             "llmModerationQueue": string;
+            /**
+             * LLMタスクの完了
+             */
+            "llmJobCompleted": string;
             /**
              * 連携アプリからの通知
              */
@@ -14753,6 +14773,14 @@ export interface Locale extends ILocale {
              */
             "pixelate": string;
             /**
+             * ビネット
+             */
+            "vignette": string;
+            /**
+             * ブルーム
+             */
+            "bloom": string;
+            /**
              * 色調補正
              */
             "colorAdjust": string;
@@ -14834,6 +14862,10 @@ export interface Locale extends ILocale {
              * 不透明度
              */
             "opacity": string;
+            /**
+             * 加算合成
+             */
+            "additiveBlend": string;
             /**
              * 正規化
              */
@@ -15885,6 +15917,10 @@ export interface Locale extends ILocale {
              */
             "noteSummaryFetch": string;
             /**
+             * ノートの翻訳に失敗しました。
+             */
+            "noteTranslation": string;
+            /**
              * 投稿前レビューの取得に失敗しました。
              */
             "postReview": string;
@@ -15941,6 +15977,14 @@ export interface Locale extends ILocale {
          * ノートを要約
          */
         "summarizeNote": string;
+        /**
+         * ノートをLLMで翻訳
+         */
+        "translateNote": string;
+        /**
+         * LLMによる翻訳
+         */
+        "translatedByLlm": string;
         /**
          * プロフィールを要約
          */
@@ -16179,6 +16223,82 @@ export interface Locale extends ILocale {
          * 重要な通知は見つかりませんでした。
          */
         "notificationDigestEmpty": string;
+        /**
+         * LLMタスク
+         */
+        "taskCenter": string;
+        /**
+         * 実行中
+         */
+        "activeTasks": string;
+        /**
+         * 実行中のLLMタスクはありません。
+         */
+        "activeEmpty": string;
+        /**
+         * 履歴
+         */
+        "history": string;
+        /**
+         * LLMの実行履歴はまだありません。
+         */
+        "historyEmpty": string;
+        /**
+         * 履歴をすべて削除
+         */
+        "clearHistory": string;
+        /**
+         * LLMタスクの履歴をすべて削除しますか？この操作は元に戻せません。
+         */
+        "clearHistoryConfirm": string;
+        /**
+         * 結果を表示
+         */
+        "showResult": string;
+        /**
+         * 結果
+         */
+        "result": string;
+        /**
+         * モデル
+         */
+        "model": string;
+        /**
+         * サーバー
+         */
+        "modeServer": string;
+        /**
+         * ブラウザ直接
+         */
+        "modeDirect": string;
+        /**
+         * 待機中
+         */
+        "statusQueued": string;
+        /**
+         * 実行中
+         */
+        "statusRunning": string;
+        /**
+         * 完了
+         */
+        "statusSucceeded": string;
+        /**
+         * 失敗
+         */
+        "statusFailed": string;
+        /**
+         * キャンセル
+         */
+        "statusCanceled": string;
+        /**
+         * 期限切れ
+         */
+        "statusExpired": string;
+        /**
+         * 中断
+         */
+        "statusInterrupted": string;
     };
     "_noteSearch": {
         /**
@@ -18328,6 +18448,10 @@ export interface Locale extends ILocale {
          * 正規表現を解釈できませんでした。
          */
         "invalidRegex": string;
+        /**
+         * 回数指定の繰り返しが大きすぎます。32以下にしてください。
+         */
+        "invalidRegexTooComplex": string;
         /**
          * 問題のある式: {pattern}
          */

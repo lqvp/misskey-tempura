@@ -116,6 +116,9 @@ export class DriveService {
 		@Inject(DI.driveFoldersRepository)
 		private driveFoldersRepository: DriveFoldersRepository,
 
+		@Inject(DI.redis)
+		private redisClient: Redis.Redis,
+
 		@Inject(DI.redisForSub)
 		private redisForSub: Redis.Redis,
 
@@ -751,8 +754,41 @@ export class DriveService {
 				skipSensitiveDetection: true,
 			});
 
+			// 再ダウンロード時に元サーバーが別の内容を返すことがあるため、
+			// addFile と同じくアップロード可能なファイル形式かを確認する
+			if (file.userId != null) {
+				const policies = await this.roleService.getUserPolicies(file.userId);
+				const allowedMimeTypes = policies.uploadableFileTypes;
+				const isAllowed = allowedMimeTypes.some((mimeType) => {
+					if (mimeType === '*' || mimeType === '*/*') return true;
+					if (mimeType.endsWith('/*')) {
+						return info.type.mime.startsWith(mimeType.slice(0, -1));
+					}
+					return info.type.mime === mimeType;
+				});
+				if (!isAllowed) {
+					this.registerLogger.warn(`Skip Re-Cache (Unallowed file type: ${info.type.mime}): DriveFile://${fileId}`);
+					return;
+				}
+			}
+
 			const newFile = await this.save(file, path, name, info.type.mime, info.md5, info.size, true);
 			this.registerLogger.succ(`drive file has been Re-Cached ${file.src} -> ${newFile.url}`);
+
+			// addFile と同じくリモートユーザーのドライブ容量上限を適用する。
+			// 再キャッシュは容量超過で直リンクに戻されたファイルを復活させる経路なので、
+			// ここで上限を確認しないと上限が意味をなさない
+			if (file.userId != null && file.userHost != null) {
+				const user = await this.usersRepository.findOneBy({ id: file.userId });
+				if (user != null) {
+					const policies = await this.roleService.getUserPolicies(user.id);
+					const driveCapacity = 1024 * 1024 * policies.driveCapacityMb;
+					const usage = await this.driveFileEntityService.calcDriveUsageOf(user);
+					if (driveCapacity < usage) {
+						await this.expireOldFile(user as MiRemoteUser, driveCapacity);
+					}
+				}
+			}
 		} catch (err) {
 			this.registerLogger.warn(`Fail to Re-Cache Remote file: ${err}`);
 		} finally {
@@ -770,12 +806,14 @@ export class DriveService {
 
 		try {
 			// NX ensures we only acquire if the key does not exist; PX sets an expiry to avoid deadlocks.
-			const acquired = await this.redisForSub.set(key, '1', 'PX', ttlMs, 'NX');
+			// 購読専用接続 (redisForSub) は subscribe モードのため SET/DEL を受け付けないので、
+			// 通常接続を使う。
+			const acquired = await this.redisClient.set(key, '1', 'PX', ttlMs, 'NX');
 			if (acquired !== 'OK') return null;
 
 			return async () => {
 				try {
-					await this.redisForSub.del(key);
+					await this.redisClient.del(key);
 				} catch (err) {
 					this.registerLogger.warn(`Failed to release re-cache lock for ${key}: ${err}`);
 				}

@@ -41,4 +41,19 @@ export class MiAvatarDecoration {
 		length: 128, nullable: true,
 	})
 	public category: string | null;
+
+	@Column('varchar', {
+		length: 256, nullable: true,
+	})
+	public host: string | null;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public isRemote: boolean;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public isRemoteMetadataPending: boolean;
 }

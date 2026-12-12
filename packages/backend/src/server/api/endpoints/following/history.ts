@@ -5,6 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { ApiError } from '@/server/api/error.js';
 import { HistoryService } from '@/core/HistoryService.js';
 
 export const meta = {
@@ -49,6 +50,11 @@ export const meta = {
 	},
 
 	errors: {
+		writePermissionRequired: {
+			message: 'write:following permission is required to delete the history.',
+			code: 'WRITE_PERMISSION_REQUIRED',
+			id: '7d2f1c9a-3e8b-4f6a-9c5d-2a1b8e4f6d7c',
+		},
 		invalidType: {
 			message: 'Invalid type.',
 			code: 'INVALID_TYPE',
@@ -97,7 +103,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
 		private historyService: HistoryService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
+			// 履歴の削除は書き込み操作なので、アプリトークンには write 権限を要求する。
+			// kind は read:following のため、ここで個別にチェックする。
+			if (ps.delete && token != null && !token.permission.includes('write:following')) {
+				throw new ApiError(meta.errors.writePermissionRequired);
+			}
 			return this.historyService.executeFollowHistoryQuery(ps, me);
 		});
 	}

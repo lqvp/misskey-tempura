@@ -4,13 +4,14 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { Brackets } from 'typeorm';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { MiMeta, NotesRepository, ClipsRepository, ClipNotesRepository } from '@/models/_.js';
+import type { MiMeta, MiNote, NotesRepository, ClipsRepository, ClipNotesRepository } from '@/models/_.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { IdService } from '@/core/IdService.js';
 import { DI } from '@/di-symbols.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
+import { TIMELINE_SCAN_BUDGET, resolveInclusiveDateWindow, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -70,6 +71,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
+		private idService: IdService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// 訪問者への公開範囲が 'none' の間は匿名にクリップを返さない(users/show と同じ訪問者ポリシーの扱い)
@@ -89,39 +91,86 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchClip);
 			}
 
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.innerJoin(this.clipNotesRepository.metadata.targetName, 'clipNote', 'clipNote.noteId = note.id')
-				.innerJoinAndSelect('note.user', 'user')
-				.leftJoinAndSelect('note.reply', 'reply')
-				.leftJoinAndSelect('note.renote', 'renote')
-				.leftJoinAndSelect('reply.user', 'replyUser')
-				.leftJoinAndSelect('renote.user', 'renoteUser')
-				.andWhere('clipNote.clipId = :clipId', { clipId: clip.id });
+			const searchWords = ps.search?.trim().split(' ').filter(word => word.length > 0) ?? [];
+			const hasSearchTerms = ps.search != null && searchWords.length > 0;
+			const contentStableSql = me == null
+				? '("user"."makeNotesHiddenBefore" IS NULL AND "user"."makeNotesFollowersOnlyBefore" IS NULL AND "user"."requireSigninToViewContents" = FALSE AND note."localOnly" = FALSE)'
+				: '(note."userId" = :meId OR ("user"."makeNotesHiddenBefore" IS NULL AND "user"."makeNotesFollowersOnlyBefore" IS NULL))';
+			const isContentStable = (note: MiNote): boolean => {
+				if (me != null && note.userId === me.id) return true;
+				if (note.user == null) return false;
+				if (note.user.makeNotesHiddenBefore != null || note.user.makeNotesFollowersOnlyBefore != null) return false;
+				if (me == null && (note.user.requireSigninToViewContents || note.localOnly)) return false;
+				return true;
+			};
 
-			this.queryService.generateVisibilityQuery(query, me);
-			this.queryService.generateBlockedHostQueryForNote(query);
-			// this.queryService.generateSuspendedUserQueryForNote(query); // To avoid problems with removing notes, ignoring suspended user for now
-			if (me) {
-				this.queryService.generateMutedUserQueryForNotes(query, me);
-				this.queryService.generateBlockedUserQueryForNotes(query, me);
-				this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote' });
-				this.queryService.generateBlockedUserQueryForNotes(query, me, { noteColumn: 'renote' });
-			}
+			const buildQuery = (sinceId: string | undefined, untilId: string | undefined, limit: number, sinceDate?: number | null, untilDate?: number | null) => {
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId, sinceDate, untilDate)
+					.innerJoin(this.clipNotesRepository.metadata.targetName, 'clipNote', 'clipNote.noteId = note.id')
+					.innerJoinAndSelect('note.user', 'user')
+					.leftJoinAndSelect('note.reply', 'reply')
+					.leftJoinAndSelect('note.renote', 'renote')
+					.leftJoinAndSelect('reply.user', 'replyUser')
+					.leftJoinAndSelect('renote.user', 'renoteUser')
+					.andWhere('clipNote.clipId = :clipId', { clipId: clip.id });
 
-			if (ps.search != null) {
-				for (const word of ps.search.trim().split(' ')) {
-					query.andWhere(new Brackets(qb => {
-						qb.orWhere('note.text ILIKE :search', { search: `%${sqlLikeEscape(word)}%` });
-						qb.orWhere('note.cw ILIKE :search', { search: `%${sqlLikeEscape(word)}%` });
-					}));
+				this.queryService.generateVisibilityQuery(query, me);
+				this.queryService.generateBlockedHostQueryForNote(query);
+				// this.queryService.generateSuspendedUserQueryForNote(query); // To avoid problems with removing notes, ignoring suspended user for now
+				if (me) {
+					this.queryService.generateMutedUserQueryForNotes(query, me);
+					this.queryService.generateBlockedUserQueryForNotes(query, me);
+					this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote' });
+					this.queryService.generateBlockedUserQueryForNotes(query, me, { noteColumn: 'renote' });
 				}
+
+				if (hasSearchTerms) {
+					for (const [i, word] of searchWords.entries()) {
+						const key = `search${i}`;
+						// 時限非公開になり得るノートでは SQL の一致結果を信用せず、候補としてだけ残す。
+						// そうしないと limit 適用後の件数差から、非表示ノートの本文への一致有無が分かる。
+						query.andWhere(`(NOT (${contentStableSql}) OR note.text ILIKE :${key} OR note.cw ILIKE :${key})`);
+						query.setParameter(key, `%${sqlLikeEscape(word)}%`);
+					}
+				}
+
+				return query.limit(limit);
+			};
+
+			if (ps.search == null) {
+				const notes = await buildQuery(ps.sinceId, ps.untilId, ps.limit, ps.sinceDate, ps.untilDate).getMany();
+				return await this.noteEntityService.packMany(notes, me);
 			}
 
-			const notes = await query
-				.limit(ps.limit)
-				.getMany();
+			const matchesSearch = (note: { text?: string | null; cw?: string | null }) => searchWords.every(word => {
+				const needle = word.toLowerCase();
+				return (note.text ?? '').toLowerCase().includes(needle) || (note.cw ?? '').toLowerCase().includes(needle);
+			});
+			const scanWindow = resolveInclusiveDateWindow(ps, this.idService);
+			const scanBatchSize = Math.min(100, Math.max(ps.limit * 2, 20));
+			const scan = await scanIdOrderedWindow({
+				ascending: scanWindow.ascending,
+				sinceId: scanWindow.sinceId,
+				untilId: scanWindow.untilId,
+				targetCount: ps.limit,
+				batchSize: scanBatchSize,
+				scanLimit: TIMELINE_SCAN_BUDGET,
+				fetchBatch: window => buildQuery(window.sinceId, window.untilId, window.limit).getMany(),
+				getId: note => note.id,
+				selectBatch: async batch => {
+					const batchById = new Map(batch.map(note => [note.id, note]));
+					const packed = await this.noteEntityService.packMany(batch, me);
+					// hidden placeholder 自体も件数も残さず、非表示ノートの本文が検索条件へ影響しないようにする。
+					// SQLで絞り込めた安定したノートはILIKEの結果をそのまま使い、時限設定などで
+					// 表示状態が変わり得るノートだけpack後の本文で再判定する。
+					return packed.filter(note => {
+						const source = batchById.get(note.id);
+						return !note.isHidden && (source != null && isContentStable(source) ? true : matchesSearch(note));
+					});
+				},
+			});
 
-			return await this.noteEntityService.packMany(notes, me);
+			return scan.items;
 		});
 	}
 }

@@ -492,6 +492,10 @@ export * as 'i/profile-counts-control' from './endpoints/i/profile-counts-contro
 export * as 'admin/drop-all-notes' from './endpoints/admin/drop-all-notes.js';
 export * as 'notes/llm-gen' from './endpoints/notes/llm-gen.js';
 export * as 'notes/llm-models' from './endpoints/notes/llm-models.js';
+export * as 'notes/llm-jobs/create' from './endpoints/notes/llm-jobs/create.js';
+export * as 'notes/llm-jobs/show' from './endpoints/notes/llm-jobs/show.js';
+export * as 'notes/llm-jobs/list' from './endpoints/notes/llm-jobs/list.js';
+export * as 'notes/llm-jobs/cancel' from './endpoints/notes/llm-jobs/cancel.js';
 export * as 'search-avatar-decorations' from './endpoints/search-avatar-decorations.js';
 export * as 'invite/check' from './endpoints/invite/check.js';
 export * as 'i/followers-servers' from './endpoints/i/followers-servers.js';

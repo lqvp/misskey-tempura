@@ -12,6 +12,20 @@ import { clear } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
 
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+	let timeout: number | undefined;
+	try {
+		return await Promise.race([
+			promise,
+			new Promise<null>(resolve => {
+				timeout = window.setTimeout(() => resolve(null), ms);
+			}),
+		]);
+	} finally {
+		window.clearTimeout(timeout);
+	}
+}
+
 export async function signout(showWaiting = true) {
 	if (!$i) return;
 
@@ -56,29 +70,31 @@ export async function signout(showWaiting = true) {
 
 	//#region Remove service worker registration
 	try {
-		if (navigator.serviceWorker.controller) {
-			const registration = await navigator.serviceWorker.ready;
-			const push = await registration.pushManager.getSubscription();
-			if (push) {
-				// Service Workerごと登録解除するので、この購読に紐づく全アカウントの登録を解除する
-				await window.fetch(`${apiUrl}/sw/unregister`, {
-					method: 'POST',
-					body: JSON.stringify({
-						endpoint: push.endpoint,
-						auth: encodePushSubscriptionKey(push.getKey('auth')),
-						publickey: encodePushSubscriptionKey(push.getKey('p256dh')),
-					}),
-					headers: {
-						'Content-Type': 'application/json',
-					},
-				});
+		// ブラウザによっては redundant な registration の unregister() が返らないことがある。
+		// クリーンアップは best-effort にして、ログアウト後のリロードを止めない。
+		await withTimeout((async () => {
+			if (navigator.serviceWorker.controller) {
+				const registration = await navigator.serviceWorker.ready;
+				const push = await registration.pushManager.getSubscription();
+				if (push) {
+					// Service Workerごと登録解除するので、この購読に紐づく全アカウントの登録を解除する
+					await window.fetch(`${apiUrl}/sw/unregister`, {
+						method: 'POST',
+						body: JSON.stringify({
+							endpoint: push.endpoint,
+							auth: encodePushSubscriptionKey(push.getKey('auth')),
+							publickey: encodePushSubscriptionKey(push.getKey('p256dh')),
+						}),
+						headers: {
+							'Content-Type': 'application/json',
+						},
+					});
+				}
 			}
-		}
 
-		await navigator.serviceWorker.getRegistrations()
-			.then(registrations => {
-				return Promise.all(registrations.map(registration => registration.unregister()));
-			});
+			const registrations = await navigator.serviceWorker.getRegistrations();
+			await Promise.all(registrations.map(registration => registration.unregister()));
+		})(), 5000);
 	} catch {
 		// nothing
 	}

@@ -174,6 +174,13 @@ export type MiNotification = {
 	id: string;
 	createdAt: string;
 } | {
+	type: 'llmJobCompleted';
+	id: string;
+	createdAt: string;
+	jobId: string;
+	purpose: string;
+	status: 'succeeded' | 'failed' | 'canceled' | 'expired';
+} | {
 	type: 'test';
 	id: string;
 	createdAt: string;

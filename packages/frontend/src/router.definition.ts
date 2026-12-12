@@ -593,6 +593,10 @@ export const ROUTE_DEF = [{
 		component: page(() => import('@/pages/_empty_.vue')),
 	}],
 }, {
+	path: '/my/llm-tasks',
+	component: page(() => import('@/pages/llm-tasks.vue')),
+	loginRequired: true,
+}, {
 	path: '/my/notifications',
 	component: page(() => import('@/pages/notifications.vue')),
 	loginRequired: true,

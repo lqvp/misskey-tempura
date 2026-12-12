@@ -18,6 +18,7 @@ import {
 	SystemWebhookDeliverJobData,
 	PostScheduledNoteJobData,
 	ScheduledNoteDeleteJobData,
+	LlmJobData,
 } from '../queue/types.js';
 import type { Provider } from '@nestjs/common';
 
@@ -32,6 +33,8 @@ export type ObjectStorageQueue = Bull.Queue;
 export type UserWebhookDeliverQueue = Bull.Queue<UserWebhookDeliverJobData>;
 export type SystemWebhookDeliverQueue = Bull.Queue<SystemWebhookDeliverJobData>;
 export type ScheduledNoteDeleteQueue = Bull.Queue<ScheduledNoteDeleteJobData>;
+export type BackfillQueue = Bull.Queue<Record<string, unknown>>;
+export type LlmQueue = Bull.Queue<LlmJobData>;
 
 function createQueue<T extends object>(queueName: string, config: Config): Bull.Queue<T> {
 	return new Bull.Queue<T>(queueName, baseQueueOptions(config, queueName));
@@ -97,9 +100,27 @@ const $systemWebhookDeliver: Provider = {
 	inject: [DI.config],
 };
 
+const $llm: Provider = {
+	provide: 'queue:llm',
+	useFactory: (config: Config) => createQueue<LlmJobData>(QUEUE.LLM, config),
+	inject: [DI.config],
+};
+
 const $scheduledNoteDeleted: Provider = {
 	provide: 'queue:scheduledNoteDelete',
 	useFactory: (config: Config) => createQueue<ScheduledNoteDeleteJobData>(QUEUE.SCHEDULED_NOTE_DELETE, config),
+	inject: [DI.config],
+};
+
+const $backfill: Provider = {
+	provide: 'queue:backfill',
+	useFactory: (config: Config) => createQueue<Record<string, unknown>>(QUEUE.BACKFILL, config),
+	inject: [DI.config],
+};
+
+const $truncateAccount: Provider = {
+	provide: 'queue:truncateAccount',
+	useFactory: (config: Config) => createQueue(QUEUE.TRUNCATE_ACCOUNT, config),
 	inject: [DI.config],
 };
 
@@ -118,6 +139,9 @@ const $scheduledNoteDeleted: Provider = {
 		$userWebhookDeliver,
 		$systemWebhookDeliver,
 		$scheduledNoteDeleted,
+		$backfill,
+		$llm,
+		$truncateAccount,
 	],
 	exports: [
 		$system,
@@ -131,6 +155,9 @@ const $scheduledNoteDeleted: Provider = {
 		$userWebhookDeliver,
 		$systemWebhookDeliver,
 		$scheduledNoteDeleted,
+		$backfill,
+		$truncateAccount,
+		$llm,
 	],
 })
 export class QueueModule implements OnApplicationShutdown {
@@ -146,6 +173,9 @@ export class QueueModule implements OnApplicationShutdown {
 		@Inject('queue:userWebhookDeliver') public userWebhookDeliverQueue: UserWebhookDeliverQueue,
 		@Inject('queue:systemWebhookDeliver') public systemWebhookDeliverQueue: SystemWebhookDeliverQueue,
 		@Inject('queue:scheduledNoteDelete') public scheduledNoteDeleteQueue: ScheduledNoteDeleteQueue,
+		@Inject('queue:backfill') public backfillQueue: BackfillQueue,
+		@Inject('queue:llm') public llmQueue: LlmQueue,
+		@Inject('queue:truncateAccount') public truncateAccountQueue: Bull.Queue,
 	) {}
 
 	public async dispose(): Promise<void> {
@@ -164,6 +194,9 @@ export class QueueModule implements OnApplicationShutdown {
 			this.userWebhookDeliverQueue.close(),
 			this.systemWebhookDeliverQueue.close(),
 			this.scheduledNoteDeleteQueue.close(),
+			this.backfillQueue.close(),
+			this.llmQueue.close(),
+			this.truncateAccountQueue.close(),
 		]);
 	}
 

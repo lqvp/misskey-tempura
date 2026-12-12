@@ -170,5 +170,28 @@ export const packedNoteDraftSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		deleteAt: {
+			type: 'number',
+			optional: false, nullable: true,
+		},
+		deleteAfter: {
+			type: 'number',
+			optional: false, nullable: true,
+		},
+		isScheduledForPrivate: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		deliveryTargets: {
+			type: 'object',
+			optional: false, nullable: true,
+			properties: {
+				mode: { type: 'string', enum: ['include', 'exclude'] },
+				hosts: {
+					type: 'array',
+					items: { type: 'string' },
+				},
+			},
+		},
 	},
 } as const;

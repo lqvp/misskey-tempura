@@ -506,7 +506,10 @@ export class UserFollowingService implements OnModuleInit {
 		if (!silent && this.userEntityService.isLocalUser(followee)) {
 			const policies = await this.roleService.getUserPolicies(follower.id);
 			if (policies.canUseUnFollowNotification) {
-				this.userEntityService.pack(followee.id, follower, {
+				// 受け取るのは followee なので、フォローを解除した follower を
+				// followee 視点で梱包する。followee 自身を follower 視点で梱包すると
+				// follower の非公開メモやミュート状態が followee に漏れる。
+				this.userEntityService.pack(follower.id, followee, {
 					schema: 'UserDetailedNotMe',
 				}).then(async packed => {
 					this.globalEventService.publishMainStream(followee.id, 'unfollow', packed);
@@ -842,6 +845,17 @@ export class UserFollowingService implements OnModuleInit {
 	 */
 	@bindThis
 	public async rejectFollowRequest(user: Local, follower: Both, noSendActivity?: boolean): Promise<void> {
+		// 実際に存在するフォローリクエストへの拒否だけを許可する。
+		// 存在しないリクエストへの拒否でも履歴や unfollow イベントが発生し、
+		// 他人の履歴に偽の記録を無制限に書き込めてしまう
+		const request = await this.followRequestsRepository.findOneBy({
+			followeeId: user.id,
+			followerId: follower.id,
+		});
+		if (request == null) {
+			throw new IdentifiableError('f4f6f46a-4e2c-4b7f-9c8e-2d1a3b5c7d9e', 'No follow request from that user.');
+		}
+
 		if (this.userEntityService.isRemoteUser(follower) && !noSendActivity) {
 			this.deliverReject(user, follower);
 		}

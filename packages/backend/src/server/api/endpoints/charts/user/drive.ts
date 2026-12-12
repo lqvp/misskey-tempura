@@ -16,6 +16,10 @@ import { ApiError } from '../../../error.js';
 export const meta = {
 	tags: ['charts', 'drive', 'users'],
 
+	requireCredential: true,
+
+	kind: 'read:stats',
+
 	res: getJsonSchema(schema),
 
 	allowGet: true,

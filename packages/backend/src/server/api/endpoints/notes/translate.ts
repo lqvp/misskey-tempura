@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import ms from 'ms';
 import { URLSearchParams } from 'node:url';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -19,6 +20,12 @@ export const meta = {
 
 	requireCredential: true,
 	kind: 'read:account',
+
+	// 運営者の翻訳API利用枠を一般ユーザーの連打から守るため回数を制限する
+	limit: {
+		duration: ms('1hour'),
+		max: 120,
+	},
 
 	res: {
 		type: 'object',

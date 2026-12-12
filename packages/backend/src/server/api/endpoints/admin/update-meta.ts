@@ -17,6 +17,11 @@ import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
 import { normalizeSignupPassphrase } from '@/misc/normalize-signup-passphrase.js';
 import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from '@/misc/anonymous-access-settings.js';
+import { normalizeDeliveryTargetHostname } from '@/misc/delivery-targets.js';
+
+function normalizeHostList(hosts: string[]): string[] {
+	return [...new Set(hosts.map(host => normalizeDeliveryTargetHostname(host)).filter((host): host is string => host != null))];
+}
 
 export const meta = {
 	tags: ['admin'],
@@ -450,7 +455,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (Array.isArray(ps.blockedHosts)) {
-				set.blockedHosts = ps.blockedHosts.filter(Boolean).map(x => x.toLowerCase());
+				set.blockedHosts = normalizeHostList(ps.blockedHosts);
 			}
 
 			if (Array.isArray(ps.sensitiveWords)) {
@@ -464,7 +469,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (Array.isArray(ps.silencedHosts)) {
 				let lastValue = '';
-				set.silencedHosts = ps.silencedHosts.sort().filter((h) => {
+				set.silencedHosts = normalizeHostList(ps.silencedHosts).sort().filter((h) => {
 					const lv = lastValue;
 					lastValue = h;
 					return h !== '' && h !== lv && !set.blockedHosts?.includes(h);
@@ -472,7 +477,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (Array.isArray(ps.mediaSilencedHosts)) {
 				let lastValue = '';
-				set.mediaSilencedHosts = ps.mediaSilencedHosts.sort().filter((h) => {
+				set.mediaSilencedHosts = normalizeHostList(ps.mediaSilencedHosts).sort().filter((h) => {
 					const lv = lastValue;
 					lastValue = h;
 					return h !== '' && h !== lv && !set.blockedHosts?.includes(h);
@@ -967,7 +972,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (Array.isArray(ps.federationHosts)) {
-				set.federationHosts = ps.federationHosts.filter(Boolean).map(x => x.toLowerCase());
+				set.federationHosts = normalizeHostList(ps.federationHosts);
 			}
 
 			if (ps.singleUserMode !== undefined) {

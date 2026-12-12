@@ -7,6 +7,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { UsersRepository, PollsRepository, PollVotesRepository } from '@/models/_.js';
 import type { MiRemoteUser } from '@/models/User.js';
 import { IdService } from '@/core/IdService.js';
+import { CacheService } from '@/core/CacheService.js';
+import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { QueueService } from '@/core/QueueService.js';
@@ -96,6 +98,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private pollVotesRepository: PollVotesRepository,
 
 		private idService: IdService,
+		private cacheService: CacheService,
 		private getterService: GetterService,
 		private queueService: QueueService,
 		private pollService: PollService,
@@ -113,8 +116,21 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			});
 
+			// 時限で非表示・フォロワー限定に降格されるノートは、降格後の公開範囲で判定する
+			// (notes/reactions と同じ扱い。生の公開範囲のままだと期限を過ぎたアンケートに投票できる)
+			const noteCreatedAt = this.idService.parse(note.id).date.toISOString();
+			const author = await this.cacheService.findUserById(note.userId);
+			if (me.id !== note.userId && shouldHideNoteByTime(author.makeNotesHiddenBefore, noteCreatedAt)) {
+				throw new ApiError(meta.errors.noSuchNote);
+			}
+			const effectiveNote = me.id !== note.userId &&
+				(note.visibility === 'public' || note.visibility === 'public_non_ltl' || note.visibility === 'home') &&
+				shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, noteCreatedAt)
+				? { ...note, visibility: 'followers' as const }
+				: note;
+
 			// check visibility
-			if (!await this.noteEntityService.isVisibleForMe(note, me.id)) {
+			if (!await this.noteEntityService.isVisibleForMe(effectiveNote, me.id)) {
 				throw new ApiError(meta.errors.noteNotAccessibleForYou);
 			}
 

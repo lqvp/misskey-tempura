@@ -20,7 +20,7 @@ export const REGEX_KEYWORDS_PER_GROUP_LIMIT = 32;
 export const REGEX_PATTERN_MAX_LENGTH = 512;
 
 export type AntennaRegexValidationError = {
-	reason: 'tooManyGroups' | 'tooManyKeywords' | 'patternTooLong' | 'invalidPattern';
+	reason: 'tooManyGroups' | 'tooManyKeywords' | 'patternTooLong' | 'invalidPattern' | 'patternTooComplex';
 	pattern?: string;
 	message?: string;
 	/** 不正だった項目の位置 (どのキーワード群の何番目のグループの何番目か)。クライアント側で該当項目を指せるようにする */
@@ -85,6 +85,33 @@ export function isAntennaKeywordLimitExcessIncreased(next: string[][][], current
 	return nextExcess.some((excess, i) => excess > (currentExcess[i] ?? 0));
 }
 
+// コンパイル後のプログラムサイズは文字数ではなく繰り返しの展開で決まる。
+// `\\pL{400}` のような10文字程度の式でも RE2 の既定上限 (約8MiB) 近くまで膨らむため、
+// 大きな回数指定の繰り返し自体を拒否する。キャッシュ1件あたりのネイティブメモリを
+// 実用上小さく保つことが目的 (式キャッシュの総メモリ = 件数 x 1件のコンパイルサイズ)。
+export const REGEX_MAX_REPEAT_COUNT = 32;
+
+/**
+ * パターン中の回数指定 `{n}` `{n,}` `{n,m}` の最大値を返す。見つからなければ 0。
+ * エスケープ済みの `\\{` と文字クラス `[...]` の内側は回数指定ではないので除く。
+ */
+export function findMaxRepeatCount(pattern: string): number {
+	// エスケープシーケンスと文字クラスを取り除いてから走査する
+	const stripped = pattern
+		.replace(/\\./g, '')
+		.replace(/\[[^\]]*\]/g, '');
+	let max = 0;
+	const repeatPattern = /\{(\d+)(?:,(\d*)?)?\}/g;
+	let m: RegExpExecArray | null;
+	while ((m = repeatPattern.exec(stripped)) !== null) {
+		const counts = [m[1], m[2]].filter((v): v is string => v !== undefined && v !== '');
+		for (const c of counts) {
+			max = Math.max(max, parseInt(c, 10));
+		}
+	}
+	return max;
+}
+
 /**
  * regex mode で使われるキーワード群 (include / exclude / mustExclude の全グループ) を検証する。
  * 作成・更新・試し打ち・インポートで共通して使い、不正な式を受信経路に入れない。
@@ -99,6 +126,9 @@ export function validateAntennaRegexKeywords(keywordGroups: string[][][]): Anten
 			for (const [keywordIndex, pattern] of group.entries()) {
 				if (pattern === '') continue;
 				const location = { keywordType, groupIndex, keywordIndex };
+				if (findMaxRepeatCount(pattern) > REGEX_MAX_REPEAT_COUNT) {
+					return { reason: 'patternTooComplex', pattern, location };
+				}
 				try {
 					// 構文の妥当性は u/i/g フラグに依存しないので、ここでは u のみでコンパイルして確認する
 					void new RE2(pattern, 'u');
@@ -118,7 +148,8 @@ export function validateAntennaRegexKeywords(keywordGroups: string[][][]): Anten
 // 走査用は同期ループの中で毎回 lastIndex をリセットして使う。
 const testRegexCache = new Map<string, RE2>();
 const scanRegexCache = new Map<string, RE2>();
-const REGEX_CACHE_MAX = 10000;
+// 1件あたり数MBのネイティブメモリを使い得るため、件数で総量の上限を抑える
+const REGEX_CACHE_MAX = 1000;
 
 function getCached(cache: Map<string, RE2>, cacheKey: string, pattern: string, flags: string): RE2 {
 	let regex = cache.get(cacheKey);

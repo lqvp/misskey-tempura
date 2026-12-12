@@ -6,7 +6,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import * as Redis from 'ioredis';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { UsedUsernamesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { MiMeta, UsedUsernamesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { DI } from '@/di-symbols.js';
 import { EmailService } from '@/core/EmailService.js';
@@ -14,6 +14,7 @@ import { DeleteAccountService } from '@/core/DeleteAccountService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { acquireDistributedLock } from '@/misc/distributed-lock.js';
+import { RoleService } from '@/core/RoleService.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -40,6 +41,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
 
+		@Inject(DI.meta)
+		private instanceMeta: MiMeta,
+
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
@@ -53,6 +57,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private emailService: EmailService,
 		private deleteAccountService: DeleteAccountService,
 		private loggerService: LoggerService,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// approve-user との競合(TOCTOU)を防ぐため、ユーザー単位の分散ロックで直列化する
@@ -69,6 +74,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (user.approved) {
 				throw new Error('user is already approved');
+			}
+
+			// 承認制が無効化されているサーバーでは approved=false のまま利用を
+			// 続けているアカウントがあり得る。decline は承認待ちのサインアップを
+			// 断るための操作なので、承認制が有効なときだけ許可する。
+			if (!this.instanceMeta.approvalRequiredForSignup) {
+				throw new Error('approval is not required for signup');
+			}
+
+			// アカウント完全削除と同等の効果を持つため、suspend-user と同じく
+			// メインモデレーター以上の階級を対象にできないようにする
+			if (await this.roleService.isModerator(user)) {
+				throw new Error('cannot decline moderators');
 			}
 
 			if (user.host) {

@@ -77,6 +77,33 @@ describe('note-footer', () => {
 		}
 	});
 
+	test('llmTranslateNote requires llm access and translatable text', () => {
+		const baseCtx = {
+			signedIn: true,
+			userId: 'me',
+			devMode: false,
+			webTranslatorAvailable: false,
+			canUseTranslator: false,
+			translatorAvailable: false,
+			canUseMakePrivate: false,
+		};
+		const note = {
+			userId: 'other-user',
+			visibility: 'public',
+			text: 'hello',
+			cw: null,
+			files: [],
+		} as unknown as Misskey.entities.Note;
+
+		assert.isTrue(isNoteFooterMenuActionAvailable('llmTranslateNote', { ...baseCtx, note, canUseLlm: true }));
+		assert.isFalse(isNoteFooterMenuActionAvailable('llmTranslateNote', { ...baseCtx, note, canUseLlm: false }));
+		assert.isFalse(isNoteFooterMenuActionAvailable('llmTranslateNote', {
+			...baseCtx,
+			note: { ...note, text: null, cw: null } as Misskey.entities.Note,
+			canUseLlm: true,
+		}));
+	});
+
 	test('drops actions that are not valid note footer buttons', () => {
 		assert.deepEqual(normalizeNoteFooterActions(['reply', 'share', 'unclip', 'user', 'channel', 'removeFromAntenna', 'quote']), ['reply', 'quote']);
 	});

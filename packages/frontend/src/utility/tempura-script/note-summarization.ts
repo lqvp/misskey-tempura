@@ -3,12 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defineAsyncComponent, ref } from 'vue';
+import { defineAsyncComponent } from 'vue';
 import * as Misskey from 'misskey-js';
 import { generateLLMResponse } from '@/utility/tempura-script/llm.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
-import { store } from '@/store.js';
 import { getLLMNotePrompt, getLLMSystemPrompt } from '@/utility/tempura-script/llm/preferences.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
@@ -80,14 +79,6 @@ export async function summarizeNoteText(noteText: string): Promise<string> {
 }
 
 export async function showNoteSummary(noteOrText: Misskey.entities.Note | string): Promise<void> {
-	// 以下、読み込み中表示の追加
-	const waitingFlag = ref(true);
-	const waitingPopup = os.popup(defineAsyncComponent(() => import('@/components/MkWaitingDialog.vue')), {
-		success: false,
-		showing: waitingFlag,
-	}, {
-		closed: () => { /* ... */ },
-	});
 	try {
 		let summary: string;
 		if (typeof noteOrText === 'string') {
@@ -110,8 +101,5 @@ export async function showNoteSummary(noteOrText: Misskey.entities.Note | string
 	} catch (error: any) {
 		console.error('Summarization failed:', error);
 		displayLlmError(error, i18n.ts._llm._error.noteSummaryFetch);
-	} finally {
-		waitingFlag.value = false;
-		waitingPopup.dispose();
 	}
 }

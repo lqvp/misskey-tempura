@@ -44,7 +44,10 @@ export function resolveNoteVisibilityForCreate(input: NoteVisibilityPolicyInput)
 		if (input.containsSensitiveWords) {
 			visibility = policies.canHomeNote ? 'home' : 'followers';
 		} else {
-			if (visibility === 'public' && policies.canPublicNote === false) {
+			// public_non_ltl は LTL に載らないだけで公開投稿なので、
+			// パブリック投稿の禁止 (canPublicNote=false) はこちらにも効かせる。
+			// 効かないと公開禁止のユーザーが GTL と連合へ投稿し続けられる
+			if ((visibility === 'public' || visibility === 'public_non_ltl') && policies.canPublicNote === false) {
 				visibility = policies.canHomeNote ? 'home' : 'followers';
 			}
 

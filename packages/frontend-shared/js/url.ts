@@ -62,7 +62,9 @@ export function maybeMakeRelative(urlStr: string, baseStr: string): string {
 		 * relative URL will always have the whole path from the urlStr
 		*/
 		if (urlObj.origin === baseObj.origin) {
-			return urlObj.pathname + urlObj.search + urlObj.hash;
+			const relative = urlObj.pathname + urlObj.search + urlObj.hash;
+			// `//host` はブラウザでは外部ホストへの protocol-relative URL と解釈されるため内部リンクにしない
+			if (!relative.startsWith('//')) return relative;
 		}
 		return urlStr;
 	} catch {

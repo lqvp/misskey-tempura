@@ -14,6 +14,7 @@ import { DownloadService } from '@/core/DownloadService.js';
 import { UserListService } from '@/core/UserListService.js';
 import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { bindThis } from '@/decorators.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
@@ -39,6 +40,7 @@ export class ImportUserListsProcessorService {
 		private utilityService: UtilityService,
 		private idService: IdService,
 		private userListService: UserListService,
+		private roleService: RoleService,
 		private remoteUserResolveService: RemoteUserResolveService,
 		private downloadService: DownloadService,
 		private queueLoggerService: QueueLoggerService,
@@ -84,19 +86,8 @@ export class ImportUserListsProcessorService {
 					}
 				}
 
-				let list = await this.userListsRepository.findOneBy({
-					userId: user.id,
-					name: listName,
-				});
-
-				if (list == null) {
-					list = await this.userListsRepository.insertOne({
-						id: this.idService.gen(),
-						userId: user.id,
-						name: listName,
-					});
-				}
-
+				// リスト作成前に対象ユーザーを解決する。解決失敗で空リストだけが残り、
+				// userListLimit の枠を使い潰すのを防ぐ。
 				let target = this.utilityService.isSelfHost(host!) ? await this.usersRepository.findOneBy({
 					host: IsNull(),
 					usernameLower: username.toLowerCase(),
@@ -109,7 +100,25 @@ export class ImportUserListsProcessorService {
 					target = await this.remoteUserResolveService.resolveUser(username, host);
 				}
 
-				if (await this.userListMembershipsRepository.findOneBy({ userListId: list!.id, userId: target.id }) != null) continue;
+				let list = await this.userListsRepository.findOneBy({
+					userId: user.id,
+					name: listName,
+				});
+
+				if (list == null) {
+					const currentCount = await this.userListsRepository.countBy({ userId: user.id });
+					if (currentCount >= (await this.roleService.getUserPolicies(user.id)).userListLimit) {
+						throw new Error('Too many user lists');
+					}
+
+					list = await this.userListsRepository.insertOne({
+						id: this.idService.gen(),
+						userId: user.id,
+						name: listName,
+					});
+				}
+
+				if (await this.userListMembershipsRepository.findOneBy({ userListId: list.id, userId: target.id }) != null) continue;
 
 				await this.userListService.addMember(target, list, user, {
 					withReplies: withReplies,

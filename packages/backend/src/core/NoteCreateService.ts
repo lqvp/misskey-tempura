@@ -1246,9 +1246,12 @@ export class NoteCreateService implements OnApplicationShutdown {
 						}
 
 						// フォロワーに配送
+						// 元ノートの配送先制御を優先する。リノート側の制御だけを見ると、
+						// 元ノートで除外したサーバーへ本文が届いてしまう
 						if (['public', 'home', 'followers'].includes(data.renote.visibility)) {
-							if (data.deliveryTargets) {
-								dmRenote.addSelectiveFollowersRecipe(data.deliveryTargets);
+							const renoteDeliveryTargets = data.renote.deliveryTargets ?? data.deliveryTargets;
+							if (renoteDeliveryTargets) {
+								dmRenote.addSelectiveFollowersRecipe(renoteDeliveryTargets);
 							} else {
 								dmRenote.addFollowersRecipe();
 							}

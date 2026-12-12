@@ -40,6 +40,12 @@ export class PostScheduledNoteProcessorService {
 		}
 
 		try {
+			// 凍結されたユーザーの予約投稿は実行しない。
+			// 凍結後も連合先へ配送されないように実行時点で再検証する
+			if (draft.user.isSuspended) {
+				throw new Error('user is suspended');
+			}
+
 			const note = await this.noteCreateService.fetchAndCreate(draft.user, {
 				createdAt: new Date(),
 				fileIds: draft.fileIds,
@@ -57,6 +63,11 @@ export class PostScheduledNoteProcessorService {
 				visibility: draft.visibility,
 				visibleUserIds: draft.visibleUserIds,
 				channelId: draft.channelId,
+				// 配送先制御と自動削除/自動非公開化を予約投稿にも引き継ぐ。
+				// deleteAfter は投稿時刻からの相対指定なので実行時点で換算する
+				deliveryTargets: draft.deliveryTargets ?? undefined,
+				deleteAt: draft.deleteAt ?? (draft.deleteAfter != null ? new Date(Date.now() + draft.deleteAfter) : null),
+				isScheduledForPrivate: draft.isScheduledForPrivate,
 			});
 
 			// await不要

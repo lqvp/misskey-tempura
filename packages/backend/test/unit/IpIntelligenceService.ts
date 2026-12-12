@@ -25,6 +25,19 @@ const baseConfig = loadConfig();
 const VERSIONS_KEY = 'loginRisk:ipdata:versions';
 
 const EMPTY_INTEL = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false };
+// node_count=0 の最小MMDB。形式検証だけ必要なテストで使う
+const MINIMAL_EMPTY_MMDB = Buffer.from('AAAAAAAAAAAAAAAAAAAAAKvN701heE1pbmQuY29t6VtiaW5hcnlfZm9ybWF0X21ham9yX3ZlcnNpb26hAltiaW5hcnlfZm9ybWF0X21pbm9yX3ZlcnNpb26gS2J1aWxkX2Vwb2NowE1kYXRhYmFzZV90eXBlRHRlc3RLZGVzY3JpcHRpb27gSmlwX3ZlcnNpb26hBElsYW5ndWFnZXMABEpub2RlX2NvdW50wEtyZWNvcmRfc2l6ZaEY', 'base64');
+const MINIMAL_EMPTY_MMDB_VARIANT = Buffer.from('AAAAAAAAAAAAAAAAAAAAAKvN701heE1pbmQuY29t6VtiaW5hcnlfZm9ybWF0X21ham9yX3ZlcnNpb26hAltiaW5hcnlfZm9ybWF0X21pbm9yX3ZlcnNpb26gS2J1aWxkX2Vwb2NowE1kYXRhYmFzZV90eXBlRXRlc3QyS2Rlc2NyaXB0aW9u4EppcF92ZXJzaW9uoQRJbGFuZ3VhZ2VzAARKbm9kZV9jb3VudMBLcmVjb3JkX3NpemWhGA==', 'base64');
+
+function mockDownloaded(body: string | Buffer, lastModified: string | null = null) {
+	const arrayBuffer = typeof body === 'string'
+		? new TextEncoder().encode(body).buffer
+		: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
+	return {
+		arrayBuffer: async () => arrayBuffer,
+		headers: { get: (name: string) => name.toLowerCase() === 'last-modified' ? lastModified : null },
+	} as any;
+}
 
 async function createService(loginRisk: Partial<Config['loginRisk']>) {
 	const app = await Test.createTestingModule({
@@ -97,6 +110,16 @@ describe('IpIntelligenceService', () => {
 
 		test('cf-ipcountry is ignored by default', () => {
 			expect(svc.lookup('203.0.113.1', { 'cf-ipcountry': 'JP' }).country).toBeNull();
+		});
+
+		test('broken mmdb record does not disable range lookups', () => {
+			svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB });
+			const reader = (svc as any).sources.get('country').data.reader;
+			vi.spyOn(reader, 'get').mockImplementation(() => { throw new Error('broken record'); });
+
+			const result = svc.lookup('171.25.193.25', {});
+			expect(result.country).toBeNull();
+			expect(result.tor).toBe(true);
 		});
 
 		test('status reports list entries', () => {
@@ -210,9 +233,15 @@ describe('IpIntelligenceService', () => {
 		let redis: Redis.Redis;
 		let dataDir: string;
 
-		const bodies: Record<string, string> = {
+		const bodies: Record<string, string | Buffer> = {
+			'https://github.com/sapics/ip-location-db/releases/download/latest/user-country.mmdb': MINIMAL_EMPTY_MMDB,
+			'https://github.com/sapics/ip-location-db/releases/download/latest/origin-asn.mmdb': MINIMAL_EMPTY_MMDB,
 			'https://check.torproject.org/torbulkexitlist': '171.25.193.25\n',
+			'https://www.spamhaus.org/drop/drop_v4.json': '{"cidr":"1.10.16.0/20"}\n',
+			'https://www.spamhaus.org/drop/drop_v6.json': '{"cidr":"2001:db8::/32"}\n',
+			'https://www.spamhaus.org/drop/asndrop.json': '{"asn":64500}\n',
 			'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt': '198.51.100.0/24\n',
+			'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt': '192.0.2.0/24\n',
 		};
 
 		beforeAll(async () => {
@@ -229,12 +258,12 @@ describe('IpIntelligenceService', () => {
 			http.send.mockReset();
 			http.send.mockImplementation(async (url: string) => {
 				if (url.endsWith('.sha256')) {
-					// mmdb に対しては一致しないハッシュを返す
-					return { arrayBuffer: async () => new TextEncoder().encode('0'.repeat(64) + '  file\n').buffer } as any;
+					// mmdb より古い checksum が不一致を返す
+					return mockDownloaded('0'.repeat(64) + '  file\n', 'Sat, 05 Dec 2026 03:16:19 GMT');
 				}
 				const body = bodies[url];
 				if (body == null) throw new Error('404');
-				return { arrayBuffer: async () => new TextEncoder().encode(body).buffer } as any;
+				return mockDownloaded(body, 'Sun, 06 Dec 2026 02:25:17 GMT');
 			});
 		});
 
@@ -243,8 +272,13 @@ describe('IpIntelligenceService', () => {
 			await app.close();
 		});
 
-		test('downloads, saves, records versions and notifies', async () => {
-			await expect(svc.updateAll()).rejects.toThrow();
+		test('downloads, saves, records versions and notifies even when the checksum is stale', async () => {
+			// checksum は常に不一致を返すが、MMDB の形式自体は正しいので取り込まれる
+			const warn = vi.spyOn((svc as any).logger, 'warn');
+			await expect(svc.updateAll()).resolves.toBeUndefined();
+
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('sha256 mismatch for country'));
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('sha256 mismatch for asn'));
 
 			expect(fs.readFileSync(join(dataDir, 'torbulkexitlist'), 'utf-8')).toBe('171.25.193.25\n');
 			expect(fs.readFileSync(join(dataDir, 'x4bnet-datacenter-ipv4.txt'), 'utf-8').length).toBeGreaterThan(0);
@@ -253,13 +287,56 @@ describe('IpIntelligenceService', () => {
 
 			const versions = await redis.hgetall(VERSIONS_KEY);
 			const torSha = createHash('sha256').update('171.25.193.25\n').digest('hex');
+			const mmdbSha = createHash('sha256').update(MINIMAL_EMPTY_MMDB).digest('hex');
 			expect(versions.tor.split('|')[0]).toBe(torSha);
-			// 検証に失敗した mmdb と取得できなかったソースは記録しない
-			expect(versions.country).toBeUndefined();
-			expect(versions.spamhausDropV4).toBeUndefined();
-			expect(fs.existsSync(join(dataDir, 'user-country.mmdb'))).toBe(false);
+			expect(versions.country.split('|')[0]).toBe(mmdbSha);
+			expect(versions.asn.split('|')[0]).toBe(mmdbSha);
+			expect(versions.spamhausDropV4).toBeDefined();
+			expect(fs.existsSync(join(dataDir, 'user-country.mmdb'))).toBe(true);
+			expect(svc.getStatus().find(s => s.name === 'country')!.loaded).toBe(true);
 
 			expect(events.publishInternalEvent).toHaveBeenCalledWith('ipIntelligenceUpdated', {});
+		});
+
+		test('rejects mmdb when the checksum mismatch is not stale', async () => {
+			const defaultImplementation = http.send.getMockImplementation()!;
+			http.send.mockImplementation(async (url: string) => {
+				if (url.endsWith('.sha256')) {
+					return mockDownloaded('0'.repeat(64) + '  file\n', 'Sun, 06 Dec 2026 03:16:19 GMT');
+				}
+				return defaultImplementation(url);
+			});
+
+			await expect(svc.updateAll()).rejects.toThrow('failed to update ip data: country, asn');
+
+			const versions = await redis.hgetall(VERSIONS_KEY);
+			expect(versions.country).toBeUndefined();
+			expect(versions.asn).toBeUndefined();
+			expect(versions.tor).toBeDefined();
+		});
+
+		test('keeps the current mmdb, preserves a newer shared version, and registers a missing version', async () => {
+			svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB, asn: MINIMAL_EMPTY_MMDB });
+			const warn = vi.spyOn((svc as any).logger, 'warn');
+			const defaultImplementation = http.send.getMockImplementation()!;
+			http.send.mockImplementation(async (url: string) => {
+				if (url === 'https://github.com/sapics/ip-location-db/releases/download/latest/user-country.mmdb'
+					|| url === 'https://github.com/sapics/ip-location-db/releases/download/latest/origin-asn.mmdb') {
+					return mockDownloaded(MINIMAL_EMPTY_MMDB_VARIANT, 'Sun, 06 Dec 2026 02:25:17 GMT');
+				}
+				return defaultImplementation(url);
+			});
+
+			const newerSha = createHash('sha256').update(MINIMAL_EMPTY_MMDB_VARIANT).digest('hex');
+			await redis.hset(VERSIONS_KEY, 'country', `${newerSha}|${new Date().toISOString()}`);
+
+			await expect(svc.updateAll()).resolves.toBeUndefined();
+
+			const versions = await redis.hgetall(VERSIONS_KEY);
+			const currentSha = createHash('sha256').update(MINIMAL_EMPTY_MMDB).digest('hex');
+			expect(versions.country.split('|')[0]).toBe(newerSha);
+			expect(versions.asn.split('|')[0]).toBe(currentSha);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('keeping the current data'));
 		});
 
 		test('keeps data in memory when dataDir is not writable', async () => {
@@ -270,7 +347,7 @@ describe('IpIntelligenceService', () => {
 			http2.send.mockImplementation(http.send.getMockImplementation()!);
 			try {
 				const svc2 = app2.get(IpIntelligenceService);
-				await expect(svc2.updateAll()).rejects.toThrow();
+				await expect(svc2.updateAll()).resolves.toBeUndefined();
 				expect(svc2.lookup('171.25.193.25', {}).tor).toBe(true);
 			} finally {
 				await app2.close();
@@ -292,7 +369,7 @@ describe('IpIntelligenceService', () => {
 			const brokenDir = join(tmpDir, 'broken');
 			fs.mkdirSync(brokenDir, { recursive: true });
 			fs.writeFileSync(join(brokenDir, 'torbulkexitlist'), 'garbage\n');
-			const good = bodies['https://check.torproject.org/torbulkexitlist'];
+			const good = bodies['https://check.torproject.org/torbulkexitlist'] as string;
 			await redis.hset(VERSIONS_KEY, 'tor', `${createHash('sha256').update(good).digest('hex')}|${new Date().toISOString()}`);
 
 			const app3 = await createService({ dataDir: brokenDir, autoUpdate: true });

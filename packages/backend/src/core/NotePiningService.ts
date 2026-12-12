@@ -121,7 +121,18 @@ export class NotePiningService {
 		const item = `${this.config.url}/notes/${noteId}`;
 		const content = this.apRendererService.addContext(isAddition ? this.apRendererService.renderAdd(user, target, item) : this.apRendererService.renderRemove(user, target, item));
 
-		this.apDeliverManagerService.deliverToFollowers(user, content);
-		this.relayService.deliverToRelays(user, content);
+		// 配送先制御付きノートのピン留め変更は、元の配送先制御に従って配送する。
+		// 制御を無視して全フォロワーやリレーへ送ると、配送していないはずの
+		// サーバーにノート ID を知らせてしまう
+		const note = await this.notesRepository.findOneBy({ id: noteId });
+		if (note != null && note.deliveryTargets != null) {
+			const manager = this.apDeliverManagerService.createDeliverManager(user, content);
+			manager.addSelectiveFollowersRecipe(note.deliveryTargets);
+			await manager.execute();
+			this.relayService.deliverToRelays(user, content, note.deliveryTargets);
+		} else {
+			this.apDeliverManagerService.deliverToFollowers(user, content);
+			this.relayService.deliverToRelays(user, content);
+		}
 	}
 }

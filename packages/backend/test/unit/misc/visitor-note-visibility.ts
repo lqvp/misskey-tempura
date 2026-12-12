@@ -122,12 +122,8 @@ describe('isNoteVisibleToAnonymousVisitor', () => {
 			expect(visible({ author: { makeNotesHiddenBefore: CUTOFF_BEFORE_CREATED } })).toBe(true);
 		});
 
-		test.each(['public', 'home'])('makeNotesFollowersOnlyBefore より前の %s ノートは公開しない (followers 降格)', (visibility) => {
+		test.each(['public', 'public_non_ltl', 'home'])('makeNotesFollowersOnlyBefore より前の %s ノートは公開しない (followers 降格)', (visibility) => {
 			expect(visible({ note: { visibility }, author: { makeNotesFollowersOnlyBefore: CUTOFF_AFTER_CREATED } })).toBe(false);
-		});
-
-		test('makeNotesFollowersOnlyBefore より前の public_non_ltl ノートは降格対象外なので公開する', () => {
-			expect(visible({ note: { visibility: 'public_non_ltl' }, author: { makeNotesFollowersOnlyBefore: CUTOFF_AFTER_CREATED } })).toBe(true);
 		});
 	});
 });

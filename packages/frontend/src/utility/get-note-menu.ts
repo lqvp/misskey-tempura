@@ -24,6 +24,8 @@ import { isSupportShare } from '@/utility/navigator.js';
 import { getAppearNote } from '@/utility/get-appear-note.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { showNoteSummary } from '@/utility/tempura-script/note-summarization.js';
+import { getTranslatableNoteText, llmTranslationSourceLang, translateNoteWithLlm } from '@/utility/tempura-script/note-translation.js';
+import { displayLlmError } from '@/utils/errorHandler.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { globalEvents } from '@/events.js';
@@ -354,6 +356,21 @@ export function getNoteMenu(props: {
 		os.pageWindow(`/notes/${appearNote.id}`);
 	}
 
+	async function translateWithLlm(): Promise<void> {
+		if (props.translating.value) return;
+		if (props.translation.value?.sourceLang === llmTranslationSourceLang) return;
+
+		props.translating.value = true;
+		try {
+			props.translation.value = await translateNoteWithLlm(appearNote);
+		} catch (error: any) {
+			console.error('LLM translation error:', error);
+			displayLlmError(error, i18n.ts._llm._error.noteTranslation);
+		} finally {
+			props.translating.value = false;
+		}
+	}
+
 	async function translate(): Promise<void> {
 		if (props.translation.value != null) return;
 
@@ -481,6 +498,15 @@ export function getNoteMenu(props: {
 				icon: 'ti ti-language-hiragana',
 				text: i18n.ts.translate,
 				action: translate,
+			});
+		}
+
+		if (($i.policies.canUseGeminiLLMAPI || prefer.s.openaiToken) && getTranslatableNoteText(appearNote).trim() !== '') {
+			menuItems.push({
+				noteFooterAction: 'llmTranslateNote',
+				icon: 'ti ti-language',
+				text: i18n.ts._llm.translateNote,
+				action: translateWithLlm,
 			});
 		}
 

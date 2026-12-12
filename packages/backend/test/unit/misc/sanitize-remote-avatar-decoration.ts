@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { sanitizeRemoteAvatarDecoration } from '@/misc/sanitize-remote-avatar-decoration.js';
+import { sanitizeRemoteAvatarDecoration, sanitizeRemoteAvatarDecorationCatalogEntry } from '@/misc/sanitize-remote-avatar-decoration.js';
 
 describe('sanitizeRemoteAvatarDecoration', () => {
 	test('keeps only known fields with defaults', () => {
@@ -50,6 +50,68 @@ describe('sanitizeRemoteAvatarDecoration', () => {
 		expect(sanitizeRemoteAvatarDecoration({ id: '', url: 'https://example.com/a.png' })).toBeNull();
 		expect(sanitizeRemoteAvatarDecoration({ id: 'a'.repeat(33), url: 'https://example.com/a.png' })).toBeNull();
 		expect(sanitizeRemoteAvatarDecoration({ id: 'abc', url: 'http://example.com/a.png' })).toBeNull();
+		expect(sanitizeRemoteAvatarDecoration({ id: 'abc', url: `https://example.com/${'x'.repeat(1024)}` })).toBeNull();
 		expect(sanitizeRemoteAvatarDecoration({ id: 'abc' })).toBeNull();
+	});
+});
+
+describe('sanitizeRemoteAvatarDecorationCatalogEntry', () => {
+	test('keeps catalog metadata and normalizes host', () => {
+		expect(sanitizeRemoteAvatarDecorationCatalogEntry({
+			id: 'abc',
+			name: 'remote decoration',
+			description: 'description',
+			category: 'category',
+			host: 'EXAMPLE.com',
+			animation: true,
+		})).toEqual({
+			id: 'abc',
+			name: 'remote decoration',
+			description: 'description',
+			category: 'category',
+			host: 'example.com',
+			url: null,
+		});
+	});
+
+	test('drops invalid optional metadata but keeps valid id and name', () => {
+		expect(sanitizeRemoteAvatarDecorationCatalogEntry({
+			id: 'abc',
+			name: 'remote decoration',
+			description: 'x'.repeat(2049),
+			category: 'x'.repeat(129),
+			host: 'https://example.com/',
+		})).toEqual({
+			id: 'abc',
+			name: 'remote decoration',
+			description: '',
+			category: null,
+			host: null,
+			url: null,
+		});
+	});
+
+	test('keeps a valid catalog url and drops invalid urls', () => {
+		expect(sanitizeRemoteAvatarDecorationCatalogEntry({
+			id: 'abc',
+			name: 'remote decoration',
+			url: 'https://media.example.com/deco.png',
+		})?.url).toBe('https://media.example.com/deco.png');
+		expect(sanitizeRemoteAvatarDecorationCatalogEntry({
+			id: 'abc',
+			name: 'remote decoration',
+			url: 'http://media.example.com/deco.png',
+		})?.url).toBeNull();
+		expect(sanitizeRemoteAvatarDecorationCatalogEntry({
+			id: 'abc',
+			name: 'remote decoration',
+			url: `https://media.example.com/${'x'.repeat(1024)}`,
+		})?.url).toBeNull();
+	});
+
+	test('rejects invalid id or name', () => {
+		expect(sanitizeRemoteAvatarDecorationCatalogEntry({ id: '', name: 'x' })).toBeNull();
+		expect(sanitizeRemoteAvatarDecorationCatalogEntry({ id: 'abc', name: '' })).toBeNull();
+		expect(sanitizeRemoteAvatarDecorationCatalogEntry({ id: 'abc', name: 'x'.repeat(257) })).toBeNull();
 	});
 });

@@ -18,7 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		v-bind="props"
 		autofocus
 		freezeAfterPosted
-		@posting="onPosting"
+		@posting="closeWithSendAnimation"
+		@posted="closeWithSendAnimation"
 		@postError="onPostError"
 		@cancel="_close()"
 		@esc="_close()"
@@ -48,7 +49,7 @@ const emit = defineEmits<{
 const modal = useTemplateRef('modal');
 const form = useTemplateRef('form');
 
-function onPosting() {
+function closeWithSendAnimation() {
 	modal.value?.close({
 		useSendAnimation: true,
 	});

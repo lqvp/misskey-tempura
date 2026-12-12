@@ -4,12 +4,14 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { FollowingsRepository, UsersRepository } from '@/models/_.js';
+import type { AccessTokensRepository, FollowingsRepository, UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
+import { generateNativeUserToken } from '@/misc/token.js';
 import { SystemWebhookService } from '@/core/SystemWebhookService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 
 @Injectable()
 export class UserService {
@@ -18,8 +20,13 @@ export class UserService {
 		private usersRepository: UsersRepository,
 		@Inject(DI.followingsRepository)
 		private followingsRepository: FollowingsRepository,
+
+		@Inject(DI.accessTokensRepository)
+		private accessTokensRepository: AccessTokensRepository,
+
 		private systemWebhookService: SystemWebhookService,
 		private userEntityService: UserEntityService,
+		private globalEventService: GlobalEventService,
 	) {
 	}
 
@@ -52,6 +59,32 @@ export class UserService {
 				lastActiveDate: new Date(),
 			});
 		}
+	}
+
+	/**
+	 * パスワード変更・再設定後に、既存の API アクセストークンと native token を無効化する。
+	 * native token は再発行してキャッシュ無効化イベントを流す。
+	 */
+	@bindThis
+	public async revokeCredentialTokens(userId: MiUser['id']): Promise<void> {
+		const user = await this.usersRepository.findOneBy({ id: userId });
+		if (user == null) return;
+
+		await this.accessTokensRepository.delete({ userId });
+
+		if (user.host == null && user.token != null) {
+			const oldToken = user.token;
+			const newToken = generateNativeUserToken();
+			await this.usersRepository.update(user.id, {
+				token: newToken,
+			});
+
+			this.globalEventService.publishInternalEvent('userTokenRegenerated', { id: user.id, oldToken, newToken });
+			this.globalEventService.publishMainStream(user.id, 'myTokenRegenerated');
+		}
+
+		// native token の更新後に送らないと、切断されたクライアントが旧トークンで再接続できる。
+		this.globalEventService.publishInternalEvent('userCredentialTokensRevoked', { id: user.id });
 	}
 
 	/**

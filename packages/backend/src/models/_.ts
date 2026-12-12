@@ -12,6 +12,7 @@ import { MiAbuseReportNotificationRecipient } from '@/models/AbuseReportNotifica
 import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { MiLlmModerationQueue } from '@/models/LlmModerationQueue.js';
 import { MiLlmUsageDaily } from '@/models/LlmUsageDaily.js';
+import { MiLlmJob } from '@/models/LlmJob.js';
 import { MiAccessToken } from '@/models/AccessToken.js';
 import { MiAd } from '@/models/Ad.js';
 import { MiAnnouncement } from '@/models/Announcement.js';
@@ -102,7 +103,31 @@ export interface MiRepository<T extends ObjectLiteral> {
 
 export const miRepository = {
 	async insertOne(entity, findOptions?) {
-		return await this.insert(entity).then(x => this.findOneOrFail({ where: x.identifiers[0], ...findOptions }));
+		const x = await this.insert(entity);
+		const options = { where: x.identifiers[0], ...findOptions };
+		if (this.queryRunner || this.manager.queryRunner) {
+			return await this.findOneOrFail(options);
+		}
+
+		// A replica may not have received the inserted row yet.
+		const runner = this.manager.dataSource.createQueryRunner('master');
+		let readFailed = false;
+		try {
+			return await runner.manager.getRepository(this.target).findOneOrFail(options);
+		} catch (error) {
+			readFailed = true;
+			throw error;
+		} finally {
+			if (readFailed) {
+				try {
+					await runner.release();
+				} catch {
+					// Preserve the original read error.
+				}
+			} else {
+				await runner.release();
+			}
+		}
 	},
 } satisfies MiRepository<ObjectLiteral>;
 
@@ -111,6 +136,7 @@ export {
 	MiAbuseReportNotificationRecipient,
 	MiLlmModerationQueue,
 	MiLlmUsageDaily,
+	MiLlmJob,
 	MiAccessToken,
 	MiAd,
 	MiAnnouncement,
@@ -201,6 +227,7 @@ export type AbuseReportNotificationRecipientRepository =
 	& MiRepository<MiAbuseReportNotificationRecipient>;
 export type LlmModerationQueueRepository = Repository<MiLlmModerationQueue> & MiRepository<MiLlmModerationQueue>;
 export type LlmUsageDailyRepository = Repository<MiLlmUsageDaily> & MiRepository<MiLlmUsageDaily>;
+export type LlmJobsRepository = Repository<MiLlmJob> & MiRepository<MiLlmJob>;
 export type AccessTokensRepository = Repository<MiAccessToken> & MiRepository<MiAccessToken>;
 export type AdsRepository = Repository<MiAd> & MiRepository<MiAd>;
 export type AnnouncementsRepository = Repository<MiAnnouncement> & MiRepository<MiAnnouncement>;

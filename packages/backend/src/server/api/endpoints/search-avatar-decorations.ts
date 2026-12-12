@@ -30,6 +30,8 @@ export const meta = {
 				url: { type: 'string' },
 				roleIdsThatCanBeUsedThisDecoration: { type: 'array', items: { type: 'string' } },
 				category: { type: 'string', optional: true, nullable: true },
+				host: { type: 'string', optional: false, nullable: true },
+				isRemote: { type: 'boolean', optional: false, nullable: false },
 			},
 		},
 	},
@@ -71,7 +73,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (ps.origin === 'local' && isRemote) return false;
 				if (ps.origin === 'remote' && !isRemote) return false;
 
-				return !ps.host || !isRemote || decoration.name.split('_')[1] === ps.host;
+				return !ps.host || !isRemote || decoration.host === ps.host;
 			});
 
 			// ソート: ローカルデコレーションを優先し、その後は名前順
@@ -85,7 +87,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// ページネーション
 			filtered = filtered.slice(ps.offset, ps.offset + ps.limit);
 
-			return filtered;
+			return filtered.map(decoration => ({
+				id: decoration.id,
+				name: decoration.name,
+				description: decoration.description,
+				url: decoration.url,
+				roleIdsThatCanBeUsedThisDecoration: decoration.roleIdsThatCanBeUsedThisDecoration,
+				category: decoration.category,
+				host: decoration.host,
+				isRemote: decoration.isRemote,
+			}));
 		});
 	}
 }

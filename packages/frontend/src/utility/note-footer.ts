@@ -24,6 +24,7 @@ export const noteFooterMenuActionKeys = [
 	'showOnRemote',
 	'embed',
 	'translate',
+	'llmTranslateNote',
 	'summarizeNote',
 	'favorite',
 	'muteThread',
@@ -99,6 +100,10 @@ export const noteFooterItemDef: Record<NoteFooterActionKey, {
 	translate: {
 		title: i18n.ts.translate,
 		icon: 'ti-language-hiragana',
+	},
+	llmTranslateNote: {
+		title: i18n.ts._llm.translateNote,
+		icon: 'ti-language',
 	},
 	summarizeNote: {
 		title: i18n.ts._llm.summarizeNote,
@@ -247,6 +252,8 @@ export function isNoteFooterMenuActionAvailable(action: NoteFooterMenuActionKey,
 			return canEmbed;
 		case 'translate':
 			return ctx.webTranslatorAvailable || (ctx.canUseTranslator && ctx.translatorAvailable);
+		case 'llmTranslateNote':
+			return ctx.canUseLlm && ((ctx.note.text ?? '').trim() !== '' || (ctx.note.cw ?? '').trim() !== '');
 		case 'summarizeNote':
 			return ctx.canUseLlm;
 		case 'pin':

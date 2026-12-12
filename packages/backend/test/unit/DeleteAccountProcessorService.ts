@@ -78,6 +78,7 @@ function createService(options: {
 	};
 	const logger = { info: vi.fn(), succ: vi.fn(), warn: vi.fn() };
 	const globalEventService = { publishInternalEvent: vi.fn() };
+	const llmJobService = { deleteUserJobs: vi.fn(async () => {}) };
 	const service = new DeleteAccountProcessorService(
 		usersRepository as any,
 		{ findOneByOrFail: vi.fn(async () => ({ email: null, emailVerified: false })) } as any,
@@ -94,6 +95,7 @@ function createService(options: {
 		{ fetch: vi.fn(async () => ({ id: 'system-actor' })) } as any,
 		userFollowingService as any,
 		globalEventService as any,
+		llmJobService as any,
 	);
 
 	return {
@@ -103,6 +105,7 @@ function createService(options: {
 		notesRepository,
 		userFollowingService,
 		globalEventService,
+		llmJobService,
 	};
 }
 
@@ -138,6 +141,7 @@ describe('DeleteAccountProcessorService', () => {
 			true,
 			true,
 		);
+		expect(fixture.llmJobService.deleteUserJobs).toHaveBeenCalledExactlyOnceWith(user.id);
 		expect(fixture.usersRepository.delete).toHaveBeenCalledExactlyOnceWith(user.id);
 		expect(fixture.globalEventService.publishInternalEvent).toHaveBeenCalledExactlyOnceWith('userChangeDeletedState', { id: user.id, isDeleted: true });
 	});

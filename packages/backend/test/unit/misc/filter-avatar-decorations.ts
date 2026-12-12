@@ -6,13 +6,13 @@
 import { describe, expect, test } from 'vitest';
 import { filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
 
-const deco = (name: string, description = '', category: string | null = null) => ({ name, description, category });
+const deco = (name: string, description = '', category: string | null = null, isRemote = false) => ({ name, description, category, isRemote });
 
 const decorations = [
-	deco('import_remote.example_x1', 'Imported from remote.example'),
+	deco('import_remote.example_x1', 'Imported from remote.example', null, true),
 	deco('Star', 'shiny', 'Seasonal'),
 	deco('cat_ears', 'nyan'),
-	deco('import_other.example_y2', 'Imported from other.example', 'Seasonal'),
+	deco('import_other.example_y2', 'Imported from other.example', 'Seasonal', true),
 	deco('100%_hat'),
 ];
 
@@ -39,6 +39,15 @@ describe('filterAvatarDecorations', () => {
 	test('treats _ and % literally', () => {
 		expect(names(filterAvatarDecorations(decorations, { query: '%_', origin: 'combined' }))).toEqual(['100%_hat']);
 		expect(names(filterAvatarDecorations(decorations, { query: 't_e', origin: 'combined' }))).toEqual(['cat_ears']);
+	});
+
+	test('uses isRemote rather than import_ prefix or host availability for origin', () => {
+		const input = [
+			deco('original remote name', 'remote', null, true),
+			deco('import_custom', 'renamed before host migration', null, true),
+		];
+		expect(names(filterAvatarDecorations(input, { query: '', origin: 'remote' }))).toEqual(['import_custom', 'original remote name']);
+		expect(filterAvatarDecorations(input, { query: '', origin: 'local' })).toEqual([]);
 	});
 
 	test('does not mutate the input array', () => {

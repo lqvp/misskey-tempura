@@ -11,8 +11,10 @@ import { DI } from '@/di-symbols.js';
 import type { FollowingsRepository, InstancesRepository, MiMeta, UserProfilesRepository, UserPublickeysRepository, UsersRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import type { MiLocalUser, MiRemoteUser } from '@/models/User.js';
-import { MiUser } from '@/models/User.js';
+import { MiUser, fieldNameSchema, fieldValueSchema } from '@/models/User.js';
 import { truncate } from '@/misc/truncate.js';
+import { sliceCodePoints, sliceCodeUnits } from '@/misc/slice-code-points.js';
+import { MAX_USER_EMOJIS } from '@/const.js';
 import type { CacheService } from '@/core/CacheService.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
@@ -20,7 +22,7 @@ import type Logger from '@/logger.js';
 import type { MiNote } from '@/models/Note.js';
 import type { IdService } from '@/core/IdService.js';
 import type { MfmService } from '@/core/MfmService.js';
-import { toArray } from '@/misc/prelude/array.js';
+import { toArray, toSingle } from '@/misc/prelude/array.js';
 import type { GlobalEventService } from '@/core/GlobalEventService.js';
 import type { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import type { FetchInstanceMetadataService } from '@/core/FetchInstanceMetadataService.js';
@@ -40,8 +42,8 @@ import type { AccountMoveService } from '@/core/AccountMoveService.js';
 import { checkHttps } from '@/misc/check-https.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
-import { MAX_REMOTE_AVATAR_DECORATIONS, sanitizeRemoteAvatarDecoration } from '@/misc/sanitize-remote-avatar-decoration.js';
-import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isPropertyValue } from '../type.js';
+import { fetchRemoteMisskeyUserProfile, parsePastDate } from '../remote-misskey-user.js';
+import { getApId, getApType, getOneApHrefNullable, isActor, isCollection, isCollectionOrOrderedCollection, isEmoji, isPropertyValue } from '../type.js';
 import { extractApHashtags } from './tag.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { ApNoteService } from './ApNoteService.js';
@@ -54,6 +56,8 @@ import type { IActor, ICollection, IObject, IOrderedCollection } from '../type.j
 
 const nameLength = 128;
 const summaryLength = 2048;
+const MAX_REMOTE_PROFILE_FIELDS = 16;
+const MAX_REMOTE_PROFILE_FIELD_VALUE_HTML_LENGTH = 8192;
 
 type Field = Record<'name' | 'value', string>;
 
@@ -63,11 +67,8 @@ function parseTotalItems(value: unknown): number | undefined {
 	return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
 }
 
-function parseActorPublishedAt(value: unknown): Date | null {
-	if (typeof value !== 'string') return null;
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime()) || date.getTime() > Date.now()) return null;
-	return date;
+function parseActorPublishedAt(published: unknown, misskeyApiCreatedAt: unknown): Date | null {
+	return parsePastDate(published) ?? parsePastDate(misskeyApiCreatedAt);
 }
 
 type CollectionInfo = {
@@ -277,7 +278,7 @@ export class ApPersonService implements OnModuleInit {
 		return null;
 	}
 
-	private async resolveAvatarAndBanner(user: MiRemoteUser, host: string | null, icon: any, image: any): Promise<Partial<Pick<MiRemoteUser, 'avatarId' | 'bannerId' | 'avatarUrl' | 'bannerUrl' | 'avatarBlurhash' | 'bannerBlurhash' | 'avatarDecorations'>>> {
+	private async resolveAvatarAndBanner(user: MiRemoteUser, host: string | null, icon: any, image: any, avatarDecorations: unknown = undefined): Promise<Partial<Pick<MiRemoteUser, 'avatarId' | 'bannerId' | 'avatarUrl' | 'bannerUrl' | 'avatarBlurhash' | 'bannerBlurhash' | 'avatarDecorations'>>> {
 		if (user == null) throw new Error('failed to create user: user is null');
 
 		const [avatar, banner] = await Promise.all([icon, image].map(img => {
@@ -322,59 +323,9 @@ export class ApPersonService implements OnModuleInit {
 		};
 
 		if (host) {
-			const instance = await this.federatedInstanceService.fetch(host);
-			if (instance?.softwareName === 'misskey') {
-				const remoteUserId = user.uri.split('/users/')[1];
-				const userMetaRequest = await this.httpRequestService.send(`https://${instance.host}/api/users/show`, {
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify({
-						'userId': remoteUserId,
-					}),
-				});
-				const res: any = await userMetaRequest.json();
-				if (Array.isArray(res.avatarDecorations)) {
-					const localDecos = await this.avatarDecorationService.getAll();
-					// ローカルのデコレーションとして登録する
-					// remote payload は untrusted として検証する (vuln-0018)
-					const collected: MiUser['avatarDecorations'] = [];
-					for (const raw of res.avatarDecorations.slice(0, MAX_REMOTE_AVATAR_DECORATIONS)) {
-						// 形式・範囲を検証し、保存するフィールドだけを取り出す
-						const sanitized = sanitizeRemoteAvatarDecoration(raw);
-						if (sanitized == null) continue;
-						const { url, decoration } = sanitized;
-						// 検証を通過した要素に対して重複チェックする
-						const existing = localDecos.find((v) => v.id === decoration.id);
-						if (existing != null) {
-							// 既に登録済みでも URL が一致すればユーザーの装飾として採用し、作成のみスキップする
-							if (existing.url === url) collected.push(decoration);
-							continue;
-						}
-						let decoHost: string | undefined;
-						try {
-							decoHost = new URL(url).host;
-						} catch {
-							// URL として解釈できないものは取り込まない
-						}
-						if (decoHost == null) continue;
-						// 画像 URL は actor の所属ホスト由来のものでなければ取り込まない
-						if (decoHost !== instance.host && !decoHost.endsWith(`.${instance.host}`)) continue;
-						await this.avatarDecorationService.create({
-							id: decoration.id,
-							updatedAt: null,
-							url,
-							name: `import_${host}_${decoration.id}`.slice(0, 256),
-							description: `Imported from ${host}`,
-						});
-						collected.push(decoration);
-					}
-					// 検証済み（または登録済みで一致）の装飾のみを設定する。
-					// remote が配列を返したなら、検証を全通過しなくても空配列で上書きし、
-					// 不正な装飾がユーザーデータに残らないようにする。
-					Object.assign(returnData, { avatarDecorations: collected });
-				}
+			const collected = await this.avatarDecorationService.resolveRemoteAvatarDecorations(host, avatarDecorations);
+			if (collected != null) {
+				Object.assign(returnData, { avatarDecorations: collected });
 			}
 		}
 
@@ -436,13 +387,14 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
-		const registeredAt = parseActorPublishedAt(person.published);
+		const misskeyUserProfile = await fetchRemoteMisskeyUserProfile(this.httpRequestService, host, person);
+		const registeredAt = parseActorPublishedAt(person.published, misskeyUserProfile?.createdAt);
 
 		// Create user
 		let user: MiRemoteUser | null = null;
 
 		//#region カスタム絵文字取得
-		const emojis = await this.apNoteService.extractEmojis(person.tag ?? [], host)
+		const emojis = await this.apNoteService.extractEmojis(this.limitEmojiTags(person.tag), host)
 			.then(_emojis => _emojis.map(emoji => emoji.name))
 			.catch(err => {
 				this.logger.error('error occurred while fetching user emojis', { stack: err });
@@ -574,7 +526,7 @@ export class ApPersonService implements OnModuleInit {
 
 		//#region アバターとヘッダー画像をフェッチ
 		try {
-			const updates = await this.resolveAvatarAndBanner(user, host, person.icon, person.image);
+			const updates = await this.resolveAvatarAndBanner(user, host, person.icon, person.image, misskeyUserProfile?.avatarDecorations);
 			await this.usersRepository.update(user.id, updates);
 			user = { ...user, ...updates };
 
@@ -622,7 +574,7 @@ export class ApPersonService implements OnModuleInit {
 		this.logger.info(`Updating the Person: ${person.id}`);
 
 		// カスタム絵文字取得
-		const emojis = await this.apNoteService.extractEmojis(person.tag ?? [], exist.host).catch(e => {
+		const emojis = await this.apNoteService.extractEmojis(this.limitEmojiTags(person.tag), exist.host).catch(e => {
 			this.logger.info(`extractEmojis: ${e}`);
 			return [];
 		});
@@ -666,7 +618,8 @@ export class ApPersonService implements OnModuleInit {
 		const followersCount = this.totalItemsOf(collections.followers);
 		const followingCount = this.totalItemsOf(collections.following);
 		const notesCount = this.totalItemsOf(collections.outbox);
-		const registeredAt = parseActorPublishedAt(person.published);
+		const misskeyUserProfile = await fetchRemoteMisskeyUserProfile(this.httpRequestService, host, person);
+		const registeredAt = parseActorPublishedAt(person.published, exist.registeredAt == null ? misskeyUserProfile?.createdAt : null);
 
 		const updates = {
 			lastFetchedAt: new Date(),
@@ -705,14 +658,14 @@ export class ApPersonService implements OnModuleInit {
 			approved: true,
 			isBot: getApType(object) === 'Service' || getApType(object) === 'Application',
 			isCat: (person as any).isCat === true,
+			requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
+			makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
+			makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
 			isLocked: person.manuallyApprovesFollowers,
 			movedToUri: person.movedTo ?? null,
 			alsoKnownAs: person.alsoKnownAs ? toArray(person.alsoKnownAs) : null,
 			isExplorable: person.discoverable,
-			requireSigninToViewContents: person._misskey_requireSigninToViewContents === true,
-			makeNotesFollowersOnlyBefore: person._misskey_makeNotesFollowersOnlyBefore ?? null,
-			makeNotesHiddenBefore: person._misskey_makeNotesHiddenBefore ?? null,
-			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image).catch(() => ({}))),
+			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image, misskeyUserProfile?.avatarDecorations).catch(() => ({}))),
 		} as Partial<MiRemoteUser> & Pick<MiRemoteUser, 'isBot' | 'isCat' | 'isLocked' | 'movedToUri' | 'alsoKnownAs' | 'isExplorable'>;
 
 		const moving = ((): boolean => {
@@ -831,15 +784,35 @@ export class ApPersonService implements OnModuleInit {
 		const fields: Field[] = [];
 
 		if (Array.isArray(attachments)) {
-			for (const attachment of attachments.filter(isPropertyValue)) {
+			for (const attachment of attachments) {
+				if (fields.length === MAX_REMOTE_PROFILE_FIELDS) break;
+				if (!isPropertyValue(attachment)) continue;
 				fields.push({
-					name: attachment.name,
-					value: this.mfmService.fromHtml(attachment.value),
+					name: sliceCodePoints(attachment.name, fieldNameSchema.maxLength),
+					value: sliceCodePoints(this.mfmService.fromHtml(sliceCodeUnits(attachment.value, MAX_REMOTE_PROFILE_FIELD_VALUE_HTML_LENGTH)), fieldValueSchema.maxLength),
 				});
 			}
 		}
 
 		return fields;
+	}
+
+	@bindThis
+	private limitEmojiTags(tags: IObject | IObject[] | undefined): IObject[] {
+		const names = new Set<string>();
+		const result: IObject[] = [];
+		for (const tag of toArray(tags)) {
+			if (result.length >= MAX_USER_EMOJIS) break;
+			// extractEmojis と同じ検査を通るものだけを対象にする
+			if (getApType(tag) !== 'Emoji' || tag.icon == null || !isEmoji(tag) || typeof tag.name !== 'string') continue;
+			const url = toSingle(tag.icon)?.url;
+			if (typeof url !== 'string' || !checkHttps(url)) continue;
+			const name = tag.name.replaceAll(':', '');
+			if (names.has(name)) continue;
+			names.add(name);
+			result.push(tag);
+		}
+		return result;
 	}
 
 	@bindThis

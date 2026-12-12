@@ -49,7 +49,7 @@ import * as Misskey from 'misskey-js';
 import { extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
 import MkImgWithBlurhash from '../MkImgWithBlurhash.vue';
 import MkA from './MkA.vue';
-import { getStaticImageUrl, rewriteProxiedImageUrl } from '@/utility/media-proxy.js';
+import { getProxiedImageUrl, getStaticImageUrl, rewriteProxiedImageUrl } from '@/utility/media-proxy.js';
 import { acct, userPage } from '@@/js/user.js';
 import MkUserOnlineIndicator from '@/components/MkUserOnlineIndicator.vue';
 import { prefer } from '@/preferences.js';
@@ -102,7 +102,9 @@ function onClick(ev: PointerEvent): void {
 
 function getDecorationUrl(decoration: Decoration | DecorationEditorDecoration) {
 	if (prefer.s.disableShowingAnimatedImages || prefer.s.dataSaver.avatar) return getStaticImageUrl(decoration.url);
-	return rewriteProxiedImageUrl(decoration.url);
+	// リモートサーバー由来の装飾は相手サーバーの画像URLがそのまま入るため、
+	// rewrite だけだとプロキシを通らず閲覧者のIPが相手サーバーへ漏れる
+	return getProxiedImageUrl(decoration.url, 'avatar');
 }
 
 function getDecorationAngle(decoration: Decoration | DecorationEditorDecoration) {

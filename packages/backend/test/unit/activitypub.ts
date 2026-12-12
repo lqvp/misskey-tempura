@@ -31,6 +31,8 @@ import { MiMeta, MiNote, UserProfilesRepository, UsersRepository } from '@/model
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DownloadService } from '@/core/DownloadService.js';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
 import { genAidx } from '@/misc/id/aidx.js';
 
 const _filename = fileURLToPath(import.meta.url);
@@ -104,6 +106,8 @@ describe('ActivityPub', () => {
 	let resolver: MockResolver;
 	let federatedInstanceService: FederatedInstanceService;
 	let cacheService: CacheService;
+	let httpRequestService: HttpRequestService;
+	let avatarDecorationService: AvatarDecorationService;
 
 	const metaInitial = {
 		cacheRemoteFiles: true,
@@ -161,6 +165,8 @@ describe('ActivityPub', () => {
 
 		federatedInstanceService = app.get<FederatedInstanceService>(FederatedInstanceService);
 		cacheService = app.get<CacheService>(CacheService);
+		httpRequestService = app.get<HttpRequestService>(HttpRequestService);
+		avatarDecorationService = app.get<AvatarDecorationService>(AvatarDecorationService);
 	});
 
 	beforeEach(() => {
@@ -355,6 +361,699 @@ describe('ActivityPub', () => {
 		});
 	});
 
+	describe('Misskey API createdAt fallback', () => {
+		function mockMisskeyApiUser(actor: NonTransientIActor, createdAt: string | null, overrides: Record<string, unknown> = {}) {
+			vi.spyOn(httpRequestService, 'send').mockResolvedValue({
+				ok: true,
+				json: async () => ({
+					id: actor.id.split('/users/')[1],
+					username: actor.preferredUsername,
+					host: null,
+					createdAt,
+					avatarDecorations: [],
+					...overrides,
+				}),
+			} as any);
+		}
+
+		test('createPerson は published が無いとき Misskey API の createdAt を登録日として保存する', async () => {
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const createdAt = '2023-01-02T03:04:05.000Z';
+			mockMisskeyApiUser(actor, createdAt);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.registeredAt?.toISOString(), createdAt);
+		});
+
+		test('updatePerson は published が無いとき Misskey API の createdAt を登録日へ反映する', async () => {
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+			};
+			mockMisskeyApiUser(actor, null);
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			assert.strictEqual(user.registeredAt, null);
+
+			const createdAt = '2021-02-03T04:05:06.000Z';
+			mockMisskeyApiUser(actor, createdAt);
+			await personService.updatePerson(actor.id, resolver, actor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), createdAt);
+		});
+
+		test('updatePerson は取得済みの登録日を Misskey API の createdAt で上書きしない', async () => {
+			const actor = {
+				...createRandomActor(),
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			resolver.register(actor.id, actor);
+			const user = await personService.createPerson(actor.id, resolver);
+			assert.strictEqual(user.registeredAt?.toISOString(), actor.published);
+
+			const updatedActor = {
+				...actor,
+				_misskey_requireSigninToViewContents: false,
+			};
+			delete (updatedActor as { published?: unknown }).published;
+			mockMisskeyApiUser(updatedActor, '2023-01-02T03:04:05.000Z');
+
+			await personService.updatePerson(actor.id, resolver, updatedActor);
+
+			const updatedUser = await personService.fetchPerson(actor.id);
+			assert.strictEqual(updatedUser?.registeredAt?.toISOString(), actor.published);
+		});
+
+		test('createPerson は actor.published を Misskey API の createdAt より優先する', async () => {
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+				published: '2020-01-02T03:04:05.000Z',
+			};
+			mockMisskeyApiUser(actor, '2023-01-02T03:04:05.000Z');
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.registeredAt?.toISOString(), actor.published);
+		});
+
+		test('createPerson は別ユーザーの Misskey API レスポンスを登録日に使わない', async () => {
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+			};
+			mockMisskeyApiUser(actor, '2023-01-02T03:04:05.000Z', { id: 'anotheruser' });
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.registeredAt, null);
+		});
+	});
+
+	describe('remote avatar decoration metadata', () => {
+		function mockMisskeyApiWithDecorations(actor: NonTransientIActor, decorations: Record<string, unknown>[], catalog: () => unknown[]) {
+			const origin = new URL(actor.id).origin;
+			return vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === `${origin}/api/users/show`) {
+					return {
+						ok: true,
+						json: async () => ({
+							id: actor.id.split('/users/')[1],
+							username: actor.preferredUsername,
+							host: null,
+							createdAt: null,
+							avatarDecorations: decorations,
+						}),
+					} as any;
+				}
+				if (url === `${origin}/api/get-avatar-decorations`) {
+					return {
+						ok: true,
+						json: async () => catalog(),
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+		}
+
+		function remoteDecoration(actorHost: string, id: string): Record<string, unknown> {
+			return {
+				id,
+				url: `${actorHost}/files/${id}.png`,
+			};
+		}
+
+		test('createPerson は catalog の名前と説明を取り込む', async () => {
+			const actorHost = 'https://deco-catalog.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = remoteDecoration(actorHost, 'deco1');
+			mockMisskeyApiWithDecorations(actor, [decoration], () => [{
+				id: 'deco1',
+				name: '原本のデコレーション',
+				description: 'remote catalog description',
+				category: 'remote category',
+				url: decoration.url,
+			}]);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations[0]?.id, 'deco1');
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco1');
+			assert.strictEqual(stored?.name, '原本のデコレーション');
+			assert.strictEqual(stored?.description, 'remote catalog description');
+			assert.strictEqual(stored?.category, 'remote category');
+			assert.strictEqual(stored?.host, 'deco-catalog.test');
+			assert.strictEqual(stored?.isRemote, true);
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('外部CDNのURLでもcatalogのURL一致なら取り込む', async () => {
+			const actorHost = 'https://deco-cdn.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-cdn',
+				url: 'https://media.example.net/files/deco-cdn.png',
+			};
+			mockMisskeyApiWithDecorations(actor, [decoration], () => [{
+				id: 'deco-cdn',
+				name: 'CDN decoration',
+				description: 'served from object storage',
+				url: decoration.url,
+			}]);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations[0]?.id, 'deco-cdn');
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco-cdn');
+			assert.strictEqual(stored?.name, 'CDN decoration');
+			assert.strictEqual(stored?.url, decoration.url);
+			assert.strictEqual(stored?.host, 'deco-cdn.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('中継サーバーのfallback名は由来hostのcatalogまで辿って解決する', async () => {
+			const actorHost = 'https://deco-relay.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-transitive',
+				url: 'https://storage.example.net/files/deco-transitive.png',
+			};
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-relay.test/api/users/show') {
+					return {
+						ok: true,
+						json: async () => ({
+							id: actor.id.split('/users/')[1],
+							username: actor.preferredUsername,
+							host: null,
+							createdAt: null,
+							avatarDecorations: [decoration],
+						}),
+					} as any;
+				}
+				if (url === 'https://deco-relay.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'import_deco-origin.test_deco-transitive',
+							description: 'Imported from deco-origin.test',
+							category: null,
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				if (url === 'https://deco-origin.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'かがみひらかない',
+							description: 'origin metadata',
+							category: '年末年始',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations[0]?.id, decoration.id);
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, 'かがみひらかない');
+			assert.strictEqual(stored?.description, 'origin metadata');
+			assert.strictEqual(stored?.category, '年末年始');
+			assert.strictEqual(stored?.host, 'deco-origin.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('取り込み済みのfallback名も由来hostのcatalogで更新する', async () => {
+			const actorHost = 'https://deco-relay-existing.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-transitive-existing',
+				url: 'https://storage.example.net/files/deco-transitive-existing.png',
+			};
+			await avatarDecorationService.create({
+				id: decoration.id,
+				updatedAt: null,
+				url: decoration.url,
+				name: 'import_deco-origin-existing.test_deco-transitive-existing',
+				description: 'Imported from deco-origin-existing.test',
+				category: null,
+				host: 'deco-relay-existing.test',
+				isRemote: true,
+				isRemoteMetadataPending: false,
+			});
+			avatarDecorationService.cache.delete();
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-relay-existing.test/api/users/show') {
+					return {
+						ok: true,
+						json: async () => ({
+							id: actor.id.split('/users/')[1],
+							username: actor.preferredUsername,
+							host: null,
+							createdAt: null,
+							avatarDecorations: [decoration],
+						}),
+					} as any;
+				}
+				if (url === 'https://deco-relay-existing.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'import_deco-origin-existing.test_deco-transitive-existing',
+							description: 'Imported from deco-origin-existing.test',
+							category: null,
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				if (url === 'https://deco-origin-existing.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: '原本の装飾名',
+							description: 'resolved through relay',
+							category: 'origin category',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+			resolver.register(actor.id, actor);
+
+			await personService.createPerson(actor.id, resolver);
+
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, '原本の装飾名');
+			assert.strictEqual(stored?.description, 'resolved through relay');
+			assert.strictEqual(stored?.category, 'origin category');
+			assert.strictEqual(stored?.host, 'deco-origin-existing.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('catalogから消えた既存fallbackでも由来hostを照会する', async () => {
+			const decoration = {
+				id: 'deco-relay-missing',
+				url: 'https://storage.example.net/files/deco-relay-missing.png',
+			};
+			await avatarDecorationService.create({
+				id: decoration.id,
+				updatedAt: null,
+				url: decoration.url,
+				name: 'import_deco-missing-origin.test_deco-relay-missing',
+				description: 'Imported from deco-missing-origin.test',
+				category: null,
+				host: 'deco-missing-relay.test',
+				isRemote: true,
+				isRemoteMetadataPending: false,
+			});
+			avatarDecorationService.cache.delete();
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-missing-relay.test/api/get-avatar-decorations') {
+					return { ok: true, json: async () => [] } as any;
+				}
+				if (url === 'https://deco-missing-origin.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: 'catalogから消えても解決した名前',
+							description: 'resolved from origin',
+							category: 'origin category',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+
+			const storedBefore = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			const updated = await avatarDecorationService.syncRemoteAvatarDecorationMetadata('deco-missing-relay.test', [storedBefore!]);
+
+			assert.strictEqual(updated, 1);
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, 'catalogから消えても解決した名前');
+			assert.strictEqual(stored?.host, 'deco-missing-origin.test');
+		});
+
+		test('catalogで画像が差し替えられた既存fallbackはmetadataで更新しない', async () => {
+			const decoration = {
+				id: 'deco-image-replaced',
+				url: 'https://deco-image-replaced.test/files/old.png',
+			};
+			await avatarDecorationService.create({
+				id: decoration.id,
+				updatedAt: null,
+				url: decoration.url,
+				name: 'import_deco-image-replaced.test_deco-image-replaced',
+				description: 'Imported from deco-image-replaced.test',
+				category: null,
+				host: 'deco-image-replaced.test',
+				isRemote: true,
+				isRemoteMetadataPending: true,
+			});
+			avatarDecorationService.cache.delete();
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-image-replaced.test/api/get-avatar-decorations') {
+					return {
+						ok: true,
+						json: async () => [{
+							id: decoration.id,
+							name: '差し替え後の名前',
+							description: 'must not be applied to the old image',
+							url: 'https://deco-image-replaced.test/files/new.png',
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+
+			const storedBefore = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			const updated = await avatarDecorationService.syncRemoteAvatarDecorationMetadata('deco-image-replaced.test', [storedBefore!]);
+
+			assert.strictEqual(updated, 0);
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, 'import_deco-image-replaced.test_deco-image-replaced');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+		});
+
+		test('連合を拒否した由来hostにはfallback解決のrequestを送らない', async () => {
+			updateMeta({ ...metaInitial, blockedHosts: ['deco-blocked-origin.test'] });
+			try {
+				const actorHost = 'https://deco-blocked-relay.test';
+				const actor = {
+					...createRandomActor({ actorHost }),
+					_misskey_requireSigninToViewContents: false,
+				};
+				const decoration = {
+					id: 'deco-blocked-origin-target',
+					url: 'https://storage.example.net/files/deco-blocked-origin-target.png',
+				};
+				const requestedUrls: string[] = [];
+				vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+					requestedUrls.push(String(url));
+					if (url === 'https://deco-blocked-relay.test/api/users/show') {
+						return {
+							ok: true,
+							json: async () => ({
+								id: actor.id.split('/users/')[1],
+								username: actor.preferredUsername,
+								host: null,
+								createdAt: null,
+								avatarDecorations: [decoration],
+							}),
+						} as any;
+					}
+					if (url === 'https://deco-blocked-relay.test/api/get-avatar-decorations') {
+						return {
+							ok: true,
+							json: async () => [{
+								id: decoration.id,
+								name: 'import_deco-blocked-origin.test:443_deco-blocked-origin-target',
+								description: 'Imported from deco-blocked-origin.test:443',
+								category: null,
+								url: decoration.url,
+							}],
+						} as any;
+					}
+					throw new Error(`unexpected request: ${url}`);
+				});
+				resolver.register(actor.id, actor);
+
+				await personService.createPerson(actor.id, resolver);
+
+				assert.strictEqual(requestedUrls.some(url => new URL(url).hostname === 'deco-blocked-origin.test'), false);
+				const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+				assert.strictEqual(stored?.isRemoteMetadataPending, true);
+			} finally {
+				updateMeta(metaInitial);
+			}
+		});
+
+		test('末尾ドット付きhostでも正規化後のhostで後続補完できる', async () => {
+			const decoration = {
+				id: 'deco-trailing-dot',
+				url: 'https://deco-trailing-dot.test./files/deco-trailing-dot.png',
+			};
+			let catalog: unknown[] = [];
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === 'https://deco-trailing-dot.test/api/get-avatar-decorations') {
+					return { ok: true, json: async () => catalog } as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+
+			const first = await avatarDecorationService.resolveRemoteAvatarDecorations('deco-trailing-dot.test.', [decoration]);
+			assert.strictEqual(first?.[0]?.id, decoration.id);
+			let stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.host, 'deco-trailing-dot.test');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+
+			catalog = [{
+				id: decoration.id,
+				name: '末尾ドット後に解決した名前',
+				description: 'resolved after normalization',
+				url: decoration.url,
+			}];
+			(avatarDecorationService as any).remoteCatalogCache.clear();
+			const second = await avatarDecorationService.resolveRemoteAvatarDecorations('deco-trailing-dot.test.', [decoration]);
+
+			assert.strictEqual(second?.[0]?.id, decoration.id);
+			stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === decoration.id);
+			assert.strictEqual(stored?.name, '末尾ドット後に解決した名前');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('外部CDNのURLがcatalogに無いときは最新catalogへ再確認する', async () => {
+			const actorHost = 'https://deco-cdn-refresh.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-cdn-refresh',
+				url: 'https://media.example.net/files/deco-cdn-refresh.png',
+			};
+			let catalogCalls = 0;
+			mockMisskeyApiWithDecorations(actor, [decoration], () => {
+				catalogCalls++;
+				return catalogCalls === 1 ? [] : [{
+					id: 'deco-cdn-refresh',
+					name: 'new CDN decoration',
+					description: 'added after the cached catalog',
+					url: decoration.url,
+				}];
+			});
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(catalogCalls, 2);
+			assert.strictEqual(user.avatarDecorations[0]?.id, 'deco-cdn-refresh');
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco-cdn-refresh');
+			assert.strictEqual(stored?.name, 'new CDN decoration');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('外部CDNでもcatalogのURL不一致なら取り込まない', async () => {
+			const actorHost = 'https://deco-mismatch.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decoration = {
+				id: 'deco-mismatch',
+				url: 'https://evil.example.net/files/deco-mismatch.png',
+			};
+			mockMisskeyApiWithDecorations(actor, [decoration], () => [{
+				id: 'deco-mismatch',
+				name: 'catalog decoration',
+				url: 'https://media.example.net/files/deco-mismatch.png',
+			}]);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations.length, 0);
+			assert.strictEqual((await avatarDecorationService.getAll(true)).some(deco => deco.id === 'deco-mismatch'), false);
+		});
+
+		test('catalog に無い id は fallback 名で pending のまま取り込む', async () => {
+			const actorHost = 'https://deco-fallback.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			mockMisskeyApiWithDecorations(actor, [remoteDecoration(actorHost, 'deco2')], () => []);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations[0]?.id, 'deco2');
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco2');
+			assert.strictEqual(stored?.name, 'import_deco-fallback.test_deco2');
+			assert.strictEqual(stored?.host, 'deco-fallback.test');
+			assert.strictEqual(stored?.isRemote, true);
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+		});
+
+		test('pending の decoration は後の更新で catalog metadataへ解決する', async () => {
+			const actorHost = 'https://deco-retry.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			let catalog: unknown[] = [];
+			mockMisskeyApiWithDecorations(actor, [remoteDecoration(actorHost, 'deco3')], () => catalog);
+			resolver.register(actor.id, actor);
+			await personService.createPerson(actor.id, resolver);
+
+			catalog = [{
+				id: 'deco3',
+				name: '後から解決した名前',
+				description: 'resolved later',
+				category: null,
+				url: 'https://deco-retry.test/files/deco3.png',
+			}];
+			(avatarDecorationService as any).remoteCatalogCache.clear();
+			await personService.updatePerson(actor.id, resolver, actor);
+
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco3');
+			assert.strictEqual(stored?.name, '後から解決した名前');
+			assert.strictEqual(stored?.description, 'resolved later');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('別hostのpending decorationはcatalogのmetadataで上書きしない', async () => {
+			const actorHost = 'https://deco-attacker.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const decorationUrl = 'https://deco-origin.test/files/deco5.png';
+			await avatarDecorationService.create({
+				id: 'deco5',
+				updatedAt: null,
+				url: decorationUrl,
+				name: 'import_deco-origin.test_deco5',
+				description: 'pending metadata',
+				category: null,
+				host: 'deco-origin.test',
+				isRemote: true,
+				isRemoteMetadataPending: true,
+			});
+			mockMisskeyApiWithDecorations(actor, [{ id: 'deco5', url: decorationUrl }], () => [{
+				id: 'deco5',
+				name: 'overwrite attempt',
+				description: 'must not win',
+			}]);
+			resolver.register(actor.id, actor);
+
+			await personService.createPerson(actor.id, resolver);
+
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco5');
+			assert.strictEqual(stored?.name, 'import_deco-origin.test_deco5');
+			assert.strictEqual(stored?.description, 'pending metadata');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+		});
+
+		test('利用ロールだけの管理者更新ではpendingを解除しない', async () => {
+			await avatarDecorationService.create({
+				id: 'deco6',
+				updatedAt: null,
+				url: 'https://deco-origin.test/files/deco6.png',
+				name: 'import_deco-origin.test_deco6',
+				description: 'pending metadata',
+				category: null,
+				host: 'deco-origin.test',
+				isRemote: true,
+				isRemoteMetadataPending: true,
+			});
+			const moderator = await createRandomRemoteUser(resolver, personService);
+
+			await avatarDecorationService.update('deco6', {
+				name: 'import_deco-origin.test_deco6',
+				description: 'pending metadata',
+				url: undefined,
+				roleIdsThatCanBeUsedThisDecoration: ['role1'],
+				category: '',
+			}, moderator);
+
+			let stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco6');
+			assert.strictEqual(stored?.isRemoteMetadataPending, true);
+
+			await avatarDecorationService.update('deco6', {
+				name: 'manual name',
+				description: undefined,
+				url: undefined,
+				roleIdsThatCanBeUsedThisDecoration: undefined,
+				category: undefined,
+			}, moderator);
+
+			stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco6');
+			assert.strictEqual(stored?.isRemoteMetadataPending, false);
+		});
+
+		test('local decoration と id が衝突しても上書きしない', async () => {
+			const actorHost = 'https://deco-collision.test';
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+			};
+			await avatarDecorationService.create({
+				id: 'deco4',
+				url: `${actorHost}/files/local.png`,
+				name: 'local decoration',
+				description: 'local',
+				host: null,
+			});
+			mockMisskeyApiWithDecorations(actor, [remoteDecoration(actorHost, 'deco4')], () => [{
+				id: 'deco4',
+				name: 'remote overwrite attempt',
+				description: 'must not win',
+			}]);
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations.length, 0);
+			const stored = (await avatarDecorationService.getAll(true)).find(deco => deco.id === 'deco4');
+			assert.strictEqual(stored?.name, 'local decoration');
+			assert.strictEqual(stored?.host, null);
+		});
+	});
+
 	describe('person.url', () => {
 		test('同一ホストの url は更新できる', async () => {
 			const actor = createRandomActor();
@@ -371,11 +1070,24 @@ describe('ActivityPub', () => {
 		});
 
 		test('別ホストの url でも更新を止めず、装飾の取得先は actor のホストを使う', async () => {
-			const actor = createRandomActor();
+			const actor = {
+				...createRandomActor(),
+				_misskey_requireSigninToViewContents: false,
+			};
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockResolvedValue({
+				ok: true,
+				json: async () => ({
+					id: actor.id.split('/users/')[1],
+					username: actor.preferredUsername,
+					host: null,
+					createdAt: null,
+					avatarDecorations: [],
+				}),
+			} as any);
 			resolver.register(actor.id, actor);
 			const user = await personService.createPerson(actor.id, resolver);
 
-			vi.mocked(federatedInstanceService.fetch).mockClear();
+			sendSpy.mockClear();
 
 			const updated = { ...actor, url: 'https://profile.example/@someone' };
 			resolver.register(actor.id, updated);
@@ -385,8 +1097,8 @@ describe('ActivityPub', () => {
 			const profile = await userProfilesRepository.findOneByOrFail({ userId: user.id });
 			assert.strictEqual(profile.url, updated.url);
 			// 装飾取り込みの fetch 先は person.url ではなく actor のホスト
-			assert.ok(vi.mocked(federatedInstanceService.fetch).mock.calls.some(([h]) => h === 'host1.test'));
-			assert.ok(!vi.mocked(federatedInstanceService.fetch).mock.calls.some(([h]) => h === 'profile.example'));
+			assert.ok(sendSpy.mock.calls.some(([url]) => url === 'https://host1.test/api/users/show'));
+			assert.ok(!sendSpy.mock.calls.some(([url]) => typeof url === 'string' && url.startsWith('https://profile.example/')));
 		});
 
 		test('https でない url は拒否する', async () => {

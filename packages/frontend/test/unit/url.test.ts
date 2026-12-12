@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { safeHttpUrl, tryParseUrl } from '@@/js/url.js';
+import { maybeMakeRelative, safeHttpUrl, tryParseUrl } from '@@/js/url.js';
 
 describe('tryParseUrl', () => {
 	test('parses an absolute URL', () => {
@@ -61,5 +61,16 @@ describe('safeHttpUrl', () => {
 		expect(safeHttpUrl('/relative/path')).toBeNull();
 		expect(safeHttpUrl(null)).toBeNull();
 		expect(safeHttpUrl(undefined)).toBeNull();
+	});
+});
+
+describe('maybeMakeRelative', () => {
+	test('converts same-origin absolute URLs to relative paths', () => {
+		expect(maybeMakeRelative('https://misskey.example/foo?a=1#x', 'https://misskey.example')).toBe('/foo?a=1#x');
+	});
+
+	test('does not treat a same-origin URL with a double-slash path as internal', () => {
+		const url = 'https://misskey.example//evil.example/phish';
+		expect(maybeMakeRelative(url, 'https://misskey.example')).toBe(url);
 	});
 });
