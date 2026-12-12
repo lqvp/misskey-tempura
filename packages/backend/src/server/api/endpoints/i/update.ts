@@ -12,7 +12,8 @@ import { extractHashtags } from '@/misc/extract-hashtags.js';
 import * as Acct from '@/misc/acct.js';
 import type { UsersRepository, DriveFilesRepository, MiMeta, UserProfilesRepository, PagesRepository, UserListsRepository } from '@/models/_.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
-import { birthdaySchema, listenbrainzSchema, descriptionSchema, followedMessageSchema, locationSchema, nameSchema } from '@/models/User.js';
+import { birthdaySchema, listenbrainzSchema, descriptionSchema, fieldNameSchema, fieldValueSchema, followedMessageSchema, locationSchema, nameSchema } from '@/models/User.js';
+import { MAX_USER_EMOJIS } from '@/const.js';
 import type { MiUserProfile } from '@/models/UserProfile.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { langmap } from '@/misc/langmap.js';
@@ -202,8 +203,8 @@ export const paramDef = {
 			items: {
 				type: 'object',
 				properties: {
-					name: { type: 'string' },
-					value: { type: 'string' },
+					name: fieldNameSchema,
+					value: fieldValueSchema,
 				},
 				required: ['name', 'value'],
 			},
@@ -651,8 +652,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				tags = extractHashtags(tokens).map(tag => normalizeTag(tag)).splice(0, 32);
 			}
 
-			// admin/update-user-name と同じ規則で集める
-			updates.emojis = collectProfileEmojis({ name: newName, description: newDescription, fields: newFields, followedMessage: newFollowedMessage });
+			// admin/update-user-name と同じ規則で集め、upstream と同じ上限で切り詰める
+			updates.emojis = [...new Set(collectProfileEmojis({ name: newName, description: newDescription, fields: newFields, followedMessage: newFollowedMessage }))].slice(0, MAX_USER_EMOJIS);
 			updates.tags = tags;
 
 			// ハッシュタグ更新
