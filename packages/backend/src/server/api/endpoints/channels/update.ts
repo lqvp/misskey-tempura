@@ -66,6 +66,7 @@ export const paramDef = {
 			// 上限導入前に超過した既存チャンネルが一切編集できなくなるのを防ぐため、
 			// ここでは DoS 防止のサニティ上限だけを掛ける。
 			maxItems: 2048,
+			uniqueItems: true,
 			items: {
 				type: 'string', format: 'misskey:id',
 			},

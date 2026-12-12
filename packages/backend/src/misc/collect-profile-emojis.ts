@@ -4,7 +4,7 @@
  */
 
 import * as mfm from 'mfm-js';
-import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mfm.js';
+import { extractCustomEmojisFromMfm, extractCustomEmojisFromProfileFields } from '@/misc/extract-custom-emojis-from-mfm.js';
 
 /**
  * ローカルユーザーのプロフィールに含まれるカスタム絵文字の名前を集める (users.emojis に保存するもの)。
@@ -24,10 +24,7 @@ export function collectProfileEmojis(profile: {
 	if (profile.description != null) {
 		emojis.push(...extractCustomEmojisFromMfm(mfm.parse(profile.description)));
 	}
-	for (const field of profile.fields) {
-		emojis.push(...extractCustomEmojisFromMfm(mfm.parseSimple(field.name)));
-		emojis.push(...extractCustomEmojisFromMfm(mfm.parseSimple(field.value)));
-	}
+	emojis.push(...extractCustomEmojisFromProfileFields(profile.fields));
 	if (profile.followedMessage != null) {
 		emojis.push(...extractCustomEmojisFromMfm(mfm.parse(profile.followedMessage)));
 	}

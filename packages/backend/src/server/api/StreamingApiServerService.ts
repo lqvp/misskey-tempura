@@ -14,6 +14,7 @@ import type { MiLocalUser } from '@/models/User.js';
 import { UserService } from '@/core/UserService.js';
 import { AuthenticateService, AuthenticationError } from './AuthenticateService.js';
 import MainStreamConnection, { ConnectionRequest } from './stream/Connection.js';
+import { StreamingChannelFanout } from './stream/StreamingChannelFanout.js';
 import type * as http from 'node:http';
 import { ContextIdFactory, ModuleRef } from '@nestjs/core';
 
@@ -42,11 +43,11 @@ export class StreamingApiServerService {
 			perMessageDeflate: false,
 		});
 
-		const globalEv = new EventEmitter();
+		const fanout = new StreamingChannelFanout();
 
 		this.redisForSub.on('message', (_: string, data: string) => {
 			const parsed = JSON.parse(data);
-			globalEv.emit('message', parsed);
+			fanout.dispatch(parsed.channel, parsed.message);
 		});
 
 		server.on('upgrade', async (request, socket, head) => {
@@ -94,9 +95,7 @@ export class StreamingApiServerService {
 			}
 
 			const revocationEvents: { type: string; body: { id?: string } | null }[] = [];
-			const captureRevocationEvent = (data: any): void => {
-				if (data?.channel !== 'internal') return;
-				const message = data.message;
+			const captureRevocationEvent = (message: any): void => {
 				if (message?.type === 'userCredentialTokensRevoked' || message?.type === 'userTokenRegenerated') {
 					revocationEvents.push(message);
 				}
@@ -109,7 +108,9 @@ export class StreamingApiServerService {
 				));
 			};
 
-			globalEv.on('message', captureRevocationEvent);
+			const captureEv = new EventEmitter();
+			const detachCaptureFromFanout = fanout.attach(captureEv);
+			captureEv.on('internal', captureRevocationEvent);
 			try {
 				const contextId = ContextIdFactory.create();
 				this.moduleRef.registerRequestByContextId<ConnectionRequest>({
@@ -154,7 +155,8 @@ export class StreamingApiServerService {
 					});
 				});
 			} finally {
-				globalEv.off('message', captureRevocationEvent);
+				detachCaptureFromFanout();
+				captureEv.removeAllListeners();
 			}
 		});
 
@@ -166,13 +168,8 @@ export class StreamingApiServerService {
 			const { stream, user, app } = ctx;
 
 			const ev = new EventEmitter();
-
-			// メッセージは全接続で共有する。接続ごとの加工は書き換えずに送信時に行うこと (stringifyWithAvatarDecorationMuting など)
-			function onRedisMessage(data: any): void {
-				ev.emit(data.channel, data.message);
-			}
-
-			globalEv.on('message', onRedisMessage);
+			// チャンネルの購読 (ev へのリスナー登録) を索引に反映するため、listen より前に登録する
+			const detachFromFanout = fanout.attach(ev);
 
 			// 認証情報が失効したユーザーの既存接続は、pong を返し続けていても残さない。
 			// API トークン削除と native token 再生成の両方を対象にする。
@@ -192,7 +189,7 @@ export class StreamingApiServerService {
 			connection.once('close', () => {
 				ev.removeAllListeners();
 				stream.dispose();
-				globalEv.off('message', onRedisMessage);
+				detachFromFanout();
 				this.#connections.delete(connection);
 				if (user) this.onUserDisconnected(user);
 			});
