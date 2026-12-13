@@ -25,11 +25,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { version } from '@@/js/config.js';
 import MkInfo from '@/components/MkInfo.vue';
 import { i18n } from '@/i18n.js';
-import { instance } from '@/instance.js';
+import { fetchInstance, instance } from '@/instance.js';
+
+function refreshInstance() {
+	void fetchInstance().catch(() => {});
+}
+
+onMounted(refreshInstance);
 
 const update = computed(() => instance.tempuraUpdate);
 const currentVersion = computed(() => update.value?.currentVersion ?? version);

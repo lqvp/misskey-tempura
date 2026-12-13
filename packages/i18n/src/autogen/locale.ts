@@ -9875,7 +9875,7 @@ export interface Locale extends ILocale {
          */
         "updateLatest": string;
         /**
-         * 新しいMisskey-tempura v{version} が公開されています
+         * 新しいMisskey-tempura v{version}が公開されています
          */
         "updateOutdated": ParameterizedString<"version">;
         /**
@@ -9883,7 +9883,7 @@ export interface Locale extends ILocale {
          */
         "updateUnknown": string;
         /**
-         * 現在のバージョン: {version}
+         * 現在のバージョン: v{version}
          */
         "updateCurrentVersion": ParameterizedString<"version">;
         /**
