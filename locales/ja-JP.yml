@@ -2576,6 +2576,7 @@ _misskeyTempura:
   updateOutdated: "新しいMisskey-tempura v{version}が公開されています"
   updateUnknown: "Misskey-tempuraの更新状態を確認できませんでした"
   updateCurrentVersion: "現在のバージョン: v{version}"
+  updateOutdatedToast: "このサーバーは古いバージョンの可能性があります"
   viewFeatures: "独自機能を見る (misskey-tempura)"
   _changelog:
     guide: "機能ガイド"

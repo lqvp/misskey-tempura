@@ -251,10 +251,11 @@ export function pageWindow(path: string) {
 	});
 }
 
-export function toast(message: string, options?: { duration?: number }) {
+export function toast(message: string, options?: { duration?: number; type?: 'default' | 'warning' }) {
 	const { dispose } = popup(MkToast, {
 		message,
 		duration: options?.duration, // 互換性のために number として定義されているが、省略可能
+		type: options?.type,
 	}, {
 		closed: () => dispose(),
 	});

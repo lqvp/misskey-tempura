@@ -9887,6 +9887,10 @@ export interface Locale extends ILocale {
          */
         "updateCurrentVersion": ParameterizedString<"version">;
         /**
+         * このサーバーは古いバージョンの可能性があります
+         */
+        "updateOutdatedToast": string;
+        /**
          * 独自機能を見る (misskey-tempura)
          */
         "viewFeatures": string;

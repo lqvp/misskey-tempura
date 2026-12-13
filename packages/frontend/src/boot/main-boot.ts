@@ -118,6 +118,19 @@ export async function mainBoot() {
 			} catch {
 				return;
 			}
+
+			const tempuraUpdate = instance.tempuraUpdate;
+			if (tempuraUpdate?.status === 'outdated') {
+				const shownFor = tempuraUpdate.latestVersion ?? 'outdated';
+				if (miLocalStorage.getItem('tempuraUpdateToastShownFor') !== shownFor) {
+					toast(i18n.ts._misskeyTempura.updateOutdatedToast, {
+						duration: 8000,
+						type: 'warning',
+					});
+					miLocalStorage.setItem('tempuraUpdateToastShownFor', shownFor);
+				}
+			}
+
 			const recommendedEntries = getServerRecommendedPreferences();
 			const differingEntries = getDifferingServerRecommendedPreferences(recommendedEntries);
 			const recommendedHash = getServerRecommendedPreferencesHash();
