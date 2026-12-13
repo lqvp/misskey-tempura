@@ -114,13 +114,13 @@ export class TempuraReleaseCheckService {
 
 		try {
 			const raw = await this.redisClient.get(STATE_KEY);
-			if (raw != null) {
-				const parsed = JSON.parse(raw) as unknown;
-				if (isState(parsed)) {
-					this.memoryCache = parsed;
-					this.memoryCacheAt = Date.now();
-					return parsed;
-				}
+			if (raw == null) return this.unknownState();
+
+			const parsed = JSON.parse(raw) as unknown;
+			if (isState(parsed)) {
+				this.memoryCache = parsed;
+				this.memoryCacheAt = Date.now();
+				return parsed;
 			}
 		} catch {
 			// Redis 障害時は meta 応答を落とさず unknown として扱う
