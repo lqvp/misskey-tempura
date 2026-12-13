@@ -9871,6 +9871,22 @@ export interface Locale extends ILocale {
          */
         "releases": string;
         /**
+         * このサーバーのMisskey-tempuraは最新です
+         */
+        "updateLatest": string;
+        /**
+         * 新しいMisskey-tempura v{version} が公開されています
+         */
+        "updateOutdated": ParameterizedString<"version">;
+        /**
+         * Misskey-tempuraの更新状態を確認できませんでした
+         */
+        "updateUnknown": string;
+        /**
+         * 現在のバージョン: {version}
+         */
+        "updateCurrentVersion": ParameterizedString<"version">;
+        /**
          * 独自機能を見る (misskey-tempura)
          */
         "viewFeatures": string;

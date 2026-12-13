@@ -30,6 +30,7 @@ import { AchievementService } from './AchievementService.js';
 import { AvatarDecorationService } from './AvatarDecorationService.js';
 import { CaptchaService } from './CaptchaService.js';
 import { IpIntelligenceService } from './IpIntelligenceService.js';
+import { TempuraReleaseCheckService } from './TempuraReleaseCheckService.js';
 import { LoginRiskService } from './LoginRiskService.js';
 import { CustomEmojiService } from './CustomEmojiService.js';
 import { SystemDriveFileService } from './SystemDriveFileService.js';
@@ -198,6 +199,7 @@ const $AchievementService: Provider = { provide: 'AchievementService', useExisti
 const $AvatarDecorationService: Provider = { provide: 'AvatarDecorationService', useExisting: AvatarDecorationService };
 const $CaptchaService: Provider = { provide: 'CaptchaService', useExisting: CaptchaService };
 const $IpIntelligenceService: Provider = { provide: 'IpIntelligenceService', useExisting: IpIntelligenceService };
+const $TempuraReleaseCheckService: Provider = { provide: 'TempuraReleaseCheckService', useExisting: TempuraReleaseCheckService };
 const $LoginRiskService: Provider = { provide: 'LoginRiskService', useExisting: LoginRiskService };
 const $CustomEmojiService: Provider = { provide: 'CustomEmojiService', useExisting: CustomEmojiService };
 const $SystemDriveFileService: Provider = { provide: 'SystemDriveFileService', useExisting: SystemDriveFileService };
@@ -375,6 +377,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AvatarDecorationService,
 		CaptchaService,
 		IpIntelligenceService,
+		TempuraReleaseCheckService,
 		LoginRiskService,
 		CustomEmojiService,
 		SystemDriveFileService,
@@ -548,6 +551,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AvatarDecorationService,
 		$CaptchaService,
 		$IpIntelligenceService,
+		$TempuraReleaseCheckService,
 		$LoginRiskService,
 		$CustomEmojiService,
 		$SystemDriveFileService,
@@ -723,6 +727,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AvatarDecorationService,
 		CaptchaService,
 		IpIntelligenceService,
+		TempuraReleaseCheckService,
 		LoginRiskService,
 		CustomEmojiService,
 		SystemDriveFileService,
@@ -895,6 +900,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AvatarDecorationService,
 		$CaptchaService,
 		$IpIntelligenceService,
+		$TempuraReleaseCheckService,
 		$LoginRiskService,
 		$CustomEmojiService,
 		$SystemDriveFileService,

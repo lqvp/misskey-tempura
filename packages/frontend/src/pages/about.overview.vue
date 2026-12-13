@@ -25,6 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #key>Misskey</template>
 				<template #value>{{ version }}</template>
 			</MkKeyValue>
+			<MkTempuraUpdateStatus/>
 			<div v-html="i18n.tsx.poweredBytempForkDescription({ name: instance.name ?? host })">
 			</div>
 			<FormLink to="/about-misskey">
@@ -145,6 +146,7 @@ import MkFolder from '@/components/MkFolder.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkLink from '@/components/MkLink.vue';
 import MkInfo from '@/components/MkInfo.vue';
+import MkTempuraUpdateStatus from '@/components/MkTempuraUpdateStatus.vue';
 
 const initStats = () => misskeyApi('stats', {});
 </script>
