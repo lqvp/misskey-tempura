@@ -194,6 +194,11 @@ export class TempuraReleaseCheckService {
 	}
 
 	@bindThis
+	public async hasClaimedNotification(version: string): Promise<boolean> {
+		return await this.redisClient.exists(`${NOTIFIED_VERSION_KEY_PREFIX}${version}`) === 1;
+	}
+
+	@bindThis
 	public async claimNotification(version: string): Promise<boolean> {
 		return await this.redisClient.set(`${NOTIFIED_VERSION_KEY_PREFIX}${version}`, '1', 'EX', 60 * 60 * 24 * 365, 'NX') === 'OK';
 	}
