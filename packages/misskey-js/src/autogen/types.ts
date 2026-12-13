@@ -6313,6 +6313,15 @@ export type components = {
             maintainerEmail: string | null;
             version: string;
             providesTarball: boolean;
+            tempuraUpdate: {
+                /** @enum {string} */
+                status: 'latest' | 'outdated' | 'unknown';
+                currentVersion: string | null;
+                latestVersion: string | null;
+                releaseUrl: string | null;
+                /** Format: date-time */
+                checkedAt: string | null;
+            };
             name: string | null;
             shortName: string | null;
             /**

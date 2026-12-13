@@ -105,6 +105,10 @@ const REPEATABLE_SYSTEM_JOB_DEF = [{
 	// 毎日午前3時30分に起動
 	pattern: '30 3 * * *',
 }, {
+	name: 'checkTempuraRelease',
+	// 6時間ごとに起動
+	pattern: '10 */6 * * *',
+}, {
 	name: 'cleanFollowHistory',
 	// 毎日午前4時30分に起動
 	pattern: '30 4 * * *',

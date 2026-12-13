@@ -211,6 +211,7 @@ export type Config = {
 	}
 
 	version: string;
+	packageVersion: string;
 	publishTarballInsteadOfProvideRepositoryUrl: boolean;
 	setupPassword: string | undefined;
 	host: string;
@@ -291,6 +292,7 @@ export function loadConfig(): Config {
 
 	const url = tryCreateUrl(config.url ?? process.env.MISSKEY_URL ?? '');
 	const version = config.version ?? meta.version;
+	const packageVersion = typeof meta.packageVersion === 'string' ? meta.packageVersion : version;
 	const host = url.host;
 	const hostname = url.hostname;
 	const scheme = url.protocol.replace(/:$/, '');
@@ -308,6 +310,7 @@ export function loadConfig(): Config {
 
 	return {
 		version,
+		packageVersion,
 		publishTarballInsteadOfProvideRepositoryUrl: !!config.publishTarballInsteadOfProvideRepositoryUrl,
 		setupPassword: config.setupPassword,
 		url: url.origin,
