@@ -124,11 +124,16 @@ export async function mainBoot() {
 				const shownFor = tempuraUpdate.latestVersion ?? 'outdated';
 				if (miLocalStorage.getItem('tempuraUpdateToastShownFor') !== shownFor) {
 					const showUpdateToast = () => {
+						if (miLocalStorage.getItem('tempuraUpdateToastShownFor') === shownFor) return;
 						toast(i18n.ts._misskeyTempura.updateOutdatedToast, {
 							duration: 8000,
 							type: 'warning',
 						});
-						miLocalStorage.setItem('tempuraUpdateToastShownFor', shownFor);
+						try {
+							miLocalStorage.setItem('tempuraUpdateToastShownFor', shownFor);
+						} catch {
+							// 保存できなくても起動時の案内処理を中断しない
+						}
 					};
 
 					if (window.document.visibilityState === 'visible') {
