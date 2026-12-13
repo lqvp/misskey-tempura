@@ -123,11 +123,24 @@ export async function mainBoot() {
 			if (tempuraUpdate?.status === 'outdated') {
 				const shownFor = tempuraUpdate.latestVersion ?? 'outdated';
 				if (miLocalStorage.getItem('tempuraUpdateToastShownFor') !== shownFor) {
-					toast(i18n.ts._misskeyTempura.updateOutdatedToast, {
-						duration: 8000,
-						type: 'warning',
-					});
-					miLocalStorage.setItem('tempuraUpdateToastShownFor', shownFor);
+					const showUpdateToast = () => {
+						toast(i18n.ts._misskeyTempura.updateOutdatedToast, {
+							duration: 8000,
+							type: 'warning',
+						});
+						miLocalStorage.setItem('tempuraUpdateToastShownFor', shownFor);
+					};
+
+					if (window.document.visibilityState === 'visible') {
+						showUpdateToast();
+					} else {
+						const onVisibilityChange = () => {
+							if (window.document.visibilityState !== 'visible') return;
+							window.document.removeEventListener('visibilitychange', onVisibilityChange);
+							showUpdateToast();
+						};
+						window.document.addEventListener('visibilitychange', onVisibilityChange);
+					}
 				}
 			}
 
