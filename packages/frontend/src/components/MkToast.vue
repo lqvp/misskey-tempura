@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:leaveToClass="prefer.s.animation ? $style.transition_toast_leaveTo : ''"
 		appear @afterLeave="emit('closed')"
 	>
-		<div v-if="showing" class="_acrylic" :class="[$style.root, { [$style.warning]: type === 'warning' }]" :style="{ zIndex }">
+		<div v-if="showing" class="_acrylic" :class="[$style.root, { [$style.warning]: type === 'warning' }]" :style="{ zIndex }" :role="type === 'warning' ? 'alert' : undefined">
 			<div :class="$style.body">
 				<i v-if="type === 'warning'" class="ti ti-alert-triangle" :class="$style.icon"></i>
 				<div><MkMfm :text="message"/></div>
