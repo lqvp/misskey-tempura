@@ -118,6 +118,37 @@ export async function mainBoot() {
 			} catch {
 				return;
 			}
+
+			const tempuraUpdate = instance.tempuraUpdate;
+			if (tempuraUpdate?.status === 'outdated') {
+				const shownFor = tempuraUpdate.latestVersion ?? 'outdated';
+				if (miLocalStorage.getItem('tempuraUpdateToastShownFor') !== shownFor) {
+					const showUpdateToast = () => {
+						if (miLocalStorage.getItem('tempuraUpdateToastShownFor') === shownFor) return;
+						toast(i18n.ts._misskeyTempura.updateOutdatedToast, {
+							duration: 8000,
+							type: 'warning',
+						});
+						try {
+							miLocalStorage.setItem('tempuraUpdateToastShownFor', shownFor);
+						} catch {
+							// 保存できなくても起動時の案内処理を中断しない
+						}
+					};
+
+					if (window.document.visibilityState === 'visible') {
+						showUpdateToast();
+					} else {
+						const onVisibilityChange = () => {
+							if (window.document.visibilityState !== 'visible') return;
+							window.document.removeEventListener('visibilitychange', onVisibilityChange);
+							showUpdateToast();
+						};
+						window.document.addEventListener('visibilitychange', onVisibilityChange);
+					}
+				}
+			}
+
 			const recommendedEntries = getServerRecommendedPreferences();
 			const differingEntries = getDifferingServerRecommendedPreferences(recommendedEntries);
 			const recommendedHash = getServerRecommendedPreferencesHash();

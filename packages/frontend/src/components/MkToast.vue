@@ -12,9 +12,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:leaveToClass="prefer.s.animation ? $style.transition_toast_leaveTo : ''"
 		appear @afterLeave="emit('closed')"
 	>
-		<div v-if="showing" class="_acrylic" :class="$style.root" :style="{ zIndex }">
-			<div style="padding: 16px 24px;">
-				<MkMfm :text="message"/>
+		<div v-if="showing" class="_acrylic" :class="[$style.root, { [$style.warning]: type === 'warning' }]" :style="{ zIndex }" :role="type === 'warning' ? 'alert' : undefined">
+			<div :class="$style.body">
+				<i v-if="type === 'warning'" class="ti ti-alert-triangle" :class="$style.icon"></i>
+				<div><MkMfm :text="message"/></div>
 			</div>
 		</div>
 	</Transition>
@@ -30,6 +31,7 @@ import MkMfm from '@/components/global/MkMfm.js';
 const props = defineProps<{
 	message: string;
 	duration?: number; // 互換性のために number として定義されているが、省略可能
+	type?: 'default' | 'warning';
 }>();
 
 const emit = defineEmits<{
@@ -57,6 +59,18 @@ onMounted(() => {
 	transform: translateY(-100%);
 }
 
+.body {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 16px 24px;
+}
+
+.icon {
+	flex-shrink: 0;
+}
+
 .root {
 	position: fixed;
 	left: 0;
@@ -72,5 +86,16 @@ onMounted(() => {
 	overflow: clip;
 	text-align: center;
 	pointer-events: none;
+
+	&.warning {
+		width: max-content;
+		background: var(--MI_THEME-infoWarnBg);
+		color: var(--MI_THEME-infoWarnFg);
+		text-align: left;
+
+		.body {
+			justify-content: flex-start;
+		}
+	}
 }
 </style>
