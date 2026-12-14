@@ -78,6 +78,7 @@ import {
 	MiUser,
 	MiUserIp,
 	MiUserLoginContext,
+	MiSignupIpLog,
 	MiUserKeypair,
 	MiUserList,
 	MiUserListFavorite,
@@ -234,6 +235,12 @@ const $userNotePiningsRepository: Provider = {
 const $userLoginContextsRepository: Provider = {
 	provide: DI.userLoginContextsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiUserLoginContext).extend(miRepository as MiRepository<MiUserLoginContext>),
+	inject: [DI.db],
+};
+
+const $signupIpLogsRepository: Provider = {
+	provide: DI.signupIpLogsRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiSignupIpLog).extend(miRepository as MiRepository<MiSignupIpLog>),
 	inject: [DI.db],
 };
 
@@ -648,6 +655,7 @@ const $contactFormsRepository: Provider = {
 		$userNotePiningsRepository,
 		$userIpsRepository,
 		$userLoginContextsRepository,
+		$signupIpLogsRepository,
 		$usedUsernamesRepository,
 		$followingsRepository,
 		$followRequestsRepository,
@@ -737,6 +745,7 @@ const $contactFormsRepository: Provider = {
 		$userNotePiningsRepository,
 		$userIpsRepository,
 		$userLoginContextsRepository,
+		$signupIpLogsRepository,
 		$usedUsernamesRepository,
 		$followingsRepository,
 		$followRequestsRepository,

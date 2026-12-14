@@ -69,6 +69,7 @@ import { MiUsedUsername } from '@/models/UsedUsername.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserIp } from '@/models/UserIp.js';
 import { MiUserLoginContext } from '@/models/UserLoginContext.js';
+import { MiSignupIpLog } from '@/models/SignupIpLog.js';
 import { MiUserKeypair } from '@/models/UserKeypair.js';
 import { MiUserList } from '@/models/UserList.js';
 import { MiUserListFavorite } from '@/models/UserListFavorite.js';
@@ -261,6 +262,7 @@ export const entities = [
 	MiSystemWebhook,
 	MiUserIp,
 	MiUserLoginContext,
+	MiSignupIpLog,
 	MiRetentionAggregation,
 	MiRole,
 	MiRoleAssignment,

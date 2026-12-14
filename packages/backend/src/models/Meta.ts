@@ -4,6 +4,7 @@
  */
 
 import { Entity, Column, PrimaryColumn, ManyToOne } from 'typeorm';
+import type { SignupIpAction, SignupIpCountryMode, SignupIpDataFailureMode, SignupIpInviteBypassMode, SignupIpInviteBypassTarget } from '@/misc/signup-ip-policy.js';
 import { anonymousAccessSettingsRegistry, type AnonymousAccessFlagKey } from '@/misc/anonymous-access-settings.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
@@ -913,6 +914,103 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		nullable: true,
 	})
 	public loginRiskSecret: string | null;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public enableSignupIpRestriction: boolean;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'disabled',
+	})
+	public signupIpCountryMode: SignupIpCountryMode;
+
+	@Column('varchar', {
+		length: 2,
+		array: true,
+		default: '{}',
+	})
+	public signupIpCountries: string[];
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public signupIpUnknownCountryAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'logOnly',
+	})
+	public signupIpUntrustedIpAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'open',
+	})
+	public signupIpDataFailureMode: SignupIpDataFailureMode;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'block',
+	})
+	public signupIpTorAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'block',
+	})
+	public signupIpSpamhausDropAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public signupIpVpnAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public signupIpDatacenterAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'allow',
+	})
+	public signupIpIcloudRelayAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 32,
+		default: 'bypassGeoAndVpn',
+	})
+	public signupIpInviteBypassMode: SignupIpInviteBypassMode;
+
+	@Column('varchar', {
+		length: 32,
+		array: true,
+		default: '{ticket}',
+	})
+	public signupIpInviteBypassTargets: SignupIpInviteBypassTarget[];
+
+	@Column('varchar', {
+		length: 64,
+		array: true,
+		default: '{}',
+	})
+	public signupIpAllowlistCidrs: string[];
+
+	@Column('integer', {
+		array: true,
+		default: '{}',
+	})
+	public signupIpAllowlistAsns: number[];
+
+	@Column('integer', {
+		default: 30,
+	})
+	public signupIpLogRetentionDays: number;
 
 	@Column('boolean', {
 		default: false,

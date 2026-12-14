@@ -18725,6 +18725,246 @@ export interface Locale extends ILocale {
             "untrustedIp": string;
         };
     };
+    "_signupIpRestriction": {
+        /**
+         * 新規登録時の国・VPN制限
+         */
+        "title": string;
+        /**
+         * アカウント登録時の接続元IPから国やVPN・Tor・データセンター等を判定し、拒否や承認制送りなどの制限を行います。不審なログイン検知と共通のローカルIPデータを使用します。招待コードの承認スキップ（skipApproval）は通常承認制のみを対象とし、IP制限による承認制送りはスキップされません。
+         */
+        "description": string;
+        /**
+         * 新規登録時の国・VPN制限を有効にする
+         */
+        "enable": string;
+        /**
+         * 国による制限モード
+         */
+        "countryMode": string;
+        /**
+         * 許可リスト（指定した国のみ許可）
+         */
+        "countryModeAllowlist": string;
+        /**
+         * 拒否リスト（指定した国を制限）
+         */
+        "countryModeDenylist": string;
+        /**
+         * 対象の国コード（ISO 3166-1 alpha-2）
+         */
+        "countries": string;
+        /**
+         * カンマまたはスペース区切りで2文字の国コードを指定します（例: JP, US）。
+         */
+        "countriesDescription": string;
+        /**
+         * 国を判定できない場合の動作
+         */
+        "unknownCountryAction": string;
+        /**
+         * 国制限が許可リストモードですが、国不明時の動作が「許可」または「ログのみ」のため、国を判定できない登録は制限されません。
+         */
+        "allowlistUnknownCountryWarning": string;
+        /**
+         * 接続元IPがプライベート・不正な場合の動作
+         */
+        "untrustedIpAction": string;
+        /**
+         * リバースプロキシの trustProxy 未設定等でプライベートIPが渡されたときの動作です。
+         */
+        "untrustedIpActionDescription": string;
+        /**
+         * IPデータ未取得時の動作
+         */
+        "dataFailureMode": string;
+        /**
+         * 必要なローカルIPデータがまだ読み込まれていない場合のフェイル動作を指定します。フェイルオープン時はそのデータを使う制限を適用しません。国データが読み込めた上で国不明な場合は「国を判定できない場合の動作」が使われます。
+         */
+        "dataFailureModeDescription": string;
+        /**
+         * フェイルオープン（許可して警告を表示）
+         */
+        "dataFailureOpen": string;
+        /**
+         * フェイルクローズ（登録を拒否）
+         */
+        "dataFailureClosed": string;
+        /**
+         * 有効な制限に必要なIPデータが未読み込みです: {sources}。データ同期が完了するまで一部またはすべての判定が機能しません。
+         */
+        "missingSourcesWarning": ParameterizedString<"sources">;
+        /**
+         * Tor 出口ノード
+         */
+        "torAction": string;
+        /**
+         * Spamhaus DROP
+         */
+        "spamhausDropAction": string;
+        /**
+         * VPN（IPv4 / IPv6）
+         */
+        "vpnAction": string;
+        /**
+         * データセンター / ホスティング（IPv4 / IPv6）
+         */
+        "datacenterAction": string;
+        /**
+         * iCloud Private Relay
+         */
+        "icloudRelayAction": string;
+        /**
+         * Apple 公式の Egress IP リストで識別します。該当時は通常の VPN / データセンター判定より優先してこの設定を適用する例外動作となります。
+         */
+        "icloudRelayActionDescription": string;
+        /**
+         * 招待コード等による例外範囲
+         */
+        "inviteBypassMode": string;
+        /**
+         * 以下の対象で有効にした種別のコードが使われた場合のみ、指定範囲のIP制限をバイパスします。
+         */
+        "inviteBypassModeDescription": string;
+        /**
+         * 例外なし
+         */
+        "inviteBypassNone": string;
+        /**
+         * 国・VPN・データセンターをバイパス（Tor / Spamhaus は維持）
+         */
+        "inviteBypassGeoAndVpn": string;
+        /**
+         * すべての制限をバイパス
+         */
+        "inviteBypassAll": string;
+        /**
+         * バイパスを許可する招待種別
+         */
+        "inviteBypassTargets": string;
+        /**
+         * 通常の招待コード（ワンタイム）
+         */
+        "inviteTargetTicket": string;
+        /**
+         * 固定招待コード
+         */
+        "inviteTargetFixedInviteCode": string;
+        /**
+         * 登録用の合言葉
+         */
+        "inviteTargetSignupPassphrase": string;
+        /**
+         * 合言葉は外部に公開されやすいため、バイパスを有効にする場合は十分に注意してください。
+         */
+        "inviteTargetSignupPassphraseWarning": string;
+        /**
+         * 許可する IP / CIDR
+         */
+        "allowlistCidrs": string;
+        /**
+         * 1行またはカンマ区切りで指定します。一致した場合はすべての制限をスキップします。
+         */
+        "allowlistCidrsDescription": string;
+        /**
+         * 許可する ASN
+         */
+        "allowlistAsns": string;
+        /**
+         * カンマまたはスペース区切りで ASN 番号を指定します（例: 2497, 2516）。
+         */
+        "allowlistAsnsDescription": string;
+        /**
+         * 許可する ASN には、1以上の整数だけをカンマまたはスペース区切りで指定してください。
+         */
+        "invalidAsns": string;
+        /**
+         * 制限ログの保持日数
+         */
+        "logRetentionDays": string;
+        /**
+         * 許可
+         */
+        "actionAllow": string;
+        /**
+         * ログのみ記録（シャドウ運用）
+         */
+        "actionLogOnly": string;
+        /**
+         * 承認制送り（ソフトブロック）
+         */
+        "actionRequireApproval": string;
+        /**
+         * 登録を拒否（ハードブロック）
+         */
+        "actionBlock": string;
+        /**
+         * IP判定テスト（ドライラン）
+         */
+        "testIpTitle": string;
+        /**
+         * 注: ドライランでは Cloudflare ヘッダー（CF-IPCountry）は自動適用されません。必要な場合は下の「国コード上書き」を指定してください。
+         */
+        "testIpCloudflareNote": string;
+        /**
+         * 招待コードの種別
+         */
+        "testInviteKind": string;
+        /**
+         * 国コード上書き（任意・2文字）
+         */
+        "testCountryOverride": string;
+        /**
+         * 判定をテスト
+         */
+        "runTest": string;
+        /**
+         * 判定結果
+         */
+        "decision": string;
+        /**
+         * 最近の制限ログ
+         */
+        "logsTitle": string;
+        /**
+         * 登録時IP制限の判定理由
+         */
+        "networkReasonLabel": string;
+        /**
+         * 登録が制限されています
+         */
+        "blockedTitle": string;
+        /**
+         * 現在のネットワーク環境（VPN・プロキシ・地域制限等）からは新規登録できません。VPN等を無効にして再度お試しいただくか、サーバー管理者にお問い合わせください。
+         */
+        "blockedDescription": string;
+        "_reasons": {
+            /**
+             * 許可リストにない国
+             */
+            "countryNotAllowed": string;
+            /**
+             * 拒否リストの国
+             */
+            "countryDenied": string;
+            /**
+             * 国を判定できない
+             */
+            "countryUnknown": string;
+            /**
+             * 国データ未取得
+             */
+            "countryDataUnavailable": string;
+            /**
+             * IPデータ未取得
+             */
+            "dataUnavailable": string;
+            /**
+             * iCloud Private Relay
+             */
+            "icloudPrivateRelay": string;
+        };
+    };
     "_serverRecommendedPreferences": {
         /**
          * サーバー推奨設定

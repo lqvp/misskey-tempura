@@ -6,6 +6,7 @@
 import type { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { Packed } from '@/misc/json-schema.js';
+import type { IncomingHttpHeaders } from 'node:http';
 import type { StaticSignupCodeKind } from '@/misc/normalize-signup-passphrase.js';
 
 export type SignupAccess =
@@ -20,6 +21,13 @@ export type SignupFlowInput = {
 	invitationCode?: string;
 	emailAddress?: string;
 	reason?: string;
+	ip?: string;
+	headers?: IncomingHttpHeaders;
+};
+
+export type SignupPendingContext = {
+	ip?: string;
+	headers?: IncomingHttpHeaders;
 };
 
 export type SignupRoute = 'emailVerificationPending' | 'approvalPending' | 'immediate';

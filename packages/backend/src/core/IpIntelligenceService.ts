@@ -24,11 +24,11 @@ import { LoggerService } from '@/core/LoggerService.js';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
-export type IpIntel = { country: string | null; asn: number | null; asnOrg: string | null; tor: boolean; spamhausDrop: boolean; datacenter: boolean; vpn: boolean };
-export type IpIntelSourceName = 'country' | 'asn' | 'tor' | 'spamhausDropV4' | 'spamhausDropV6' | 'spamhausAsnDrop' | 'datacenter' | 'vpn';
+export type IpIntel = { country: string | null; asn: number | null; asnOrg: string | null; tor: boolean; spamhausDrop: boolean; datacenter: boolean; vpn: boolean; icloudPrivateRelay: boolean };
+export type IpIntelSourceName = 'country' | 'asn' | 'tor' | 'spamhausDropV4' | 'spamhausDropV6' | 'spamhausAsnDrop' | 'datacenter' | 'datacenterV6' | 'vpn' | 'vpnV6' | 'icloudPrivateRelay';
 export type IpIntelSourceStatus = { name: IpIntelSourceName; loaded: boolean; version: string | null; updatedAt: string | null; entries: number | null };
 
-type IpIntelSourceFormat = 'mmdb' | 'lines' | 'spamhausNdjson' | 'spamhausAsnNdjson';
+type IpIntelSourceFormat = 'mmdb' | 'lines' | 'csvFirstColumn' | 'spamhausNdjson' | 'spamhausAsnNdjson';
 
 const SAPICS_BASE = 'https://github.com/sapics/ip-location-db/releases/download';
 
@@ -48,7 +48,10 @@ export const IP_INTEL_SOURCES: readonly {
 	{ name: 'spamhausAsnDrop', url: 'https://www.spamhaus.org/drop/asndrop.json', fileName: 'spamhaus-asndrop.json', format: 'spamhausAsnNdjson' },
 	// X4BNet は datacenter / vpn ともに末尾が ipv4.txt なので接頭辞で区別する
 	{ name: 'datacenter', url: 'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt', fileName: 'x4bnet-datacenter-ipv4.txt', format: 'lines' },
+	{ name: 'datacenterV6', url: 'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv6.txt', fileName: 'x4bnet-datacenter-ipv6.txt', format: 'lines' },
 	{ name: 'vpn', url: 'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt', fileName: 'x4bnet-vpn-ipv4.txt', format: 'lines' },
+	{ name: 'vpnV6', url: 'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv6.txt', fileName: 'x4bnet-vpn-ipv6.txt', format: 'lines' },
+	{ name: 'icloudPrivateRelay', url: 'https://mask-api.icloud.com/egress-ip-ranges.csv', fileName: 'apple-icloud-private-relay.csv', format: 'csvFirstColumn' },
 ];
 
 const VERSIONS_KEY = 'loginRisk:ipdata:versions';
@@ -92,6 +95,13 @@ function parseSource(format: IpIntelSourceFormat, buf: Buffer): ParsedSource {
 		case 'lines': {
 			const cidrs = buf.toString('utf-8').split('\n')
 				.map(l => l.trim())
+				.filter(l => l !== '' && !l.startsWith('#') && isCidrOrIp(l));
+			if (cidrs.length === 0) throw new Error('no entries');
+			return { kind: 'ranges', set: IpRangeSet.fromCidrs(cidrs), entries: cidrs.length };
+		}
+		case 'csvFirstColumn': {
+			const cidrs = buf.toString('utf-8').split('\n')
+				.map(l => l.split(',')[0]?.trim() ?? '')
 				.filter(l => l !== '' && !l.startsWith('#') && isCidrOrIp(l));
 			if (cidrs.length === 0) throw new Error('no entries');
 			return { kind: 'ranges', set: IpRangeSet.fromCidrs(cidrs), entries: cidrs.length };
@@ -160,12 +170,16 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		this.redisForSub.on('message', this.onMessage);
 	}
 
+	public isEnabled(): boolean {
+		return this.meta.enableLoginRiskDetection || this.meta.enableSignupIpRestriction;
+	}
+
 	/** 起動時はファイルを読むだけで、ネットワークには出ない */
 	public async onModuleInit(): Promise<void> {
 		await this.serialize(() => this.loadAllFromDisk());
 
 		// 機能が無効の間は外部へ取りに行かない
-		if (process.env.NODE_ENV !== 'test' && this.meta.enableLoginRiskDetection) {
+		if (process.env.NODE_ENV !== 'test' && this.isEnabled()) {
 			// 他のプロセスが更新した版に追いつく。起動は待たせない
 			this.syncWithRemoteVersions().catch(err => {
 				this.logger.warn(`failed to sync ip data: ${err}`);
@@ -179,7 +193,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 
 		if (obj.channel === 'internal') {
 			const { type } = obj.message as GlobalEvents['internal']['payload'];
-			if (type === 'ipIntelligenceUpdated' && this.meta.enableLoginRiskDetection) {
+			if (type === 'ipIntelligenceUpdated' && this.isEnabled()) {
 				this.syncWithRemoteVersions().catch(err => {
 					this.logger.warn(`failed to sync ip data: ${err}`);
 				});
@@ -189,7 +203,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 
 	@bindThis
 	public lookup(ip: string, headers: IncomingHttpHeaders): IpIntel {
-		const intel: IpIntel = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false };
+		const intel: IpIntel = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false, icloudPrivateRelay: false };
 
 		try {
 			const normalized = normalizeIp(ip);
@@ -210,8 +224,9 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 				intel.spamhausDrop = this.inRanges('spamhausDropV4', normalized)
 					|| this.inRanges('spamhausDropV6', normalized)
 					|| (intel.asn != null && this.inAsns('spamhausAsnDrop', intel.asn));
-				intel.datacenter = this.inRanges('datacenter', normalized);
-				intel.vpn = this.inRanges('vpn', normalized);
+				intel.datacenter = this.inRanges('datacenter', normalized) || this.inRanges('datacenterV6', normalized);
+				intel.vpn = this.inRanges('vpn', normalized) || this.inRanges('vpnV6', normalized);
+				intel.icloudPrivateRelay = this.inRanges('icloudPrivateRelay', normalized);
 			}
 
 			if (this.config.loginRisk.trustCloudflareHeaders) {

@@ -32,6 +32,7 @@ import { CaptchaService } from './CaptchaService.js';
 import { IpIntelligenceService } from './IpIntelligenceService.js';
 import { TempuraReleaseCheckService } from './TempuraReleaseCheckService.js';
 import { LoginRiskService } from './LoginRiskService.js';
+import { SignupIpRestrictionService } from './SignupIpRestrictionService.js';
 import { CustomEmojiService } from './CustomEmojiService.js';
 import { SystemDriveFileService } from './SystemDriveFileService.js';
 import { DeleteAccountService } from './DeleteAccountService.js';
@@ -201,6 +202,7 @@ const $CaptchaService: Provider = { provide: 'CaptchaService', useExisting: Capt
 const $IpIntelligenceService: Provider = { provide: 'IpIntelligenceService', useExisting: IpIntelligenceService };
 const $TempuraReleaseCheckService: Provider = { provide: 'TempuraReleaseCheckService', useExisting: TempuraReleaseCheckService };
 const $LoginRiskService: Provider = { provide: 'LoginRiskService', useExisting: LoginRiskService };
+const $SignupIpRestrictionService: Provider = { provide: 'SignupIpRestrictionService', useExisting: SignupIpRestrictionService };
 const $CustomEmojiService: Provider = { provide: 'CustomEmojiService', useExisting: CustomEmojiService };
 const $SystemDriveFileService: Provider = { provide: 'SystemDriveFileService', useExisting: SystemDriveFileService };
 const $DeleteAccountService: Provider = { provide: 'DeleteAccountService', useExisting: DeleteAccountService };
@@ -379,6 +381,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		IpIntelligenceService,
 		TempuraReleaseCheckService,
 		LoginRiskService,
+		SignupIpRestrictionService,
 		CustomEmojiService,
 		SystemDriveFileService,
 		DeleteAccountService,
@@ -553,6 +556,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$IpIntelligenceService,
 		$TempuraReleaseCheckService,
 		$LoginRiskService,
+		$SignupIpRestrictionService,
 		$CustomEmojiService,
 		$SystemDriveFileService,
 		$DeleteAccountService,
@@ -729,6 +733,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		IpIntelligenceService,
 		TempuraReleaseCheckService,
 		LoginRiskService,
+		SignupIpRestrictionService,
 		CustomEmojiService,
 		SystemDriveFileService,
 		DeleteAccountService,
@@ -902,6 +907,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$IpIntelligenceService,
 		$TempuraReleaseCheckService,
 		$LoginRiskService,
+		$SignupIpRestrictionService,
 		$CustomEmojiService,
 		$SystemDriveFileService,
 		$DeleteAccountService,

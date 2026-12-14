@@ -78,8 +78,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			// 承認制が無効化されているサーバーでは approved=false のまま利用を
 			// 続けているアカウントがあり得る。decline は承認待ちのサインアップを
-			// 断るための操作なので、承認制が有効なときだけ許可する。
-			if (!this.instanceMeta.approvalRequiredForSignup) {
+			// 断るための操作なので、全体設定が有効なときか、登録時制限で個別に
+			// 承認必須化されたアカウントだけに許可する。
+			if (!this.instanceMeta.approvalRequiredForSignup && !user.forcedSignupApproval) {
 				throw new Error('approval is not required for signup');
 			}
 

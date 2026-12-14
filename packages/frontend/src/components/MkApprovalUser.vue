@@ -23,6 +23,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.label">{{ i18n.ts.registerReason }}</div>
 					<div :class="$style.reason_box">{{ reason }}</div>
 				</div>
+				<div v-if="signupIpLog != null">
+					<div :class="$style.label">{{ i18n.ts._signupIpRestriction.networkReasonLabel }}</div>
+					<div :class="$style.reason_box">
+						{{ signupIpLog.reasons.length > 0 ? signupIpReasonLabels(signupIpLog.reasons) : signupIpLog.decision }}
+						/ country={{ signupIpLog.country ?? i18n.ts.unknown }}
+						<template v-if="signupIpLog.asn != null"> / AS{{ signupIpLog.asn }}</template>
+						/ {{ signupIpLog.decision }}
+					</div>
+				</div>
 			</div>
 			<div v-else><MkLoading :inline="true"/></div>
 		</div>
@@ -42,6 +51,7 @@ import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { signupIpReasonLabels } from '@/utility/signup-ip-reason.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserDetailed;
@@ -50,16 +60,24 @@ const props = defineProps<{
 const reason = ref<string | null>('');
 const email = ref('');
 const info_loaded = ref(false);
+const signupIpLog = ref<Misskey.Endpoints['admin/signup-ip-restriction/logs']['res'][number] | null>(null);
 
 async function getReason() {
 	if (info_loaded.value) return;
-	return await misskeyApi('admin/show-user', {
-		userId: props.user.id,
-	}).then(info => {
+	const [userRes, logRes] = await Promise.allSettled([
+		misskeyApi('admin/show-user', { userId: props.user.id }),
+		misskeyApi('admin/signup-ip-restriction/logs', { userId: props.user.id, limit: 1 }),
+	]);
+	if (userRes.status === 'fulfilled') {
 		info_loaded.value = true;
-		reason.value = info.signupReason;
-		email.value = info.email ?? '';
-	}).catch((err) => console.warn(err));
+		reason.value = userRes.value.signupReason;
+		email.value = userRes.value.email ?? '';
+	} else {
+		console.warn(userRes.reason);
+	}
+	if (logRes.status === 'fulfilled' && logRes.value.length > 0) {
+		signupIpLog.value = logRes.value[0];
+	}
 }
 
 const emits = defineEmits<{

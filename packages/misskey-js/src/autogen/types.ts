@@ -980,6 +980,24 @@ export type paths = {
          */
         post: operations['admin___show-users'];
     };
+    '/admin/signup-ip-restriction/logs': {
+        /**
+         * admin/signup-ip-restriction/logs
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+         */
+        post: operations['admin___signup-ip-restriction___logs'];
+    };
+    '/admin/signup-ip-restriction/test-ip': {
+        /**
+         * admin/signup-ip-restriction/test-ip
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+         */
+        post: operations['admin___signup-ip-restriction___test-ip'];
+    };
     '/admin/suspend-user': {
         /**
          * admin/suspend-user
@@ -11816,10 +11834,11 @@ export interface operations {
                             spamhausDrop: boolean;
                             datacenter: boolean;
                             vpn: boolean;
+                            icloudPrivateRelay: boolean;
                         };
                         sources: {
                             /** @enum {string} */
-                            name: 'country' | 'asn' | 'tor' | 'spamhausDropV4' | 'spamhausDropV6' | 'spamhausAsnDrop' | 'datacenter' | 'vpn';
+                            name: 'country' | 'asn' | 'tor' | 'spamhausDropV4' | 'spamhausDropV6' | 'spamhausAsnDrop' | 'datacenter' | 'datacenterV6' | 'vpn' | 'vpnV6' | 'icloudPrivateRelay';
                             loaded: boolean;
                             version: string | null;
                             updatedAt: string | null;
@@ -12133,6 +12152,32 @@ export interface operations {
                         loginRiskStepUpThreshold: number;
                         loginRiskFlagUnverifiedUsers: boolean;
                         loginRiskShowDetailsToUser: boolean;
+                        enableSignupIpRestriction: boolean;
+                        /** @enum {string} */
+                        signupIpCountryMode: 'disabled' | 'allowlist' | 'denylist';
+                        signupIpCountries: string[];
+                        /** @enum {string} */
+                        signupIpUnknownCountryAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpUntrustedIpAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpDataFailureMode: 'open' | 'closed';
+                        /** @enum {string} */
+                        signupIpTorAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpSpamhausDropAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpVpnAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpDatacenterAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpIcloudRelayAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpInviteBypassMode: 'none' | 'bypassGeoAndVpn' | 'bypassAll';
+                        signupIpInviteBypassTargets: ('ticket' | 'fixedInviteCode' | 'signupPassphrase')[];
+                        signupIpAllowlistCidrs: string[];
+                        signupIpAllowlistAsns: number[];
+                        signupIpLogRetentionDays: number;
                         backgroundImageUrls: unknown[] | null;
                         customSplashText: string[];
                         offlinePageConfig: string | null;
@@ -14989,6 +15034,186 @@ export interface operations {
             };
         };
     };
+    'admin___signup-ip-restriction___logs': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default 30 */
+                    limit?: number;
+                    /** Format: misskey:id */
+                    untilId?: string;
+                    /** @enum {string} */
+                    decision?: 'logOnly' | 'requireApproval' | 'block';
+                    country?: string;
+                    /** Format: misskey:id */
+                    userId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** Format: misskey:id */
+                        id: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        ip: string;
+                        country: string | null;
+                        asn: number | null;
+                        reasons: ('countryNotAllowed' | 'countryDenied' | 'countryUnknown' | 'countryDataUnavailable' | 'dataUnavailable' | 'tor' | 'spamhausDrop' | 'vpn' | 'datacenter' | 'icloudPrivateRelay' | 'untrustedIp')[];
+                        /** @enum {string} */
+                        decision: 'logOnly' | 'requireApproval' | 'block';
+                        inviteBypassed: boolean;
+                        /** Format: misskey:id */
+                        userId: string | null;
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___signup-ip-restriction___test-ip': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    ip: string;
+                    /** @enum {string|null} */
+                    inviteKind?: 'ticket' | 'fixedInviteCode' | 'signupPassphrase' | null;
+                    countryOverride?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        normalizedIp: string | null;
+                        /** @enum {string} */
+                        decision: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        reasons: ('countryNotAllowed' | 'countryDenied' | 'countryUnknown' | 'countryDataUnavailable' | 'dataUnavailable' | 'tor' | 'spamhausDrop' | 'vpn' | 'datacenter' | 'icloudPrivateRelay' | 'untrustedIp')[];
+                        inviteBypassed: boolean;
+                        allowlisted: boolean;
+                        intel: {
+                            country: string | null;
+                            asn: number | null;
+                            asnOrg: string | null;
+                            tor: boolean;
+                            spamhausDrop: boolean;
+                            datacenter: boolean;
+                            vpn: boolean;
+                            icloudPrivateRelay: boolean;
+                        };
+                        sources: {
+                            /** @enum {string} */
+                            name: 'country' | 'asn' | 'tor' | 'spamhausDropV4' | 'spamhausDropV6' | 'spamhausAsnDrop' | 'datacenter' | 'datacenterV6' | 'vpn' | 'vpnV6' | 'icloudPrivateRelay';
+                            loaded: boolean;
+                            version: string | null;
+                            updatedAt: string | null;
+                            entries: number | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'admin___suspend-user': {
         requestBody: {
             content: {
@@ -16038,6 +16263,32 @@ export interface operations {
                     loginRiskStepUpThreshold?: number;
                     loginRiskFlagUnverifiedUsers?: boolean;
                     loginRiskShowDetailsToUser?: boolean;
+                    enableSignupIpRestriction?: boolean;
+                    /** @enum {string} */
+                    signupIpCountryMode?: 'disabled' | 'allowlist' | 'denylist';
+                    signupIpCountries?: string[];
+                    /** @enum {string} */
+                    signupIpUnknownCountryAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpUntrustedIpAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpDataFailureMode?: 'open' | 'closed';
+                    /** @enum {string} */
+                    signupIpTorAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpSpamhausDropAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpVpnAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpDatacenterAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpIcloudRelayAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpInviteBypassMode?: 'none' | 'bypassGeoAndVpn' | 'bypassAll';
+                    signupIpInviteBypassTargets?: ('ticket' | 'fixedInviteCode' | 'signupPassphrase')[];
+                    signupIpAllowlistCidrs?: string[];
+                    signupIpAllowlistAsns?: number[];
+                    signupIpLogRetentionDays?: number;
                     emailWhitelist?: boolean;
                     blockMentionsFromUnfamiliarRemoteUsers?: boolean;
                     validateMinimumUsernameLength?: number;

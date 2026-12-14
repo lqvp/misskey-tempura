@@ -1169,6 +1169,43 @@ describe('Endpoints', () => {
 		});
 	});
 
+	describe('admin/signup-ip-restriction', () => {
+		beforeAll(async () => {
+			await api('admin/update-meta', {
+				enableSignupIpRestriction: true,
+				signupIpUntrustedIpAction: 'block',
+			}, alice);
+		});
+
+		afterAll(async () => {
+			await api('admin/update-meta', {
+				enableSignupIpRestriction: false,
+				signupIpUntrustedIpAction: 'logOnly',
+			}, alice);
+		});
+
+		test('test-ip はプライベートIPに対する判定を返す', async () => {
+			const res = await api('admin/signup-ip-restriction/test-ip', { ip: '127.0.0.1' }, alice);
+
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual((res.body as any).decision, 'block');
+			assert.ok((res.body as any).reasons.includes('untrustedIp'));
+		});
+
+		test('logs は管理者が配列として取得できる', async () => {
+			const res = await api('admin/signup-ip-restriction/logs', {}, alice);
+
+			assert.strictEqual(res.status, 200);
+			assert.ok(Array.isArray(res.body));
+		});
+
+		test('一般ユーザーは admin エンドポイントを利用できない', async () => {
+			const res = await api('admin/signup-ip-restriction/test-ip', { ip: '127.0.0.1' }, bob);
+
+			assert.strictEqual(res.status, 403);
+		});
+	});
+
 	describe('admin/update-meta loginRisk', () => {
 		test('notify >= stepUp は拒否される', async () => {
 			const res = await api('admin/update-meta', {

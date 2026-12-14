@@ -1,0 +1,294 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import ipaddr from 'ipaddr.js';
+import type { IpIntel } from '@/core/IpIntelligenceService.js';
+import type { IpRangeSet } from '@/misc/ip-range-set.js';
+import { isPrivateOrLoopbackIp, normalizeIp } from '@/misc/ip-prefix.js';
+
+export const signupIpActions = ['allow', 'logOnly', 'requireApproval', 'block'] as const;
+export type SignupIpAction = typeof signupIpActions[number];
+
+export const signupIpCountryModes = ['disabled', 'allowlist', 'denylist'] as const;
+export type SignupIpCountryMode = typeof signupIpCountryModes[number];
+
+export const signupIpInviteBypassModes = ['none', 'bypassGeoAndVpn', 'bypassAll'] as const;
+export type SignupIpInviteBypassMode = typeof signupIpInviteBypassModes[number];
+
+export const signupIpInviteBypassTargets = ['ticket', 'fixedInviteCode', 'signupPassphrase'] as const;
+export type SignupIpInviteBypassTarget = typeof signupIpInviteBypassTargets[number];
+
+export const signupIpDataFailureModes = ['open', 'closed'] as const;
+export type SignupIpDataFailureMode = typeof signupIpDataFailureModes[number];
+
+export const signupIpReasons = [
+	'countryNotAllowed',
+	'countryDenied',
+	'countryUnknown',
+	'countryDataUnavailable',
+	'dataUnavailable',
+	'tor',
+	'spamhausDrop',
+	'vpn',
+	'datacenter',
+	'icloudPrivateRelay',
+	'untrustedIp',
+] as const;
+export type SignupIpReason = typeof signupIpReasons[number];
+
+export type SignupIpSourceAvailability = {
+	country: boolean;
+	asn: boolean;
+	tor: boolean;
+	spamhaus: boolean;
+	vpn: boolean;
+	datacenter: boolean;
+	icloudPrivateRelay: boolean;
+};
+
+export type SignupIpPolicyConfig = {
+	enabled: boolean;
+	countryMode: SignupIpCountryMode;
+	countries: readonly string[];
+	unknownCountryAction: SignupIpAction;
+	untrustedIpAction: SignupIpAction;
+	dataFailureMode: SignupIpDataFailureMode;
+	torAction: SignupIpAction;
+	spamhausDropAction: SignupIpAction;
+	vpnAction: SignupIpAction;
+	datacenterAction: SignupIpAction;
+	icloudRelayAction: SignupIpAction;
+	inviteBypassMode: SignupIpInviteBypassMode;
+	inviteBypassTargets: readonly SignupIpInviteBypassTarget[];
+	allowlistAsns: readonly number[];
+};
+
+export type SignupIpEvaluationContext = {
+	ip: string;
+	inviteKind: SignupIpInviteBypassTarget | null;
+	allowlistRangeSet: IpRangeSet | null;
+	sourceAvailability?: SignupIpSourceAvailability;
+};
+
+export type SignupIpEvaluationResult = {
+	decision: SignupIpAction;
+	reasons: SignupIpReason[];
+	normalizedIp: string | null;
+	country: string | null;
+	asn: number | null;
+	asnOrg: string | null;
+	inviteBypassed: boolean;
+	allowlisted: boolean;
+};
+
+const ACTION_SEVERITY: Record<SignupIpAction, number> = {
+	allow: 0,
+	logOnly: 1,
+	requireApproval: 2,
+	block: 3,
+};
+
+const COUNTRY_CODE_RE = /^[A-Z]{2}$/;
+
+const DEFAULT_SOURCE_AVAILABILITY: SignupIpSourceAvailability = {
+	country: true,
+	asn: true,
+	tor: true,
+	spamhaus: true,
+	vpn: true,
+	datacenter: true,
+	icloudPrivateRelay: true,
+};
+
+export function isValidCountryCode(code: string): boolean {
+	return COUNTRY_CODE_RE.test(code);
+}
+
+export function isValidCidrOrIp(input: string): boolean {
+	const trimmed = input.trim();
+	if (trimmed === '') return false;
+	const slash = trimmed.indexOf('/');
+	if (slash < 0) {
+		return normalizeIp(trimmed) != null;
+	}
+	try {
+		const [addr, prefix] = ipaddr.parseCIDR(trimmed);
+		const maxPrefix = addr.kind() === 'ipv4' ? 32 : 128;
+		return Number.isInteger(prefix) && prefix >= 0 && prefix <= maxPrefix;
+	} catch {
+		return false;
+	}
+}
+
+export function pickStricterSignupIpAction(a: SignupIpAction, b: SignupIpAction): SignupIpAction {
+	return ACTION_SEVERITY[a] >= ACTION_SEVERITY[b] ? a : b;
+}
+
+export function evaluateSignupIpPolicy(
+	intel: IpIntel,
+	policy: SignupIpPolicyConfig,
+	ctx: SignupIpEvaluationContext,
+): SignupIpEvaluationResult {
+	const normalizedIp = normalizeIp(ctx.ip);
+
+	if (!policy.enabled) {
+		return {
+			decision: 'allow',
+			reasons: [],
+			normalizedIp,
+			country: intel.country,
+			asn: intel.asn,
+			asnOrg: intel.asnOrg,
+			inviteBypassed: false,
+			allowlisted: false,
+		};
+	}
+
+	// trustProxy 未設定等でプライベート/不正 IP が渡された場合は設定された untrustedIpAction に従う
+	if (normalizedIp == null || isPrivateOrLoopbackIp(normalizedIp)) {
+		return {
+			decision: policy.untrustedIpAction,
+			reasons: ['untrustedIp'],
+			normalizedIp,
+			country: intel.country,
+			asn: intel.asn,
+			asnOrg: intel.asnOrg,
+			inviteBypassed: false,
+			allowlisted: false,
+		};
+	}
+
+	// 1. 管理者定義 CIDR 許可リスト
+	if (ctx.allowlistRangeSet != null && ctx.allowlistRangeSet.has(normalizedIp)) {
+		return {
+			decision: 'allow',
+			reasons: [],
+			normalizedIp,
+			country: intel.country,
+			asn: intel.asn,
+			asnOrg: intel.asnOrg,
+			inviteBypassed: false,
+			allowlisted: true,
+		};
+	}
+
+	// 2. 管理者定義 ASN 許可リスト
+	if (intel.asn != null && policy.allowlistAsns.includes(intel.asn)) {
+		return {
+			decision: 'allow',
+			reasons: [],
+			normalizedIp,
+			country: intel.country,
+			asn: intel.asn,
+			asnOrg: intel.asnOrg,
+			inviteBypassed: false,
+			allowlisted: true,
+		};
+	}
+
+	const canBypassByTarget = ctx.inviteKind != null && policy.inviteBypassTargets.includes(ctx.inviteKind);
+
+	// 3. 招待コード等による全バイパス
+	if (canBypassByTarget && policy.inviteBypassMode === 'bypassAll') {
+		return {
+			decision: 'allow',
+			reasons: [],
+			normalizedIp,
+			country: intel.country,
+			asn: intel.asn,
+			asnOrg: intel.asnOrg,
+			inviteBypassed: true,
+			allowlisted: false,
+		};
+	}
+
+	const bypassGeoAndVpn = canBypassByTarget && policy.inviteBypassMode === 'bypassGeoAndVpn';
+	const sources = ctx.sourceAvailability ?? DEFAULT_SOURCE_AVAILABILITY;
+	let decision: SignupIpAction = 'allow';
+	const reasons: SignupIpReason[] = [];
+	let inviteBypassed = false;
+
+	const pushReason = (reason: SignupIpReason): void => {
+		if (!reasons.includes(reason)) reasons.push(reason);
+	};
+
+	const applyRule = (action: SignupIpAction, reason: SignupIpReason, canBypassWithInvite: boolean): void => {
+		if (action === 'allow') return;
+		if (canBypassWithInvite && bypassGeoAndVpn) {
+			inviteBypassed = true;
+			return;
+		}
+		pushReason(reason);
+		decision = pickStricterSignupIpAction(decision, action);
+	};
+
+	// 4. 国制限評価
+	if (policy.countryMode !== 'disabled') {
+		const countrySet = new Set(policy.countries.map(c => c.toUpperCase()));
+		if (intel.country == null) {
+			if (!sources.country) {
+				// fail-open では国データ未ロード時の国制限自体を適用しない。
+				// unknownCountryAction はデータが読めた上で国が不明なケースにだけ使う。
+				if (policy.dataFailureMode === 'closed') {
+					applyRule('block', 'countryDataUnavailable', true);
+				}
+			} else {
+				applyRule(policy.unknownCountryAction, 'countryUnknown', true);
+			}
+		} else {
+			const country = intel.country.toUpperCase();
+			if (policy.countryMode === 'allowlist' && !countrySet.has(country)) {
+				applyRule('block', 'countryNotAllowed', true);
+			} else if (policy.countryMode === 'denylist' && countrySet.has(country)) {
+				applyRule('block', 'countryDenied', true);
+			}
+		}
+	}
+
+	// 5. データ未ロード時のフェイルクローズ評価
+	if (policy.dataFailureMode === 'closed') {
+		const missingHighRisk = (policy.torAction !== 'allow' && !sources.tor)
+			|| (policy.spamhausDropAction !== 'allow' && !sources.spamhaus);
+		const missingSoftRisk = (policy.vpnAction !== 'allow' && !sources.vpn)
+			|| (policy.datacenterAction !== 'allow' && !sources.datacenter)
+			|| (policy.icloudRelayAction !== 'allow' && !sources.icloudPrivateRelay);
+		if (missingHighRisk) {
+			applyRule('block', 'dataUnavailable', false);
+		} else if (missingSoftRisk) {
+			applyRule('block', 'dataUnavailable', true);
+		}
+	}
+
+	// 6. 高リスクネットワーク評価 (Tor / Spamhaus DROP は bypassGeoAndVpn でもバイパスしない)
+	if (intel.tor) {
+		applyRule(policy.torAction, 'tor', false);
+	}
+	if (intel.spamhausDrop) {
+		applyRule(policy.spamhausDropAction, 'spamhausDrop', false);
+	}
+
+	// 7. iCloud Private Relay は VPN / Datacenter より優先分類して誤検知を防ぐ
+	if (intel.icloudPrivateRelay) {
+		applyRule(policy.icloudRelayAction, 'icloudPrivateRelay', true);
+	} else {
+		if (intel.vpn) {
+			applyRule(policy.vpnAction, 'vpn', true);
+		}
+		if (intel.datacenter) {
+			applyRule(policy.datacenterAction, 'datacenter', true);
+		}
+	}
+
+	return {
+		decision,
+		reasons,
+		normalizedIp,
+		country: intel.country,
+		asn: intel.asn,
+		asnOrg: intel.asnOrg,
+		inviteBypassed,
+		allowlisted: false,
+	};
+}

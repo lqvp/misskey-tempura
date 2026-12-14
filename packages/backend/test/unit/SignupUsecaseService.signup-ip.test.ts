@@ -1,0 +1,252 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+process.env.NODE_ENV = 'test';
+
+import { describe, expect, test, vi } from 'vitest';
+import { SignupUsecaseService } from '@/server/api/signup/SignupUsecaseService.js';
+import { FastifyReplyError } from '@/misc/fastify-reply-error.js';
+
+function createUsecase(overrides?: {
+	meta?: Record<string, unknown>;
+	evaluateAndRecord?: ReturnType<typeof vi.fn>;
+	resolveAccess?: ReturnType<typeof vi.fn>;
+	pendingUser?: Record<string, unknown>;
+}) {
+	const meta = {
+		disableRegistration: false,
+		emailRequiredForSignup: false,
+		approvalRequiredForSignup: false,
+		secondsPerSignup: 0,
+		preservedUsernames: [],
+		fixedInviteCodeRoleIds: [],
+		...overrides?.meta,
+	};
+
+	const usersRepository = {
+		exists: vi.fn().mockResolvedValue(false),
+		findOneBy: vi.fn().mockResolvedValue(null),
+		update: vi.fn().mockResolvedValue(undefined),
+	};
+	const userProfilesRepository = {
+		findOneByOrFail: vi.fn().mockResolvedValue({ userId: 'u1' }),
+		update: vi.fn().mockResolvedValue(undefined),
+	};
+	const userPendingsRepository = {
+		insertOne: vi.fn().mockResolvedValue({ id: 'p1' }),
+		findOneByOrFail: vi.fn().mockResolvedValue(overrides?.pendingUser ?? {
+			id: 'p1',
+			code: 'code123',
+			username: 'alice',
+			email: 'alice@example.com',
+			password: 'hash',
+			reason: '',
+			roleIds: [],
+			forceApproval: true,
+			signupIpLogId: 'log1',
+			signupInviteKind: null,
+		}),
+		delete: vi.fn().mockResolvedValue(undefined),
+	};
+	const usedUsernamesRepository = {
+		exists: vi.fn().mockResolvedValue(false),
+	};
+	const userEntityService = {
+		pack: vi.fn().mockResolvedValue({ id: 'u1', username: 'alice' }),
+	};
+	const idService = {
+		gen: vi.fn().mockReturnValue('p1'),
+		parse: vi.fn().mockReturnValue({ date: new Date() }),
+	};
+	const signupService = {
+		signup: vi.fn().mockResolvedValue({ account: { id: 'u1', username: 'alice' }, secret: 'tok' }),
+	};
+	const emailService = {
+		validateEmailForAccount: vi.fn().mockResolvedValue({ available: true }),
+		sendEmail: vi.fn(),
+	};
+	const signupInvitationService = {
+		resolveAccess: overrides?.resolveAccess ?? vi.fn().mockResolvedValue({ type: 'none' }),
+		findByCode: vi.fn().mockResolvedValue(null),
+		findByPendingUserId: vi.fn().mockResolvedValue(null),
+		isExpired: vi.fn().mockReturnValue(false),
+		claimRegistrationTicket: vi.fn().mockResolvedValue(true),
+		releaseRegistrationTicket: vi.fn().mockResolvedValue(undefined),
+		linkPendingUser: vi.fn().mockResolvedValue(undefined),
+		consumeRegistrationTicket: vi.fn().mockResolvedValue(undefined),
+		canBypassSignupInterval: vi.fn().mockReturnValue(false),
+	};
+	const signupNotificationService = {
+		sendApprovalPendingNotifications: vi.fn().mockResolvedValue(undefined),
+	};
+	const signupSlotService = {
+		reserve: vi.fn().mockResolvedValue('slot1'),
+		releaseIfMine: vi.fn().mockResolvedValue(undefined),
+	};
+	const signupRoleAssignmentService = {
+		assignSignupRoles: vi.fn().mockResolvedValue(undefined),
+	};
+	const roleService = {
+		isAdministrator: vi.fn().mockResolvedValue(false),
+		getUserPolicies: vi.fn().mockResolvedValue({ canSkipInviteEmailAuth: false, canSkipInviteApproval: false }),
+	};
+	const signupIpRestrictionService = {
+		evaluateAndRecord: overrides?.evaluateAndRecord ?? vi.fn().mockResolvedValue({
+			decision: 'allow',
+			reasons: [],
+			normalizedIp: '203.0.113.10',
+			country: 'JP',
+			asn: 2497,
+			asnOrg: 'IIJ',
+			inviteBypassed: false,
+			allowlisted: false,
+			logId: null,
+		}),
+		attachUserToLog: vi.fn().mockResolvedValue(undefined),
+	};
+
+	const usecase = new SignupUsecaseService(
+		{ url: 'https://example.com' } as any,
+		meta as any,
+		usersRepository as any,
+		userProfilesRepository as any,
+		userPendingsRepository as any,
+		usedUsernamesRepository as any,
+		userEntityService as any,
+		idService as any,
+		signupService as any,
+		emailService as any,
+		signupInvitationService as any,
+		signupNotificationService as any,
+		signupSlotService as any,
+		signupRoleAssignmentService as any,
+		roleService as any,
+		signupIpRestrictionService as any,
+	);
+
+	return {
+		usecase,
+		signupService,
+		signupInvitationService,
+		signupSlotService,
+		signupIpRestrictionService,
+		signupNotificationService,
+		userPendingsRepository,
+		usersRepository,
+	};
+}
+
+describe('SignupUsecaseService IP restriction integration', () => {
+	test('block rejects with 403 before claiming ticket, reserving slot, or creating user', async () => {
+		const { usecase, signupService, signupInvitationService, signupSlotService } = createUsecase({
+			meta: { secondsPerSignup: 60 },
+			evaluateAndRecord: vi.fn().mockResolvedValue({
+				decision: 'block',
+				reasons: ['tor'],
+				normalizedIp: '198.51.100.1',
+				country: 'US',
+				asn: 14061,
+				asnOrg: null,
+				inviteBypassed: false,
+				allowlisted: false,
+				logId: 'log-block',
+			}),
+		});
+
+		await expect(usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			ip: '198.51.100.1',
+		})).rejects.toMatchObject({
+			statusCode: 403,
+			message: 'SIGNUP_RESTRICTED_BY_NETWORK',
+		});
+
+		expect(signupSlotService.reserve).not.toHaveBeenCalled();
+		expect(signupInvitationService.claimRegistrationTicket).not.toHaveBeenCalled();
+		expect(signupService.signup).not.toHaveBeenCalled();
+	});
+
+	test('requireApproval passes approved: false even when global approvalRequiredForSignup is false', async () => {
+		const { usecase, signupService, signupIpRestrictionService, signupNotificationService } = createUsecase({
+			meta: { approvalRequiredForSignup: false, emailRequiredForSignup: false },
+			evaluateAndRecord: vi.fn().mockResolvedValue({
+				decision: 'requireApproval',
+				reasons: ['vpn'],
+				normalizedIp: '198.51.100.2',
+				country: 'US',
+				asn: 14061,
+				asnOrg: null,
+				inviteBypassed: false,
+				allowlisted: false,
+				logId: 'log-approval',
+			}),
+		});
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			ip: '198.51.100.2',
+		});
+
+		expect(res).toEqual({ type: 'approvalPending' });
+		expect(signupService.signup).toHaveBeenCalledWith(expect.objectContaining({
+			username: 'alice',
+			approved: false,
+			forcedSignupApproval: true,
+		}));
+		expect(signupIpRestrictionService.attachUserToLog).toHaveBeenCalledWith('log-approval', 'u1');
+		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalled();
+	});
+
+	test('completePendingSignup passes approved: false and does not approve when forceApproval is true', async () => {
+		const { usecase, signupService, usersRepository, signupNotificationService } = createUsecase({
+			meta: { approvalRequiredForSignup: false, emailRequiredForSignup: true },
+			pendingUser: {
+				id: 'p1',
+				code: 'code123',
+				username: 'alice',
+				email: 'alice@example.com',
+				password: 'hash',
+				reason: '',
+				roleIds: [],
+				forceApproval: true,
+				signupIpLogId: 'log1',
+				signupInviteKind: null,
+			},
+		});
+
+		const res = await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
+
+		expect(res).toEqual({ type: 'approvalPending' });
+		expect(signupService.signup).toHaveBeenCalledWith(expect.objectContaining({
+			username: 'alice',
+			approved: false,
+			forcedSignupApproval: true,
+		}));
+		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
+		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalled();
+	});
+
+	test('completePendingSignup rejects with 403 and keeps pending user when completion IP is blocked', async () => {
+		const { usecase, signupService, userPendingsRepository } = createUsecase({
+			evaluateAndRecord: vi.fn().mockResolvedValue({
+				decision: 'block',
+				reasons: ['tor'],
+				normalizedIp: '198.51.100.9',
+				country: 'US',
+				asn: 14061,
+				asnOrg: null,
+				inviteBypassed: false,
+				allowlisted: false,
+				logId: 'log-block',
+			}),
+		});
+
+		await expect(usecase.completePendingSignup('code123', { ip: '198.51.100.9' })).rejects.toBeInstanceOf(FastifyReplyError);
+		expect(signupService.signup).not.toHaveBeenCalled();
+		expect(userPendingsRepository.delete).not.toHaveBeenCalled();
+	});
+});

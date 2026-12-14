@@ -23,8 +23,9 @@ export class MisskeyApiError extends Error {
 	public readonly kind?: Misskey.api.APIError['kind'];
 	public readonly info?: Misskey.api.APIError['info'];
 	public readonly endpoint: string;
+	public readonly statusCode?: number;
 
-	constructor(error: Partial<Misskey.api.APIError>, endpoint: string) {
+	constructor(error: Partial<Misskey.api.APIError> & { statusCode?: number }, endpoint: string) {
 		super(error.message ?? error.code ?? 'Misskey API error');
 		this.name = error.code || 'MisskeyApiError';
 		this.id = error.id;
@@ -32,6 +33,7 @@ export class MisskeyApiError extends Error {
 		this.kind = error.kind;
 		this.info = error.info;
 		this.endpoint = endpoint;
+		this.statusCode = error.statusCode;
 	}
 }
 
@@ -39,12 +41,27 @@ function toApiError(body: unknown, endpoint: string): Error {
 	const error = body != null && typeof body === 'object'
 		? (body as { error?: Partial<Misskey.api.APIError> }).error
 		: undefined;
-	if (error != null && (
+	if (error != null && typeof error === 'object' && (
 		typeof error.message === 'string' ||
 		typeof error.code === 'string' ||
 		typeof error.id === 'string'
 	)) {
 		return new MisskeyApiError(error, endpoint);
+	}
+
+	// signup / signin などの生 Fastify ルートは endpoint 形式ではなく
+	// { statusCode, error, message } を返す。message は SIGNUP_RESTRICTED_BY_NETWORK のような
+	// 機械可読コードとして使われることがあるので、大文字コードらしい場合は code にも保持する。
+	const rawError = body != null && typeof body === 'object'
+		? body as { statusCode?: unknown; message?: unknown }
+		: undefined;
+	if (typeof rawError?.statusCode === 'number' && typeof rawError.message === 'string') {
+		const code = /^[A-Z][A-Z0-9_]*$/.test(rawError.message) ? rawError.message : undefined;
+		return new MisskeyApiError({
+			statusCode: rawError.statusCode,
+			code,
+			message: rawError.message,
+		}, endpoint);
 	}
 	return new Error(`Misskey API error: ${endpoint}`);
 }

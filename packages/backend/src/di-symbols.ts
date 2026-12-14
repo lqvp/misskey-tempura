@@ -38,6 +38,7 @@ export const DI = {
 	userNotePiningsRepository: Symbol('userNotePiningsRepository'),
 	userIpsRepository: Symbol('userIpsRepository'),
 	userLoginContextsRepository: Symbol('userLoginContextsRepository'),
+	signupIpLogsRepository: Symbol('signupIpLogsRepository'),
 	usedUsernamesRepository: Symbol('usedUsernamesRepository'),
 	followingsRepository: Symbol('followingsRepository'),
 	followRequestsRepository: Symbol('followRequestsRepository'),

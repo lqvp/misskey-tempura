@@ -24,7 +24,9 @@ import { SignupNotificationService } from './SignupNotificationService.js';
 import { SignupSlotService } from './SignupSlotService.js';
 import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.js';
 import { RoleService } from '@/core/RoleService.js';
-import type { SignupAccess, SignupFlowInput, SignupFlowResult, SignupPendingCompletionResult, SignupRoute } from './SignupFlowTypes.js';
+import { SignupIpRestrictionService } from '@/core/SignupIpRestrictionService.js';
+import type { SignupIpInviteBypassTarget } from '@/misc/signup-ip-policy.js';
+import type { SignupAccess, SignupFlowInput, SignupFlowResult, SignupPendingCompletionResult, SignupPendingContext, SignupRoute } from './SignupFlowTypes.js';
 
 @Injectable()
 export class SignupUsecaseService {
@@ -56,7 +58,18 @@ export class SignupUsecaseService {
 		private signupSlotService: SignupSlotService,
 		private signupRoleAssignmentService: SignupRoleAssignmentService,
 		private roleService: RoleService,
+		private signupIpRestrictionService: SignupIpRestrictionService,
 	) {
+	}
+
+	private resolveInviteBypassTarget(access: SignupAccess, ticket: MiRegistrationTicket | null): SignupIpInviteBypassTarget | null {
+		if (access.type === 'static') {
+			return access.codeKind;
+		}
+		if (ticket != null && ticket.usedById == null && !this.signupInvitationService.isExpired(ticket)) {
+			return 'ticket';
+		}
+		return null;
 	}
 
 	private resolveSignupRoleIds(access: SignupAccess, ticket: MiRegistrationTicket | null): string[] {
@@ -102,6 +115,22 @@ export class SignupUsecaseService {
 			}
 		}
 
+		const inviteKind = this.resolveInviteBypassTarget(access, ticket);
+		const ipEval = input.ip != null
+			? await this.signupIpRestrictionService.evaluateAndRecord({
+				ip: input.ip,
+				headers: input.headers,
+				inviteKind,
+			})
+			: null;
+
+		if (ipEval?.decision === 'block') {
+			throw new FastifyReplyError(403, 'SIGNUP_RESTRICTED_BY_NETWORK');
+		}
+
+		const forceApproval = ipEval?.decision === 'requireApproval';
+		const signupIpLogId = ipEval?.logId ?? null;
+
 		const gate = await this.gateRegistration(access, invitationCode, ticket);
 		if (gate.type === 'rejected') return gate;
 		ticket = gate.ticket;
@@ -109,13 +138,13 @@ export class SignupUsecaseService {
 		try {
 			const roleIds = this.resolveSignupRoleIds(access, ticket);
 			const skipFlags = await this.resolveEffectiveSkipFlags(ticket);
-			switch (this.resolveRoute(skipFlags)) {
+			switch (this.resolveRoute(skipFlags, forceApproval)) {
 				case 'emailVerificationPending':
-					return await this.signupWithEmailVerification(input, ticket, roleIds);
+					return await this.signupWithEmailVerification(input, ticket, roleIds, forceApproval, signupIpLogId, inviteKind);
 				case 'approvalPending':
-					return await this.signupWithApproval(input, ticket, roleIds);
+					return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, forceApproval);
 				case 'immediate':
-					return await this.signupImmediately(input, ticket, roleIds);
+					return await this.signupImmediately(input, ticket, roleIds, signupIpLogId);
 			}
 		} catch (err) {
 			// 後続処理が失敗した場合、予約した登録スロットを自分のトークンであることを
@@ -126,22 +155,42 @@ export class SignupUsecaseService {
 	}
 
 	@bindThis
-	public async completePendingSignup(code: string): Promise<SignupPendingCompletionResult> {
+	public async completePendingSignup(code: string, ctx?: SignupPendingContext): Promise<SignupPendingCompletionResult> {
 		const pendingUser = await this.userPendingsRepository.findOneByOrFail({ code });
 
 		if (this.idService.parse(pendingUser.id).date.getTime() + invitationCodeMailTimeoutMs < Date.now()) {
 			throw new FastifyReplyError(400, 'EXPIRED');
 		}
 
+		const ticketForDeferral = await this.signupInvitationService.findByPendingUserId(pendingUser.id);
+		const pendingInviteKind: SignupIpInviteBypassTarget | null = pendingUser.signupInviteKind
+			?? (ticketForDeferral != null ? 'ticket' : null);
+		const pendingIpEval = ctx?.ip != null
+			? await this.signupIpRestrictionService.evaluateAndRecord({
+				ip: ctx.ip,
+				headers: ctx.headers,
+				inviteKind: pendingInviteKind,
+			})
+			: null;
+
+		if (pendingIpEval?.decision === 'block') {
+			throw new FastifyReplyError(403, 'SIGNUP_RESTRICTED_BY_NETWORK');
+		}
+
+		const forceApproval = pendingUser.forceApproval || pendingIpEval?.decision === 'requireApproval';
+		const effectiveSkipFlags = await this.resolveEffectiveSkipFlags(ticketForDeferral);
+		const requiresApproval = this.requiresApprovalPending(effectiveSkipFlags, forceApproval);
+
 		// 承認制では承認完了までロールを付与しない。
 		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
-		const ticketForDeferral = await this.signupInvitationService.findByPendingUserId(pendingUser.id);
-		const deferRoleAssignment = this.requiresApprovalPending(await this.resolveEffectiveSkipFlags(ticketForDeferral)) && pendingUser.roleIds.length > 0;
+		const deferRoleAssignment = requiresApproval && pendingUser.roleIds.length > 0;
 
 		const { account } = await this.signupService.signup({
 			username: pendingUser.username,
 			passwordHash: pendingUser.password,
 			reason: pendingUser.reason,
+			approved: requiresApproval ? false : undefined,
+			forcedSignupApproval: forceApproval,
 			pendingApprovalRoleIds: deferRoleAssignment ? pendingUser.roleIds : undefined,
 		});
 
@@ -162,7 +211,12 @@ export class SignupUsecaseService {
 			await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { clearPendingUser: true });
 		}
 
-		if (this.requiresApprovalPending(await this.resolveEffectiveSkipFlags(ticket))) {
+		await this.signupIpRestrictionService.attachUserToLog(pendingUser.signupIpLogId, account.id);
+		if (pendingIpEval?.logId != null && pendingIpEval.logId !== pendingUser.signupIpLogId) {
+			await this.signupIpRestrictionService.attachUserToLog(pendingIpEval.logId, account.id);
+		}
+
+		if (requiresApproval) {
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
 				reason: pendingUser.reason,
@@ -208,13 +262,13 @@ export class SignupUsecaseService {
 		return this.meta.emailRequiredForSignup && !skipFlags.skipEmailAuth;
 	}
 
-	private requiresApprovalPending(skipFlags: { skipApproval: boolean }): boolean {
-		return this.meta.approvalRequiredForSignup && !skipFlags.skipApproval;
+	private requiresApprovalPending(skipFlags: { skipApproval: boolean }, forceApproval = false): boolean {
+		return forceApproval || (this.meta.approvalRequiredForSignup && !skipFlags.skipApproval);
 	}
 
-	private resolveRoute(skipFlags: { skipEmailAuth: boolean; skipApproval: boolean }): SignupRoute {
+	private resolveRoute(skipFlags: { skipEmailAuth: boolean; skipApproval: boolean }, forceApproval = false): SignupRoute {
 		if (this.requiresEmailVerification(skipFlags)) return 'emailVerificationPending';
-		if (this.requiresApprovalPending(skipFlags)) return 'approvalPending';
+		if (this.requiresApprovalPending(skipFlags, forceApproval)) return 'approvalPending';
 		return 'immediate';
 	}
 
@@ -273,7 +327,7 @@ export class SignupUsecaseService {
 		return { type: 'allowed', slotToken: null, ticket };
 	}
 
-	private async signupWithEmailVerification(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[]): Promise<SignupFlowResult> {
+	private async signupWithEmailVerification(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], forceApproval = false, signupIpLogId: string | null = null, signupInviteKind: SignupIpInviteBypassTarget | null = null): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const emailAddress = input.emailAddress;
 		if (!emailAddress) {
@@ -312,6 +366,9 @@ export class SignupUsecaseService {
 				password: hash,
 				reason: typeof reason === 'string' ? reason : '',
 				roleIds,
+				forceApproval,
+				signupIpLogId,
+				signupInviteKind,
 			});
 
 			const link = `${this.config.url}/signup-complete/${code}`;
@@ -332,7 +389,7 @@ export class SignupUsecaseService {
 		return { type: 'emailVerificationPending' };
 	}
 
-	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[]): Promise<SignupFlowResult> {
+	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], signupIpLogId: string | null = null, forcedSignupApproval = false): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
@@ -347,6 +404,8 @@ export class SignupUsecaseService {
 		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
 		const { account } = await this.signupService.signup({
 			username, password, host, reason,
+			approved: false,
+			forcedSignupApproval,
 			pendingApprovalRoleIds: roleIds.length > 0 ? roleIds : undefined,
 		}).catch(async err => {
 			// 確保したコードが無駄に消費されたままになるのを防ぐ
@@ -354,6 +413,8 @@ export class SignupUsecaseService {
 			if (ticket) await this.signupInvitationService.releaseRegistrationTicket(ticket);
 			throw err;
 		});
+
+		await this.signupIpRestrictionService.attachUserToLog(signupIpLogId, account.id);
 
 		// 招待コードを消費する（承認待ちでもコードの再利用をさせない）
 		if (ticket) {
@@ -369,7 +430,7 @@ export class SignupUsecaseService {
 		return { type: 'approvalPending' };
 	}
 
-	private async signupImmediately(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[]): Promise<SignupFlowResult> {
+	private async signupImmediately(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], signupIpLogId: string | null = null): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
@@ -386,6 +447,8 @@ export class SignupUsecaseService {
 				reason,
 				approved: (await this.resolveEffectiveSkipFlags(ticket)).skipApproval || !this.meta.approvalRequiredForSignup,
 			});
+
+			await this.signupIpRestrictionService.attachUserToLog(signupIpLogId, account.id);
 
 			if (ticket) {
 				await this.signupInvitationService.consumeRegistrationTicket(ticket, account);

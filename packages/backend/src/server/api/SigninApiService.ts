@@ -214,7 +214,7 @@ export class SigninApiService {
 			return;
 		}
 
-		if (user.approved === false && instance.approvalRequiredForSignup) {
+		if (user.approved === false && (instance.approvalRequiredForSignup || user.forcedSignupApproval)) {
 			reply.code(403);
 			return {
 				error: {
@@ -369,7 +369,7 @@ export class SigninApiService {
 			}
 
 			if (same) {
-				if (!instance.approvalRequiredForSignup && !user.approved) {
+				if (!instance.approvalRequiredForSignup && !user.forcedSignupApproval && !user.approved) {
 					this.usersRepository.update(user.id, { approved: true });
 					// 承認制が後から無効化された場合の自動承認でも、保留ロールを付与する
 					this.signupRoleAssignmentService.assignPendingApprovalRoles(user.id).catch(() => {});
@@ -397,7 +397,7 @@ export class SigninApiService {
 				});
 			}
 
-			if (!instance.approvalRequiredForSignup && !user.approved) {
+			if (!instance.approvalRequiredForSignup && !user.forcedSignupApproval && !user.approved) {
 					this.usersRepository.update(user.id, { approved: true });
 					// 承認制が後から無効化された場合の自動承認でも、保留ロールを付与する
 					this.signupRoleAssignmentService.assignPendingApprovalRoles(user.id).catch(() => {});
@@ -414,7 +414,7 @@ export class SigninApiService {
 			const authorized = await this.webAuthnService.verifyAuthentication(user.id, body.credential);
 
 			if (authorized) {
-				if (!instance.approvalRequiredForSignup && !user.approved) {
+				if (!instance.approvalRequiredForSignup && !user.forcedSignupApproval && !user.approved) {
 					this.usersRepository.update(user.id, { approved: true });
 					// 承認制が後から無効化された場合の自動承認でも、保留ロールを付与する
 					this.signupRoleAssignmentService.assignPendingApprovalRoles(user.id).catch(() => {});
