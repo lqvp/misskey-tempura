@@ -114,7 +114,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				&& (token == null || token.permission.includes('read:admin:user-ips'));
 
 			const logs = await query.getMany();
-			return logs.map(log => ({
+			const hiddenAdministratorUserIds = new Set<string>();
+			if (!canViewIp) {
+				const userIds = [...new Set(logs.map(log => log.userId).filter((userId): userId is string => userId != null))];
+				const targetAdministratorStates = await Promise.all(userIds.map(async userId => {
+					const target = await this.usersRepository.findOneBy({ id: userId });
+					return [userId, target == null || await this.roleService.isAdministrator(target)] as const;
+				}));
+				for (const [userId, isAdministrator] of targetAdministratorStates) {
+					if (isAdministrator) hiddenAdministratorUserIds.add(userId);
+				}
+			}
+
+			return logs.filter(log => log.userId == null || !hiddenAdministratorUserIds.has(log.userId)).map(log => ({
 				id: log.id,
 				createdAt: log.createdAt.toISOString(),
 				ip: canViewIp ? log.ip : null,

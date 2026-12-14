@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 import { describe, expect, test, vi } from 'vitest';
 import LogsEndpoint from '@/server/api/endpoints/admin/signup-ip-restriction/logs.js';
 
-function createEndpoint(opts: { isAdministrator?: boolean; canInspectTarget?: boolean } = {}) {
+function createEndpoint(opts: { isAdministrator?: boolean; targetIsAdministrator?: boolean; canInspectTarget?: boolean } = {}) {
 	const log = {
 		id: 'log1',
 		createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -30,7 +30,11 @@ function createEndpoint(opts: { isAdministrator?: boolean; canInspectTarget?: bo
 		{ createQueryBuilder: () => queryBuilder } as any,
 		{ findOneBy: vi.fn(async () => ({ id: 'user1' })) } as any,
 		{
-			isAdministrator: vi.fn(async () => opts.isAdministrator ?? false),
+			isAdministrator: vi.fn(async (user: { id: string }) => {
+				if (user.id === 'admin1') return opts.isAdministrator ?? false;
+				if (user.id === 'user1') return opts.targetIsAdministrator ?? false;
+				return false;
+			}),
 			canOperateOnModerationTarget: vi.fn(async () => opts.canInspectTarget ?? true),
 		} as any,
 	);
@@ -75,5 +79,20 @@ describe('admin/signup-ip-restriction/logs', () => {
 		const res = await endpoint.exec({}, { id: 'admin1' } as any, { permission: ['read:admin:show-user'] } as any);
 
 		expect(res[0].ip).toBeNull();
+	});
+
+	test('admin access token without IP permission cannot list administrator network metadata', async () => {
+		const endpoint = createEndpoint({ isAdministrator: true, targetIsAdministrator: true });
+		const res = await endpoint.exec({}, { id: 'admin1' } as any, { permission: ['read:admin:show-user'] } as any);
+
+		expect(res).toEqual([]);
+	});
+
+	test('admin access token with IP permission can list administrator network metadata', async () => {
+		const endpoint = createEndpoint({ isAdministrator: true, targetIsAdministrator: true });
+		const res = await endpoint.exec({}, { id: 'admin1' } as any, { permission: ['read:admin:show-user', 'read:admin:user-ips'] } as any);
+
+		expect(res).toHaveLength(1);
+		expect(res[0].ip).toBe('203.0.113.10');
 	});
 });
