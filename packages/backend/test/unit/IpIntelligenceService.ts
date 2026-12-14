@@ -303,6 +303,7 @@ describe('IpIntelligenceService', () => {
 			expect(versions.spamhausDropV4).toBeDefined();
 			const validators = await redis.hgetall(VALIDATORS_KEY);
 			expect(JSON.parse(validators.tor).lastModified).toBe('Sun, 06 Dec 2026 02:25:17 GMT');
+			expect(JSON.parse(validators.tor).version).toBe(torSha);
 			expect(fs.existsSync(join(dataDir, 'user-country.mmdb'))).toBe(true);
 			expect(svc.getStatus().find(s => s.name === 'country')!.loaded).toBe(true);
 
@@ -312,7 +313,10 @@ describe('IpIntelligenceService', () => {
 		test('uses conditional requests and reuses current data on 304', async () => {
 			const torBody = '171.25.193.25\n';
 			svc.loadFromBuffers({ tor: Buffer.from(torBody) });
-			await redis.hset(VALIDATORS_KEY, 'tor', JSON.stringify({ etag: 'tor-etag' }));
+			await redis.hset(VALIDATORS_KEY, 'tor', JSON.stringify({
+				etag: 'tor-etag',
+				version: createHash('sha256').update(torBody).digest('hex'),
+			}));
 
 			const defaultImplementation = http.send.getMockImplementation()!;
 			http.send.mockImplementation(async (url: string) => {
@@ -335,6 +339,37 @@ describe('IpIntelligenceService', () => {
 			expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
 			const versions = await redis.hgetall(VERSIONS_KEY);
 			expect(versions.tor).toBeDefined();
+		});
+
+		test('redownloads when a 304 validator belongs to a different data version', async () => {
+			const localTorBody = '192.0.2.1\n';
+			const remoteTorBody = '171.25.193.25\n';
+			svc.loadFromBuffers({ tor: Buffer.from(localTorBody) });
+			await redis.hset(VALIDATORS_KEY, 'tor', JSON.stringify({
+				etag: 'remote-tor-etag',
+				version: createHash('sha256').update(remoteTorBody).digest('hex'),
+			}));
+
+			const defaultImplementation = http.send.getMockImplementation()!;
+			http.send.mockImplementation(async (url: string, options?: { headers?: Record<string, string> }) => {
+				if (url === 'https://check.torproject.org/torbulkexitlist' && options?.headers?.['if-none-match'] != null) {
+					return {
+						status: 304,
+						ok: false,
+						statusText: 'Not Modified',
+						arrayBuffer: async () => new ArrayBuffer(0),
+						headers: { get: () => null },
+					} as any;
+				}
+				return defaultImplementation(url);
+			});
+
+			await expect(svc.updateAll()).resolves.toBeUndefined();
+
+			const torCalls = http.send.mock.calls.filter(([url]) => url === 'https://check.torproject.org/torbulkexitlist');
+			expect(torCalls).toHaveLength(2);
+			expect((torCalls[1][1] as { headers?: Record<string, string> }).headers?.['if-none-match']).toBeUndefined();
+			expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
 		});
 
 		test('rejects mmdb when the checksum mismatch is not stale', async () => {

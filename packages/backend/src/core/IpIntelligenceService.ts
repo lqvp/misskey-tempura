@@ -61,6 +61,7 @@ const DOWNLOAD_OPTIONS = { timeout: 60_000, size: 64 * 1024 * 1024 };
 type IpIntelSourceValidator = {
 	etag?: string;
 	lastModified?: string;
+	version?: string;
 };
 
 type DownloadedResponse = {
@@ -452,6 +453,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 			return {
 				etag: typeof parsed.etag === 'string' ? parsed.etag : undefined,
 				lastModified: typeof parsed.lastModified === 'string' ? parsed.lastModified : undefined,
+				version: typeof parsed.version === 'string' ? parsed.version : undefined,
 			};
 		} catch {
 			return {};
@@ -464,6 +466,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 			await this.redisClient.hset(VALIDATORS_KEY, source.name, JSON.stringify({
 				etag: data.etag ?? undefined,
 				lastModified: data.lastModifiedHeader ?? undefined,
+				version: sha256(data.body),
 			} satisfies IpIntelSourceValidator));
 		} catch (err) {
 			this.logger.warn(`failed to save the HTTP validator for ${source.name}: ${err}`);
@@ -471,7 +474,8 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	}
 
 	private async downloadAndApply(source: typeof IP_INTEL_SOURCES[number]): Promise<DownloadedSource> {
-		let data = await this.download(source.url, await this.getValidator(source.name));
+		const validator = await this.getValidator(source.name);
+		let data = await this.download(source.url, validator);
 
 		if (data.status === 304) {
 			let current = this.sources.get(source.name);
@@ -483,18 +487,10 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 				}
 				current = this.sources.get(source.name);
 			}
-			if (current != null) {
-				let sharedVersion: string | null = null;
-				try {
-					sharedVersion = (await this.redisClient.hget(VERSIONS_KEY, source.name))?.split('|')[0] ?? null;
-				} catch (err) {
-					this.logger.warn(`failed to load the shared version for ${source.name}: ${err}`);
-				}
-				if (sharedVersion == null || current.version === sharedVersion) {
-					return { loaded: current, applied: false };
-				}
+			if (current != null && validator.version != null && current.version === validator.version) {
+				return { loaded: current, applied: false };
 			}
-			// 304 でもローカルデータが無いか共有版と合わない場合は、条件なしで取り直す
+			// 304 でもローカルデータが無いか検証子の対象版と合わない場合は、条件なしで取り直す
 			data = await this.download(source.url);
 		}
 
