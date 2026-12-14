@@ -58,6 +58,8 @@ describe('signup-ip-policy', () => {
 		expect(isValidCidrOrIp('203.0.113.10')).toBe(true);
 		expect(isValidCidrOrIp('203.0.113.0/24')).toBe(true);
 		expect(isValidCidrOrIp('2001:db8::/32')).toBe(true);
+		expect(isValidCidrOrIp('::ffff:198.51.100.0/120')).toBe(true);
+		expect(isValidCidrOrIp('::ffff:198.51.100.0/80')).toBe(false);
 		expect(isValidCidrOrIp('203.0.113.0/33')).toBe(false);
 		expect(isValidCidrOrIp('not-an-ip')).toBe(false);
 	});

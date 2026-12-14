@@ -1548,7 +1548,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// 無効から有効に切り替えたら、03:30 を待たずにデータを取得する。失敗しても設定の更新は成功させる
 			const wasIpIntelEnabled = before.enableLoginRiskDetection || before.enableSignupIpRestriction;
 			const isIpIntelEnabled = after.enableLoginRiskDetection || after.enableSignupIpRestriction;
-			if (!wasIpIntelEnabled && isIpIntelEnabled) {
+			if ((!wasIpIntelEnabled && isIpIntelEnabled) || (!before.enableSignupIpRestriction && after.enableSignupIpRestriction)) {
 				try {
 					await this.queueService.systemQueue.add('updateIpIntelligence', {}, {
 						jobId: 'updateIpIntelligence-oneshot',

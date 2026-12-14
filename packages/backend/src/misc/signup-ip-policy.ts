@@ -116,7 +116,11 @@ export function isValidCidrOrIp(input: string): boolean {
 	try {
 		const [addr, prefix] = ipaddr.parseCIDR(trimmed);
 		const maxPrefix = addr.kind() === 'ipv4' ? 32 : 128;
-		return Number.isInteger(prefix) && prefix >= 0 && prefix <= maxPrefix;
+		if (!Number.isInteger(prefix) || prefix < 0 || prefix > maxPrefix) return false;
+		// IPv4-mapped IPv6 CIDR は利用側で IPv4 プレフィックスへ換算するため、
+		// /96 未満では実効プレフィックスを作れない
+		if (addr.kind() === 'ipv6' && (addr as ipaddr.IPv6).isIPv4MappedAddress() && prefix < 96) return false;
+		return true;
 	} catch {
 		return false;
 	}

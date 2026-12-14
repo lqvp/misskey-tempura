@@ -15,6 +15,8 @@ function createUsecase(overrides?: {
 	resolveAccess?: ReturnType<typeof vi.fn>;
 	pendingUser?: Record<string, unknown>;
 	pendingTicket?: Record<string, unknown> | null;
+	usersFindOneBy?: ReturnType<typeof vi.fn>;
+	canSkipInviteApproval?: boolean;
 }) {
 	const meta = {
 		disableRegistration: false,
@@ -28,7 +30,7 @@ function createUsecase(overrides?: {
 
 	const usersRepository = {
 		exists: vi.fn().mockResolvedValue(false),
-		findOneBy: vi.fn().mockResolvedValue(null),
+		findOneBy: overrides?.usersFindOneBy ?? vi.fn().mockResolvedValue(null),
 		update: vi.fn().mockResolvedValue(undefined),
 	};
 	const userProfilesRepository = {
@@ -91,7 +93,7 @@ function createUsecase(overrides?: {
 	};
 	const roleService = {
 		isAdministrator: vi.fn().mockResolvedValue(false),
-		getUserPolicies: vi.fn().mockResolvedValue({ canSkipInviteEmailAuth: false, canSkipInviteApproval: false }),
+		getUserPolicies: vi.fn().mockResolvedValue({ canSkipInviteEmailAuth: false, canSkipInviteApproval: overrides?.canSkipInviteApproval ?? false }),
 	};
 	const signupIpRestrictionService = {
 		evaluateAndRecord: overrides?.evaluateAndRecord ?? vi.fn().mockResolvedValue({
@@ -136,6 +138,10 @@ function createUsecase(overrides?: {
 		signupNotificationService,
 		userPendingsRepository,
 		usersRepository,
+		userProfilesRepository,
+		roleService,
+		signupRoleAssignmentService,
+		userEntityService,
 	};
 }
 
@@ -200,6 +206,42 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		}));
 		expect(signupIpRestrictionService.attachUserToLog).toHaveBeenCalledWith('log-approval', 'u1');
 		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalled();
+	});
+
+	test('signup reroutes to approval when inviter is suspended before immediate completion', async () => {
+		const usersFindOneBy = vi.fn()
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: true });
+		const ticket = {
+			id: 'ticket1',
+			createdById: 'inviter1',
+			skipApproval: true,
+			skipEmailAuth: false,
+			roleIds: [],
+		};
+		const { usecase, signupService, signupInvitationService, userEntityService } = createUsecase({
+			meta: { approvalRequiredForSignup: true, emailRequiredForSignup: false },
+			canSkipInviteApproval: true,
+			usersFindOneBy,
+			resolveAccess: vi.fn().mockResolvedValue({ type: 'ticket', ticket }),
+		});
+		signupInvitationService.findByCode.mockResolvedValue(ticket);
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			invitationCode: 'invite',
+			reason: 'please',
+			ip: '203.0.113.10',
+		});
+
+		expect(res).toEqual({ type: 'approvalPending' });
+		expect(signupService.signup).toHaveBeenCalledWith(expect.objectContaining({
+			username: 'alice',
+			approved: false,
+		}));
+		expect(userEntityService.pack).not.toHaveBeenCalled();
 	});
 
 	test('completePendingSignup passes approved: false and does not approve when forceApproval is true', async () => {
@@ -277,6 +319,45 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		expect(signupIpRestrictionService.evaluateAndRecord).toHaveBeenCalledWith(expect.objectContaining({
 			inviteKind: 'ticket',
 		}));
+	});
+
+	test('completePendingSignup reevaluates a suspended inviter before final approval', async () => {
+		const usersFindOneBy = vi.fn()
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: true });
+		const { usecase, usersRepository, userProfilesRepository, signupRoleAssignmentService } = createUsecase({
+			meta: { approvalRequiredForSignup: true, emailRequiredForSignup: true },
+			canSkipInviteApproval: true,
+			usersFindOneBy,
+			pendingUser: {
+				id: 'p1',
+				code: 'code123',
+				username: 'alice',
+				email: 'alice@example.com',
+				password: 'hash',
+				reason: '',
+				roleIds: ['role1'],
+				forceApproval: false,
+				signupIpLogId: 'log1',
+				signupInviteKind: 'ticket',
+			},
+			pendingTicket: {
+				id: 'ticket1',
+				pendingUserId: 'p1',
+				createdById: 'inviter1',
+				skipApproval: true,
+				skipEmailAuth: false,
+			},
+		});
+
+		const res = await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
+
+		expect(res).toEqual({ type: 'approvalPending' });
+		expect(userProfilesRepository.update).toHaveBeenCalledWith({ userId: 'u1' }, {
+			pendingApprovalRoleIds: ['role1'],
+		});
+		expect(signupRoleAssignmentService.assignSignupRoles).not.toHaveBeenCalled();
+		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
 	});
 
 	test('completePendingSignup rejects with 403 and keeps pending user when completion IP is blocked', async () => {

@@ -6,7 +6,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown } from '@nestjs/common';
-import type { IncomingHttpHeaders } from 'node:http';
 import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { MetasRepository, MiMeta, SignupIpLogsRepository } from '@/models/_.js';
@@ -159,12 +158,13 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 	@bindThis
 	public async evaluateAndRecord(params: {
 		ip: string;
-		headers?: IncomingHttpHeaders;
 		inviteKind: SignupIpInviteBypassTarget | null;
 		recordLog?: boolean;
 	}): Promise<SignupIpRestrictionOutcome> {
 		const policy = this.getPolicyConfig();
-		const intel = this.ipIntelligenceService.lookup(params.ip, params.headers ?? {});
+		// 登録制限は拒否・承認制送りに使うため、クライアントが偽装できる cf-ipcountry を採用しない。
+		// login risk 側では補助情報としてヘッダーを使うが、ここでは接続元 IP のローカル判定だけを使う
+		const intel = this.ipIntelligenceService.lookup(params.ip, {});
 		const result = evaluateSignupIpPolicy(intel, policy, {
 			ip: params.ip,
 			inviteKind: params.inviteKind,
@@ -191,22 +191,28 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 			}
 		}
 
+		const logId = this.idService.gen();
+		let blockLogDedupeKey: string | null = null;
+		let blockLogDedupeToken: string | null = null;
+
 		// block ログは分散ボット連打による肥大化を防ぐため 1 時間単位で重複排除する
 		// (requireApproval / logOnly は監査・承認判断のため常に記録する)
 		if (result.decision === 'block') {
 			const dedupeActor = ipPrefixHash ?? result.normalizedIp ?? 'unknown';
-			const dedupeKey = `signupIpRestriction:blockLogDedupe:${dedupeActor}:${result.decision}:${result.reasons.join(',')}`;
+			blockLogDedupeKey = `signupIpRestriction:blockLogDedupe:${dedupeActor}:${result.decision}:${result.reasons.join(',')}`;
+			blockLogDedupeToken = logId;
 			try {
-				const acquired = await this.redisClient.set(dedupeKey, '1', 'EX', BLOCK_LOG_DEDUPE_TTL_SEC, 'NX');
+				const acquired = await this.redisClient.set(blockLogDedupeKey, blockLogDedupeToken, 'EX', BLOCK_LOG_DEDUPE_TTL_SEC, 'NX');
 				if (acquired == null) {
 					return { ...result, logId: null };
 				}
 			} catch (err) {
+				blockLogDedupeKey = null;
+				blockLogDedupeToken = null;
 				this.logger.warn(`failed to check block log dedupe key: ${err}`);
 			}
 		}
 
-		const logId = this.idService.gen();
 		try {
 			await this.signupIpLogsRepository.insert({
 				id: logId,
@@ -222,6 +228,18 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 			});
 			return { ...result, logId };
 		} catch (err) {
+			if (blockLogDedupeKey != null && blockLogDedupeToken != null) {
+				try {
+					await this.redisClient.eval(
+						'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
+						1,
+						blockLogDedupeKey,
+						blockLogDedupeToken,
+					);
+				} catch (releaseErr) {
+					this.logger.warn(`failed to release block log dedupe key: ${releaseErr}`);
+				}
+			}
 			this.logger.warn(`failed to record signup IP log: ${err}`);
 			return { ...result, logId: null };
 		}

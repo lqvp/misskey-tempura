@@ -6,12 +6,12 @@
 import { describe, expect, test, vi } from 'vitest';
 import { UpdateIpIntelligenceProcessorService } from '@/queue/processors/UpdateIpIntelligenceProcessorService.js';
 
-function setup(opts: { enabled: boolean; autoUpdate?: boolean; loaded?: boolean }) {
+function setup(opts: { enabled: boolean; autoUpdate?: boolean; loaded?: boolean; statuses?: Array<{ name: string; loaded: boolean }> }) {
 	const logger = { info: vi.fn(), succ: vi.fn(), warn: vi.fn() };
 	const ipIntelligenceService = {
 		isEnabled: vi.fn(() => opts.enabled),
 		updateAll: vi.fn(async () => {}),
-		getStatus: vi.fn(() => [{ name: 'country', loaded: opts.loaded ?? false, version: null, updatedAt: null, entries: null }]),
+		getStatus: vi.fn(() => opts.statuses ?? [{ name: 'country', loaded: opts.loaded ?? false, version: null, updatedAt: null, entries: null }]),
 	};
 	const queueService = { systemQueue: { add: vi.fn(async () => {}) } };
 	const service = new UpdateIpIntelligenceProcessorService(
@@ -39,6 +39,18 @@ describe('UpdateIpIntelligenceProcessorService', () => {
 
 	test('boot: enqueues a one-shot job when enabled, autoUpdate and nothing loaded', async () => {
 		const { service, queueService } = setup({ enabled: true });
+		await service.onApplicationBootstrap();
+		expect(queueService.systemQueue.add).toHaveBeenCalledWith('updateIpIntelligence', {}, expect.objectContaining({ jobId: 'updateIpIntelligence-oneshot' }));
+	});
+
+	test('boot: enqueues a one-shot job when a newly required source is missing', async () => {
+		const { service, queueService } = setup({
+			enabled: true,
+			statuses: [
+				{ name: 'country', loaded: true },
+				{ name: 'vpnV6', loaded: false },
+			],
+		});
 		await service.onApplicationBootstrap();
 		expect(queueService.systemQueue.add).toHaveBeenCalledWith('updateIpIntelligence', {}, expect.objectContaining({ jobId: 'updateIpIntelligence-oneshot' }));
 	});

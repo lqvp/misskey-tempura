@@ -138,6 +138,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div class="_gaps_m">
 				<div style="font-size: 0.85em; opacity: 0.75;">{{ i18n.ts._signupIpRestriction.testIpCloudflareNote }}</div>
+				<div style="font-size: 0.85em; opacity: 0.75;">{{ i18n.ts._signupIpRestriction.testIpSavedSettingsNote }}</div>
 				<MkInput v-model="testIp" placeholder="203.0.113.10">
 					<template #label>{{ i18n.ts._loginRisk.ipAddress }}</template>
 				</MkInput>
@@ -172,13 +173,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</MkFolder>
 
-		<MkFolder>
+		<MkFolder @opened="onLogsFolderOpened">
 			<template #icon><i class="ti ti-list-details"></i></template>
 			<template #label>{{ i18n.ts._signupIpRestriction.logsTitle }}</template>
 
 			<div class="_gaps_m">
 				<MkButton inline :disabled="logsLoading" @click="fetchLogs"><i class="ti ti-refresh"></i> {{ i18n.ts.reload }}</MkButton>
 				<MkLoading v-if="logsLoading && logs.length === 0"/>
+				<MkInfo v-else-if="logsLoadFailed" warn>{{ i18n.ts.somethingHappened }}</MkInfo>
+				<div v-else-if="!logsLoaded" style="opacity: 0.7;">{{ i18n.ts._signupIpRestriction.logsNotLoaded }}</div>
 				<div v-else-if="logs.length === 0" style="opacity: 0.7;">{{ i18n.ts.nothing }}</div>
 				<div v-else class="_gaps_s">
 					<div v-for="log in logs" :key="log.id" class="_panel _gaps_s" style="padding: 10px 12px;">
@@ -380,15 +383,23 @@ async function runTestIp() {
 
 const logs = ref<Misskey.Endpoints['admin/signup-ip-restriction/logs']['res']>([]);
 const logsLoading = ref(false);
+const logsLoaded = ref(false);
+const logsLoadFailed = ref(false);
 
 async function fetchLogs() {
 	logsLoading.value = true;
 	try {
 		logs.value = await misskeyApi('admin/signup-ip-restriction/logs', { limit: 30 });
+		logsLoaded.value = true;
+		logsLoadFailed.value = false;
 	} catch {
-		// ignore
+		logsLoadFailed.value = true;
 	} finally {
 		logsLoading.value = false;
 	}
+}
+
+function onLogsFolderOpened() {
+	if (!logsLoaded.value && !logsLoading.value) fetchLogs();
 }
 </script>

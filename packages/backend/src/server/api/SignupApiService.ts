@@ -60,7 +60,7 @@ export class SignupApiService {
 
 		await this.verifyCaptcha(body);
 
-		const result = await this.signupUsecaseService.signup({ ...body, ip: request.ip, headers: request.headers });
+		const result = await this.signupUsecaseService.signup({ ...body, ip: request.ip });
 		if (result.type === 'rejected') {
 			reply.code(result.statusCode);
 			return;
@@ -90,7 +90,6 @@ export class SignupApiService {
 		try {
 			const result = await this.signupUsecaseService.completePendingSignup(code, {
 				ip: request.ip,
-				headers: request.headers,
 			});
 			if (result.type === 'approvalPending') {
 				return { pendingApproval: true };

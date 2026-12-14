@@ -60,24 +60,37 @@ const props = defineProps<{
 const reason = ref<string | null>('');
 const email = ref('');
 const info_loaded = ref(false);
+const signupIpLogLoaded = ref(false);
 const signupIpLog = ref<Misskey.Endpoints['admin/signup-ip-restriction/logs']['res'][number] | null>(null);
 
 async function getReason() {
-	if (info_loaded.value) return;
-	const [userRes, logRes] = await Promise.allSettled([
-		misskeyApi('admin/show-user', { userId: props.user.id }),
-		misskeyApi('admin/signup-ip-restriction/logs', { userId: props.user.id, limit: 10 }),
-	]);
-	if (userRes.status === 'fulfilled') {
-		info_loaded.value = true;
-		reason.value = userRes.value.signupReason;
-		email.value = userRes.value.email ?? '';
-	} else {
-		console.warn(userRes.reason);
+	const tasks: Promise<void>[] = [];
+	if (!info_loaded.value) {
+		tasks.push((async () => {
+			try {
+				const res = await misskeyApi('admin/show-user', { userId: props.user.id });
+				info_loaded.value = true;
+				reason.value = res.signupReason;
+				email.value = res.email ?? '';
+			} catch (err) {
+				console.warn(err);
+			}
+		})());
 	}
-	if (logRes.status === 'fulfilled' && logRes.value.length > 0) {
-		signupIpLog.value = logRes.value.find(log => log.decision === 'requireApproval') ?? logRes.value[0];
+	if (!signupIpLogLoaded.value) {
+		tasks.push((async () => {
+			try {
+				const logs = await misskeyApi('admin/signup-ip-restriction/logs', { userId: props.user.id, limit: 10 });
+				signupIpLogLoaded.value = true;
+				if (logs.length > 0) {
+					signupIpLog.value = logs.find(log => log.decision === 'requireApproval') ?? logs[0];
+				}
+			} catch (err) {
+				console.warn(err);
+			}
+		})());
 	}
+	await Promise.all(tasks);
 }
 
 const emits = defineEmits<{

@@ -119,7 +119,6 @@ export class SignupUsecaseService {
 		const ipEval = input.ip != null
 			? await this.signupIpRestrictionService.evaluateAndRecord({
 				ip: input.ip,
-				headers: input.headers,
 				inviteKind,
 			})
 			: null;
@@ -170,7 +169,6 @@ export class SignupUsecaseService {
 		const pendingIpEval = ctx?.ip != null
 			? await this.signupIpRestrictionService.evaluateAndRecord({
 				ip: ctx.ip,
-				headers: ctx.headers,
 				inviteKind: pendingInviteKind,
 			})
 			: null;
@@ -218,7 +216,16 @@ export class SignupUsecaseService {
 			await this.signupIpRestrictionService.attachUserToLog(pendingIpEval.logId, account.id);
 		}
 
-		if (requiresApproval) {
+		// アカウント作成中に招待者が凍結・権限剥奪された場合でも、承認確定前の状態で再評価する
+		const finalSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
+		const finalRequiresApproval = this.requiresApprovalPending(finalSkipFlags, forceApproval);
+
+		if (finalRequiresApproval) {
+			if (!deferRoleAssignment && pendingUser.roleIds.length > 0) {
+				await this.userProfilesRepository.update({ userId: profile.userId }, {
+					pendingApprovalRoleIds: pendingUser.roleIds,
+				});
+			}
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
 				reason: pendingUser.reason,
@@ -230,6 +237,9 @@ export class SignupUsecaseService {
 		}
 
 		await this.signupRoleAssignmentService.assignSignupRoles(account as MiLocalUser, pendingUser.roleIds, ticket);
+		if (deferRoleAssignment) {
+			await this.userProfilesRepository.update({ userId: profile.userId }, { pendingApprovalRoleIds: [] });
+		}
 
 		await this.usersRepository.update({ id: account.id }, { approved: true });
 		return { type: 'approved', account: account as MiLocalUser };
@@ -436,6 +446,12 @@ export class SignupUsecaseService {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
+		// ルート解決後に招待者が凍結・権限剥奪された場合でも、承認スキップを確定前に再評価する
+		const finalSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
+		if (this.requiresApprovalPending(finalSkipFlags)) {
+			return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId);
+		}
+
 		if (ticket && !await this.signupInvitationService.claimRegistrationTicket(ticket)) {
 			return { type: 'rejected', statusCode: 400 };
 		}
@@ -447,7 +463,7 @@ export class SignupUsecaseService {
 				password,
 				host,
 				reason,
-				approved: (await this.resolveEffectiveSkipFlags(ticket)).skipApproval || !this.meta.approvalRequiredForSignup,
+				approved: finalSkipFlags.skipApproval || !this.meta.approvalRequiredForSignup,
 			});
 
 			await this.signupIpRestrictionService.attachUserToLog(signupIpLogId, account.id);

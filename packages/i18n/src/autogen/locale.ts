@@ -18903,9 +18903,13 @@ export interface Locale extends ILocale {
          */
         "testIpTitle": string;
         /**
-         * 注: ドライランでは Cloudflare ヘッダー（CF-IPCountry）は自動適用されません。必要な場合は下の「国コード上書き」を指定してください。
+         * 注: 登録制限では偽装防止のため Cloudflare ヘッダー（CF-IPCountry）は国判定に使用しません。必要な場合は下の「国コード上書き」を指定してください。
          */
         "testIpCloudflareNote": string;
+        /**
+         * このテストには保存済みの設定が使われます。フォーム上の未保存の変更は反映されません。
+         */
+        "testIpSavedSettingsNote": string;
         /**
          * 招待コードの種別
          */
@@ -18926,6 +18930,10 @@ export interface Locale extends ILocale {
          * 最近の制限ログ
          */
         "logsTitle": string;
+        /**
+         * ログはまだ読み込まれていません
+         */
+        "logsNotLoaded": string;
         /**
          * 登録時IP制限の判定理由
          */
