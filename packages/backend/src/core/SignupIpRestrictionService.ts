@@ -113,7 +113,7 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 			country: loaded.has('country'),
 			asn: loaded.has('asn'),
 			tor: loaded.has('tor'),
-			spamhaus: loaded.has('spamhausAsnDrop') && (isV6 ? loaded.has('spamhausDropV6') : loaded.has('spamhausDropV4')),
+			spamhaus: loaded.has('asn') && loaded.has('spamhausAsnDrop') && (isV6 ? loaded.has('spamhausDropV6') : loaded.has('spamhausDropV4')),
 			vpn: isV6 ? loaded.has('vpnV6') : loaded.has('vpn'),
 			datacenter: isV6 ? loaded.has('datacenterV6') : loaded.has('datacenter'),
 			icloudPrivateRelay: loaded.has('icloudPrivateRelay'),
