@@ -11,7 +11,7 @@ type AvatarDecorationBase = { category?: string | null | undefined };
  * @returns カテゴリごとにグループ化されたアバターデコレーションオブジェクト
  */
 export function groupAvatarDecorations<T extends AvatarDecorationBase>(decorations: T[]) {
-	const grouped: Record<string, T[]> = {};
+	const grouped: Record<string, T[]> = Object.create(null);
 
 	for (const decoration of decorations) {
 		const category = decoration.category ?? '';
