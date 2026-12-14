@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import type { SignupIpLogsRepository, UsersRepository } from '@/models/_.js';
+import type { MiMeta, SignupIpLogsRepository, UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { signupIpReasons } from '@/misc/signup-ip-policy.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -72,6 +72,9 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.meta)
+		private serverSettings: MiMeta,
+
 		@Inject(DI.signupIpLogsRepository)
 		private signupIpLogsRepository: SignupIpLogsRepository,
 
@@ -93,9 +96,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
+			const canViewIp = requesterIsAdministrator
+				&& (token == null || token.permission.includes('read:admin:user-ips'));
+
 			const query = this.signupIpLogsRepository.createQueryBuilder('log')
 				.orderBy('log.id', 'DESC')
 				.take(ps.limit);
+
+			if (!canViewIp) {
+				const administratorIds = await this.roleService.getAdministratorIds();
+				if (this.serverSettings.rootUserId != null && !administratorIds.includes(this.serverSettings.rootUserId)) {
+					administratorIds.push(this.serverSettings.rootUserId);
+				}
+				if (administratorIds.length > 0) {
+					query.andWhere('(log.userId IS NULL OR log.userId NOT IN (:...administratorIds))', { administratorIds });
+				}
+			}
 
 			if (ps.untilId) {
 				query.andWhere('log.id < :untilId', { untilId: ps.untilId });
@@ -110,23 +126,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('log.userId = :userId', { userId: ps.userId });
 			}
 
-			const canViewIp = requesterIsAdministrator
-				&& (token == null || token.permission.includes('read:admin:user-ips'));
-
 			const logs = await query.getMany();
-			const hiddenAdministratorUserIds = new Set<string>();
-			if (!canViewIp) {
-				const userIds = [...new Set(logs.map(log => log.userId).filter((userId): userId is string => userId != null))];
-				const targetAdministratorStates = await Promise.all(userIds.map(async userId => {
-					const target = await this.usersRepository.findOneBy({ id: userId });
-					return [userId, target == null || await this.roleService.isAdministrator(target)] as const;
-				}));
-				for (const [userId, isAdministrator] of targetAdministratorStates) {
-					if (isAdministrator) hiddenAdministratorUserIds.add(userId);
-				}
-			}
-
-			return logs.filter(log => log.userId == null || !hiddenAdministratorUserIds.has(log.userId)).map(log => ({
+			return logs.map(log => ({
 				id: log.id,
 				createdAt: log.createdAt.toISOString(),
 				ip: canViewIp ? log.ip : null,

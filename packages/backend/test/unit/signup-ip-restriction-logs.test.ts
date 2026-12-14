@@ -20,13 +20,20 @@ function createEndpoint(opts: { isAdministrator?: boolean; targetIsAdministrator
 		inviteBypassed: false,
 		userId: 'user1',
 	};
+	let excludedByAdministratorQuery = false;
 	const queryBuilder = {
 		orderBy: () => queryBuilder,
 		take: () => queryBuilder,
-		andWhere: () => queryBuilder,
-		getMany: async () => [log],
+		andWhere: (condition: string, parameters?: Record<string, unknown>) => {
+			if (condition.includes('NOT IN') && Array.isArray(parameters?.administratorIds) && parameters.administratorIds.includes(log.userId)) {
+				excludedByAdministratorQuery = true;
+			}
+			return queryBuilder;
+		},
+		getMany: async () => excludedByAdministratorQuery ? [] : [log],
 	};
 	const endpoint = new LogsEndpoint(
+		{ rootUserId: null } as any,
 		{ createQueryBuilder: () => queryBuilder } as any,
 		{ findOneBy: vi.fn(async () => ({ id: 'user1' })) } as any,
 		{
@@ -36,6 +43,7 @@ function createEndpoint(opts: { isAdministrator?: boolean; targetIsAdministrator
 				return false;
 			}),
 			canOperateOnModerationTarget: vi.fn(async () => opts.canInspectTarget ?? true),
+			getAdministratorIds: vi.fn(async () => opts.targetIsAdministrator ? ['user1'] : []),
 		} as any,
 	);
 	return endpoint;
