@@ -427,8 +427,19 @@ const logsHasMore = ref(false);
 const logDecisionFilter = ref<'all' | 'logOnly' | 'requireApproval' | 'block'>('all');
 const logCountryFilter = ref('');
 
+let logFetchGeneration = 0;
+let logRefreshQueued = false;
+
 async function fetchLogs(reset = true) {
-	if (logsLoading.value) return;
+	if (logsLoading.value) {
+		if (reset) {
+			logFetchGeneration++;
+			logRefreshQueued = true;
+			logsHasMore.value = false;
+		}
+		return;
+	}
+	const generation = logFetchGeneration;
 	logsLoading.value = true;
 	try {
 		const params: {
@@ -445,14 +456,20 @@ async function fetchLogs(reset = true) {
 			if (untilId != null) params.untilId = untilId;
 		}
 		const res = await misskeyApi('admin/signup-ip-restriction/logs', params);
-		logs.value = reset ? res : [...logs.value, ...res];
-		logsHasMore.value = res.length === 30;
-		logsLoaded.value = true;
-		logsLoadFailed.value = false;
+		if (generation === logFetchGeneration) {
+			logs.value = reset ? res : [...logs.value, ...res];
+			logsHasMore.value = res.length === 30;
+			logsLoaded.value = true;
+			logsLoadFailed.value = false;
+		}
 	} catch {
-		logsLoadFailed.value = true;
+		if (generation === logFetchGeneration) logsLoadFailed.value = true;
 	} finally {
 		logsLoading.value = false;
+		if (logRefreshQueued) {
+			logRefreshQueued = false;
+			void fetchLogs();
+		}
 	}
 }
 
