@@ -76,6 +76,10 @@ describe('ip-prefix', () => {
 		expect(isPrivateOrLoopbackIp('fe80::1')).toBe(true);
 		expect(isPrivateOrLoopbackIp('fd00::1')).toBe(true);
 		expect(isPrivateOrLoopbackIp('0.0.0.0')).toBe(true);
+		expect(isPrivateOrLoopbackIp('255.255.255.255')).toBe(true);
+		expect(isPrivateOrLoopbackIp('224.0.0.1')).toBe(true);
+		expect(isPrivateOrLoopbackIp('198.18.0.1')).toBe(true);
+		expect(isPrivateOrLoopbackIp('240.0.0.1')).toBe(true);
 		expect(isPrivateOrLoopbackIp('203.0.113.5')).toBe(false);
 		expect(isPrivateOrLoopbackIp('nope')).toBe(false);
 	});

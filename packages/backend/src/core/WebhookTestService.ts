@@ -53,6 +53,7 @@ function generateDummyUser(override?: Partial<MiUser>): MiUser {
 		isHibernated: false,
 		isDeleted: false,
 		approved: true,
+		forcedSignupApproval: false,
 		signupReason: '',
 		requireSigninToViewContents: true,
 		makeNotesFollowersOnlyBefore: null,

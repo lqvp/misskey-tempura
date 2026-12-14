@@ -60,7 +60,7 @@ export class SignupApiService {
 
 		await this.verifyCaptcha(body);
 
-		const result = await this.signupUsecaseService.signup(body);
+		const result = await this.signupUsecaseService.signup({ ...body, ip: request.ip });
 		if (result.type === 'rejected') {
 			reply.code(result.statusCode);
 			return;
@@ -88,13 +88,16 @@ export class SignupApiService {
 		}
 
 		try {
-			const result = await this.signupUsecaseService.completePendingSignup(code);
+			const result = await this.signupUsecaseService.completePendingSignup(code, {
+				ip: request.ip,
+			});
 			if (result.type === 'approvalPending') {
 				return { pendingApproval: true };
 			}
 
 			return await this.signinService.signin(request, reply, result.account, { learnOnly: true });
 		} catch (err) {
+			if (err instanceof FastifyReplyError) throw err;
 			throw new FastifyReplyError(400, typeof err === 'string' ? err : (err as Error).toString());
 		}
 	}

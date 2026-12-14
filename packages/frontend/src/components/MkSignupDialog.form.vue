@@ -364,7 +364,7 @@ async function onSubmit(): Promise<void> {
 				text: i18n.tsx._signup.emailSent({ email: email.value }),
 			});
 			emit('signupEmailPending');
-		} else if (instance.approvalRequiredForSignup && !props.skipApproval && ( (instance.emailRequiredForSignup && props.skipEmailAuth) || !instance.emailRequiredForSignup )) {
+		} else if (res.status === 204 || (instance.approvalRequiredForSignup && !props.skipApproval && ( (instance.emailRequiredForSignup && props.skipEmailAuth) || !instance.emailRequiredForSignup ))) {
 			os.alert({
 				type: 'success',
 				title: i18n.ts._signup.almostThere,
@@ -405,6 +405,12 @@ function onSignupApiError(res: Response | null, errorBody: any) {
 			type: 'error',
 			title: i18n.ts.signupRateLimited,
 			text: i18n.ts.signupRateLimitedDescription,
+		});
+	} else if (res?.status === 403 && errorBody?.message === 'SIGNUP_RESTRICTED_BY_NETWORK') {
+		os.alert({
+			type: 'error',
+			title: i18n.ts._signupIpRestriction.blockedTitle,
+			text: i18n.ts._signupIpRestriction.blockedDescription,
 		});
 	} else {
 		os.alert({

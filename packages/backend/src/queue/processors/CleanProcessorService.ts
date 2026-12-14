@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { In, LessThan } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import type { AntennasRepository, RoleAssignmentsRepository, UserIpsRepository, UserLoginContextsRepository } from '@/models/_.js';
+import type { AntennasRepository, MiMeta, RoleAssignmentsRepository, SignupIpLogsRepository, UserIpsRepository, UserLoginContextsRepository } from '@/models/_.js';
 import type { MiAntenna } from '@/models/Antenna.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
@@ -36,8 +36,14 @@ export class CleanProcessorService {
 		@Inject(DI.roleAssignmentsRepository)
 		private roleAssignmentsRepository: RoleAssignmentsRepository,
 
+		@Inject(DI.meta)
+		private meta: MiMeta,
+
 		@Inject(DI.userLoginContextsRepository)
 		private userLoginContextsRepository: UserLoginContextsRepository,
+
+		@Inject(DI.signupIpLogsRepository)
+		private signupIpLogsRepository: SignupIpLogsRepository,
 
 		private queueLoggerService: QueueLoggerService,
 		private reversiService: ReversiService,
@@ -60,6 +66,12 @@ export class CleanProcessorService {
 		// 180日使われていないログイン環境の学習データを削除
 		await this.userLoginContextsRepository.delete({
 			lastSeenAt: LessThan(new Date(Date.now() - (1000 * 60 * 60 * 24 * 180))),
+		});
+
+		// 保持期間を超えた登録時IP制限ログを削除
+		const signupIpRetentionDays = Math.max(1, this.meta.signupIpLogRetentionDays || 30);
+		await this.signupIpLogsRepository.delete({
+			createdAt: LessThan(new Date(Date.now() - (1000 * 60 * 60 * 24 * signupIpRetentionDays))),
 		});
 
 		// 使われてないアンテナを停止

@@ -45,7 +45,7 @@ const US_IP = '198.51.100.5';
 const PASSWORD = 'correct horse';
 
 const DROP_IP = '192.0.2.5';
-const NO_INTEL: IpIntel = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false };
+const NO_INTEL: IpIntel = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false, icloudPrivateRelay: false };
 
 function fakeLookup(ip: string): IpIntel {
 	const intel = NO_INTEL;
@@ -209,6 +209,7 @@ describe('SigninApiService', () => {
 
 	beforeEach(() => {
 		meta.enableLoginRiskDetection = true;
+		meta.approvalRequiredForSignup = false;
 		meta.loginRiskNotifyThreshold = 30;
 		meta.loginRiskStepUpThreshold = 60;
 		meta.loginRiskFlagUnverifiedUsers = false;
@@ -271,6 +272,18 @@ describe('SigninApiService', () => {
 		expect(res.i).toBe(user.token);
 		expect(res.deviceToken).toBeUndefined();
 		expect(await userLoginContextsRepository.countBy({ userId: user.id })).toBe(0);
+	});
+
+	it('登録時制限で承認必須化されたユーザーは全体設定が無効でも自動承認されない', async () => {
+		meta.enableLoginRiskDetection = false;
+		const user = await createUser();
+		await usersRepository.update(user.id, { approved: false, forcedSignupApproval: true });
+
+		const { status, res } = await call({ username: user.username, password: PASSWORD }, US_IP);
+
+		expect(status).toBe(403);
+		expect(res.error.code).toBe('YOUR_ACCOUNT_NOT_APPROVED');
+		expect((await usersRepository.findOneByOrFail({ id: user.id })).approved).toBe(false);
 	});
 
 	it('既知環境: finished:true、送られた端末トークンを使い続ける(新しいトークンを発行しない)', async () => {

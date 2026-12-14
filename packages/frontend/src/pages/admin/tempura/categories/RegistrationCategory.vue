@@ -31,6 +31,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<SearchMarker :label="i18n.ts._extraSettings.defaultFollowedUsers" icon="ti ti-user-star" :keywords="['default', 'follow', 'forcibly', 'users', 'signup']">
 				<DefaultFollowedUsers :meta="meta"/>
 			</SearchMarker>
+			<SearchMarker :label="i18n.ts._signupIpRestriction.title" icon="ti ti-world-off" :keywords="['signup', 'ip', 'vpn', 'tor', 'country', 'geoip', 'restriction']">
+				<SignupIpRestrictionSettings :meta="meta"/>
+			</SearchMarker>
 		</div>
 	</CategoryFolder>
 </SearchMarker>
@@ -44,6 +47,7 @@ import SecondsPerSignup from '../sections/SecondsPerSignup.vue';
 import SignupCodesSettings from '../sections/SignupCodesSettings.vue';
 import EmailDomainSettings from '../sections/EmailDomainSettings.vue';
 import DefaultFollowedUsers from '../sections/DefaultFollowedUsers.vue';
+import SignupIpRestrictionSettings from '../sections/SignupIpRestrictionSettings.vue';
 import CategoryFolder from '../CategoryFolder.vue';
 import { useIsCategorySearchTarget } from './use-category-target.js';
 import type * as Misskey from 'misskey-js';

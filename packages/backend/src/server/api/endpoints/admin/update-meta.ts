@@ -18,6 +18,7 @@ import { ApiError } from '../../error.js';
 import { normalizeSignupPassphrase } from '@/misc/normalize-signup-passphrase.js';
 import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from '@/misc/anonymous-access-settings.js';
 import { normalizeDeliveryTargetHostname } from '@/misc/delivery-targets.js';
+import { isValidCidrOrIp, isValidCountryCode, signupIpActions, signupIpCountryModes, signupIpDataFailureModes, signupIpInviteBypassModes, signupIpInviteBypassTargets } from '@/misc/signup-ip-policy.js';
 
 function normalizeHostList(hosts: string[]): string[] {
 	return [...new Set(hosts.map(host => normalizeDeliveryTargetHostname(host)).filter((host): host is string => host != null))];
@@ -50,6 +51,21 @@ export const meta = {
 			message: 'loginRiskNotifyThreshold must be less than loginRiskStepUpThreshold.',
 			code: 'INVALID_LOGIN_RISK_THRESHOLDS',
 			id: '0b4b9a0e-6f0d-4c8e-9d3a-5f2f7a1c8e41',
+		},
+		invalidSignupIpCountries: {
+			message: 'signupIpCountries must contain valid ISO 3166-1 alpha-2 country codes.',
+			code: 'INVALID_SIGNUP_IP_COUNTRIES',
+			id: '4a9f2d8e-1b3c-4e5a-9c7d-2e8f1a4b6c90',
+		},
+		emptySignupIpCountryAllowlist: {
+			message: 'signupIpCountries must not be empty when signupIpCountryMode is allowlist.',
+			code: 'EMPTY_SIGNUP_IP_COUNTRY_ALLOWLIST',
+			id: '1e9c3d5a-6b7f-4a2c-8d0e-9f1a2b3c4d5e',
+		},
+		invalidSignupIpCidrs: {
+			message: 'signupIpAllowlistCidrs must contain valid IP addresses or CIDR ranges.',
+			code: 'INVALID_SIGNUP_IP_CIDRS',
+			id: '7c3e1a5b-8d2f-4b6e-a1c9-5f0d3e7b2a41',
 		},
 		conflictingLlmUsageRetention: {
 			message: 'LLM usage retention settings were changed concurrently. Reload and try again.',
@@ -323,6 +339,23 @@ export const paramDef = {
 		loginRiskStepUpThreshold: { type: 'integer', minimum: 1, maximum: 1000 },
 		loginRiskFlagUnverifiedUsers: { type: 'boolean' },
 		loginRiskShowDetailsToUser: { type: 'boolean' },
+		enableSignupIpRestriction: { type: 'boolean' },
+		signupIpCountryMode: { type: 'string', enum: [...signupIpCountryModes] },
+		signupIpCountries: { type: 'array', items: { type: 'string', minLength: 2, maxLength: 2 } },
+		signupIpCountryAction: { type: 'string', enum: [...signupIpActions] },
+		signupIpUnknownCountryAction: { type: 'string', enum: [...signupIpActions] },
+		signupIpUntrustedIpAction: { type: 'string', enum: [...signupIpActions] },
+		signupIpDataFailureMode: { type: 'string', enum: [...signupIpDataFailureModes] },
+		signupIpTorAction: { type: 'string', enum: [...signupIpActions] },
+		signupIpSpamhausDropAction: { type: 'string', enum: [...signupIpActions] },
+		signupIpVpnAction: { type: 'string', enum: [...signupIpActions] },
+		signupIpDatacenterAction: { type: 'string', enum: [...signupIpActions] },
+		signupIpIcloudRelayAction: { type: 'string', enum: [...signupIpActions] },
+		signupIpInviteBypassMode: { type: 'string', enum: [...signupIpInviteBypassModes] },
+		signupIpInviteBypassTargets: { type: 'array', items: { type: 'string', enum: [...signupIpInviteBypassTargets] } },
+		signupIpAllowlistCidrs: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 64 } },
+		signupIpAllowlistAsns: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 4294967295 } },
+		signupIpLogRetentionDays: { type: 'integer', minimum: 1, maximum: 365 },
 		emailWhitelist: { type: 'boolean' },
 		blockMentionsFromUnfamiliarRemoteUsers: { type: 'boolean' },
 		validateMinimumUsernameLength: { type: 'integer', minimum: 1, maximum: 20 },
@@ -1103,6 +1136,91 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.loginRiskShowDetailsToUser = ps.loginRiskShowDetailsToUser;
 			}
 
+			if (ps.enableSignupIpRestriction !== undefined) {
+				set.enableSignupIpRestriction = ps.enableSignupIpRestriction;
+			}
+
+			if (ps.signupIpCountryMode !== undefined) {
+				set.signupIpCountryMode = ps.signupIpCountryMode;
+			}
+
+			if (ps.signupIpCountries !== undefined) {
+				const normalized = [...new Set(ps.signupIpCountries.map(c => c.trim().toUpperCase()))];
+				if (normalized.some(c => !isValidCountryCode(c))) {
+					throw new ApiError(meta.errors.invalidSignupIpCountries);
+				}
+				set.signupIpCountries = normalized;
+			}
+
+			if (ps.signupIpCountryAction !== undefined) {
+				set.signupIpCountryAction = ps.signupIpCountryAction;
+			}
+
+			if (ps.enableSignupIpRestriction !== undefined || ps.signupIpCountryMode !== undefined || ps.signupIpCountries !== undefined) {
+				const enabled = set.enableSignupIpRestriction ?? this.serverSettings.enableSignupIpRestriction;
+				const countryMode = set.signupIpCountryMode ?? this.serverSettings.signupIpCountryMode;
+				const countries = set.signupIpCountries ?? this.serverSettings.signupIpCountries;
+				if (enabled && countryMode === 'allowlist' && countries.length === 0) {
+					throw new ApiError(meta.errors.emptySignupIpCountryAllowlist);
+				}
+			}
+
+			if (ps.signupIpUnknownCountryAction !== undefined) {
+				set.signupIpUnknownCountryAction = ps.signupIpUnknownCountryAction;
+			}
+
+			if (ps.signupIpUntrustedIpAction !== undefined) {
+				set.signupIpUntrustedIpAction = ps.signupIpUntrustedIpAction;
+			}
+
+			if (ps.signupIpDataFailureMode !== undefined) {
+				set.signupIpDataFailureMode = ps.signupIpDataFailureMode;
+			}
+
+			if (ps.signupIpTorAction !== undefined) {
+				set.signupIpTorAction = ps.signupIpTorAction;
+			}
+
+			if (ps.signupIpSpamhausDropAction !== undefined) {
+				set.signupIpSpamhausDropAction = ps.signupIpSpamhausDropAction;
+			}
+
+			if (ps.signupIpVpnAction !== undefined) {
+				set.signupIpVpnAction = ps.signupIpVpnAction;
+			}
+
+			if (ps.signupIpDatacenterAction !== undefined) {
+				set.signupIpDatacenterAction = ps.signupIpDatacenterAction;
+			}
+
+			if (ps.signupIpIcloudRelayAction !== undefined) {
+				set.signupIpIcloudRelayAction = ps.signupIpIcloudRelayAction;
+			}
+
+			if (ps.signupIpInviteBypassMode !== undefined) {
+				set.signupIpInviteBypassMode = ps.signupIpInviteBypassMode;
+			}
+
+			if (ps.signupIpInviteBypassTargets !== undefined) {
+				set.signupIpInviteBypassTargets = [...new Set(ps.signupIpInviteBypassTargets)];
+			}
+
+			if (ps.signupIpAllowlistCidrs !== undefined) {
+				const normalized = [...new Set(ps.signupIpAllowlistCidrs.map(c => c.trim()).filter(c => c.length > 0))];
+				if (normalized.some(c => !isValidCidrOrIp(c))) {
+					throw new ApiError(meta.errors.invalidSignupIpCidrs);
+				}
+				set.signupIpAllowlistCidrs = normalized;
+			}
+
+			if (ps.signupIpAllowlistAsns !== undefined) {
+				set.signupIpAllowlistAsns = [...new Set(ps.signupIpAllowlistAsns)];
+			}
+
+			if (ps.signupIpLogRetentionDays !== undefined) {
+				set.signupIpLogRetentionDays = ps.signupIpLogRetentionDays;
+			}
+
 			if (ps.emailWhitelist !== undefined) {
 				set.emailWhitelist = ps.emailWhitelist;
 			}
@@ -1447,7 +1565,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			// 無効から有効に切り替えたら、03:30 を待たずにデータを取得する。失敗しても設定の更新は成功させる
-			if (!before.enableLoginRiskDetection && after.enableLoginRiskDetection) {
+			const wasIpIntelEnabled = before.enableLoginRiskDetection || before.enableSignupIpRestriction;
+			const isIpIntelEnabled = after.enableLoginRiskDetection || after.enableSignupIpRestriction;
+			if ((!wasIpIntelEnabled && isIpIntelEnabled) || (!before.enableSignupIpRestriction && after.enableSignupIpRestriction)) {
 				try {
 					await this.queueService.systemQueue.add('updateIpIntelligence', {}, {
 						jobId: 'updateIpIntelligence-oneshot',

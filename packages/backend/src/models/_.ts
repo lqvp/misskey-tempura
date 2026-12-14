@@ -84,6 +84,7 @@ import { MiUsedUsername } from '@/models/UsedUsername.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserIp } from '@/models/UserIp.js';
 import { MiUserLoginContext } from '@/models/UserLoginContext.js';
+import { MiSignupIpLog } from '@/models/SignupIpLog.js';
 import { MiUserKeypair } from '@/models/UserKeypair.js';
 import { MiUserList } from '@/models/UserList.js';
 import { MiUserListFavorite } from '@/models/UserListFavorite.js';
@@ -194,6 +195,7 @@ export {
 	MiUser,
 	MiUserIp,
 	MiUserLoginContext,
+	MiSignupIpLog,
 	MiUserKeypair,
 	MiUserList,
 	MiUserListFavorite,
@@ -285,6 +287,7 @@ export type UsedUsernamesRepository = Repository<MiUsedUsername> & MiRepository<
 export type UsersRepository = Repository<MiUser> & MiRepository<MiUser>;
 export type UserIpsRepository = Repository<MiUserIp> & MiRepository<MiUserIp>;
 export type UserLoginContextsRepository = Repository<MiUserLoginContext> & MiRepository<MiUserLoginContext>;
+export type SignupIpLogsRepository = Repository<MiSignupIpLog> & MiRepository<MiSignupIpLog>;
 export type UserKeypairsRepository = Repository<MiUserKeypair> & MiRepository<MiUserKeypair>;
 export type UserListsRepository = Repository<MiUserList> & MiRepository<MiUserList>;
 export type UserListFavoritesRepository = Repository<MiUserListFavorite> & MiRepository<MiUserListFavorite>;

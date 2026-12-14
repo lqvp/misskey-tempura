@@ -67,6 +67,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				// 並行する decline で削除済みのユーザーを承認済みにしない
 				const result = await this.usersRepository.update({ id: user.id, approved: false, isDeleted: false }, {
 					approved: true,
+					forcedSignupApproval: false,
 				});
 				if (result.affected === 0) {
 					throw new Error('user is already approved or deleted');

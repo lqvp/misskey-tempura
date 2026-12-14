@@ -23,6 +23,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.label">{{ i18n.ts.registerReason }}</div>
 					<div :class="$style.reason_box">{{ reason }}</div>
 				</div>
+				<div v-if="signupIpLog != null">
+					<div :class="$style.label">{{ i18n.ts._signupIpRestriction.networkReasonLabel }}</div>
+					<div :class="$style.reason_box">
+						{{ signupIpLog.reasons.length > 0 ? signupIpReasonLabels(signupIpLog.reasons) : signupIpActionLabel(signupIpLog.decision) }}
+						/ {{ i18n.ts._loginRisk.country }}: {{ signupIpLog.country ?? i18n.ts.unknown }}
+						<template v-if="signupIpLog.asn != null"> / AS{{ signupIpLog.asn }}</template>
+						/ {{ i18n.ts._signupIpRestriction.decision }}: {{ signupIpActionLabel(signupIpLog.decision) }}
+					</div>
+				</div>
 			</div>
 			<div v-else><MkLoading :inline="true"/></div>
 		</div>
@@ -42,6 +51,7 @@ import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { signupIpActionLabel, signupIpReasonLabels } from '@/utility/signup-ip-reason.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserDetailed;
@@ -50,16 +60,37 @@ const props = defineProps<{
 const reason = ref<string | null>('');
 const email = ref('');
 const info_loaded = ref(false);
+const signupIpLogLoaded = ref(false);
+const signupIpLog = ref<Misskey.Endpoints['admin/signup-ip-restriction/logs']['res'][number] | null>(null);
 
 async function getReason() {
-	if (info_loaded.value) return;
-	return await misskeyApi('admin/show-user', {
-		userId: props.user.id,
-	}).then(info => {
-		info_loaded.value = true;
-		reason.value = info.signupReason;
-		email.value = info.email ?? '';
-	}).catch((err) => console.warn(err));
+	const tasks: Promise<void>[] = [];
+	if (!info_loaded.value) {
+		tasks.push((async () => {
+			try {
+				const res = await misskeyApi('admin/show-user', { userId: props.user.id });
+				info_loaded.value = true;
+				reason.value = res.signupReason;
+				email.value = res.email ?? '';
+			} catch (err) {
+				console.warn(err);
+			}
+		})());
+	}
+	if (!signupIpLogLoaded.value) {
+		tasks.push((async () => {
+			try {
+				const logs = await misskeyApi('admin/signup-ip-restriction/logs', { userId: props.user.id, limit: 10 });
+				signupIpLogLoaded.value = true;
+				if (logs.length > 0) {
+					signupIpLog.value = logs.find(log => log.decision === 'requireApproval') ?? logs[0];
+				}
+			} catch (err) {
+				console.warn(err);
+			}
+		})());
+	}
+	await Promise.all(tasks);
 }
 
 const emits = defineEmits<{

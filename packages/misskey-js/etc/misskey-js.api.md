@@ -502,6 +502,18 @@ type AdminShowUsersRequest = operations['admin___show-users']['requestBody']['co
 type AdminShowUsersResponse = operations['admin___show-users']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminSignupIpRestrictionLogsRequest = operations['admin___signup-ip-restriction___logs']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminSignupIpRestrictionLogsResponse = operations['admin___signup-ip-restriction___logs']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminSignupIpRestrictionTestIpRequest = operations['admin___signup-ip-restriction___test-ip']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminSignupIpRestrictionTestIpResponse = operations['admin___signup-ip-restriction___test-ip']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminSuspendUserRequest = operations['admin___suspend-user']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1911,6 +1923,10 @@ declare namespace entities {
         AdminShowUserResponse,
         AdminShowUsersRequest,
         AdminShowUsersResponse,
+        AdminSignupIpRestrictionLogsRequest,
+        AdminSignupIpRestrictionLogsResponse,
+        AdminSignupIpRestrictionTestIpRequest,
+        AdminSignupIpRestrictionTestIpResponse,
         AdminSuspendUserRequest,
         AdminSystemWebhookCreateRequest,
         AdminSystemWebhookCreateResponse,
@@ -3951,6 +3967,8 @@ type SignupPendingResponse = {
     id: User['id'];
     i: string;
     deviceToken?: string;
+} | {
+    pendingApproval: true;
 };
 
 // @public (undocumented)

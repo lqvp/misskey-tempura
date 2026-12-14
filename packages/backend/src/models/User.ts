@@ -304,6 +304,12 @@ export class MiUser {
 	})
 	public approved: boolean;
 
+	// サーバー全体の承認制設定とは独立して、このアカウントの登録承認を必須にする
+	@Column('boolean', {
+		default: false,
+	})
+	public forcedSignupApproval: boolean;
+
 	@Column('varchar', {
 		length: 1000, nullable: true,
 	})

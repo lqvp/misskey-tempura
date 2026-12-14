@@ -149,6 +149,10 @@ import type {
 	AdminShowUserResponse,
 	AdminShowUsersRequest,
 	AdminShowUsersResponse,
+	AdminSignupIpRestrictionLogsRequest,
+	AdminSignupIpRestrictionLogsResponse,
+	AdminSignupIpRestrictionTestIpRequest,
+	AdminSignupIpRestrictionTestIpResponse,
 	AdminSuspendUserRequest,
 	AdminSystemWebhookCreateRequest,
 	AdminSystemWebhookCreateResponse,
@@ -869,6 +873,8 @@ export type Endpoints = {
 	'admin/show-moderation-logs': { req: AdminShowModerationLogsRequest; res: AdminShowModerationLogsResponse };
 	'admin/show-user': { req: AdminShowUserRequest; res: AdminShowUserResponse };
 	'admin/show-users': { req: AdminShowUsersRequest; res: AdminShowUsersResponse };
+	'admin/signup-ip-restriction/logs': { req: AdminSignupIpRestrictionLogsRequest; res: AdminSignupIpRestrictionLogsResponse };
+	'admin/signup-ip-restriction/test-ip': { req: AdminSignupIpRestrictionTestIpRequest; res: AdminSignupIpRestrictionTestIpResponse };
 	'admin/suspend-user': { req: AdminSuspendUserRequest; res: EmptyResponse };
 	'admin/system-webhook/create': { req: AdminSystemWebhookCreateRequest; res: AdminSystemWebhookCreateResponse };
 	'admin/system-webhook/delete': { req: AdminSystemWebhookDeleteRequest; res: EmptyResponse };
