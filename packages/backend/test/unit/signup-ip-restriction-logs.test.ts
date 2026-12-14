@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 import { describe, expect, test, vi } from 'vitest';
 import LogsEndpoint from '@/server/api/endpoints/admin/signup-ip-restriction/logs.js';
 
-function createEndpoint(isAdministrator: boolean) {
+function createEndpoint(opts: { isAdministrator?: boolean; canInspectTarget?: boolean } = {}) {
 	const log = {
 		id: 'log1',
 		createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -28,30 +28,50 @@ function createEndpoint(isAdministrator: boolean) {
 	};
 	const endpoint = new LogsEndpoint(
 		{ createQueryBuilder: () => queryBuilder } as any,
-		{ isAdministrator: vi.fn(async () => isAdministrator) } as any,
+		{ findOneBy: vi.fn(async () => ({ id: 'user1' })) } as any,
+		{
+			isAdministrator: vi.fn(async () => opts.isAdministrator ?? false),
+			canOperateOnModerationTarget: vi.fn(async () => opts.canInspectTarget ?? true),
+		} as any,
 	);
 	return endpoint;
 }
 
 describe('admin/signup-ip-restriction/logs', () => {
-	test('moderator receives network reasons without raw IP', async () => {
-		const endpoint = createEndpoint(false);
-		const res = await endpoint.exec({}, { id: 'moderator1' } as any, null);
+	test('moderator receives network reasons for an inspectable user without raw IP', async () => {
+		const endpoint = createEndpoint();
+		const res = await endpoint.exec({ userId: 'user1' }, { id: 'moderator1' } as any, null);
 
 		expect(res[0].reasons).toEqual(['vpn']);
 		expect(res[0].country).toBe('JP');
 		expect(res[0].ip).toBeNull();
 	});
 
+	test('moderator cannot list signup network logs across users', async () => {
+		const endpoint = createEndpoint();
+
+		await expect(endpoint.exec({}, { id: 'moderator1' } as any, null)).rejects.toMatchObject({
+			code: 'USER_ID_REQUIRED',
+		});
+	});
+
+	test('moderator cannot inspect an administrator signup network log', async () => {
+		const endpoint = createEndpoint({ canInspectTarget: false });
+
+		await expect(endpoint.exec({ userId: 'user1' }, { id: 'moderator1' } as any, null)).rejects.toMatchObject({
+			code: 'CANNOT_SHOW_ADMINISTRATOR',
+		});
+	});
+
 	test('admin with native credential receives raw IP', async () => {
-		const endpoint = createEndpoint(true);
+		const endpoint = createEndpoint({ isAdministrator: true });
 		const res = await endpoint.exec({}, { id: 'admin1' } as any, null);
 
 		expect(res[0].ip).toBe('203.0.113.10');
 	});
 
 	test('admin access token also requires read:admin:user-ips for raw IP', async () => {
-		const endpoint = createEndpoint(true);
+		const endpoint = createEndpoint({ isAdministrator: true });
 		const res = await endpoint.exec({}, { id: 'admin1' } as any, { permission: ['read:admin:show-user'] } as any);
 
 		expect(res[0].ip).toBeNull();

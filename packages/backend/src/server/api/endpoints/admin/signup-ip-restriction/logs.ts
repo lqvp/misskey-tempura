@@ -5,10 +5,11 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import type { SignupIpLogsRepository } from '@/models/_.js';
+import type { SignupIpLogsRepository, UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { signupIpReasons } from '@/misc/signup-ip-policy.js';
 import { RoleService } from '@/core/RoleService.js';
+import { ApiError } from '../../../error.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -40,6 +41,20 @@ export const meta = {
 			},
 		},
 	},
+
+	errors: {
+		userIdRequired: {
+			message: 'A userId is required to view signup network information.',
+			code: 'USER_ID_REQUIRED',
+			id: 'd819ff8b-b6c3-4349-9b62-25351bf4786d',
+		},
+
+		cannotShowAdministrator: {
+			message: 'Only administrators can see signup network information of administrators.',
+			code: 'CANNOT_SHOW_ADMINISTRATOR',
+			id: 'aa3cfb14-fc85-47b4-801e-e15f9a9da078',
+		},
+	},
 } as const;
 
 export const paramDef = {
@@ -60,9 +75,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.signupIpLogsRepository)
 		private signupIpLogsRepository: SignupIpLogsRepository,
 
+		@Inject(DI.usersRepository)
+		private usersRepository: UsersRepository,
+
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me, token) => {
+			const requesterIsAdministrator = await this.roleService.isAdministrator(me);
+			if (!requesterIsAdministrator) {
+				if (ps.userId == null) {
+					throw new ApiError(meta.errors.userIdRequired);
+				}
+
+				const target = await this.usersRepository.findOneBy({ id: ps.userId });
+				if (target != null && !await this.roleService.canOperateOnModerationTarget(me, target, 'inspectUser')) {
+					throw new ApiError(meta.errors.cannotShowAdministrator);
+				}
+			}
+
 			const query = this.signupIpLogsRepository.createQueryBuilder('log')
 				.orderBy('log.id', 'DESC')
 				.take(ps.limit);
@@ -80,7 +110,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('log.userId = :userId', { userId: ps.userId });
 			}
 
-			const canViewIp = await this.roleService.isAdministrator(me)
+			const canViewIp = requesterIsAdministrator
 				&& (token == null || token.permission.includes('read:admin:user-ips'));
 
 			const logs = await query.getMany();
