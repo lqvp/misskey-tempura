@@ -218,14 +218,18 @@ export class SignupUsecaseService {
 
 		// アカウント作成中に招待者が凍結・権限剥奪された場合でも、承認確定前の状態で再評価する
 		const finalSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
-		const finalRequiresApproval = this.requiresApprovalPending(finalSkipFlags, forceApproval);
+		// 一度承認待ちと判断した登録は、作成中の再評価で承認不要側へ戻さない
+		const finalRequiresApproval = requiresApproval || this.requiresApprovalPending(finalSkipFlags, forceApproval);
 
 		if (finalRequiresApproval) {
+			// approved=false にする前に保留ロールを保存する。
+			// 逆順だと管理者が保留ロール未保存のまま承認できる競合になる
 			if (!deferRoleAssignment && pendingUser.roleIds.length > 0) {
 				await this.userProfilesRepository.update({ userId: profile.userId }, {
 					pendingApprovalRoleIds: pendingUser.roleIds,
 				});
 			}
+			await this.usersRepository.update({ id: account.id }, { approved: false });
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
 				reason: pendingUser.reason,

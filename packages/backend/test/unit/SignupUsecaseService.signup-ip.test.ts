@@ -356,8 +356,17 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		expect(userProfilesRepository.update).toHaveBeenCalledWith({ userId: 'u1' }, {
 			pendingApprovalRoleIds: ['role1'],
 		});
+		expect(usersRepository.update).toHaveBeenCalledWith({ id: 'u1' }, { approved: false });
 		expect(signupRoleAssignmentService.assignSignupRoles).not.toHaveBeenCalled();
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
+
+		const pendingRolesCallOrder = userProfilesRepository.update.mock.invocationCallOrder[
+			userProfilesRepository.update.mock.calls.findIndex(([, values]) => (values as Record<string, unknown>).pendingApprovalRoleIds != null)
+		];
+		const approvedFalseCallOrder = usersRepository.update.mock.invocationCallOrder[
+			usersRepository.update.mock.calls.findIndex(([, values]) => (values as Record<string, unknown>).approved === false)
+		];
+		expect(pendingRolesCallOrder).toBeLessThan(approvedFalseCallOrder);
 	});
 
 	test('completePendingSignup rejects with 403 and keeps pending user when completion IP is blocked', async () => {
