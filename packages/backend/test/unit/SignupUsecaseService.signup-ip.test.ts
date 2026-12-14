@@ -14,6 +14,7 @@ function createUsecase(overrides?: {
 	evaluateAndRecord?: ReturnType<typeof vi.fn>;
 	resolveAccess?: ReturnType<typeof vi.fn>;
 	pendingUser?: Record<string, unknown>;
+	pendingTicket?: Record<string, unknown> | null;
 }) {
 	const meta = {
 		disableRegistration: false,
@@ -70,7 +71,7 @@ function createUsecase(overrides?: {
 	const signupInvitationService = {
 		resolveAccess: overrides?.resolveAccess ?? vi.fn().mockResolvedValue({ type: 'none' }),
 		findByCode: vi.fn().mockResolvedValue(null),
-		findByPendingUserId: vi.fn().mockResolvedValue(null),
+		findByPendingUserId: vi.fn().mockResolvedValue(overrides?.pendingTicket ?? null),
 		isExpired: vi.fn().mockReturnValue(false),
 		claimRegistrationTicket: vi.fn().mockResolvedValue(true),
 		releaseRegistrationTicket: vi.fn().mockResolvedValue(undefined),
@@ -228,6 +229,54 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		}));
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
 		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalled();
+	});
+
+	test('completePendingSignup drops ticket IP bypass when the linked ticket was deleted', async () => {
+		const { usecase, signupIpRestrictionService } = createUsecase({
+			pendingUser: {
+				id: 'p1',
+				code: 'code123',
+				username: 'alice',
+				email: 'alice@example.com',
+				password: 'hash',
+				reason: '',
+				roleIds: [],
+				forceApproval: true,
+				signupIpLogId: 'log1',
+				signupInviteKind: 'ticket',
+			},
+			pendingTicket: null,
+		});
+
+		await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
+
+		expect(signupIpRestrictionService.evaluateAndRecord).toHaveBeenCalledWith(expect.objectContaining({
+			inviteKind: null,
+		}));
+	});
+
+	test('completePendingSignup keeps ticket IP bypass while the linked ticket exists', async () => {
+		const { usecase, signupIpRestrictionService } = createUsecase({
+			pendingUser: {
+				id: 'p1',
+				code: 'code123',
+				username: 'alice',
+				email: 'alice@example.com',
+				password: 'hash',
+				reason: '',
+				roleIds: [],
+				forceApproval: true,
+				signupIpLogId: 'log1',
+				signupInviteKind: 'ticket',
+			},
+			pendingTicket: { id: 'ticket1', pendingUserId: 'p1' },
+		});
+
+		await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
+
+		expect(signupIpRestrictionService.evaluateAndRecord).toHaveBeenCalledWith(expect.objectContaining({
+			inviteKind: 'ticket',
+		}));
 	});
 
 	test('completePendingSignup rejects with 403 and keeps pending user when completion IP is blocked', async () => {

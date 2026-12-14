@@ -163,8 +163,10 @@ export class SignupUsecaseService {
 		}
 
 		const ticketForDeferral = await this.signupInvitationService.findByPendingUserId(pendingUser.id);
-		const pendingInviteKind: SignupIpInviteBypassTarget | null = pendingUser.signupInviteKind
+		const storedInviteKind: SignupIpInviteBypassTarget | null = pendingUser.signupInviteKind
 			?? (ticketForDeferral != null ? 'ticket' : null);
+		// ticket がメール確認前に削除された場合は、登録自体は継続させても IP 制限の ticket bypass だけは残さない
+		const pendingInviteKind = storedInviteKind === 'ticket' && ticketForDeferral == null ? null : storedInviteKind;
 		const pendingIpEval = ctx?.ip != null
 			? await this.signupIpRestrictionService.evaluateAndRecord({
 				ip: ctx.ip,
