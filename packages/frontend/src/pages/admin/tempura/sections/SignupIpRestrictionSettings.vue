@@ -269,7 +269,7 @@ function parseAsns(text: string): { asns: number[]; valid: boolean } {
 	const asns = tokens.map(s => Number(s));
 	return {
 		asns: [...new Set(asns)],
-		valid: tokens.every((_, i) => Number.isInteger(asns[i]) && asns[i] > 0),
+		valid: tokens.every((_, i) => Number.isInteger(asns[i]) && asns[i] > 0 && asns[i] <= 4294967295),
 	};
 }
 

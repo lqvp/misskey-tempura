@@ -33,7 +33,7 @@ export class SignupIpRestriction1797213457729 {
 		await queryRunner.query(`ALTER TABLE "meta" ADD "signupIpInviteBypassMode" character varying(32) NOT NULL DEFAULT 'bypassGeoAndVpn'`);
 		await queryRunner.query(`ALTER TABLE "meta" ADD "signupIpInviteBypassTargets" character varying(32) array NOT NULL DEFAULT '{ticket}'`);
 		await queryRunner.query(`ALTER TABLE "meta" ADD "signupIpAllowlistCidrs" character varying(64) array NOT NULL DEFAULT '{}'`);
-		await queryRunner.query(`ALTER TABLE "meta" ADD "signupIpAllowlistAsns" integer array NOT NULL DEFAULT '{}'`);
+		await queryRunner.query(`ALTER TABLE "meta" ADD "signupIpAllowlistAsns" bigint array NOT NULL DEFAULT '{}'`);
 		await queryRunner.query(`ALTER TABLE "meta" ADD "signupIpLogRetentionDays" integer NOT NULL DEFAULT '30'`);
 	}
 

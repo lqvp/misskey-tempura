@@ -5076,7 +5076,7 @@ _signupIpRestriction:
   allowlistCidrsDescription: "1行またはカンマ区切りで指定します。一致した場合はすべての制限をスキップします。"
   allowlistAsns: "許可する ASN"
   allowlistAsnsDescription: "カンマまたはスペース区切りで ASN 番号を指定します（例: 2497, 2516）。"
-  invalidAsns: "許可する ASN には、1以上の整数だけをカンマまたはスペース区切りで指定してください。"
+  invalidAsns: "許可する ASN には、1から4294967295までの整数だけをカンマまたはスペース区切りで指定してください。"
   logRetentionDays: "制限ログの保持日数"
   actionAllow: "許可"
   actionLogOnly: "ログのみ記録（シャドウ運用）"

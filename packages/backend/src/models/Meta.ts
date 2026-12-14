@@ -1001,9 +1001,13 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	})
 	public signupIpAllowlistCidrs: string[];
 
-	@Column('integer', {
+	@Column('bigint', {
 		array: true,
 		default: '{}',
+		transformer: {
+			to: (value: number[]) => value,
+			from: (value: Array<string | number>) => value.map(v => Number(v)),
+		},
 	})
 	public signupIpAllowlistAsns: number[];
 

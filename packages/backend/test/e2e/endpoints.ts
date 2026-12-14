@@ -1181,6 +1181,7 @@ describe('Endpoints', () => {
 			await api('admin/update-meta', {
 				enableSignupIpRestriction: false,
 				signupIpUntrustedIpAction: 'logOnly',
+				signupIpAllowlistAsns: [],
 			}, alice);
 		});
 
@@ -1197,6 +1198,17 @@ describe('Endpoints', () => {
 
 			assert.strictEqual(res.status, 200);
 			assert.ok(Array.isArray(res.body));
+		});
+
+		test('4バイトASNを保存して読み戻せる', async () => {
+			const updateRes = await api('admin/update-meta', {
+				signupIpAllowlistAsns: [4294967295],
+			}, alice);
+			assert.strictEqual(updateRes.status, 204);
+
+			const metaRes = await api('admin/meta', {}, alice);
+			assert.strictEqual(metaRes.status, 200);
+			assert.deepStrictEqual((metaRes.body as any).signupIpAllowlistAsns, [4294967295]);
 		});
 
 		test('一般ユーザーは admin エンドポイントを利用できない', async () => {
