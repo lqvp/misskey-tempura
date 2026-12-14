@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import { filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
 
-const deco = (name: string, description = '', category: string | null = null, isRemote = false) => ({ name, description, category, isRemote });
+const deco = (name: string, description = '', category: string | null = null, isRemote = false, host: string | null = null) => ({ name, description, category, isRemote, host });
 
 const decorations = [
 	deco('import_remote.example_x1', 'Imported from remote.example', null, true),
@@ -34,6 +34,15 @@ describe('filterAvatarDecorations', () => {
 		expect(names(filterAvatarDecorations(decorations, { query: 'STAR', origin: 'combined' }))).toEqual(['Star']);
 		expect(names(filterAvatarDecorations(decorations, { query: 'nyan', origin: 'combined' }))).toEqual(['cat_ears']);
 		expect(names(filterAvatarDecorations(decorations, { query: 'seasonal', origin: 'combined' }))).toEqual(['Star', 'import_other.example_y2']);
+	});
+
+	test('matches remote host case-insensitively', () => {
+		const input = [
+			deco('remote decoration', '', null, true, 'MiSskey.EXAMPLE'),
+			deco('local decoration'),
+		];
+		expect(names(filterAvatarDecorations(input, { query: 'misskey.example', origin: 'combined' }))).toEqual(['remote decoration']);
+		expect(names(filterAvatarDecorations(input, { query: 'SSKEY.EXA', origin: 'remote' }))).toEqual(['remote decoration']);
 	});
 
 	test('treats _ and % literally', () => {

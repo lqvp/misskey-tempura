@@ -35,12 +35,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<MkFolder
-					v-for="[category, decorations, isRemoteOnly] in groupedDecorations"
+					v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations"
 					:key="category"
 					:defaultOpen="category === defaultCategory"
 				>
 					<template #label>{{ category || i18n.ts.other }}</template>
-					<template #caption><span v-if="isRemoteOnly">{{ i18n.ts.remote }}</span></template>
+					<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
 					<template #suffix>{{ decorations.length }}</template>
 					<div :class="$style.decorations">
 						<div
@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:class="$style.decoration"
 							@click="edit(avatarDecoration)"
 						>
-							<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ i18n.ts.remote }}</div>
+							<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
 							<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
 							<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
 						</div>
@@ -109,7 +109,10 @@ const groupedDecorations = computed(() => {
 		})
 		.map(category => {
 			const decorations = grouped[category];
-			return [category, decorations, decorations.every(decoration => decoration.isRemote)] as const;
+			const isRemoteOnly = decorations.every(decoration => decoration.isRemote);
+			const hosts = new Set(decorations.map(decoration => decoration.host).filter((host): host is string => host != null));
+			const remoteHost = isRemoteOnly && hosts.size === 1 ? [...hosts][0] : null;
+			return [category, decorations, isRemoteOnly, remoteHost] as const;
 		});
 });
 const defaultCategory = computed(() => groupedDecorations.value[0]?.[0]);
@@ -303,6 +306,9 @@ definePage(() => ({
 	font-size: 75%;
 	font-weight: bold;
 	transform: rotate(-45deg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .decorationName {
