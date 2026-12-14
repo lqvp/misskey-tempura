@@ -246,6 +246,38 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		expect(usersFindOneBy.mock.invocationCallOrder[2]).toBeGreaterThan(signupInvitationService.claimRegistrationTicket.mock.invocationCallOrder[0]);
 	});
 
+	test('signup releases a claimed ticket when the final inviter lookup fails', async () => {
+		const usersFindOneBy = vi.fn()
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
+			.mockRejectedValueOnce(new Error('lookup failed'));
+		const ticket = {
+			id: 'ticket1',
+			createdById: 'inviter1',
+			skipApproval: true,
+			skipEmailAuth: false,
+			roleIds: [],
+		};
+		const { usecase, signupService, signupInvitationService } = createUsecase({
+			meta: { approvalRequiredForSignup: true, emailRequiredForSignup: false },
+			canSkipInviteApproval: true,
+			usersFindOneBy,
+			resolveAccess: vi.fn().mockResolvedValue({ type: 'ticket', ticket }),
+		});
+		signupInvitationService.findByCode.mockResolvedValue(ticket);
+
+		await expect(usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			invitationCode: 'invite',
+			reason: 'please',
+			ip: '203.0.113.10',
+		})).rejects.toThrow('lookup failed');
+
+		expect(signupInvitationService.releaseRegistrationTicket).toHaveBeenCalledWith(ticket);
+		expect(signupService.signup).not.toHaveBeenCalled();
+	});
+
 	test('completePendingSignup passes approved: false and does not approve when forceApproval is true', async () => {
 		const { usecase, signupService, usersRepository, signupNotificationService } = createUsecase({
 			meta: { approvalRequiredForSignup: false, emailRequiredForSignup: true },

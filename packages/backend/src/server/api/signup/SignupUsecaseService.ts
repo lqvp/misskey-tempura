@@ -452,7 +452,14 @@ export class SignupUsecaseService {
 		}
 
 		// コード確保後に招待者が凍結・権限剥奪されていないかを、承認スキップ確定前に再評価する
-		const finalSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
+		let finalSkipFlags: { skipEmailAuth: boolean; skipApproval: boolean };
+		try {
+			finalSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
+		} catch (err) {
+			// 照会失敗時はアカウントを作らずに確保したコードを解放する
+			if (ticket) await this.signupInvitationService.releaseRegistrationTicket(ticket);
+			throw err;
+		}
 		if (this.requiresApprovalPending(finalSkipFlags)) {
 			return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, false, true);
 		}
