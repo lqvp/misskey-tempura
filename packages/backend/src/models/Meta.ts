@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Entity, Column, PrimaryColumn, ManyToOne } from 'typeorm';
+import { Entity, Column, PrimaryColumn, ManyToOne, Check } from 'typeorm';
 import type { SignupIpAction, SignupIpCountryMode, SignupIpDataFailureMode, SignupIpInviteBypassMode, SignupIpInviteBypassTarget } from '@/misc/signup-ip-policy.js';
 import { anonymousAccessSettingsRegistry, type AnonymousAccessFlagKey } from '@/misc/anonymous-access-settings.js';
 import { id } from './util/id.js';
@@ -19,6 +19,10 @@ export type RecommendedClientPreference = {
 };
 
 @Entity('meta')
+@Check(
+	'chk_signup_ip_country_allowlist_not_empty',
+	`((NOT "enableSignupIpRestriction") OR (("signupIpCountryMode")::text <> 'allowlist'::text) OR (cardinality("signupIpCountries") > 0))`,
+)
 export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@PrimaryColumn({
 		type: 'varchar',
