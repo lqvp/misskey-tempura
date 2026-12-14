@@ -7,7 +7,7 @@ export class SignupIpRestriction1797213457729 {
 	name = 'SignupIpRestriction1797213457729'
 
 	async up(queryRunner) {
-		await queryRunner.query(`CREATE TABLE "signup_ip_log" ("id" character varying(32) NOT NULL, "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL, "ip" character varying(128) NOT NULL, "ipPrefixHash" character varying(64), "country" character varying(2), "asn" integer, "reasons" character varying(32) array NOT NULL DEFAULT '{}', "decision" character varying(16) NOT NULL, "inviteBypassed" boolean NOT NULL DEFAULT false, "userId" character varying(32), CONSTRAINT "PK_signup_ip_log_id" PRIMARY KEY ("id"))`);
+		await queryRunner.query(`CREATE TABLE "signup_ip_log" ("id" character varying(32) NOT NULL, "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL, "ip" character varying(128) NOT NULL, "ipPrefixHash" character varying(64), "country" character varying(2), "asn" bigint, "reasons" character varying(32) array NOT NULL DEFAULT '{}', "decision" character varying(16) NOT NULL, "inviteBypassed" boolean NOT NULL DEFAULT false, "userId" character varying(32), CONSTRAINT "PK_signup_ip_log_id" PRIMARY KEY ("id"))`);
 		await queryRunner.query(`CREATE INDEX "IDX_signup_ip_log_createdAt" ON "signup_ip_log" ("createdAt") `);
 		await queryRunner.query(`CREATE INDEX "IDX_signup_ip_log_ipPrefixHash" ON "signup_ip_log" ("ipPrefixHash") `);
 		await queryRunner.query(`CREATE INDEX "IDX_signup_ip_log_decision" ON "signup_ip_log" ("decision") `);

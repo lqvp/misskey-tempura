@@ -35,8 +35,12 @@ export class MiSignupIpLog {
 	})
 	public country: string | null;
 
-	@Column('integer', {
+	@Column('bigint', {
 		nullable: true,
+		transformer: {
+			to: (value: number | null) => value,
+			from: (value: string | number | null) => value == null ? null : Number(value),
+		},
 	})
 	public asn: number | null;
 
