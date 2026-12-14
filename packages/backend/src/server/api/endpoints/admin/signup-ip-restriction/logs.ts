@@ -13,8 +13,8 @@ export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
-	requireModerator: true,
-	kind: 'read:admin:meta',
+	requireAdmin: true,
+	kind: 'read:admin:user-ips',
 
 	res: {
 		type: 'array',

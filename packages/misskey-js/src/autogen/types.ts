@@ -985,7 +985,7 @@ export type paths = {
          * admin/signup-ip-restriction/logs
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:user-ips*
          */
         post: operations['admin___signup-ip-restriction___logs'];
     };
