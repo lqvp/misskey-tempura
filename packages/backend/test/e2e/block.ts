@@ -6,8 +6,10 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { Redis } from 'ioredis';
 import { describe, beforeAll, test, vi } from 'vitest';
-import { api, castAsError, post, signup } from '../utils.js';
+import { loadConfig } from '@/config.js';
+import { api, castAsError, post, role, signup } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 const waitForPushToTlOptions = { timeout: 3000, interval: 25 };
@@ -87,5 +89,64 @@ describe('Block', () => {
 			assert.strictEqual(body.some(note => note.id === bobNote.id), true);
 			assert.strictEqual(body.some(note => note.id === carolNote.id), true);
 		}, waitForPushToTlOptions);
+	});
+
+	test('ブロック中でもブロックされた側のフォロー履歴が消えない', async () => {
+		const blocker = await signup({ username: 'history_blocker' });
+		const blockee = await signup({ username: 'history_blockee' });
+		const historyRole = await role(alice, { name: 'canReadFollowHistory' }, {
+			canReadFollowHistory: { useDefault: false, priority: 0, value: true },
+		});
+		assert.ok(historyRole.id);
+
+		for (const user of [blocker, blockee]) {
+			const assign = await api('admin/roles/assign', { userId: user.id, roleId: historyRole.id }, alice);
+			assert.strictEqual(assign.status, 204);
+		}
+
+		const waitForFollowHistoryPolicy = async (user: misskey.entities.SignupResponse) => {
+			for (let i = 0; i < 100; i++) {
+				const me = await api('i', {}, user);
+				if (me.status === 200 && (me.body as any).policies.canReadFollowHistory === true) return;
+				await new Promise(resolve => setTimeout(resolve, 10));
+			}
+			assert.fail('timed out waiting for follow history policy');
+		};
+		await Promise.all([waitForFollowHistoryPolicy(blocker), waitForFollowHistoryPolicy(blockee)]);
+
+		const blockRes = await api('blocking/create', { userId: blockee.id }, blocker);
+		assert.strictEqual(blockRes.status, 200);
+
+		// blocking cache のrefreshは非同期なので、被ブロックcacheへ反映されるまで待つ。
+		const redis = new Redis(loadConfig().redis);
+		try {
+			let cacheRefreshed = false;
+			for (let i = 0; i < 100; i++) {
+				const cached = await redis.get(`kvcache:userBlocked:${blockee.id}`);
+				if (cached != null && JSON.parse(cached).includes(blocker.id)) {
+					cacheRefreshed = true;
+					break;
+				}
+				await new Promise(resolve => setTimeout(resolve, 10));
+			}
+			assert.strictEqual(cacheRefreshed, true);
+		} finally {
+			redis.disconnect();
+		}
+
+		const blockedHistory = await api('following/history', { type: 'wasBlocked', limit: 10 }, blockee);
+		assert.strictEqual(blockedHistory.status, 200);
+		assert.strictEqual((blockedHistory.body as any[]).some(history =>
+			history.type === 'wasBlocked' && history.fromUser?.id === blocker.id && history.toUser?.id === blockee.id,
+		), true);
+
+		const unblockRes = await api('blocking/delete', { userId: blockee.id }, blocker);
+		assert.strictEqual(unblockRes.status, 200);
+
+		const unblockedHistory = await api('following/history', { type: 'wasUnBlocked', limit: 10 }, blockee);
+		assert.strictEqual(unblockedHistory.status, 200);
+		assert.strictEqual((unblockedHistory.body as any[]).some(history =>
+			history.type === 'wasUnBlocked' && history.fromUser?.id === blocker.id && history.toUser?.id === blockee.id,
+		), true);
 	});
 });
