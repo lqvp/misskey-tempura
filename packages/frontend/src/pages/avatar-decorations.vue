@@ -34,19 +34,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-else>{{ i18n.ts.noResults }}</MkInfo>
 				</div>
 
-				<div :class="$style.decorations">
-					<div
-						v-for="avatarDecoration in avatarDecorations"
-						:key="avatarDecoration.id"
-						v-panel
-						:class="$style.decoration"
-						@click="edit(avatarDecoration)"
-					>
-						<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ i18n.ts.remote }}</div>
-						<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
-						<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+				<MkFolder
+					v-for="[category, decorations] in groupedDecorations"
+					:key="category"
+					:defaultOpen="category === defaultCategory"
+				>
+					<template #label>{{ category || i18n.ts.other }}</template>
+					<template #suffix>{{ decorations.length }}</template>
+					<div :class="$style.decorations">
+						<div
+							v-for="avatarDecoration in decorations"
+							:key="avatarDecoration.id"
+							v-panel
+							:class="$style.decoration"
+							@click="edit(avatarDecoration)"
+						>
+							<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ i18n.ts.remote }}</div>
+							<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
+							<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+						</div>
 					</div>
-				</div>
+				</MkFolder>
 
 				<MkButton v-if="canLoadMore" :disabled="isSearching" style="margin: 0 auto;" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
 			</template>
@@ -62,6 +70,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkFolder from '@/components/MkFolder.vue';
 import { ensureSignin } from '@/i.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -87,6 +96,19 @@ const avatarDecorations = ref<Misskey.entities.AdminAvatarDecorationsSearchRespo
 const isSearching = ref(false);
 const searchError = ref(false);
 const canLoadMore = ref(false);
+
+// リモート装飾でカテゴリ数が増えても見通しを保てるよう、未分類を末尾にしたカテゴリ単位でたたむ
+const groupedDecorations = computed(() => {
+	const grouped = groupAvatarDecorations(avatarDecorations.value);
+	return Object.keys(grouped)
+		.sort((a, b) => {
+			if (a === '') return 1;
+			if (b === '') return -1;
+			return a.localeCompare(b);
+		})
+		.map(category => [category, grouped[category]] as const);
+});
+const defaultCategory = computed(() => groupedDecorations.value[0]?.[0]);
 
 // ダイアログのカテゴリ候補は、検索結果ではなく全件から作る (開いたときに一度だけ取得する)
 let categoriesCache: string[] | null = null;
