@@ -159,6 +159,17 @@ describe('signup-ip-policy', () => {
 		expect(res.reasons).toEqual(['icloudPrivateRelay']);
 	});
 
+	test('bypassGeoAndVpn does not bypass an explicit iCloud Private Relay restriction', () => {
+		const res = evaluateSignupIpPolicy(
+			makeIntel({ icloudPrivateRelay: true }),
+			makePolicy({ icloudRelayAction: 'block', inviteBypassMode: 'bypassGeoAndVpn', inviteBypassTargets: ['ticket'] }),
+			{ ip: '198.51.100.5', inviteKind: 'ticket', allowlistRangeSet: null },
+		);
+		expect(res.decision).toBe('block');
+		expect(res.reasons).toEqual(['icloudPrivateRelay']);
+		expect(res.inviteBypassed).toBe(false);
+	});
+
 	test('handles IPv6 VPN and datacenter addresses', () => {
 		const res = evaluateSignupIpPolicy(
 			makeIntel({ vpn: true, datacenter: true }),

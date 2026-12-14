@@ -271,7 +271,7 @@ export function evaluateSignupIpPolicy(
 
 	// 7. iCloud Private Relay は VPN / Datacenter より優先分類して誤検知を防ぐ
 	if (intel.icloudPrivateRelay) {
-		applyRule(policy.icloudRelayAction, 'icloudPrivateRelay', true);
+		applyRule(policy.icloudRelayAction, 'icloudPrivateRelay', false);
 	} else {
 		if (intel.vpn) {
 			applyRule(policy.vpnAction, 'vpn', true);
