@@ -18875,7 +18875,7 @@ export interface Locale extends ILocale {
          */
         "allowlistAsnsDescription": string;
         /**
-         * 許可する ASN には、1以上の整数だけをカンマまたはスペース区切りで指定してください。
+         * 許可する ASN には、1から4294967295までの整数だけをカンマまたはスペース区切りで指定してください。
          */
         "invalidAsns": string;
         /**

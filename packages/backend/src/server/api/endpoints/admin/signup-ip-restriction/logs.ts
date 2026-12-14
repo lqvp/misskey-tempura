@@ -8,13 +8,14 @@ import { DI } from '@/di-symbols.js';
 import type { SignupIpLogsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { signupIpReasons } from '@/misc/signup-ip-policy.js';
+import { RoleService } from '@/core/RoleService.js';
 
 export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
-	requireAdmin: true,
-	kind: 'read:admin:user-ips',
+	requireModerator: true,
+	kind: 'read:admin:meta',
 
 	res: {
 		type: 'array',
@@ -25,7 +26,7 @@ export const meta = {
 			properties: {
 				id: { type: 'string', format: 'misskey:id', optional: false, nullable: false },
 				createdAt: { type: 'string', format: 'date-time', optional: false, nullable: false },
-				ip: { type: 'string', optional: false, nullable: false },
+				ip: { type: 'string', optional: false, nullable: true },
 				country: { type: 'string', optional: false, nullable: true },
 				asn: { type: 'number', optional: false, nullable: true },
 				reasons: {
@@ -58,8 +59,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		@Inject(DI.signupIpLogsRepository)
 		private signupIpLogsRepository: SignupIpLogsRepository,
+
+		private roleService: RoleService,
 	) {
-		super(meta, paramDef, async (ps) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			const query = this.signupIpLogsRepository.createQueryBuilder('log')
 				.orderBy('log.id', 'DESC')
 				.take(ps.limit);
@@ -77,11 +80,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				query.andWhere('log.userId = :userId', { userId: ps.userId });
 			}
 
+			const canViewIp = await this.roleService.isAdministrator(me)
+				&& (token == null || token.permission.includes('read:admin:user-ips'));
+
 			const logs = await query.getMany();
 			return logs.map(log => ({
 				id: log.id,
 				createdAt: log.createdAt.toISOString(),
-				ip: log.ip,
+				ip: canViewIp ? log.ip : null,
 				country: log.country,
 				asn: log.asn,
 				reasons: log.reasons,

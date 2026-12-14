@@ -985,7 +985,7 @@ export type paths = {
          * admin/signup-ip-restriction/logs
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:admin:user-ips*
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
          */
         post: operations['admin___signup-ip-restriction___logs'];
     };
@@ -15062,7 +15062,7 @@ export interface operations {
                         id: string;
                         /** Format: date-time */
                         createdAt: string;
-                        ip: string;
+                        ip: string | null;
                         country: string | null;
                         asn: number | null;
                         reasons: ('countryNotAllowed' | 'countryDenied' | 'countryUnknown' | 'countryDataUnavailable' | 'dataUnavailable' | 'tor' | 'spamhausDrop' | 'vpn' | 'datacenter' | 'icloudPrivateRelay' | 'untrustedIp')[];

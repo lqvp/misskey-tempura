@@ -1,0 +1,59 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+process.env.NODE_ENV = 'test';
+
+import { describe, expect, test, vi } from 'vitest';
+import LogsEndpoint from '@/server/api/endpoints/admin/signup-ip-restriction/logs.js';
+
+function createEndpoint(isAdministrator: boolean) {
+	const log = {
+		id: 'log1',
+		createdAt: new Date('2026-01-01T00:00:00Z'),
+		ip: '203.0.113.10',
+		country: 'JP',
+		asn: 2497,
+		reasons: ['vpn'],
+		decision: 'requireApproval',
+		inviteBypassed: false,
+		userId: 'user1',
+	};
+	const queryBuilder = {
+		orderBy: () => queryBuilder,
+		take: () => queryBuilder,
+		andWhere: () => queryBuilder,
+		getMany: async () => [log],
+	};
+	const endpoint = new LogsEndpoint(
+		{ createQueryBuilder: () => queryBuilder } as any,
+		{ isAdministrator: vi.fn(async () => isAdministrator) } as any,
+	);
+	return endpoint;
+}
+
+describe('admin/signup-ip-restriction/logs', () => {
+	test('moderator receives network reasons without raw IP', async () => {
+		const endpoint = createEndpoint(false);
+		const res = await endpoint.exec({}, { id: 'moderator1' } as any, null);
+
+		expect(res[0].reasons).toEqual(['vpn']);
+		expect(res[0].country).toBe('JP');
+		expect(res[0].ip).toBeNull();
+	});
+
+	test('admin with native credential receives raw IP', async () => {
+		const endpoint = createEndpoint(true);
+		const res = await endpoint.exec({}, { id: 'admin1' } as any, null);
+
+		expect(res[0].ip).toBe('203.0.113.10');
+	});
+
+	test('admin access token also requires read:admin:user-ips for raw IP', async () => {
+		const endpoint = createEndpoint(true);
+		const res = await endpoint.exec({}, { id: 'admin1' } as any, { permission: ['read:admin:meta'] } as any);
+
+		expect(res[0].ip).toBeNull();
+	});
+});

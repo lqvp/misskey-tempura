@@ -187,7 +187,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkTime :time="log.createdAt" mode="detail"/>
 						</div>
 						<div style="font-size: 0.9em; opacity: 0.85;">
-							<span class="_monospace">{{ log.ip }}</span>
+							<span class="_monospace">{{ log.ip ?? i18n.ts.unknown }}</span>
 							<span> / {{ log.country ?? i18n.ts.unknown }}</span>
 							<span v-if="log.asn != null"> / AS{{ log.asn }}</span>
 							<span v-if="log.reasons.length > 0"> / {{ signupIpReasonLabels(log.reasons) }}</span>
