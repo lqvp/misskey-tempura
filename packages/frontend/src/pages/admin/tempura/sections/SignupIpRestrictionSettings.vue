@@ -486,7 +486,7 @@ function addAsnToAllowlist(asn: number) {
 }
 
 watch([logDecisionFilter, logCountryFilter], () => {
-	if (logsLoaded.value) fetchLogs();
+	if (logsLoaded.value || logsLoading.value) fetchLogs();
 });
 
 function onLogsFolderOpened() {
