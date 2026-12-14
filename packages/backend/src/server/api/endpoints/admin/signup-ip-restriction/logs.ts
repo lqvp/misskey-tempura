@@ -5,7 +5,8 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import type { MiMeta, SignupIpLogsRepository, UsersRepository } from '@/models/_.js';
+import type { SignupIpLogsRepository, UsersRepository } from '@/models/_.js';
+import type { MiSignupIpLog } from '@/models/SignupIpLog.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { signupIpReasons } from '@/misc/signup-ip-policy.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -72,9 +73,6 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
-
 		@Inject(DI.signupIpLogsRepository)
 		private signupIpLogsRepository: SignupIpLogsRepository,
 
@@ -99,35 +97,48 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const canViewIp = requesterIsAdministrator
 				&& (token == null || token.permission.includes('read:admin:user-ips'));
 
-			const query = this.signupIpLogsRepository.createQueryBuilder('log')
-				.orderBy('log.id', 'DESC')
-				.take(ps.limit);
+			const withoutHiddenAdministratorLogs = async (logs: MiSignupIpLog[]): Promise<MiSignupIpLog[]> => {
+				if (canViewIp) return logs;
+				const userIds = [...new Set(logs.map(log => log.userId).filter((userId): userId is string => userId != null))];
+				const hiddenUserIds = new Set<string>();
+				await Promise.all(userIds.map(async userId => {
+					const target = await this.usersRepository.findOneBy({ id: userId });
+					if (target == null || await this.roleService.isAdministrator(target)) {
+						hiddenUserIds.add(userId);
+					}
+				}));
+				return logs.filter(log => log.userId == null || !hiddenUserIds.has(log.userId));
+			};
 
-			if (!canViewIp) {
-				const administratorIds = await this.roleService.getAdministratorIds();
-				if (this.serverSettings.rootUserId != null && !administratorIds.includes(this.serverSettings.rootUserId)) {
-					administratorIds.push(this.serverSettings.rootUserId);
+			const visibleLogs: MiSignupIpLog[] = [];
+			let untilId = ps.untilId;
+			while (visibleLogs.length < ps.limit) {
+				const query = this.signupIpLogsRepository.createQueryBuilder('log')
+					.orderBy('log.id', 'DESC')
+					.take(ps.limit);
+
+				if (untilId) {
+					query.andWhere('log.id < :untilId', { untilId });
 				}
-				if (administratorIds.length > 0) {
-					query.andWhere('(log.userId IS NULL OR log.userId NOT IN (:...administratorIds))', { administratorIds });
+				if (ps.decision) {
+					query.andWhere('log.decision = :decision', { decision: ps.decision });
 				}
+				if (ps.country) {
+					query.andWhere('log.country = :country', { country: ps.country.toUpperCase() });
+				}
+				if (ps.userId) {
+					query.andWhere('log.userId = :userId', { userId: ps.userId });
+				}
+
+				const batch = await query.getMany();
+				if (batch.length === 0) break;
+				visibleLogs.push(...await withoutHiddenAdministratorLogs(batch));
+				if (batch.length < ps.limit) break;
+				untilId = batch.at(-1)?.id;
+				if (untilId == null) break;
 			}
 
-			if (ps.untilId) {
-				query.andWhere('log.id < :untilId', { untilId: ps.untilId });
-			}
-			if (ps.decision) {
-				query.andWhere('log.decision = :decision', { decision: ps.decision });
-			}
-			if (ps.country) {
-				query.andWhere('log.country = :country', { country: ps.country.toUpperCase() });
-			}
-			if (ps.userId) {
-				query.andWhere('log.userId = :userId', { userId: ps.userId });
-			}
-
-			const logs = await query.getMany();
-			return logs.map(log => ({
+			return visibleLogs.slice(0, ps.limit).map(log => ({
 				id: log.id,
 				createdAt: log.createdAt.toISOString(),
 				ip: canViewIp ? log.ip : null,
