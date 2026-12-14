@@ -78,7 +78,7 @@ function createUsecase(overrides?: {
 		claimRegistrationTicket: vi.fn().mockResolvedValue(true),
 		releaseRegistrationTicket: vi.fn().mockResolvedValue(undefined),
 		linkPendingUser: vi.fn().mockResolvedValue(undefined),
-		consumeRegistrationTicket: vi.fn().mockResolvedValue(undefined),
+		consumeRegistrationTicket: vi.fn().mockResolvedValue(true),
 		canBypassSignupInterval: vi.fn().mockReturnValue(false),
 	};
 	const signupNotificationService = {
@@ -436,6 +436,45 @@ describe('SignupUsecaseService IP restriction integration', () => {
 			pendingApprovalRoleIds: ['role1'],
 		}));
 		expect((signupService.signup.mock.calls[0][0] as { approved?: boolean }).approved).toBeUndefined();
+		expect(usersRepository.update).toHaveBeenCalledWith({ id: 'u1' }, { approved: false, forcedSignupApproval: true });
+		expect(signupRoleAssignmentService.assignSignupRoles).not.toHaveBeenCalled();
+		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
+	});
+
+	test('completePendingSignup does not keep approval skip when ticket consumption fails', async () => {
+		const { usecase, signupService, usersRepository, signupInvitationService, signupRoleAssignmentService } = createUsecase({
+			meta: { approvalRequiredForSignup: true, emailRequiredForSignup: true },
+			canSkipInviteApproval: true,
+			usersFindOneBy: vi.fn().mockResolvedValue({ id: 'inviter1', isSuspended: false }),
+			pendingUser: {
+				id: 'p1',
+				code: 'code123',
+				username: 'alice',
+				email: 'alice@example.com',
+				password: 'hash',
+				reason: '',
+				roleIds: ['role1'],
+				forceApproval: false,
+				signupIpLogId: 'log1',
+				signupInviteKind: 'ticket',
+			},
+			pendingTicket: {
+				id: 'ticket1',
+				pendingUserId: 'p1',
+				createdById: 'inviter1',
+				skipApproval: true,
+				skipEmailAuth: false,
+			},
+		});
+		signupInvitationService.consumeRegistrationTicket.mockResolvedValueOnce(false);
+		signupService.signup.mockResolvedValueOnce({
+			account: { id: 'u1', username: 'alice', approved: true },
+			secret: 'tok',
+		});
+
+		const res = await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
+
+		expect(res).toEqual({ type: 'approvalPending' });
 		expect(usersRepository.update).toHaveBeenCalledWith({ id: 'u1' }, { approved: false, forcedSignupApproval: true });
 		expect(signupRoleAssignmentService.assignSignupRoles).not.toHaveBeenCalled();
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });

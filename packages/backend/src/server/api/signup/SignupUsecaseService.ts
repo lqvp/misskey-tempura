@@ -204,9 +204,10 @@ export class SignupUsecaseService {
 			emailVerifyCode: null,
 		});
 
-		const ticket = ticketForDeferral;
+		let ticket = ticketForDeferral;
 		if (ticket) {
-			await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { clearPendingUser: true });
+			const consumed = await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { clearPendingUser: true });
+			if (!consumed) ticket = null;
 		}
 
 		await this.userPendingsRepository.delete({
