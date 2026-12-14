@@ -304,6 +304,7 @@ describe('SignupUsecaseService IP restriction integration', () => {
 			forcedSignupApproval: true,
 		}));
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
+		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: false });
 		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalled();
 	});
 
@@ -384,14 +385,19 @@ describe('SignupUsecaseService IP restriction integration', () => {
 			},
 		});
 
+		signupService.signup.mockResolvedValueOnce({
+			account: { id: 'u1', username: 'alice', approved: true },
+			secret: 'tok',
+		});
+
 		const res = await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
 
 		expect(res).toEqual({ type: 'approvalPending' });
 		expect(signupService.signup).toHaveBeenCalledWith(expect.objectContaining({
-			approved: false,
 			pendingApprovalRoleIds: ['role1'],
 		}));
-		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: false });
+		expect((signupService.signup.mock.calls[0][0] as { approved?: boolean }).approved).toBeUndefined();
+		expect(usersRepository.update).toHaveBeenCalledWith({ id: 'u1' }, { approved: false });
 		expect(signupRoleAssignmentService.assignSignupRoles).not.toHaveBeenCalled();
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
 	});

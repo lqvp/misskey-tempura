@@ -181,15 +181,15 @@ export class SignupUsecaseService {
 		const effectiveSkipFlags = await this.resolveEffectiveSkipFlags(ticketForDeferral);
 		const requiresApproval = this.requiresApprovalPending(effectiveSkipFlags, forceApproval);
 
-		// 完了時点の招待者状態を再評価するまで承認状態を確定しない。
-		// 保留ロールはアカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
+		// 承認状態は作成前の判定どおりに作り、完了時点の招待者状態だけを再評価する。
+		// 保留ロールは後から承認待ちへ切り替わる場合に備えて、アカウント作成と同じトランザクションで保持する
 		const deferRoleAssignment = pendingUser.roleIds.length > 0;
 
 		const { account } = await this.signupService.signup({
 			username: pendingUser.username,
 			passwordHash: pendingUser.password,
 			reason: pendingUser.reason,
-			approved: false,
+			approved: requiresApproval ? false : undefined,
 			forcedSignupApproval: forceApproval,
 			pendingApprovalRoleIds: deferRoleAssignment ? pendingUser.roleIds : undefined,
 		});
