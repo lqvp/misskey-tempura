@@ -257,9 +257,9 @@ export function evaluateSignupIpPolicy(
 		const missingHighRisk = (policy.torAction !== 'allow' && !sources.tor)
 			|| (policy.spamhausDropAction !== 'allow' && !sources.spamhaus);
 		const missingSoftRisk = (policy.vpnAction !== 'allow' && !sources.vpn)
-			|| (policy.datacenterAction !== 'allow' && !sources.datacenter)
-			|| (policy.icloudRelayAction !== 'allow' && !sources.icloudPrivateRelay);
-		if (missingHighRisk) {
+			|| (policy.datacenterAction !== 'allow' && !sources.datacenter);
+		const missingIcloudRelay = policy.icloudRelayAction !== 'allow' && !sources.icloudPrivateRelay;
+		if (missingHighRisk || missingIcloudRelay) {
 			applyRule('block', 'dataUnavailable', false);
 		} else if (missingSoftRisk) {
 			applyRule('block', 'dataUnavailable', true);

@@ -177,6 +177,34 @@ describe('signup-ip-policy', () => {
 		expect(closedCountryRes.reasons).toEqual(['countryDataUnavailable']);
 	});
 
+	test('bypassGeoAndVpn does not bypass missing iCloud data in fail-closed mode', () => {
+		const availability = { country: true, asn: true, tor: true, spamhaus: true, vpn: true, datacenter: true, icloudPrivateRelay: false };
+		const blockedRes = evaluateSignupIpPolicy(
+			makeIntel(),
+			makePolicy({ dataFailureMode: 'closed', icloudRelayAction: 'block', inviteBypassMode: 'bypassGeoAndVpn', inviteBypassTargets: ['ticket'] }),
+			{ ip: '198.51.100.5', inviteKind: 'ticket', allowlistRangeSet: null, sourceAvailability: availability },
+		);
+		expect(blockedRes.decision).toBe('block');
+		expect(blockedRes.reasons).toEqual(['dataUnavailable']);
+		expect(blockedRes.inviteBypassed).toBe(false);
+
+		const vpnMissingRes = evaluateSignupIpPolicy(
+			makeIntel(),
+			makePolicy({ dataFailureMode: 'closed', vpnAction: 'block', inviteBypassMode: 'bypassGeoAndVpn', inviteBypassTargets: ['ticket'] }),
+			{ ip: '198.51.100.5', inviteKind: 'ticket', allowlistRangeSet: null, sourceAvailability: { ...availability, vpn: false, icloudPrivateRelay: true } },
+		);
+		expect(vpnMissingRes.decision).toBe('allow');
+		expect(vpnMissingRes.inviteBypassed).toBe(true);
+
+		const bypassAllRes = evaluateSignupIpPolicy(
+			makeIntel(),
+			makePolicy({ dataFailureMode: 'closed', icloudRelayAction: 'block', inviteBypassMode: 'bypassAll', inviteBypassTargets: ['ticket'] }),
+			{ ip: '198.51.100.5', inviteKind: 'ticket', allowlistRangeSet: null, sourceAvailability: availability },
+		);
+		expect(bypassAllRes.decision).toBe('allow');
+		expect(bypassAllRes.inviteBypassed).toBe(true);
+	});
+
 	test('prioritizes iCloud Private Relay over VPN and datacenter flags', () => {
 		const res = evaluateSignupIpPolicy(
 			makeIntel({ vpn: true, datacenter: true, icloudPrivateRelay: true }),
