@@ -327,7 +327,7 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		const usersFindOneBy = vi.fn()
 			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
 			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: true });
-		const { usecase, usersRepository, userProfilesRepository, signupRoleAssignmentService } = createUsecase({
+		const { usecase, signupService, usersRepository, signupRoleAssignmentService } = createUsecase({
 			meta: { approvalRequiredForSignup: true, emailRequiredForSignup: true },
 			canSkipInviteApproval: true,
 			usersFindOneBy,
@@ -355,20 +355,13 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		const res = await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
 
 		expect(res).toEqual({ type: 'approvalPending' });
-		expect(userProfilesRepository.update).toHaveBeenCalledWith({ userId: 'u1' }, {
+		expect(signupService.signup).toHaveBeenCalledWith(expect.objectContaining({
+			approved: false,
 			pendingApprovalRoleIds: ['role1'],
-		});
-		expect(usersRepository.update).toHaveBeenCalledWith({ id: 'u1' }, { approved: false });
+		}));
+		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: false });
 		expect(signupRoleAssignmentService.assignSignupRoles).not.toHaveBeenCalled();
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
-
-		const pendingRolesCallOrder = userProfilesRepository.update.mock.invocationCallOrder[
-			userProfilesRepository.update.mock.calls.findIndex(([, values]) => (values as Record<string, unknown>).pendingApprovalRoleIds != null)
-		];
-		const approvedFalseCallOrder = usersRepository.update.mock.invocationCallOrder[
-			usersRepository.update.mock.calls.findIndex(([, values]) => (values as Record<string, unknown>).approved === false)
-		];
-		expect(pendingRolesCallOrder).toBeLessThan(approvedFalseCallOrder);
 	});
 
 	test('completePendingSignup rejects with 403 and keeps pending user when completion IP is blocked', async () => {

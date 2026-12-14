@@ -181,15 +181,15 @@ export class SignupUsecaseService {
 		const effectiveSkipFlags = await this.resolveEffectiveSkipFlags(ticketForDeferral);
 		const requiresApproval = this.requiresApprovalPending(effectiveSkipFlags, forceApproval);
 
-		// 承認制では承認完了までロールを付与しない。
-		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
-		const deferRoleAssignment = requiresApproval && pendingUser.roleIds.length > 0;
+		// 完了時点の招待者状態を再評価するまで承認状態を確定しない。
+		// 保留ロールはアカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
+		const deferRoleAssignment = pendingUser.roleIds.length > 0;
 
 		const { account } = await this.signupService.signup({
 			username: pendingUser.username,
 			passwordHash: pendingUser.password,
 			reason: pendingUser.reason,
-			approved: requiresApproval ? false : undefined,
+			approved: false,
 			forcedSignupApproval: forceApproval,
 			pendingApprovalRoleIds: deferRoleAssignment ? pendingUser.roleIds : undefined,
 		});
@@ -222,14 +222,11 @@ export class SignupUsecaseService {
 		const finalRequiresApproval = requiresApproval || this.requiresApprovalPending(finalSkipFlags, forceApproval);
 
 		if (finalRequiresApproval) {
-			// approved=false にする前に保留ロールを保存する。
-			// 逆順だと管理者が保留ロール未保存のまま承認できる競合になる
-			if (!deferRoleAssignment && pendingUser.roleIds.length > 0) {
-				await this.userProfilesRepository.update({ userId: profile.userId }, {
-					pendingApprovalRoleIds: pendingUser.roleIds,
-				});
+			// SignupService は先頭ユーザーを例外的に承認済みで作るため、その場合だけ未承認へ揃える。
+			// 作成時点で未承認なら、完了処理中の管理者承認を取り消さない
+			if (account.approved) {
+				await this.usersRepository.update({ id: account.id }, { approved: false });
 			}
-			await this.usersRepository.update({ id: account.id }, { approved: false });
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
 				reason: pendingUser.reason,
