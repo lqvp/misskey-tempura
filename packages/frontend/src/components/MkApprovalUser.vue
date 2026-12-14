@@ -26,10 +26,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-if="signupIpLog != null">
 					<div :class="$style.label">{{ i18n.ts._signupIpRestriction.networkReasonLabel }}</div>
 					<div :class="$style.reason_box">
-						{{ signupIpLog.reasons.length > 0 ? signupIpReasonLabels(signupIpLog.reasons) : signupIpLog.decision }}
-						/ country={{ signupIpLog.country ?? i18n.ts.unknown }}
+						{{ signupIpLog.reasons.length > 0 ? signupIpReasonLabels(signupIpLog.reasons) : signupIpActionLabel(signupIpLog.decision) }}
+						/ {{ i18n.ts._loginRisk.country }}: {{ signupIpLog.country ?? i18n.ts.unknown }}
 						<template v-if="signupIpLog.asn != null"> / AS{{ signupIpLog.asn }}</template>
-						/ {{ signupIpLog.decision }}
+						/ {{ i18n.ts._signupIpRestriction.decision }}: {{ signupIpActionLabel(signupIpLog.decision) }}
 					</div>
 				</div>
 			</div>
@@ -51,7 +51,7 @@ import MkButton from '@/components/MkButton.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { signupIpReasonLabels } from '@/utility/signup-ip-reason.js';
+import { signupIpActionLabel, signupIpReasonLabels } from '@/utility/signup-ip-reason.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserDetailed;

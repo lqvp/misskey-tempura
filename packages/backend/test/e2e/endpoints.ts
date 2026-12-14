@@ -1185,7 +1185,7 @@ describe('Endpoints', () => {
 		});
 
 		test('test-ip はプライベートIPに対する判定を返す', async () => {
-			const res = await api('admin/signup-ip-restriction/test-ip', { ip: '127.0.0.1' }, alice);
+			const res = await api('admin/signup-ip-restriction/test-ip', { ip: '127.0.0.1', inviteKind: null }, alice);
 
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual((res.body as any).decision, 'block');

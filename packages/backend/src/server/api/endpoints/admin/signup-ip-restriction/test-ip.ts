@@ -65,7 +65,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		ip: { type: 'string', minLength: 1, maxLength: 128 },
-		inviteKind: { type: 'string', nullable: true, enum: [...signupIpInviteBypassTargets] },
+		inviteKind: { type: 'string', nullable: true, enum: [...signupIpInviteBypassTargets, null] },
 		countryOverride: { type: 'string', nullable: true, minLength: 2, maxLength: 2 },
 	},
 	required: ['ip'],

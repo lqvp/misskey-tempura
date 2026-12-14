@@ -69,6 +69,7 @@ const EXPECTED_CATEGORIES = [
 			'SignupCodesSettings',
 			'EmailDomainSettings',
 			'DefaultFollowedUsers',
+			'SignupIpRestrictionSettings',
 		],
 	},
 	{
@@ -198,7 +199,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		vi.restoreAllMocks();
 	});
 
-	test('definePage が独自機能のタイトルとアイコンを登録し、全28セクションが6カテゴリへ重複・漏れなく配置されている', async () => {
+	test('definePage が独自機能のタイトルとアイコンを登録し、全29セクションが6カテゴリへ重複・漏れなく配置されている', async () => {
 		apiMock.mockResolvedValue(metaFixture);
 		const XTempuraAdmin = await loadTempuraAdminWithStubbedSections();
 
@@ -423,7 +424,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		const indexed = genSearchIndexes(structuredClone(rawIndexes));
 		const filtered = excludeSearchIndexByPath(indexed, ['/admin/tempura-admin']);
 
-		expect(indexed.length - filtered.length).toBe(1 + EXPECTED_CATEGORIES.length + 28);
+		expect(indexed.length - filtered.length).toBe(1 + EXPECTED_CATEGORIES.length + 29);
 
 		const filteredIds = new Set(filtered.map((item) => item.id));
 		for (const category of EXPECTED_CATEGORIES) {
@@ -461,7 +462,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		expect(excludeSearchIndexById(cyclic, ['rootUserTransfer'])).toHaveLength(2);
 	});
 
-	test('search-index:admin が全35項目(ルート1+カテゴリ6+セクション28)を非循環・解決済みラベルで含む', async () => {
+	test('search-index:admin が全36項目(ルート1+カテゴリ6+セクション29)を非循環・解決済みラベルで含む', async () => {
 		const { searchIndexes: rawIndexes } = await import('search-index:admin');
 
 		const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -495,7 +496,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 			}
 		}
 
-		expect(tempuraItems).toHaveLength(1 + EXPECTED_CATEGORIES.length + 28);
+		expect(tempuraItems).toHaveLength(1 + EXPECTED_CATEGORIES.length + 29);
 
 		// 全マーカーから親を辿ったときに循環せず /admin/tempura-admin へ解決すること
 		for (const item of tempuraItems) {

@@ -14,3 +14,13 @@ export function signupIpReasonLabel(reason: string): string {
 export function signupIpReasonLabels(reasons: string[]): string {
 	return reasons.map(signupIpReasonLabel).join(', ');
 }
+
+export function signupIpActionLabel(action: string): string {
+	switch (action) {
+		case 'allow': return i18n.ts._signupIpRestriction.actionAllow;
+		case 'logOnly': return i18n.ts._signupIpRestriction.actionLogOnly;
+		case 'requireApproval': return i18n.ts._signupIpRestriction.actionRequireApproval;
+		case 'block': return i18n.ts._signupIpRestriction.actionBlock;
+		default: return action;
+	}
+}

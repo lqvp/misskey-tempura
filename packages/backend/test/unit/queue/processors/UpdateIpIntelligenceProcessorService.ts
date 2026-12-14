@@ -9,6 +9,7 @@ import { UpdateIpIntelligenceProcessorService } from '@/queue/processors/UpdateI
 function setup(opts: { enabled: boolean; autoUpdate?: boolean; loaded?: boolean }) {
 	const logger = { info: vi.fn(), succ: vi.fn(), warn: vi.fn() };
 	const ipIntelligenceService = {
+		isEnabled: vi.fn(() => opts.enabled),
 		updateAll: vi.fn(async () => {}),
 		getStatus: vi.fn(() => [{ name: 'country', loaded: opts.loaded ?? false, version: null, updatedAt: null, entries: null }]),
 	};

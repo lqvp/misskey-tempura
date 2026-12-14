@@ -154,7 +154,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-if="testResult != null" class="_gaps_s">
 					<MkKeyValue oneline>
 						<template #key>{{ i18n.ts._signupIpRestriction.decision }}</template>
-						<template #value>{{ actionLabel(testResult.decision) }}</template>
+						<template #value>{{ signupIpActionLabel(testResult.decision) }}</template>
 					</MkKeyValue>
 					<MkKeyValue oneline>
 						<template #key>{{ i18n.ts._loginRisk.country }}</template>
@@ -183,7 +183,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-else class="_gaps_s">
 					<div v-for="log in logs" :key="log.id" class="_panel _gaps_s" style="padding: 10px 12px;">
 						<div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-							<b>{{ actionLabel(log.decision) }}</b>
+							<b>{{ signupIpActionLabel(log.decision) }}</b>
 							<MkTime :time="log.createdAt" mode="detail"/>
 						</div>
 						<div style="font-size: 0.9em; opacity: 0.85;">
@@ -221,7 +221,7 @@ import { FormSaveCancel, useForm } from '@/composables/use-form.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
-import { signupIpReasonLabels } from '@/utility/signup-ip-reason.js';
+import { signupIpActionLabel, signupIpReasonLabels } from '@/utility/signup-ip-reason.js';
 
 const props = defineProps<{ meta: Misskey.Endpoints['admin/meta']['res'] }>();
 
@@ -271,16 +271,6 @@ function parseAsns(text: string): { asns: number[]; valid: boolean } {
 		asns: [...new Set(asns)],
 		valid: tokens.every((_, i) => Number.isInteger(asns[i]) && asns[i] > 0),
 	};
-}
-
-function actionLabel(action: string): string {
-	switch (action) {
-		case 'allow': return i18n.ts._signupIpRestriction.actionAllow;
-		case 'logOnly': return i18n.ts._signupIpRestriction.actionLogOnly;
-		case 'requireApproval': return i18n.ts._signupIpRestriction.actionRequireApproval;
-		case 'block': return i18n.ts._signupIpRestriction.actionBlock;
-		default: return action;
-	}
 }
 
 const form = useForm({
