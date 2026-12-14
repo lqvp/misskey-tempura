@@ -35,11 +35,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<MkFolder
-					v-for="[category, decorations] in groupedDecorations"
+					v-for="[category, decorations, isRemoteOnly] in groupedDecorations"
 					:key="category"
 					:defaultOpen="category === defaultCategory"
 				>
 					<template #label>{{ category || i18n.ts.other }}</template>
+					<template #caption><span v-if="isRemoteOnly">{{ i18n.ts.remote }}</span></template>
 					<template #suffix>{{ decorations.length }}</template>
 					<div :class="$style.decorations">
 						<div
@@ -106,7 +107,10 @@ const groupedDecorations = computed(() => {
 			if (b === '') return -1;
 			return a.localeCompare(b);
 		})
-		.map(category => [category, grouped[category]] as const);
+		.map(category => {
+			const decorations = grouped[category];
+			return [category, decorations, decorations.every(decoration => decoration.isRemote)] as const;
+		});
 });
 const defaultCategory = computed(() => groupedDecorations.value[0]?.[0]);
 
