@@ -1198,7 +1198,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      * 
-     * **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+     * **Credential required**: *Yes* / **Permission**: *read:admin:show-user*
      */
     request<E extends 'admin/signup-ip-restriction/logs', P extends Endpoints[E]['req']>(
       endpoint: E,

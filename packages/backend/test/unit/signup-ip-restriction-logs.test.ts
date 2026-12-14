@@ -52,7 +52,7 @@ describe('admin/signup-ip-restriction/logs', () => {
 
 	test('admin access token also requires read:admin:user-ips for raw IP', async () => {
 		const endpoint = createEndpoint(true);
-		const res = await endpoint.exec({}, { id: 'admin1' } as any, { permission: ['read:admin:meta'] } as any);
+		const res = await endpoint.exec({}, { id: 'admin1' } as any, { permission: ['read:admin:show-user'] } as any);
 
 		expect(res[0].ip).toBeNull();
 	});

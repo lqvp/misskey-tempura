@@ -15,7 +15,7 @@ export const meta = {
 
 	requireCredential: true,
 	requireModerator: true,
-	kind: 'read:admin:meta',
+	kind: 'read:admin:show-user',
 
 	res: {
 		type: 'array',
