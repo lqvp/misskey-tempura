@@ -66,7 +66,7 @@ async function getReason() {
 	if (info_loaded.value) return;
 	const [userRes, logRes] = await Promise.allSettled([
 		misskeyApi('admin/show-user', { userId: props.user.id }),
-		misskeyApi('admin/signup-ip-restriction/logs', { userId: props.user.id, limit: 1 }),
+		misskeyApi('admin/signup-ip-restriction/logs', { userId: props.user.id, limit: 10 }),
 	]);
 	if (userRes.status === 'fulfilled') {
 		info_loaded.value = true;
@@ -76,7 +76,7 @@ async function getReason() {
 		console.warn(userRes.reason);
 	}
 	if (logRes.status === 'fulfilled' && logRes.value.length > 0) {
-		signupIpLog.value = logRes.value[0];
+		signupIpLog.value = logRes.value.find(log => log.decision === 'requireApproval') ?? logRes.value[0];
 	}
 }
 
