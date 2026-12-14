@@ -80,6 +80,32 @@ describe('signup-ip-policy', () => {
 		expect(strictRes.reasons).toEqual(['untrustedIp']);
 	});
 
+	test('allows explicit CIDR and bypassAll exceptions before applying untrustedIpAction', () => {
+		const allowlistedRes = evaluateSignupIpPolicy(
+			makeIntel(),
+			makePolicy({ untrustedIpAction: 'block' }),
+			{ ip: '10.0.0.8', inviteKind: null, allowlistRangeSet: IpRangeSet.fromCidrs(['10.0.0.0/8']) },
+		);
+		expect(allowlistedRes.decision).toBe('allow');
+		expect(allowlistedRes.allowlisted).toBe(true);
+
+		const bypassedRes = evaluateSignupIpPolicy(
+			makeIntel(),
+			makePolicy({ untrustedIpAction: 'block', inviteBypassMode: 'bypassAll', inviteBypassTargets: ['ticket'] }),
+			{ ip: '192.168.1.10', inviteKind: 'ticket', allowlistRangeSet: null },
+		);
+		expect(bypassedRes.decision).toBe('allow');
+		expect(bypassedRes.inviteBypassed).toBe(true);
+
+		const partialBypassRes = evaluateSignupIpPolicy(
+			makeIntel(),
+			makePolicy({ untrustedIpAction: 'block', inviteBypassMode: 'bypassGeoAndVpn', inviteBypassTargets: ['ticket'] }),
+			{ ip: '192.168.1.10', inviteKind: 'ticket', allowlistRangeSet: null },
+		);
+		expect(partialBypassRes.decision).toBe('block');
+		expect(partialBypassRes.reasons).toEqual(['untrustedIp']);
+	});
+
 	test('enforces country allowlist, denylist, and unknownCountryAction', () => {
 		const allowRes = evaluateSignupIpPolicy(
 			makeIntel({ country: 'US' }),

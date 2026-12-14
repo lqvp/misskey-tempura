@@ -146,22 +146,8 @@ export function evaluateSignupIpPolicy(
 		};
 	}
 
-	// trustProxy 未設定等でプライベート/不正 IP が渡された場合は設定された untrustedIpAction に従う
-	if (normalizedIp == null || isPrivateOrLoopbackIp(normalizedIp)) {
-		return {
-			decision: policy.untrustedIpAction,
-			reasons: ['untrustedIp'],
-			normalizedIp,
-			country: intel.country,
-			asn: intel.asn,
-			asnOrg: intel.asnOrg,
-			inviteBypassed: false,
-			allowlisted: false,
-		};
-	}
-
 	// 1. 管理者定義 CIDR 許可リスト
-	if (ctx.allowlistRangeSet != null && ctx.allowlistRangeSet.has(normalizedIp)) {
+	if (normalizedIp != null && ctx.allowlistRangeSet != null && ctx.allowlistRangeSet.has(normalizedIp)) {
 		return {
 			decision: 'allow',
 			reasons: [],
@@ -200,6 +186,21 @@ export function evaluateSignupIpPolicy(
 			asn: intel.asn,
 			asnOrg: intel.asnOrg,
 			inviteBypassed: true,
+			allowlisted: false,
+		};
+	}
+
+	// trustProxy 未設定等でプライベート/不正 IP が渡された場合は設定された untrustedIpAction に従う。
+	// 明示的な CIDR/ASN 許可と bypassAll だけはこの判定より先に適用する
+	if (normalizedIp == null || isPrivateOrLoopbackIp(normalizedIp)) {
+		return {
+			decision: policy.untrustedIpAction,
+			reasons: ['untrustedIp'],
+			normalizedIp,
+			country: intel.country,
+			asn: intel.asn,
+			asnOrg: intel.asnOrg,
+			inviteBypassed: false,
 			allowlisted: false,
 		};
 	}
