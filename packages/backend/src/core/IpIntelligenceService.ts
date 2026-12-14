@@ -55,7 +55,21 @@ export const IP_INTEL_SOURCES: readonly {
 ];
 
 const VERSIONS_KEY = 'loginRisk:ipdata:versions';
+const VALIDATORS_KEY = 'loginRisk:ipdata:validators';
 const DOWNLOAD_OPTIONS = { timeout: 60_000, size: 64 * 1024 * 1024 };
+
+type IpIntelSourceValidator = {
+	etag?: string;
+	lastModified?: string;
+};
+
+type DownloadedResponse = {
+	status: number;
+	body: Buffer;
+	etag: string | null;
+	lastModifiedHeader: string | null;
+	lastModified: number | null;
+};
 
 type CountryRecord = { country_code?: string };
 type AsnRecord = { autonomous_system_number?: number; autonomous_system_organization?: string };
@@ -402,16 +416,87 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		this.apply(source, buf, mtime);
 	}
 
-	private async download(url: string): Promise<{ body: Buffer; lastModified: number | null }> {
-		const res = await this.httpRequestService.send(url, DOWNLOAD_OPTIONS);
+	private async download(url: string, validator?: IpIntelSourceValidator): Promise<DownloadedResponse> {
+		const headers: Record<string, string> = {};
+		if (validator?.etag != null) headers['if-none-match'] = validator.etag;
+		if (validator?.lastModified != null) headers['if-modified-since'] = validator.lastModified;
+
+		const res = await this.httpRequestService.send(
+			url,
+			{ ...DOWNLOAD_OPTIONS, headers },
+			{ throwErrorWhenResponseNotOk: false, validators: [] },
+		);
+		const status = res.status ?? 200;
 		const body = Buffer.from(await res.arrayBuffer());
+		if (status !== 304 && res.ok === false) {
+			throw new Error(`${status} ${res.statusText ?? ''}`.trim());
+		}
+
 		const lastModifiedHeader = res.headers.get('last-modified');
 		const lastModified = lastModifiedHeader == null ? NaN : Date.parse(lastModifiedHeader);
-		return { body, lastModified: Number.isNaN(lastModified) ? null : lastModified };
+		return {
+			status,
+			body,
+			etag: res.headers.get('etag'),
+			lastModifiedHeader,
+			lastModified: Number.isNaN(lastModified) ? null : lastModified,
+		};
+	}
+
+	private async getValidator(name: IpIntelSourceName): Promise<IpIntelSourceValidator> {
+		try {
+			const raw = await this.redisClient.hget(VALIDATORS_KEY, name);
+			if (raw == null) return {};
+			const parsed = JSON.parse(raw) as IpIntelSourceValidator;
+			if (typeof parsed !== 'object' || parsed == null) return {};
+			return {
+				etag: typeof parsed.etag === 'string' ? parsed.etag : undefined,
+				lastModified: typeof parsed.lastModified === 'string' ? parsed.lastModified : undefined,
+			};
+		} catch {
+			return {};
+		}
+	}
+
+	private async saveValidator(source: typeof IP_INTEL_SOURCES[number], data: DownloadedResponse): Promise<void> {
+		if (data.etag == null && data.lastModifiedHeader == null) return;
+		try {
+			await this.redisClient.hset(VALIDATORS_KEY, source.name, JSON.stringify({
+				etag: data.etag ?? undefined,
+				lastModified: data.lastModifiedHeader ?? undefined,
+			} satisfies IpIntelSourceValidator));
+		} catch (err) {
+			this.logger.warn(`failed to save the HTTP validator for ${source.name}: ${err}`);
+		}
 	}
 
 	private async downloadAndApply(source: typeof IP_INTEL_SOURCES[number]): Promise<DownloadedSource> {
-		const data = await this.download(source.url);
+		let data = await this.download(source.url, await this.getValidator(source.name));
+
+		if (data.status === 304) {
+			let current = this.sources.get(source.name);
+			if (current == null) {
+				try {
+					await this.loadFromDisk(source);
+				} catch (err) {
+					this.logger.warn(`failed to load ${source.fileName} after a 304 response: ${err}`);
+				}
+				current = this.sources.get(source.name);
+			}
+			if (current != null) {
+				let sharedVersion: string | null = null;
+				try {
+					sharedVersion = (await this.redisClient.hget(VERSIONS_KEY, source.name))?.split('|')[0] ?? null;
+				} catch (err) {
+					this.logger.warn(`failed to load the shared version for ${source.name}: ${err}`);
+				}
+				if (sharedVersion == null || current.version === sharedVersion) {
+					return { loaded: current, applied: false };
+				}
+			}
+			// 304 でもローカルデータが無いか共有版と合わない場合は、条件なしで取り直す
+			data = await this.download(source.url);
+		}
 
 		if (source.checksumUrl) {
 			const checksum = await this.download(source.checksumUrl);
@@ -436,6 +521,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		// parse 検証を通ったものだけを保存・反映する
 		const loaded = this.apply(source, data.body, new Date());
 		await this.save(source.fileName, data.body);
+		await this.saveValidator(source, data);
 		return { loaded, applied: true };
 	}
 

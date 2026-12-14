@@ -35,6 +35,7 @@ function makePolicy(overrides: Partial<SignupIpPolicyConfig> = {}): SignupIpPoli
 		enabled: true,
 		countryMode: 'disabled',
 		countries: [],
+		countryAction: 'block',
 		unknownCountryAction: 'requireApproval',
 		untrustedIpAction: 'logOnly',
 		dataFailureMode: 'open',
@@ -124,6 +125,22 @@ describe('signup-ip-policy', () => {
 		);
 		expect(denyRes.decision).toBe('block');
 		expect(denyRes.reasons).toEqual(['countryDenied']);
+
+		const softDenyRes = evaluateSignupIpPolicy(
+			makeIntel({ country: 'RU' }),
+			makePolicy({ countryMode: 'denylist', countries: ['RU'], countryAction: 'requireApproval' }),
+			{ ip: '198.51.100.1', inviteKind: null, allowlistRangeSet: null },
+		);
+		expect(softDenyRes.decision).toBe('requireApproval');
+		expect(softDenyRes.reasons).toEqual(['countryDenied']);
+
+		const emptyAllowlistRes = evaluateSignupIpPolicy(
+			makeIntel({ country: 'JP' }),
+			makePolicy({ countryMode: 'allowlist', countries: [], countryAction: 'requireApproval' }),
+			{ ip: '198.51.100.1', inviteKind: null, allowlistRangeSet: null },
+		);
+		expect(emptyAllowlistRes.decision).toBe('requireApproval');
+		expect(emptyAllowlistRes.reasons).toEqual(['countryNotAllowed']);
 
 		for (const action of ['allow', 'logOnly', 'requireApproval', 'block'] as const) {
 			const unknownRes = evaluateSignupIpPolicy(

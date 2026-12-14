@@ -12157,6 +12157,8 @@ export interface operations {
                         signupIpCountryMode: 'disabled' | 'allowlist' | 'denylist';
                         signupIpCountries: string[];
                         /** @enum {string} */
+                        signupIpCountryAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
                         signupIpUnknownCountryAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
                         /** @enum {string} */
                         signupIpUntrustedIpAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
@@ -16267,6 +16269,8 @@ export interface operations {
                     /** @enum {string} */
                     signupIpCountryMode?: 'disabled' | 'allowlist' | 'denylist';
                     signupIpCountries?: string[];
+                    /** @enum {string} */
+                    signupIpCountryAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
                     /** @enum {string} */
                     signupIpUnknownCountryAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
                     /** @enum {string} */

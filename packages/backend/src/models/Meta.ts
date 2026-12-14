@@ -935,6 +935,12 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 
 	@Column('varchar', {
 		length: 16,
+		default: 'block',
+	})
+	public signupIpCountryAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
 		default: 'requireApproval',
 	})
 	public signupIpUnknownCountryAction: SignupIpAction;

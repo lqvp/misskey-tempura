@@ -20,11 +20,11 @@ import type { MiLocalUser } from '@/models/User.js';
 import type { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { SignupInvitationService, invitationCodeMailTimeoutMs } from './SignupInvitationService.js';
-import { SignupNotificationService } from './SignupNotificationService.js';
+import { SignupNotificationService, type SignupApprovalNetworkRestriction } from './SignupNotificationService.js';
 import { SignupSlotService } from './SignupSlotService.js';
 import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.js';
 import { RoleService } from '@/core/RoleService.js';
-import { SignupIpRestrictionService } from '@/core/SignupIpRestrictionService.js';
+import { SignupIpRestrictionService, type SignupIpRestrictionOutcome } from '@/core/SignupIpRestrictionService.js';
 import type { SignupIpInviteBypassTarget } from '@/misc/signup-ip-policy.js';
 import type { SignupAccess, SignupFlowInput, SignupFlowResult, SignupPendingCompletionResult, SignupPendingContext, SignupRoute } from './SignupFlowTypes.js';
 
@@ -87,6 +87,30 @@ export class SignupUsecaseService {
 		let ticket = access.type === 'ticket' ? access.ticket : null;
 		const hasStaticSignupCode = access.type === 'static';
 
+		if (!hasStaticSignupCode && invitationCode && typeof invitationCode === 'string') {
+			ticket = await this.signupInvitationService.findByCode(invitationCode);
+			if (ticket != null && (ticket.usedById != null || this.signupInvitationService.isExpired(ticket))) {
+				return { type: 'rejected', statusCode: 400 };
+			}
+		}
+
+		// メールアドレスの DNS/MX 検証は重いため、ブロック対象かどうかを先に確定する。
+		// 招待コードはバイパス判定に影響するので、その有効性確認の直後に評価する
+		const inviteKind = this.resolveInviteBypassTarget(access, ticket);
+		const ipEval = input.ip != null
+			? await this.signupIpRestrictionService.evaluateAndRecord({
+				ip: input.ip,
+				inviteKind,
+			})
+			: null;
+
+		if (ipEval?.decision === 'block') {
+			throw new FastifyReplyError(403, 'SIGNUP_RESTRICTED_BY_NETWORK');
+		}
+
+		const forceApproval = ipEval?.decision === 'requireApproval';
+		const signupIpLogId = ipEval?.logId ?? null;
+
 		if (this.requiresEmailVerification(await this.resolveEffectiveSkipFlags(ticket))) {
 			if (input.emailAddress == null || typeof input.emailAddress !== 'string') {
 				return { type: 'rejected', statusCode: 400 };
@@ -108,28 +132,6 @@ export class SignupUsecaseService {
 			}
 		}
 
-		if (!hasStaticSignupCode && invitationCode && typeof invitationCode === 'string') {
-			ticket = await this.signupInvitationService.findByCode(invitationCode);
-			if (ticket != null && (ticket.usedById != null || this.signupInvitationService.isExpired(ticket))) {
-				return { type: 'rejected', statusCode: 400 };
-			}
-		}
-
-		const inviteKind = this.resolveInviteBypassTarget(access, ticket);
-		const ipEval = input.ip != null
-			? await this.signupIpRestrictionService.evaluateAndRecord({
-				ip: input.ip,
-				inviteKind,
-			})
-			: null;
-
-		if (ipEval?.decision === 'block') {
-			throw new FastifyReplyError(403, 'SIGNUP_RESTRICTED_BY_NETWORK');
-		}
-
-		const forceApproval = ipEval?.decision === 'requireApproval';
-		const signupIpLogId = ipEval?.logId ?? null;
-
 		const gate = await this.gateRegistration(access, invitationCode, ticket);
 		if (gate.type === 'rejected') return gate;
 		ticket = gate.ticket;
@@ -141,7 +143,7 @@ export class SignupUsecaseService {
 				case 'emailVerificationPending':
 					return await this.signupWithEmailVerification(input, ticket, roleIds, forceApproval, signupIpLogId, inviteKind);
 				case 'approvalPending':
-					return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, forceApproval);
+					return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, forceApproval, false, ipEval?.decision === 'requireApproval' ? ipEval : undefined);
 				case 'immediate':
 					return await this.signupImmediately(input, ticket, roleIds, signupIpLogId);
 			}
@@ -185,17 +187,13 @@ export class SignupUsecaseService {
 		// 保留ロールは後から承認待ちへ切り替わる場合に備えて、アカウント作成と同じトランザクションで保持する
 		const deferRoleAssignment = pendingUser.roleIds.length > 0;
 
-		const { account } = await this.signupService.signup({
+		const { account, isTheFirstUser } = await this.signupService.signup({
 			username: pendingUser.username,
 			passwordHash: pendingUser.password,
 			reason: pendingUser.reason,
 			approved: requiresApproval ? false : undefined,
 			forcedSignupApproval: forceApproval,
 			pendingApprovalRoleIds: deferRoleAssignment ? pendingUser.roleIds : undefined,
-		});
-
-		this.userPendingsRepository.delete({
-			id: pendingUser.id,
 		});
 
 		const profile = await this.userProfilesRepository.findOneByOrFail({ userId: account.id });
@@ -206,10 +204,14 @@ export class SignupUsecaseService {
 			emailVerifyCode: null,
 		});
 
-		const ticket = await this.signupInvitationService.findByPendingUserId(pendingUser.id);
+		const ticket = ticketForDeferral;
 		if (ticket) {
 			await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { clearPendingUser: true });
 		}
+
+		await this.userPendingsRepository.delete({
+			id: pendingUser.id,
+		});
 
 		await this.signupIpRestrictionService.attachUserToLog(pendingUser.signupIpLogId, account.id);
 		if (pendingIpEval?.logId != null && pendingIpEval.logId !== pendingUser.signupIpLogId) {
@@ -218,21 +220,33 @@ export class SignupUsecaseService {
 
 		// アカウント作成中に招待者が凍結・権限剥奪された場合でも、承認確定前の状態で再評価する
 		const finalSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
-		// 一度承認待ちと判断した登録は、作成中の再評価で承認不要側へ戻さない
-		const finalRequiresApproval = requiresApproval || this.requiresApprovalPending(finalSkipFlags, forceApproval);
+		// 一度承認待ちと判断した登録は、作成中の再評価で承認不要側へ戻さない。
+		// ただし最初のユーザーだけは承認者が存在しないため、承認待ちにはしない
+		const finalRequiresApproval = !isTheFirstUser && (requiresApproval || this.requiresApprovalPending(finalSkipFlags, forceApproval));
 
 		if (finalRequiresApproval) {
-			// SignupService は先頭ユーザーを例外的に承認済みで作るため、その場合だけ未承認へ揃える。
+			// 作成時は承認不要でも、完了時点の再評価で必要になった場合は未承認へ切り替える。
 			// 作成時点で未承認なら、完了処理中の管理者承認を取り消さない
 			if (account.approved) {
 				// 作成後に承認待ちへ切り替えた場合は、全体設定が無効でも decline できるよう個別承認必須フラグも残す
 				await this.usersRepository.update({ id: account.id }, { approved: false, forcedSignupApproval: true });
 			}
+			let networkRestriction: SignupApprovalNetworkRestriction | undefined;
+			if (pendingIpEval?.decision === 'requireApproval') {
+				networkRestriction = pendingIpEval;
+			} else {
+				const initialNetworkLog = await this.signupIpRestrictionService.getLogSummary(pendingUser.signupIpLogId);
+				if (initialNetworkLog?.decision === 'requireApproval') {
+					networkRestriction = { ...initialNetworkLog, asnOrg: null };
+				}
+			}
+
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
 				reason: pendingUser.reason,
 				emailAddress: pendingUser.email,
 				useHtmlLineBreak: false,
+				networkRestriction,
 			});
 
 			return { type: 'approvalPending' };
@@ -403,7 +417,7 @@ export class SignupUsecaseService {
 		return { type: 'emailVerificationPending' };
 	}
 
-	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], signupIpLogId: string | null = null, forcedSignupApproval = false, ticketAlreadyClaimed = false): Promise<SignupFlowResult> {
+	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], signupIpLogId: string | null = null, forcedSignupApproval = false, ticketAlreadyClaimed = false, networkRestriction?: SignupIpRestrictionOutcome): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
@@ -439,6 +453,7 @@ export class SignupUsecaseService {
 			username: account.username,
 			reason,
 			emailAddress: input.emailAddress,
+			networkRestriction,
 		});
 
 		return { type: 'approvalPending' };

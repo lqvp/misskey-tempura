@@ -772,6 +772,11 @@ export const meta = {
 				optional: false, nullable: false,
 				items: { type: 'string' },
 			},
+			signupIpCountryAction: {
+				type: 'string',
+				enum: ['allow', 'logOnly', 'requireApproval', 'block'],
+				optional: false, nullable: false,
+			},
 			signupIpUnknownCountryAction: {
 				type: 'string',
 				enum: ['allow', 'logOnly', 'requireApproval', 'block'],
@@ -1353,6 +1358,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				enableSignupIpRestriction: instance.enableSignupIpRestriction,
 				signupIpCountryMode: instance.signupIpCountryMode,
 				signupIpCountries: instance.signupIpCountries,
+				signupIpCountryAction: instance.signupIpCountryAction,
 				signupIpUnknownCountryAction: instance.signupIpUnknownCountryAction,
 				signupIpUntrustedIpAction: instance.signupIpUntrustedIpAction,
 				signupIpDataFailureMode: instance.signupIpDataFailureMode,

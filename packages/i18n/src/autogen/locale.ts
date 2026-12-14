@@ -18759,6 +18759,14 @@ export interface Locale extends ILocale {
          */
         "countriesDescription": string;
         /**
+         * 国制限に該当した場合の動作
+         */
+        "countryAction": string;
+        /**
+         * 国による制限が許可リストモードですが対象国が空です。この組み合わせではすべての登録が制限対象になるため保存できません。
+         */
+        "emptyCountryAllowlistWarning": string;
+        /**
          * 国を判定できない場合の動作
          */
         "unknownCountryAction": string;
@@ -18934,6 +18942,10 @@ export interface Locale extends ILocale {
          * ログはまだ読み込まれていません
          */
         "logsNotLoaded": string;
+        /**
+         * このASNを許可リストへ追加
+         */
+        "addAsnToAllowlist": string;
         /**
          * 登録時IP制限の判定理由
          */

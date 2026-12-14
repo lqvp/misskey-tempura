@@ -57,6 +57,11 @@ export const meta = {
 			code: 'INVALID_SIGNUP_IP_COUNTRIES',
 			id: '4a9f2d8e-1b3c-4e5a-9c7d-2e8f1a4b6c90',
 		},
+		emptySignupIpCountryAllowlist: {
+			message: 'signupIpCountries must not be empty when signupIpCountryMode is allowlist.',
+			code: 'EMPTY_SIGNUP_IP_COUNTRY_ALLOWLIST',
+			id: '1e9c3d5a-6b7f-4a2c-8d0e-9f1a2b3c4d5e',
+		},
 		invalidSignupIpCidrs: {
 			message: 'signupIpAllowlistCidrs must contain valid IP addresses or CIDR ranges.',
 			code: 'INVALID_SIGNUP_IP_CIDRS',
@@ -337,6 +342,7 @@ export const paramDef = {
 		enableSignupIpRestriction: { type: 'boolean' },
 		signupIpCountryMode: { type: 'string', enum: [...signupIpCountryModes] },
 		signupIpCountries: { type: 'array', items: { type: 'string', minLength: 2, maxLength: 2 } },
+		signupIpCountryAction: { type: 'string', enum: [...signupIpActions] },
 		signupIpUnknownCountryAction: { type: 'string', enum: [...signupIpActions] },
 		signupIpUntrustedIpAction: { type: 'string', enum: [...signupIpActions] },
 		signupIpDataFailureMode: { type: 'string', enum: [...signupIpDataFailureModes] },
@@ -1144,6 +1150,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					throw new ApiError(meta.errors.invalidSignupIpCountries);
 				}
 				set.signupIpCountries = normalized;
+			}
+
+			if (ps.signupIpCountryAction !== undefined) {
+				set.signupIpCountryAction = ps.signupIpCountryAction;
+			}
+
+			if (ps.enableSignupIpRestriction !== undefined || ps.signupIpCountryMode !== undefined || ps.signupIpCountries !== undefined) {
+				const enabled = set.enableSignupIpRestriction ?? this.serverSettings.enableSignupIpRestriction;
+				const countryMode = set.signupIpCountryMode ?? this.serverSettings.signupIpCountryMode;
+				const countries = set.signupIpCountries ?? this.serverSettings.signupIpCountries;
+				if (enabled && countryMode === 'allowlist' && countries.length === 0) {
+					throw new ApiError(meta.errors.emptySignupIpCountryAllowlist);
+				}
 			}
 
 			if (ps.signupIpUnknownCountryAction !== undefined) {

@@ -108,6 +108,7 @@ function createUsecase(overrides?: {
 			logId: null,
 		}),
 		attachUserToLog: vi.fn().mockResolvedValue(undefined),
+		getLogSummary: vi.fn().mockResolvedValue(null),
 	};
 
 	const usecase = new SignupUsecaseService(
@@ -139,6 +140,7 @@ function createUsecase(overrides?: {
 		userPendingsRepository,
 		usersRepository,
 		userProfilesRepository,
+		emailService,
 		roleService,
 		signupRoleAssignmentService,
 		userEntityService,
@@ -147,8 +149,8 @@ function createUsecase(overrides?: {
 
 describe('SignupUsecaseService IP restriction integration', () => {
 	test('block rejects with 403 before claiming ticket, reserving slot, or creating user', async () => {
-		const { usecase, signupService, signupInvitationService, signupSlotService } = createUsecase({
-			meta: { secondsPerSignup: 60 },
+		const { usecase, signupService, signupInvitationService, signupSlotService, emailService } = createUsecase({
+			meta: { secondsPerSignup: 60, emailRequiredForSignup: true },
 			evaluateAndRecord: vi.fn().mockResolvedValue({
 				decision: 'block',
 				reasons: ['tor'],
@@ -165,12 +167,14 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		await expect(usecase.signup({
 			username: 'alice',
 			password: 'password123',
+			emailAddress: 'alice@example.com',
 			ip: '198.51.100.1',
 		})).rejects.toMatchObject({
 			statusCode: 403,
 			message: 'SIGNUP_RESTRICTED_BY_NETWORK',
 		});
 
+		expect(emailService.validateEmailForAccount).not.toHaveBeenCalled();
 		expect(signupSlotService.reserve).not.toHaveBeenCalled();
 		expect(signupInvitationService.claimRegistrationTicket).not.toHaveBeenCalled();
 		expect(signupService.signup).not.toHaveBeenCalled();
@@ -205,7 +209,13 @@ describe('SignupUsecaseService IP restriction integration', () => {
 			forcedSignupApproval: true,
 		}));
 		expect(signupIpRestrictionService.attachUserToLog).toHaveBeenCalledWith('log-approval', 'u1');
-		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalled();
+		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalledWith(expect.objectContaining({
+			networkRestriction: expect.objectContaining({
+				reasons: ['vpn'],
+				country: 'US',
+				asn: 14061,
+			}),
+		}));
 	});
 
 	test('signup reroutes to approval when inviter is suspended before immediate completion', async () => {
@@ -279,7 +289,7 @@ describe('SignupUsecaseService IP restriction integration', () => {
 	});
 
 	test('completePendingSignup passes approved: false and does not approve when forceApproval is true', async () => {
-		const { usecase, signupService, usersRepository, signupNotificationService } = createUsecase({
+		const { usecase, signupService, usersRepository, signupNotificationService, signupIpRestrictionService } = createUsecase({
 			meta: { approvalRequiredForSignup: false, emailRequiredForSignup: true },
 			pendingUser: {
 				id: 'p1',
@@ -294,6 +304,12 @@ describe('SignupUsecaseService IP restriction integration', () => {
 				signupInviteKind: null,
 			},
 		});
+		signupIpRestrictionService.getLogSummary.mockResolvedValue({
+			decision: 'requireApproval',
+			reasons: ['vpn'],
+			country: 'US',
+			asn: 14061,
+		});
 
 		const res = await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
 
@@ -305,7 +321,30 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		}));
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: false });
-		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalled();
+		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalledWith(expect.objectContaining({
+			networkRestriction: expect.objectContaining({
+				reasons: ['vpn'],
+				country: 'US',
+				asn: 14061,
+			}),
+		}));
+	});
+
+	test('completePendingSignup does not lock out the first user with forced approval', async () => {
+		const { usecase, signupService, usersRepository, signupNotificationService } = createUsecase({
+			meta: { approvalRequiredForSignup: false, emailRequiredForSignup: true },
+		});
+		signupService.signup.mockResolvedValueOnce({
+			account: { id: 'u1', username: 'alice', approved: true },
+			secret: 'tok',
+			isTheFirstUser: true,
+		});
+
+		const res = await usecase.completePendingSignup('code123', { ip: '203.0.113.10' });
+
+		expect(res).toEqual({ type: 'approved', account: expect.objectContaining({ id: 'u1' }) });
+		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, expect.objectContaining({ approved: false }));
+		expect(signupNotificationService.sendApprovalPendingNotifications).not.toHaveBeenCalled();
 	});
 
 	test('completePendingSignup drops ticket IP bypass when the linked ticket was deleted', async () => {

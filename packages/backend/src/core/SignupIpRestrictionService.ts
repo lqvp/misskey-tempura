@@ -90,6 +90,7 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 			enabled: this.meta.enableSignupIpRestriction,
 			countryMode: this.meta.signupIpCountryMode,
 			countries: this.meta.signupIpCountries,
+			countryAction: this.meta.signupIpCountryAction,
 			unknownCountryAction: this.meta.signupIpUnknownCountryAction,
 			untrustedIpAction: this.meta.signupIpUntrustedIpAction,
 			dataFailureMode: this.meta.signupIpDataFailureMode,
@@ -265,6 +266,29 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 			evaluation,
 			sources: this.ipIntelligenceService.getStatus(),
 		};
+	}
+
+	@bindThis
+	public async getLogSummary(logId: string | null | undefined): Promise<{
+		decision: Exclude<SignupIpEvaluationResult['decision'], 'allow'>;
+		reasons: SignupIpEvaluationResult['reasons'];
+		country: string | null;
+		asn: number | null;
+	} | null> {
+		if (!logId) return null;
+		try {
+			const log = await this.signupIpLogsRepository.findOneBy({ id: logId });
+			if (log == null) return null;
+			return {
+				decision: log.decision,
+				reasons: log.reasons,
+				country: log.country,
+				asn: log.asn,
+			};
+		} catch (err) {
+			this.logger.warn(`failed to load signup IP log ${logId}: ${err}`);
+			return null;
+		}
 	}
 
 	@bindThis

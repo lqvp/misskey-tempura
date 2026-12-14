@@ -35,6 +35,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #caption>{{ i18n.ts._signupIpRestriction.countriesDescription }}</template>
 		</MkInput>
 
+		<MkInfo v-if="form.state.enableSignupIpRestriction && form.state.signupIpCountryMode === 'allowlist' && parseCountries(form.state.signupIpCountriesText).length === 0" warn>
+			{{ i18n.ts._signupIpRestriction.emptyCountryAllowlistWarning }}
+		</MkInfo>
+
+		<MkSelect v-if="form.state.signupIpCountryMode !== 'disabled'" v-model="form.state.signupIpCountryAction" :items="actionItems">
+			<template #label>{{ i18n.ts._signupIpRestriction.countryAction }}</template>
+		</MkSelect>
+
 		<MkSelect v-if="form.state.signupIpCountryMode !== 'disabled'" v-model="form.state.signupIpUnknownCountryAction" :items="actionItems">
 			<template #label>{{ i18n.ts._signupIpRestriction.unknownCountryAction }}</template>
 		</MkSelect>
@@ -178,7 +186,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #label>{{ i18n.ts._signupIpRestriction.logsTitle }}</template>
 
 			<div class="_gaps_m">
-				<MkButton inline :disabled="logsLoading" @click="fetchLogs"><i class="ti ti-refresh"></i> {{ i18n.ts.reload }}</MkButton>
+				<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+					<MkButton inline :disabled="logsLoading" @click="fetchLogs()"><i class="ti ti-refresh"></i> {{ i18n.ts.reload }}</MkButton>
+					<MkSelect v-model="logDecisionFilter" :items="logDecisionItems" style="min-width: 220px;">
+						<template #label>{{ i18n.ts._signupIpRestriction.decision }}</template>
+					</MkSelect>
+					<MkInput v-model="logCountryFilter" placeholder="JP" style="width: 100px;">
+						<template #label>{{ i18n.ts._loginRisk.country }}</template>
+					</MkInput>
+				</div>
 				<MkLoading v-if="logsLoading && logs.length === 0"/>
 				<MkInfo v-else-if="logsLoadFailed" warn>{{ i18n.ts.somethingHappened }}</MkInfo>
 				<div v-else-if="!logsLoaded" style="opacity: 0.7;">{{ i18n.ts._signupIpRestriction.logsNotLoaded }}</div>
@@ -195,7 +211,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="log.asn != null"> / AS{{ log.asn }}</span>
 							<span v-if="log.reasons.length > 0"> / {{ signupIpReasonLabels(log.reasons) }}</span>
 						</div>
+						<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+							<MkA v-if="log.userId != null" :to="`/admin/user/${log.userId}`" class="_link">{{ i18n.ts.user }}</MkA>
+							<MkButton v-if="log.asn != null" inline small @click="addAsnToAllowlist(log.asn)">{{ i18n.ts._signupIpRestriction.addAsnToAllowlist }}</MkButton>
+						</div>
 					</div>
+					<MkButton v-if="logsHasMore" inline :disabled="logsLoading" @click="fetchMoreLogs">{{ i18n.ts.loadMore }}</MkButton>
 				</div>
 			</div>
 		</MkFolder>
@@ -206,7 +227,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkFormFooter from '@/components/MkFormFooter.vue';
@@ -219,6 +240,7 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkTime from '@/components/global/MkTime.vue';
+import MkA from '@/components/global/MkA.vue';
 import * as os from '@/os.js';
 import { FormSaveCancel, useForm } from '@/composables/use-form.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -259,6 +281,13 @@ const testInviteKindItems = [
 	{ value: 'signupPassphrase', label: i18n.ts._signupIpRestriction.inviteTargetSignupPassphrase },
 ];
 
+const logDecisionItems = [
+	{ value: 'all', label: i18n.ts.all },
+	{ value: 'block', label: i18n.ts._signupIpRestriction.actionBlock },
+	{ value: 'requireApproval', label: i18n.ts._signupIpRestriction.actionRequireApproval },
+	{ value: 'logOnly', label: i18n.ts._signupIpRestriction.actionLogOnly },
+];
+
 function parseCountries(text: string): string[] {
 	return [...new Set(text.split(/[\s,]+/).map(s => s.trim().toUpperCase()).filter(s => s.length > 0))];
 }
@@ -269,7 +298,7 @@ function parseCidrs(text: string): string[] {
 
 function parseAsns(text: string): { asns: number[]; valid: boolean } {
 	const tokens = text.split(/[\s,]+/).map(s => s.trim()).filter(s => s.length > 0);
-	const asns = tokens.map(s => Number(s));
+	const asns = tokens.map(s => Number(s.replace(/^as/i, '')));
 	return {
 		asns: [...new Set(asns)],
 		valid: tokens.every((_, i) => Number.isInteger(asns[i]) && asns[i] > 0 && asns[i] <= 4294967295),
@@ -280,6 +309,7 @@ const form = useForm({
 	enableSignupIpRestriction: props.meta.enableSignupIpRestriction,
 	signupIpCountryMode: props.meta.signupIpCountryMode,
 	signupIpCountriesText: props.meta.signupIpCountries.join(', '),
+	signupIpCountryAction: props.meta.signupIpCountryAction,
 	signupIpUnknownCountryAction: props.meta.signupIpUnknownCountryAction,
 	signupIpUntrustedIpAction: props.meta.signupIpUntrustedIpAction,
 	signupIpDataFailureMode: props.meta.signupIpDataFailureMode,
@@ -302,6 +332,12 @@ const form = useForm({
 		throw new FormSaveCancel();
 	}
 
+	const countries = parseCountries(state.signupIpCountriesText);
+	if (state.enableSignupIpRestriction && state.signupIpCountryMode === 'allowlist' && countries.length === 0) {
+		await os.alert({ type: 'error', text: i18n.ts._signupIpRestriction.emptyCountryAllowlistWarning });
+		throw new FormSaveCancel();
+	}
+
 	const inviteBypassTargets: ('ticket' | 'fixedInviteCode' | 'signupPassphrase')[] = [];
 	if (state.bypassTicket) inviteBypassTargets.push('ticket');
 	if (state.bypassFixedInviteCode) inviteBypassTargets.push('fixedInviteCode');
@@ -310,7 +346,8 @@ const form = useForm({
 	await os.apiWithDialog('admin/update-meta', {
 		enableSignupIpRestriction: state.enableSignupIpRestriction,
 		signupIpCountryMode: state.signupIpCountryMode,
-		signupIpCountries: parseCountries(state.signupIpCountriesText),
+		signupIpCountries: countries,
+		signupIpCountryAction: state.signupIpCountryAction,
 		signupIpUnknownCountryAction: state.signupIpUnknownCountryAction,
 		signupIpUntrustedIpAction: state.signupIpUntrustedIpAction,
 		signupIpDataFailureMode: state.signupIpDataFailureMode,
@@ -350,6 +387,7 @@ const missingRequiredSources = computed(() => {
 	const missing: string[] = [];
 	if (form.state.signupIpCountryMode !== 'disabled' && !loaded.has('country')) missing.push('country');
 	if (form.state.signupIpTorAction !== 'allow' && !loaded.has('tor')) missing.push('tor');
+	if ((form.state.signupIpSpamhausDropAction !== 'allow' || parseAsns(form.state.signupIpAllowlistAsnsText).asns.length > 0) && !loaded.has('asn')) missing.push('asn');
 	if (form.state.signupIpSpamhausDropAction !== 'allow' && (!loaded.has('spamhausDropV4') || !loaded.has('spamhausDropV6') || !loaded.has('spamhausAsnDrop'))) missing.push('spamhaus');
 	if (form.state.signupIpVpnAction !== 'allow' && (!loaded.has('vpn') || !loaded.has('vpnV6'))) missing.push('vpn');
 	if (form.state.signupIpDatacenterAction !== 'allow' && (!loaded.has('datacenter') || !loaded.has('datacenterV6'))) missing.push('datacenter');
@@ -385,11 +423,30 @@ const logs = ref<Misskey.Endpoints['admin/signup-ip-restriction/logs']['res']>([
 const logsLoading = ref(false);
 const logsLoaded = ref(false);
 const logsLoadFailed = ref(false);
+const logsHasMore = ref(false);
+const logDecisionFilter = ref<'all' | 'logOnly' | 'requireApproval' | 'block'>('all');
+const logCountryFilter = ref('');
 
-async function fetchLogs() {
+async function fetchLogs(reset = true) {
+	if (logsLoading.value) return;
 	logsLoading.value = true;
 	try {
-		logs.value = await misskeyApi('admin/signup-ip-restriction/logs', { limit: 30 });
+		const params: {
+			limit: number;
+			decision?: 'logOnly' | 'requireApproval' | 'block';
+			country?: string;
+			untilId?: string;
+		} = { limit: 30 };
+		if (logDecisionFilter.value !== 'all') params.decision = logDecisionFilter.value;
+		const country = logCountryFilter.value.trim().toUpperCase();
+		if (/^[A-Z]{2}$/.test(country)) params.country = country;
+		if (!reset) {
+			const untilId = logs.value.at(-1)?.id;
+			if (untilId != null) params.untilId = untilId;
+		}
+		const res = await misskeyApi('admin/signup-ip-restriction/logs', params);
+		logs.value = reset ? res : [...logs.value, ...res];
+		logsHasMore.value = res.length === 30;
 		logsLoaded.value = true;
 		logsLoadFailed.value = false;
 	} catch {
@@ -398,6 +455,22 @@ async function fetchLogs() {
 		logsLoading.value = false;
 	}
 }
+
+function fetchMoreLogs() {
+	fetchLogs(false);
+}
+
+function addAsnToAllowlist(asn: number) {
+	const currentText = form.state.signupIpAllowlistAsnsText.trim();
+	const current = parseAsns(currentText).asns;
+	if (!current.includes(asn)) {
+		form.state.signupIpAllowlistAsnsText = currentText === '' ? String(asn) : `${currentText}, ${asn}`;
+	}
+}
+
+watch([logDecisionFilter, logCountryFilter], () => {
+	if (logsLoaded.value) fetchLogs();
+});
 
 function onLogsFolderOpened() {
 	if (!logsLoaded.value && !logsLoading.value) fetchLogs();

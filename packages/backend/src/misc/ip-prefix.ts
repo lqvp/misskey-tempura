@@ -5,7 +5,8 @@
 
 import ipaddr from 'ipaddr.js';
 
-const PRIVATE_RANGES = new Set(['private', 'loopback', 'uniqueLocal', 'linkLocal', 'unspecified', 'carrierGradeNat']);
+const PRIVATE_RANGES = new Set(['private', 'loopback', 'uniqueLocal', 'linkLocal', 'unspecified', 'carrierGradeNat', 'broadcast', 'multicast']);
+const EXTRA_PRIVATE_IPV4_CIDRS = ['240.0.0.0/4', '198.18.0.0/15'].map(cidr => ipaddr.parseCIDR(cidr));
 
 function parse(ip: string): ipaddr.IPv4 | ipaddr.IPv6 | null {
 	if (!ipaddr.isValid(ip)) return null;
@@ -37,5 +38,6 @@ export function getIpPrefix(ip: string): string | null {
 export function isPrivateOrLoopbackIp(ip: string): boolean {
 	const addr = parse(ip);
 	if (!addr) return false;
-	return PRIVATE_RANGES.has(addr.range());
+	if (PRIVATE_RANGES.has(addr.range())) return true;
+	return addr.kind() === 'ipv4' && EXTRA_PRIVATE_IPV4_CIDRS.some(cidr => (addr as ipaddr.IPv4).match(cidr));
 }

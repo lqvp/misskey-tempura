@@ -52,6 +52,7 @@ export type SignupIpPolicyConfig = {
 	enabled: boolean;
 	countryMode: SignupIpCountryMode;
 	countries: readonly string[];
+	countryAction: SignupIpAction;
 	unknownCountryAction: SignupIpAction;
 	untrustedIpAction: SignupIpAction;
 	dataFailureMode: SignupIpDataFailureMode;
@@ -245,9 +246,9 @@ export function evaluateSignupIpPolicy(
 		} else {
 			const country = intel.country.toUpperCase();
 			if (policy.countryMode === 'allowlist' && !countrySet.has(country)) {
-				applyRule('block', 'countryNotAllowed', true);
+				applyRule(policy.countryAction, 'countryNotAllowed', true);
 			} else if (policy.countryMode === 'denylist' && countrySet.has(country)) {
-				applyRule('block', 'countryDenied', true);
+				applyRule(policy.countryAction, 'countryDenied', true);
 			}
 		}
 	}

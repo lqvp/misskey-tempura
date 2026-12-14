@@ -222,6 +222,6 @@ export class SignupService {
 			});
 		}));
 
-		return { account, secret };
+		return { account, secret, isTheFirstUser };
 	}
 }
