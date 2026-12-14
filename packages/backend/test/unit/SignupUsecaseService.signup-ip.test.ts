@@ -397,7 +397,7 @@ describe('SignupUsecaseService IP restriction integration', () => {
 			pendingApprovalRoleIds: ['role1'],
 		}));
 		expect((signupService.signup.mock.calls[0][0] as { approved?: boolean }).approved).toBeUndefined();
-		expect(usersRepository.update).toHaveBeenCalledWith({ id: 'u1' }, { approved: false });
+		expect(usersRepository.update).toHaveBeenCalledWith({ id: 'u1' }, { approved: false, forcedSignupApproval: true });
 		expect(signupRoleAssignmentService.assignSignupRoles).not.toHaveBeenCalled();
 		expect(usersRepository.update).not.toHaveBeenCalledWith({ id: 'u1' }, { approved: true });
 	});

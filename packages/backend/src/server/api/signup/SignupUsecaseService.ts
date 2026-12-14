@@ -225,7 +225,8 @@ export class SignupUsecaseService {
 			// SignupService は先頭ユーザーを例外的に承認済みで作るため、その場合だけ未承認へ揃える。
 			// 作成時点で未承認なら、完了処理中の管理者承認を取り消さない
 			if (account.approved) {
-				await this.usersRepository.update({ id: account.id }, { approved: false });
+				// 作成後に承認待ちへ切り替えた場合は、全体設定が無効でも decline できるよう個別承認必須フラグも残す
+				await this.usersRepository.update({ id: account.id }, { approved: false, forcedSignupApproval: true });
 			}
 			await this.signupNotificationService.sendApprovalPendingNotifications({
 				username: pendingUser.username,
