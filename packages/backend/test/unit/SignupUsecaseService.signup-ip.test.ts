@@ -242,6 +242,8 @@ describe('SignupUsecaseService IP restriction integration', () => {
 			approved: false,
 		}));
 		expect(userEntityService.pack).not.toHaveBeenCalled();
+		expect(signupInvitationService.claimRegistrationTicket).toHaveBeenCalledTimes(1);
+		expect(usersFindOneBy.mock.invocationCallOrder[2]).toBeGreaterThan(signupInvitationService.claimRegistrationTicket.mock.invocationCallOrder[0]);
 	});
 
 	test('completePendingSignup passes approved: false and does not approve when forceApproval is true', async () => {

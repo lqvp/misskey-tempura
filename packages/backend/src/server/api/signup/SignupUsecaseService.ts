@@ -405,13 +405,13 @@ export class SignupUsecaseService {
 		return { type: 'emailVerificationPending' };
 	}
 
-	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], signupIpLogId: string | null = null, forcedSignupApproval = false): Promise<SignupFlowResult> {
+	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], signupIpLogId: string | null = null, forcedSignupApproval = false, ticketAlreadyClaimed = false): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
 		// 承認待ちフローでも招待コードを確保・消費する
 		// （消費しないと1つのコードで承認待ちアカウントを無限に作れる）
-		if (ticket && !await this.signupInvitationService.claimRegistrationTicket(ticket)) {
+		if (ticket && !ticketAlreadyClaimed && !await this.signupInvitationService.claimRegistrationTicket(ticket)) {
 			return { type: 'rejected', statusCode: 400 };
 		}
 
@@ -450,14 +450,14 @@ export class SignupUsecaseService {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
-		// ルート解決後に招待者が凍結・権限剥奪された場合でも、承認スキップを確定前に再評価する
-		const finalSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
-		if (this.requiresApprovalPending(finalSkipFlags)) {
-			return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId);
-		}
-
 		if (ticket && !await this.signupInvitationService.claimRegistrationTicket(ticket)) {
 			return { type: 'rejected', statusCode: 400 };
+		}
+
+		// コード確保後に招待者が凍結・権限剥奪されていないかを、承認スキップ確定前に再評価する
+		const finalSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
+		if (this.requiresApprovalPending(finalSkipFlags)) {
+			return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, false, true);
 		}
 
 		try {
