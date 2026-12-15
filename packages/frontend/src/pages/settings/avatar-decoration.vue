@@ -57,21 +57,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton v-if="searchError" inline rounded style="margin: 0 auto;" @click="fetchDecorations(0)"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
 					<MkInfo v-else>{{ i18n.ts.noResults }}</MkInfo>
 				</div>
-				<template v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations" :key="category">
-					<MkFolder v-if="category" :defaultOpen="category === defaultCategory" :canPage="false">
-						<template #label>{{ category }}</template>
-						<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
-						<template #suffix>{{ decorations.length }}</template>
-						<div :class="$style.decorations">
-							<XDecoration
-								v-for="avatarDecoration in decorations"
-								:key="avatarDecoration.id"
-								:decoration="avatarDecoration"
-								@click="openDecoration(avatarDecoration)"
-							/>
-						</div>
-					</MkFolder>
-					<div v-else :class="$style.decorations">
+				<MkFolder
+					v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations"
+					:key="category"
+					:defaultOpen="category === defaultCategory"
+					:canPage="false"
+				>
+					<template #label>{{ category || i18n.ts.other }}</template>
+					<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
+					<template #suffix>{{ decorations.length }}</template>
+					<div :class="$style.decorations">
 						<XDecoration
 							v-for="avatarDecoration in decorations"
 							:key="avatarDecoration.id"
@@ -79,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							@click="openDecoration(avatarDecoration)"
 						/>
 					</div>
-				</template>
+				</MkFolder>
 				<MkButton v-if="canLoadMore" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
 			</template>
 		</div>
@@ -96,7 +91,6 @@ import * as Misskey from 'misskey-js';
 import XDecoration from './avatar-decoration.decoration.vue';
 import XDialog from './avatar-decoration.dialog.vue';
 import MkButton from '@/components/MkButton.vue';
-import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
@@ -150,14 +144,20 @@ const originOptions = computed(() => {
 	return options;
 });
 
-// 検索結果もカテゴリで分组する
+// 検索結果もカテゴリで分類する
 const groupedDecorations = computed(() => {
 	const grouped = groupAvatarDecorations(searchResults.value);
-	return Object.keys(grouped).map(category => {
-		const decorations = grouped[category];
-		const { isRemoteOnly, remoteHost } = getAvatarDecorationsRemoteStatus(decorations);
-		return [category, decorations, isRemoteOnly, remoteHost] as const;
-	});
+	return Object.keys(grouped)
+		.sort((a, b) => {
+			if (a === '') return 1;
+			if (b === '') return -1;
+			return a.localeCompare(b);
+		})
+		.map(category => {
+			const decorations = grouped[category];
+			const { isRemoteOnly, remoteHost } = getAvatarDecorationsRemoteStatus(decorations);
+			return [category, decorations, isRemoteOnly, remoteHost] as const;
+		});
 });
 const defaultCategory = computed(() => groupedDecorations.value[0]?.[0] ?? '');
 
