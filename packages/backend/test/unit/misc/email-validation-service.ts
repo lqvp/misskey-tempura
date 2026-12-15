@@ -6,7 +6,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { EmailService } from '@/core/EmailService.js';
 import { UtilityService } from '@/core/UtilityService.js';
-import { ActiveEmailValidator, type DnsClient } from '@/misc/active-email-validator.js';
+import { ActiveEmailValidator, type ActiveEmailValidatorOptions, type DnsClient } from '@/misc/active-email-validator.js';
 import type { MiMeta } from '@/models/_.js';
 
 function createMockDns(overrides: Partial<DnsClient> = {}): DnsClient {
@@ -42,7 +42,7 @@ function createMeta(overrides: Partial<MiMeta> = {}): MiMeta {
 	} as MiMeta;
 }
 
-function createService(meta: MiMeta, dnsClient: DnsClient): EmailService {
+function createService(meta: MiMeta, dnsClient: DnsClient, validatorOverrides: ActiveEmailValidatorOptions = {}): EmailService {
 	const queryBuilder = {
 		where: vi.fn().mockReturnThis(),
 		andWhere: vi.fn().mockReturnThis(),
@@ -66,6 +66,7 @@ function createService(meta: MiMeta, dnsClient: DnsClient): EmailService {
 	(service as unknown as { activeEmailValidator: ActiveEmailValidator }).activeEmailValidator = new ActiveEmailValidator({
 		dnsClient,
 		remoteDisposableListUrls: [],
+		...validatorOverrides,
 	});
 	return service;
 }
@@ -112,6 +113,17 @@ describe('EmailService.validateEmailDetailed', () => {
 		expect(res.decision).toBe('block');
 		expect(res.reason).toBe('smtp');
 		expect(res.source).toBe('verifymail');
+	});
+
+	test('account validation uses the SMTP probe setting outside the public availability endpoint', async () => {
+		const smtpProbe = vi.fn().mockResolvedValue({ status: 'valid', catchAll: false });
+		const service = createService(createMeta({
+			emailValidationEnableSmtpProbe: true,
+		}), createMockDns(), { smtpProbe });
+
+		const res = await service.validateEmailForAccount('alice@example.jp');
+		expect(res.available).toBe(true);
+		expect(smtpProbe).toHaveBeenCalledTimes(1);
 	});
 
 	test('can skip external providers for lightweight availability checks', async () => {

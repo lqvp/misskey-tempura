@@ -221,10 +221,7 @@ export class EmailService {
 		available: boolean;
 		reason: EmailValidationRejectionReason | null;
 	}> {
-		const result = await this.validateEmailDetailed(emailAddress, {
-			includeSmtpProbe: false,
-			...options,
-		});
+		const result = await this.validateEmailDetailed(emailAddress, options);
 		return {
 			available: result.available,
 			reason: result.reason,
