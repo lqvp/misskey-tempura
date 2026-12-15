@@ -8,11 +8,11 @@ import type { MiAvatarDecoration } from '@/models/AvatarDecoration.js';
 
 export type AvatarDecorationOrigin = 'local' | 'remote' | 'combined';
 
-type FilterableDecoration = Pick<MiAvatarDecoration, 'name' | 'description' | 'category' | 'isRemote'>;
+type FilterableDecoration = Pick<MiAvatarDecoration, 'name' | 'description' | 'category' | 'host' | 'isRemote'>;
 
 /**
- * 管理画面向けにデコレーションを絞り込み、ローカル優先・名前順に並べた新しい配列を返す。
- * query は名前・説明・カテゴリに対する大文字小文字を区別しない部分一致。空文字なら絞り込まない。
+ * デコレーションを絞り込み、ローカル優先・名前順に並べた新しい配列を返す。
+ * query は名前・説明・カテゴリ・リモートhostに対する大文字小文字を区別しない部分一致。空文字なら絞り込まない。
  */
 export function filterAvatarDecorations<T extends FilterableDecoration>(
 	decorations: readonly T[],
@@ -28,7 +28,8 @@ export function filterAvatarDecorations<T extends FilterableDecoration>(
 
 		return decoration.name.toLowerCase().includes(query) ||
 			decoration.description.toLowerCase().includes(query) ||
-			(decoration.category?.toLowerCase().includes(query) ?? false);
+			(decoration.category?.toLowerCase().includes(query) ?? false) ||
+			(decoration.host?.toLowerCase().includes(query) ?? false);
 	});
 
 	// ユーザー側の search-avatar-decorations と同じく、ローカルを優先して名前順に並べる

@@ -4,6 +4,7 @@
  */
 
 type AvatarDecorationBase = { category?: string | null | undefined };
+type AvatarDecorationRemoteBase = { host?: string | null | undefined; isRemote?: boolean | null | undefined };
 
 /**
  * アバターデコレーションをカテゴリごとにグループ化します。
@@ -11,7 +12,7 @@ type AvatarDecorationBase = { category?: string | null | undefined };
  * @returns カテゴリごとにグループ化されたアバターデコレーションオブジェクト
  */
 export function groupAvatarDecorations<T extends AvatarDecorationBase>(decorations: T[]) {
-	const grouped: Record<string, T[]> = {};
+	const grouped: Record<string, T[]> = Object.create(null);
 
 	for (const decoration of decorations) {
 		const category = decoration.category ?? '';
@@ -22,4 +23,12 @@ export function groupAvatarDecorations<T extends AvatarDecorationBase>(decoratio
 	}
 
 	return grouped;
+}
+
+export function getAvatarDecorationsRemoteStatus<T extends AvatarDecorationRemoteBase>(decorations: T[]) {
+	const isRemoteOnly = decorations.every(decoration => decoration.isRemote === true);
+	const remoteHosts = [...new Set(decorations.map(decoration => decoration.host).filter((host): host is string => host != null))];
+	const remoteHost = isRemoteOnly && remoteHosts.length === 1 ? remoteHosts[0] ?? null : null;
+
+	return { isRemoteOnly, remoteHost };
 }

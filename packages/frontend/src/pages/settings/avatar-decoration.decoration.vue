@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@keydown.enter="emit('click')"
 	@keydown.space.prevent="emit('click')"
 >
-	<div v-if="decoration.isRemote" v-tooltip="decoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ i18n.ts.remote }}</div>
+	<div v-if="decoration.isRemote" v-tooltip="decoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ decoration.host ?? i18n.ts.remote }}</div>
 	<div :class="$style.name"><MkCondensedLine :minScale="0.5">{{ decoration.name }}</MkCondensedLine></div>
 	<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: decoration.url, angle, flipH, offsetX, offsetY, showBehind }]" forceShowDecoration/>
 	<i v-if="locked" :class="$style.lock" class="ti ti-lock"></i>
@@ -81,6 +81,9 @@ const locked = computed(() => props.decoration.roleIdsThatCanBeUsedThisDecoratio
 	font-size: 75%;
 	font-weight: bold;
 	transform: rotate(-45deg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .name {
