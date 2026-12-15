@@ -11,7 +11,7 @@ export type AvatarDecorationOrigin = 'local' | 'remote' | 'combined';
 type FilterableDecoration = Pick<MiAvatarDecoration, 'name' | 'description' | 'category' | 'host' | 'isRemote'>;
 
 /**
- * 管理画面向けにデコレーションを絞り込み、ローカル優先・名前順に並べた新しい配列を返す。
+ * デコレーションを絞り込み、ローカル優先・名前順に並べた新しい配列を返す。
  * query は名前・説明・カテゴリ・リモートhostに対する大文字小文字を区別しない部分一致。空文字なら絞り込まない。
  */
 export function filterAvatarDecorations<T extends FilterableDecoration>(

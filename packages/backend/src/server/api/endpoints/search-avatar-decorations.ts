@@ -8,6 +8,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { AvatarDecorationService, isImportedAvatarDecoration } from '@/core/AvatarDecorationService.js';
 import { RoleService } from '@/core/RoleService.js';
+import { filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
 
 export const meta = {
 	tags: ['avatar-decorations'],
@@ -57,35 +58,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const decorations = await this.avatarDecorationService.getAll(true);
-			// SQL ではなくメモリ上の部分一致なので LIKE 用のエスケープは不要
-			const query = ps.query.toLowerCase();
-
 			const policies = await this.roleService.getUserPolicies(me.id);
 
-			let filtered = decorations.filter(decoration => {
-				const matchesQuery = decoration.name.toLowerCase().includes(query) ||
-					(decoration.description && decoration.description.toLowerCase().includes(query));
-				if (!matchesQuery) return false;
-
+			const visibleDecorations = decorations.filter(decoration => {
 				const isRemote = isImportedAvatarDecoration(decoration);
 				// リモート由来のデコレーションは、利用できるユーザーにだけ返す (i/update 側でも同じ判定をしている)
 				if (isRemote && !policies.canUseRemoteIconDecorations) return false;
-				if (ps.origin === 'local' && isRemote) return false;
-				if (ps.origin === 'remote' && !isRemote) return false;
 
 				return !ps.host || !isRemote || decoration.host === ps.host;
 			});
 
-			// ソート: ローカルデコレーションを優先し、その後は名前順
-			filtered.sort((a, b) => {
-				const aIsRemote = isImportedAvatarDecoration(a);
-				const bIsRemote = isImportedAvatarDecoration(b);
-				if (aIsRemote !== bIsRemote) return aIsRemote ? 1 : -1;
-				return a.name.localeCompare(b.name);
-			});
-
 			// ページネーション
-			filtered = filtered.slice(ps.offset, ps.offset + ps.limit);
+			const filtered = filterAvatarDecorations(visibleDecorations, { query: ps.query, origin: ps.origin })
+				.slice(ps.offset, ps.offset + ps.limit);
 
 			return filtered.map(decoration => ({
 				id: decoration.id,

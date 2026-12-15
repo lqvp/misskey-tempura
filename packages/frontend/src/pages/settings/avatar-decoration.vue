@@ -57,9 +57,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton v-if="searchError" inline rounded style="margin: 0 auto;" @click="fetchDecorations(0)"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
 					<MkInfo v-else>{{ i18n.ts.noResults }}</MkInfo>
 				</div>
-				<template v-for="[category, decorations] in Object.entries(groupedDecorations)" :key="category">
-					<MkFolder v-if="category" :defaultOpen="category === defaultCategory">
+				<template v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations" :key="category">
+					<MkFolder v-if="category" :defaultOpen="category === defaultCategory" :canPage="false">
 						<template #label>{{ category }}</template>
+						<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
+						<template #suffix>{{ decorations.length }}</template>
 						<div :class="$style.decorations">
 							<XDecoration
 								v-for="avatarDecoration in decorations"
@@ -104,7 +106,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import { definePage } from '@/page.js';
-import { groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
+import { getAvatarDecorationsRemoteStatus, groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
 
 const $i = ensureSignin();
 
@@ -149,8 +151,15 @@ const originOptions = computed(() => {
 });
 
 // 検索結果もカテゴリで分组する
-const groupedDecorations = computed(() => groupAvatarDecorations(searchResults.value));
-const defaultCategory = computed(() => Object.keys(groupedDecorations.value)[0] ?? '');
+const groupedDecorations = computed(() => {
+	const grouped = groupAvatarDecorations(searchResults.value);
+	return Object.keys(grouped).map(category => {
+		const decorations = grouped[category];
+		const { isRemoteOnly, remoteHost } = getAvatarDecorationsRemoteStatus(decorations);
+		return [category, decorations, isRemoteOnly, remoteHost] as const;
+	});
+});
+const defaultCategory = computed(() => groupedDecorations.value[0]?.[0] ?? '');
 
 // 一度に大量のデコレーションを描画するとクライアントがクラッシュするため、
 // エンドポイントの limit/offset で少しずつ読み込む

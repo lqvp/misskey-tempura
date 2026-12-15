@@ -78,7 +78,7 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
+import { getAvatarDecorationsRemoteStatus, groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
 
 const $i = ensureSignin();
 
@@ -110,9 +110,7 @@ const groupedDecorations = computed(() => {
 		})
 		.map(category => {
 			const decorations = grouped[category];
-			const isRemoteOnly = decorations.every(decoration => decoration.isRemote);
-			const hosts = new Set(decorations.map(decoration => decoration.host).filter((host): host is string => host != null));
-			const remoteHost = isRemoteOnly && hosts.size === 1 ? [...hosts][0] : null;
+			const { isRemoteOnly, remoteHost } = getAvatarDecorationsRemoteStatus(decorations);
 			return [category, decorations, isRemoteOnly, remoteHost] as const;
 		});
 });

@@ -4,6 +4,7 @@
  */
 
 type AvatarDecorationBase = { category?: string | null | undefined };
+type AvatarDecorationRemoteBase = { host?: string | null | undefined; isRemote?: boolean | null | undefined };
 
 /**
  * アバターデコレーションをカテゴリごとにグループ化します。
@@ -22,4 +23,12 @@ export function groupAvatarDecorations<T extends AvatarDecorationBase>(decoratio
 	}
 
 	return grouped;
+}
+
+export function getAvatarDecorationsRemoteStatus<T extends AvatarDecorationRemoteBase>(decorations: T[]) {
+	const isRemoteOnly = decorations.every(decoration => decoration.isRemote === true);
+	const remoteHosts = [...new Set(decorations.map(decoration => decoration.host).filter((host): host is string => host != null))];
+	const remoteHost = isRemoteOnly && remoteHosts.length === 1 ? remoteHosts[0] ?? null : null;
+
+	return { isRemoteOnly, remoteHost };
 }
