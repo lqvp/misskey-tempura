@@ -223,7 +223,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -255,6 +255,7 @@ const misskeyUsername = ref('');
 // Email validation state
 const emailState = ref<null | 'wait' | 'ok' | 'unavailable:format' | 'unavailable:disposable' | 'unavailable:banned' | 'unavailable:mx' | 'unavailable:smtp' | 'unavailable' | 'error'>(null);
 let emailAbortController: AbortController | null = null;
+let emailValidationDebounceTimer: number | null = null;
 
 // Misskey username validation state
 const misskeyUsernameError = ref<string | null>(null);
@@ -324,8 +325,19 @@ function onChangeMisskeyUsername(): void {
 	misskeyUsernameError.value = null;
 }
 
+function cancelEmailValidation(): void {
+	if (emailValidationDebounceTimer != null) {
+		window.clearTimeout(emailValidationDebounceTimer);
+		emailValidationDebounceTimer = null;
+	}
+	emailAbortController?.abort();
+	emailAbortController = null;
+}
+
 // Email validation function (based on Signup implementation)
 function onChangeEmail(): void {
+	cancelEmailValidation();
+
 	if (email.value === '') {
 		emailState.value = null;
 		return;
@@ -346,28 +358,33 @@ function onChangeEmail(): void {
 		return;
 	}
 
-	if (emailAbortController != null) {
-		emailAbortController.abort();
-	}
 	emailState.value = 'wait';
-	emailAbortController = new AbortController();
+	emailValidationDebounceTimer = window.setTimeout(() => {
+		emailValidationDebounceTimer = null;
+		const abortController = new AbortController();
+		emailAbortController = abortController;
 
-	misskeyApi('email-address/available', {
-		emailAddress: email.value,
-	}, undefined, emailAbortController.signal).then(result => {
-		emailState.value = result.available ? 'ok' :
-			result.reason === 'format' ? 'unavailable:format' :
-			result.reason === 'disposable' ? 'unavailable:disposable' :
-			result.reason === 'banned' ? 'unavailable:banned' :
-			result.reason === 'mx' ? 'unavailable:mx' :
-			result.reason === 'smtp' ? 'unavailable:smtp' :
-			'unavailable';
-	}).catch((err) => {
-		if (err.name !== 'AbortError') {
-			emailState.value = 'error';
-		}
-	});
+		misskeyApi('email-address/available', {
+			emailAddress: email.value,
+		}, undefined, abortController.signal).then(result => {
+			if (abortController.signal.aborted) return;
+			emailState.value = result.available ? 'ok' :
+				result.reason === 'format' ? 'unavailable:format' :
+				result.reason === 'disposable' ? 'unavailable:disposable' :
+				result.reason === 'banned' ? 'unavailable:banned' :
+				result.reason === 'mx' ? 'unavailable:mx' :
+				result.reason === 'smtp' ? 'unavailable:smtp' :
+				'unavailable';
+		}).catch((err) => {
+			if (abortController.signal.aborted) return;
+			if (err.name !== 'AbortError') {
+				emailState.value = 'error';
+			}
+		});
+	}, 500);
 }
+
+onBeforeUnmount(cancelEmailValidation);
 
 // Validation
 const canSubmit = computed(() => {

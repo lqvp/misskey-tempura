@@ -26,6 +26,7 @@ import { SignupRoleAssignmentService } from '@/core/SignupRoleAssignmentService.
 import { RoleService } from '@/core/RoleService.js';
 import { SignupIpRestrictionService, type SignupIpRestrictionOutcome } from '@/core/SignupIpRestrictionService.js';
 import type { SignupIpInviteBypassTarget } from '@/misc/signup-ip-policy.js';
+import type { EmailValidationRiskReason } from '@/misc/email-validation-policy.js';
 import type { SignupAccess, SignupFlowInput, SignupFlowResult, SignupPendingCompletionResult, SignupPendingContext, SignupRoute } from './SignupFlowTypes.js';
 
 @Injectable()
@@ -108,22 +109,29 @@ export class SignupUsecaseService {
 			throw new FastifyReplyError(403, 'SIGNUP_RESTRICTED_BY_NETWORK');
 		}
 
-		const forceApproval = ipEval?.decision === 'requireApproval';
+		let forceApproval = ipEval?.decision === 'requireApproval';
 		const signupIpLogId = ipEval?.logId ?? null;
+		let signupEmailValidationReasons: EmailValidationRiskReason[] = [];
 
-		if (this.requiresEmailVerification(await this.resolveEffectiveSkipFlags(ticket))) {
-			if (input.emailAddress == null || typeof input.emailAddress !== 'string') {
-				return { type: 'rejected', statusCode: 400 };
-			}
+		const requiresEmailVerification = this.requiresEmailVerification(await this.resolveEffectiveSkipFlags(ticket));
+		if (requiresEmailVerification && (input.emailAddress == null || typeof input.emailAddress !== 'string')) {
+			return { type: 'rejected', statusCode: 400 };
+		}
 
-			const res = await this.emailService.validateEmailForAccount(input.emailAddress);
+		// メール認証スキップ付きの招待でも、アドレスが入力されている限り捨てアド・MX 検証は適用する
+		if (typeof input.emailAddress === 'string' && input.emailAddress.trim() !== '') {
+			const res = await this.emailService.validateEmailDetailed(input.emailAddress);
 			if (!res.available) {
 				return { type: 'rejected', statusCode: 400 };
 			}
-
-			if (!input.emailAddress) {
-				throw new FastifyReplyError(400, 'EMAIL_NOT_PROVIDED');
+			if (res.decision === 'requireApproval') {
+				forceApproval = true;
+				signupEmailValidationReasons = res.riskReasons;
 			}
+		}
+
+		if (requiresEmailVerification && !input.emailAddress) {
+			throw new FastifyReplyError(400, 'EMAIL_NOT_PROVIDED');
 		}
 
 		if (this.meta.approvalRequiredForSignup) {
@@ -141,9 +149,9 @@ export class SignupUsecaseService {
 			const skipFlags = await this.resolveEffectiveSkipFlags(ticket);
 			switch (this.resolveRoute(skipFlags, forceApproval)) {
 				case 'emailVerificationPending':
-					return await this.signupWithEmailVerification(input, ticket, roleIds, forceApproval, signupIpLogId, inviteKind);
+					return await this.signupWithEmailVerification(input, ticket, roleIds, forceApproval, signupIpLogId, inviteKind, signupEmailValidationReasons);
 				case 'approvalPending':
-					return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, forceApproval, false, ipEval?.decision === 'requireApproval' ? ipEval : undefined);
+					return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, forceApproval, false, ipEval?.decision === 'requireApproval' ? ipEval : undefined, signupEmailValidationReasons);
 				case 'immediate':
 					return await this.signupImmediately(input, ticket, roleIds, signupIpLogId);
 			}
@@ -248,6 +256,7 @@ export class SignupUsecaseService {
 				emailAddress: pendingUser.email,
 				useHtmlLineBreak: false,
 				networkRestriction,
+				emailValidationReasons: pendingUser.signupEmailValidationReasons,
 			});
 
 			return { type: 'approvalPending' };
@@ -356,7 +365,7 @@ export class SignupUsecaseService {
 		return { type: 'allowed', slotToken: null, ticket };
 	}
 
-	private async signupWithEmailVerification(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], forceApproval = false, signupIpLogId: string | null = null, signupInviteKind: SignupIpInviteBypassTarget | null = null): Promise<SignupFlowResult> {
+	private async signupWithEmailVerification(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], forceApproval = false, signupIpLogId: string | null = null, signupInviteKind: SignupIpInviteBypassTarget | null = null, signupEmailValidationReasons: EmailValidationRiskReason[] = []): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const emailAddress = input.emailAddress;
 		if (!emailAddress) {
@@ -398,6 +407,7 @@ export class SignupUsecaseService {
 				forceApproval,
 				signupIpLogId,
 				signupInviteKind,
+				signupEmailValidationReasons,
 			});
 
 			const link = `${this.config.url}/signup-complete/${code}`;
@@ -418,7 +428,7 @@ export class SignupUsecaseService {
 		return { type: 'emailVerificationPending' };
 	}
 
-	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], signupIpLogId: string | null = null, forcedSignupApproval = false, ticketAlreadyClaimed = false, networkRestriction?: SignupIpRestrictionOutcome): Promise<SignupFlowResult> {
+	private async signupWithApproval(input: SignupFlowInput, ticket: MiRegistrationTicket | null, roleIds: string[], signupIpLogId: string | null = null, forcedSignupApproval = false, ticketAlreadyClaimed = false, networkRestriction?: SignupIpRestrictionOutcome, emailValidationReasons: EmailValidationRiskReason[] = []): Promise<SignupFlowResult> {
 		const { username, password, reason } = input;
 		const host: string | null = process.env.NODE_ENV === 'test' ? (input.host ?? null) : null;
 
@@ -455,6 +465,7 @@ export class SignupUsecaseService {
 			reason,
 			emailAddress: input.emailAddress,
 			networkRestriction,
+			emailValidationReasons,
 		});
 
 		return { type: 'approvalPending' };

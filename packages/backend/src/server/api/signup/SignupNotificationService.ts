@@ -11,6 +11,7 @@ import { bindThis } from '@/decorators.js';
 import { escapeHtml } from '@/misc/escape-html.js';
 import type { UserProfilesRepository } from '@/models/_.js';
 import type { SignupIpReason } from '@/misc/signup-ip-policy.js';
+import type { EmailValidationRiskReason } from '@/misc/email-validation-policy.js';
 
 export type SignupApprovalNetworkRestriction = {
 	reasons: SignupIpReason[];
@@ -37,6 +38,7 @@ export class SignupNotificationService {
 		emailAddress?: string;
 		useHtmlLineBreak?: boolean;
 		networkRestriction?: SignupApprovalNetworkRestriction;
+		emailValidationReasons?: EmailValidationRiskReason[];
 	}): Promise<void> {
 		if (params.emailAddress) {
 			const html = params.useHtmlLineBreak === false
@@ -55,14 +57,21 @@ export class SignupNotificationService {
 		const networkHtml = network == null || network.reasons.length === 0
 			? ''
 			: `<br><br>This signup was sent to approval by signup IP restriction.<br>Reasons: ${escapeHtml(network.reasons.join(', '))}<br>Country: ${escapeHtml(network.country ?? 'unknown')}<br>ASN: ${escapeHtml(network.asn != null ? `AS${network.asn}` : 'unknown')}${network.asnOrg ? ` (${escapeHtml(network.asnOrg)})` : ''}`;
+		const emailValidationReasons = params.emailValidationReasons ?? [];
+		const emailValidationText = emailValidationReasons.length === 0
+			? ''
+			: `\n\nThis signup was sent to approval by active email validation. Reasons: ${emailValidationReasons.join(', ')}.`;
+		const emailValidationHtml = emailValidationReasons.length === 0
+			? ''
+			: `<br><br>This signup was sent to approval by active email validation.<br>Reasons: ${escapeHtml(emailValidationReasons.join(', '))}`;
 
 		for (const administrator of administrators) {
 			const profile = await this.userProfilesRepository.findOneBy({ userId: administrator.id });
 
 			if (profile?.email) {
 				this.emailService.sendEmail(profile.email, 'New user awaiting approval',
-					`A new user called ${escapeHtml(params.username)} is awaiting approval with the following reason: "${escapeHtml(params.reason ?? '')}"${networkHtml}`,
-					`A new user called ${params.username} is awaiting approval with the following reason: "${params.reason ?? ''}"${networkText}`);
+					`A new user called ${escapeHtml(params.username)} is awaiting approval with the following reason: "${escapeHtml(params.reason ?? '')}"${networkHtml}${emailValidationHtml}`,
+					`A new user called ${params.username} is awaiting approval with the following reason: "${params.reason ?? ''}"${networkText}${emailValidationText}`);
 			}
 		}
 	}

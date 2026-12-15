@@ -5,6 +5,7 @@
 
 import { Entity, Column, PrimaryColumn, ManyToOne, Check } from 'typeorm';
 import type { SignupIpAction, SignupIpCountryMode, SignupIpDataFailureMode, SignupIpInviteBypassMode, SignupIpInviteBypassTarget } from '@/misc/signup-ip-policy.js';
+import type { EmailValidationAction } from '@/misc/email-validation-policy.js';
 import { anonymousAccessSettingsRegistry, type AnonymousAccessFlagKey } from '@/misc/anonymous-access-settings.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
@@ -576,6 +577,58 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		nullable: true,
 	})
 	public truemailAuthKey: string | null;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'allow',
+	})
+	public emailValidationPrivacyRelayAction: EmailValidationAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'logOnly',
+	})
+	public emailValidationRoleAccountAction: EmailValidationAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public emailValidationDnsFailureAction: EmailValidationAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public emailValidationSmtpCatchAllAction: EmailValidationAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'allow',
+	})
+	public emailValidationSmtpInconclusiveAction: EmailValidationAction;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public emailValidationAllowImplicitMx: boolean;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public emailValidationRequireSpfOrDmarc: boolean;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public emailValidationEnableSmtpProbe: boolean;
+
+	@Column('varchar', {
+		length: 128,
+		array: true,
+		default: '{}',
+	})
+	public emailValidationAllowlistDomains: string[];
 
 	@Column('boolean', {
 		default: true,

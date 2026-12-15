@@ -1,0 +1,302 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { describe, expect, test, vi } from 'vitest';
+import { ActiveEmailValidator, type DnsClient, matchesDomainSet } from '@/misc/active-email-validator.js';
+
+function createMockDns(overrides: Partial<DnsClient> = {}): DnsClient {
+	return {
+		resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx1.example-mail.test.org', priority: 10 }]),
+		resolve4: vi.fn().mockResolvedValue(['93.184.216.34']),
+		resolve6: vi.fn().mockResolvedValue([]),
+		resolveTxt: vi.fn().mockResolvedValue([['v=spf1 include:_spf.example-mail.test.org ~all']]),
+		...overrides,
+	};
+}
+
+describe('matchesDomainSet', () => {
+	const set = new Set(['mailinator.com', 'temp-mail.org']);
+
+	test('matches exact domain and subdomains without matching bare TLD or suffix collisions', () => {
+		expect(matchesDomainSet('mailinator.com', set)).toBe(true);
+		expect(matchesDomainSet('sub.a.mailinator.com', set)).toBe(true);
+		expect(matchesDomainSet('MAILINATOR.COM.', set)).toBe(true);
+		expect(matchesDomainSet('notmailinator.com', set)).toBe(false);
+		expect(matchesDomainSet('com', set)).toBe(false);
+	});
+});
+
+describe('ActiveEmailValidator', () => {
+	test('accepts valid email with routable MX', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'aspmx.l.google.com', priority: 1 }]),
+			resolve4: vi.fn().mockResolvedValue(['142.250.102.26']),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('alice+tag@misskey.vip');
+		expect(res.valid).toBe(true);
+		expect(res.reason).toBeNull();
+		expect(res.checks.syntax).toBe(true);
+		expect(res.checks.mxResolved).toBe(true);
+		expect(res.checks.mxIpValid).toBe(true);
+	});
+
+	test('rejects malformed, control-char, trailing-dot, and reserved domains', async () => {
+		const validator = new ActiveEmailValidator({
+			dnsClient: createMockDns(),
+			remoteDisposableListUrls: [],
+		});
+
+		const invalidEmails = [
+			'',
+			'user@localhost',
+			'user@example.com',
+			'user@foo.invalid',
+			'user@foo.onion',
+			'user@127.0.0.1',
+			'user@[127.0.0.1]',
+			'user@misskey.vip.',
+			'user..name@misskey.vip',
+			'.user@misskey.vip',
+			'user\r\n@misskey.vip',
+			'user\u200b@misskey.vip',
+			' user@misskey.vip',
+		];
+
+		for (const email of invalidEmails) {
+			const res = await validator.validate(email);
+			expect(res.valid, `expected ${JSON.stringify(email)} to be rejected`).toBe(false);
+			expect(res.reason).toBe('format');
+		}
+	});
+
+	test('rejects disposable domains and their subdomains', async () => {
+		const validator = new ActiveEmailValidator({
+			dnsClient: createMockDns(),
+			remoteDisposableListUrls: [],
+		});
+
+		const exact = await validator.validate('spam@mailinator.com');
+		expect(exact.valid).toBe(false);
+		expect(exact.reason).toBe('disposable');
+
+		const sub = await validator.validate('spam@a.b.guerrillamail.com');
+		expect(sub.valid).toBe(false);
+		expect(sub.reason).toBe('disposable');
+	});
+
+	test('loads remote disposable list and respects allowlist', async () => {
+		const fetchText = vi.fn().mockResolvedValue('# comment\nfresh-throwaway.xyz\nallowed-custom.jp\n');
+		const validator = new ActiveEmailValidator({
+			dnsClient: createMockDns(),
+			remoteDisposableListUrls: ['https://example.invalid/list.conf'],
+			fetchText,
+			allowlistDomains: ['allowed-custom.jp'],
+		});
+
+		const blocked = await validator.validate('a@sub.fresh-throwaway.xyz');
+		expect(blocked.valid).toBe(false);
+		expect(blocked.reason).toBe('disposable');
+
+		const allowed = await validator.validate('a@allowed-custom.jp');
+		expect(allowed.valid).toBe(true);
+		expect(fetchText).toHaveBeenCalledTimes(1);
+	});
+
+	test('backs off after remote list fetch failure without reporting a false success time', async () => {
+		const fetchText = vi.fn().mockRejectedValue(new Error('network down'));
+		const validator = new ActiveEmailValidator({
+			dnsClient: createMockDns(),
+			remoteDisposableListUrls: ['https://example.invalid/list.conf'],
+			fetchText,
+		});
+
+		await validator.validate('alice@example.jp');
+		await validator.validate('bob@example.jp');
+
+		expect(fetchText).toHaveBeenCalledTimes(1);
+		expect(validator.getStatus().remoteDisposableList.lastFetchedAt).toBeNull();
+		expect(validator.getStatus().remoteDisposableList.entries).toBe(0);
+	});
+
+	test('rejects Null MX (RFC 7505)', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: '', priority: 0 }]),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('alice@nullmx.jp');
+		expect(res.valid).toBe(false);
+		expect(res.reason).toBe('mx');
+	});
+
+	test('rejects MX pointing only to private or loopback IPs', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.fake-domain.jp', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['127.0.0.1', '10.0.0.5']),
+			resolve6: vi.fn().mockResolvedValue(['::1', '::ffff:192.168.1.1']),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('alice@fake-domain.jp');
+		expect(res.valid).toBe(false);
+		expect(res.reason).toBe('mx');
+		expect(res.checks.mxIpValid).toBe(false);
+	});
+
+	test('rejects custom domain backed by a disposable provider MX host', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.mail.tm', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('user@random-rotated-domain.xyz');
+		expect(res.valid).toBe(false);
+		expect(res.reason).toBe('disposable');
+		expect(res.checks.disposableMx).toBe(true);
+	});
+
+	test('rejects domain whose MX host matches runtime bannedHosts', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx1.evil-mail.net', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('user@custom-front.jp', ['evil-mail.net']);
+		expect(res.valid).toBe(false);
+		expect(res.reason).toBe('mx');
+		expect(res.checks.bannedMx).toBe(true);
+	});
+
+	test('allows privacy relays by default and blocks when blockPrivacyRelays is true', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx1.simplelogin.co', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+
+		const permissive = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			blockPrivacyRelays: false,
+		});
+		expect((await permissive.validate('alias@simplelogin.com')).valid).toBe(true);
+
+		const strict = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			blockPrivacyRelays: true,
+		});
+		const blocked = await strict.validate('alias@simplelogin.com');
+		expect(blocked.valid).toBe(false);
+		expect(blocked.reason).toBe('disposable');
+	});
+
+	test('handles SMTP probe rejection vs fail-open inconclusive', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.example.jp', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+
+		const rejectedValidator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			enableSmtpProbe: true,
+			smtpProbe: vi.fn().mockResolvedValue({ status: 'rejected', detail: '550 User unknown' }),
+		});
+		const r1 = await rejectedValidator.validate('nobody@example.jp');
+		expect(r1.valid).toBe(false);
+		expect(r1.reason).toBe('smtp');
+
+		const greylistedValidator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			enableSmtpProbe: true,
+			smtpFailClosed: false,
+			smtpProbe: vi.fn().mockResolvedValue({ status: 'inconclusive', detail: '450 Greylisted' }),
+		});
+		const r2 = await greylistedValidator.validate('someone@example.jp');
+		expect(r2.valid).toBe(true);
+	});
+
+	test('reports privacy relay and role account evidence without rejecting them', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx1.simplelogin.co', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('support@simplelogin.com');
+		expect(res.valid).toBe(true);
+		expect(res.checks.privacyRelay).toBe(true);
+		expect(res.checks.roleAccount).toBe(true);
+	});
+
+	test('runtime allowlist can rescue a disposable-domain false positive', async () => {
+		const validator = new ActiveEmailValidator({
+			dnsClient: createMockDns(),
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('alice@mailinator.com', [], {
+			allowlistDomains: ['mailinator.com'],
+		});
+		expect(res.valid).toBe(true);
+		expect(res.checks.disposableDomain).toBe(false);
+	});
+
+	test('returns DNS failure as evidence instead of a hard MX failure', async () => {
+		const err = new Error('temporary resolver failure') as NodeJS.ErrnoException;
+		err.code = 'ETIMEOUT';
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockRejectedValue(err),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('alice@dns-failure.jp');
+		expect(res.valid).toBe(true);
+		expect(res.checks.dnsFailure).toBe(true);
+		expect(res.checks.mxResolved).toBe(false);
+	});
+
+	test('caches DNS lookup results per domain', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.cached.jp', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		await validator.validate('a@cached.jp');
+		await validator.validate('b@cached.jp');
+		expect(dns.resolveMx).toHaveBeenCalledTimes(1);
+	});
+});

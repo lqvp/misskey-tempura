@@ -19,6 +19,7 @@ import { normalizeSignupPassphrase } from '@/misc/normalize-signup-passphrase.js
 import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from '@/misc/anonymous-access-settings.js';
 import { normalizeDeliveryTargetHostname } from '@/misc/delivery-targets.js';
 import { isValidCidrOrIp, isValidCountryCode, signupIpActions, signupIpCountryModes, signupIpDataFailureModes, signupIpInviteBypassModes, signupIpInviteBypassTargets } from '@/misc/signup-ip-policy.js';
+import { emailValidationActions } from '@/misc/email-validation-policy.js';
 
 function normalizeHostList(hosts: string[]): string[] {
 	return [...new Set(hosts.map(host => normalizeDeliveryTargetHostname(host)).filter((host): host is string => host != null))];
@@ -232,6 +233,18 @@ export const paramDef = {
 		enableTruemailApi: { type: 'boolean' },
 		truemailInstance: { type: 'string', nullable: true },
 		truemailAuthKey: { type: 'string', nullable: true },
+		emailValidationPrivacyRelayAction: { type: 'string', enum: emailValidationActions },
+		emailValidationRoleAccountAction: { type: 'string', enum: emailValidationActions },
+		emailValidationDnsFailureAction: { type: 'string', enum: emailValidationActions },
+		emailValidationSmtpCatchAllAction: { type: 'string', enum: emailValidationActions },
+		emailValidationSmtpInconclusiveAction: { type: 'string', enum: emailValidationActions },
+		emailValidationAllowImplicitMx: { type: 'boolean' },
+		emailValidationRequireSpfOrDmarc: { type: 'boolean' },
+		emailValidationEnableSmtpProbe: { type: 'boolean' },
+		emailValidationAllowlistDomains: {
+			type: 'array',
+			items: { type: 'string' },
+		},
 		enableChartsForRemoteUser: { type: 'boolean' },
 		enableChartsForFederatedInstances: { type: 'boolean' },
 		enableStatsForFederatedInstances: { type: 'boolean' },
@@ -997,6 +1010,42 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				} else {
 					set.truemailAuthKey = ps.truemailAuthKey;
 				}
+			}
+
+			if (ps.emailValidationPrivacyRelayAction !== undefined) {
+				set.emailValidationPrivacyRelayAction = ps.emailValidationPrivacyRelayAction;
+			}
+
+			if (ps.emailValidationRoleAccountAction !== undefined) {
+				set.emailValidationRoleAccountAction = ps.emailValidationRoleAccountAction;
+			}
+
+			if (ps.emailValidationDnsFailureAction !== undefined) {
+				set.emailValidationDnsFailureAction = ps.emailValidationDnsFailureAction;
+			}
+
+			if (ps.emailValidationSmtpCatchAllAction !== undefined) {
+				set.emailValidationSmtpCatchAllAction = ps.emailValidationSmtpCatchAllAction;
+			}
+
+			if (ps.emailValidationSmtpInconclusiveAction !== undefined) {
+				set.emailValidationSmtpInconclusiveAction = ps.emailValidationSmtpInconclusiveAction;
+			}
+
+			if (ps.emailValidationAllowImplicitMx !== undefined) {
+				set.emailValidationAllowImplicitMx = ps.emailValidationAllowImplicitMx;
+			}
+
+			if (ps.emailValidationRequireSpfOrDmarc !== undefined) {
+				set.emailValidationRequireSpfOrDmarc = ps.emailValidationRequireSpfOrDmarc;
+			}
+
+			if (ps.emailValidationEnableSmtpProbe !== undefined) {
+				set.emailValidationEnableSmtpProbe = ps.emailValidationEnableSmtpProbe;
+			}
+
+			if (ps.emailValidationAllowlistDomains !== undefined) {
+				set.emailValidationAllowlistDomains = normalizeHostList(ps.emailValidationAllowlistDomains);
 			}
 
 			if (ps.enableChartsForRemoteUser !== undefined) {

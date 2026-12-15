@@ -16,6 +16,7 @@ function createUsecase(overrides?: {
 	pendingUser?: Record<string, unknown>;
 	pendingTicket?: Record<string, unknown> | null;
 	usersFindOneBy?: ReturnType<typeof vi.fn>;
+	validateEmailDetailed?: ReturnType<typeof vi.fn>;
 	canSkipInviteApproval?: boolean;
 }) {
 	const meta = {
@@ -50,6 +51,7 @@ function createUsecase(overrides?: {
 			forceApproval: true,
 			signupIpLogId: 'log1',
 			signupInviteKind: null,
+			signupEmailValidationReasons: [],
 		}),
 		delete: vi.fn().mockResolvedValue(undefined),
 	};
@@ -68,6 +70,12 @@ function createUsecase(overrides?: {
 	};
 	const emailService = {
 		validateEmailForAccount: vi.fn().mockResolvedValue({ available: true }),
+		validateEmailDetailed: overrides?.validateEmailDetailed ?? vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'allow',
+			riskReasons: [],
+		}),
 		sendEmail: vi.fn(),
 	};
 	const signupInvitationService = {
@@ -175,6 +183,7 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		});
 
 		expect(emailService.validateEmailForAccount).not.toHaveBeenCalled();
+		expect(emailService.validateEmailDetailed).not.toHaveBeenCalled();
 		expect(signupSlotService.reserve).not.toHaveBeenCalled();
 		expect(signupInvitationService.claimRegistrationTicket).not.toHaveBeenCalled();
 		expect(signupService.signup).not.toHaveBeenCalled();
@@ -215,6 +224,58 @@ describe('SignupUsecaseService IP restriction integration', () => {
 				country: 'US',
 				asn: 14061,
 			}),
+		}));
+	});
+
+	test('email validation requireApproval is stored on pending signup for later approval', async () => {
+		const validateEmailDetailed = vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'requireApproval',
+			riskReasons: ['dnsFailure'],
+		});
+		const { usecase, userPendingsRepository } = createUsecase({
+			meta: { emailRequiredForSignup: true, approvalRequiredForSignup: false },
+			validateEmailDetailed,
+		});
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			ip: '203.0.113.10',
+		});
+
+		expect(res).toEqual({ type: 'emailVerificationPending' });
+		expect(userPendingsRepository.insertOne).toHaveBeenCalledWith(expect.objectContaining({
+			forceApproval: true,
+			signupEmailValidationReasons: ['dnsFailure'],
+		}));
+	});
+
+	test('email validation runs when an address is provided even if email verification is not required', async () => {
+		const validateEmailDetailed = vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'requireApproval',
+			riskReasons: ['smtpCatchAll'],
+		});
+		const { usecase, signupNotificationService } = createUsecase({
+			meta: { emailRequiredForSignup: false, approvalRequiredForSignup: false },
+			validateEmailDetailed,
+		});
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			ip: '203.0.113.10',
+		});
+
+		expect(validateEmailDetailed).toHaveBeenCalledWith('alice@example.com');
+		expect(res).toEqual({ type: 'approvalPending' });
+		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalledWith(expect.objectContaining({
+			emailValidationReasons: ['smtpCatchAll'],
 		}));
 	});
 

@@ -1,0 +1,131 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { describe, expect, test, vi } from 'vitest';
+import { EmailService } from '@/core/EmailService.js';
+import { UtilityService } from '@/core/UtilityService.js';
+import { ActiveEmailValidator, type DnsClient } from '@/misc/active-email-validator.js';
+import type { MiMeta } from '@/models/_.js';
+
+function createMockDns(overrides: Partial<DnsClient> = {}): DnsClient {
+	return {
+		resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.example.jp', priority: 10 }]),
+		resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		resolve6: vi.fn().mockResolvedValue([]),
+		resolveTxt: vi.fn().mockResolvedValue([]),
+		...overrides,
+	};
+}
+
+function createMeta(overrides: Partial<MiMeta> = {}): MiMeta {
+	return {
+		enableActiveEmailValidation: true,
+		emailWhitelist: false,
+		bannedEmailDomains: [],
+		emailValidationPrivacyRelayAction: 'allow',
+		emailValidationRoleAccountAction: 'logOnly',
+		emailValidationDnsFailureAction: 'requireApproval',
+		emailValidationSmtpCatchAllAction: 'requireApproval',
+		emailValidationSmtpInconclusiveAction: 'allow',
+		emailValidationAllowImplicitMx: false,
+		emailValidationRequireSpfOrDmarc: false,
+		emailValidationEnableSmtpProbe: false,
+		emailValidationAllowlistDomains: [],
+		enableVerifymailApi: false,
+		verifymailAuthKey: null,
+		enableTruemailApi: false,
+		truemailInstance: null,
+		truemailAuthKey: null,
+		...overrides,
+	} as MiMeta;
+}
+
+function createService(meta: MiMeta, dnsClient: DnsClient): EmailService {
+	const queryBuilder = {
+		where: vi.fn().mockReturnThis(),
+		andWhere: vi.fn().mockReturnThis(),
+		getCount: vi.fn().mockResolvedValue(0),
+	};
+	const logger = {
+		debug: vi.fn(),
+		info: vi.fn(),
+		warn: vi.fn(),
+		error: vi.fn(),
+	};
+	const config = { host: 'misskey.example', url: 'https://misskey.example' };
+	const service = new EmailService(
+		config as never,
+		meta,
+		{ createQueryBuilder: vi.fn(() => queryBuilder) } as never,
+		{ getLogger: vi.fn(() => logger) } as never,
+		new UtilityService(config as never, meta),
+		{} as never,
+	);
+	(service as unknown as { activeEmailValidator: ActiveEmailValidator }).activeEmailValidator = new ActiveEmailValidator({
+		dnsClient,
+		remoteDisposableListUrls: [],
+	});
+	return service;
+}
+
+describe('EmailService.validateEmailDetailed', () => {
+	test('returns requireApproval for DNS failure while keeping the address available', async () => {
+		const err = new Error('temporary resolver failure') as NodeJS.ErrnoException;
+		err.code = 'ETIMEOUT';
+		const service = createService(createMeta(), createMockDns({
+			resolveMx: vi.fn().mockRejectedValue(err),
+		}));
+
+		const res = await service.validateEmailDetailed('alice@example.jp');
+		expect(res.decision).toBe('requireApproval');
+		expect(res.available).toBe(true);
+		expect(res.riskReasons).toEqual(['dnsFailure']);
+	});
+
+	test('returns logOnly for role accounts by default', async () => {
+		const service = createService(createMeta(), createMockDns());
+		const res = await service.validateEmailDetailed('support@example.jp');
+		expect(res.decision).toBe('logOnly');
+		expect(res.available).toBe(true);
+		expect(res.riskReasons).toEqual(['roleAccount']);
+	});
+
+	test('hard-blocks disposable domains before external providers', async () => {
+		const service = createService(createMeta(), createMockDns());
+		const res = await service.validateEmailDetailed('spam@mailinator.com');
+		expect(res.decision).toBe('block');
+		expect(res.available).toBe(false);
+		expect(res.reason).toBe('disposable');
+	});
+
+	test('uses an enabled external provider as a stricter evidence source', async () => {
+		const meta = createMeta({
+			enableVerifymailApi: true,
+			verifymailAuthKey: 'key',
+		});
+		const service = createService(meta, createMockDns());
+		(service as unknown as { verifyMail: () => Promise<{ valid: boolean; reason: string }> }).verifyMail = vi.fn().mockResolvedValue({ valid: false, reason: 'smtp' });
+
+		const res = await service.validateEmailDetailed('alice@example.jp');
+		expect(res.decision).toBe('block');
+		expect(res.reason).toBe('smtp');
+		expect(res.source).toBe('verifymail');
+	});
+
+	test('can skip external providers for lightweight availability checks', async () => {
+		const meta = createMeta({
+			enableVerifymailApi: true,
+			verifymailAuthKey: 'key',
+		});
+		const service = createService(meta, createMockDns());
+		const verifyMail = vi.fn().mockResolvedValue({ valid: false, reason: 'smtp' });
+		(service as unknown as { verifyMail: typeof verifyMail }).verifyMail = verifyMail;
+
+		const res = await service.validateEmailDetailed('alice@example.jp', { includeExternalProviders: false });
+		expect(res.decision).toBe('allow');
+		expect(res.available).toBe(true);
+		expect(verifyMail).not.toHaveBeenCalled();
+	});
+});

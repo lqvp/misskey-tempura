@@ -356,6 +356,15 @@ export type paths = {
          */
         post: operations['admin___drop-all-notes'];
     };
+    '/admin/email-validation/dry-run': {
+        /**
+         * admin/email-validation/dry-run
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+         */
+        post: operations['admin___email-validation___dry-run'];
+    };
     '/admin/emoji/add': {
         /**
          * admin/emoji/add
@@ -9613,6 +9622,119 @@ export interface operations {
             };
         };
     };
+    'admin___email-validation___dry-run': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    emailAddress: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        available: boolean;
+                        /** @enum {string} */
+                        decision: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        reason: string | null;
+                        riskReasons: string[];
+                        detail: string | null;
+                        normalizedDomain: string | null;
+                        mxHosts: string[];
+                        checks: {
+                            syntax: boolean;
+                            disposableDomain: boolean;
+                            disposableMx: boolean;
+                            privacyRelay: boolean;
+                            roleAccount: boolean;
+                            bannedMx: boolean;
+                            mxResolved: boolean;
+                            mxIpValid: boolean;
+                            dnsFailure: boolean;
+                            hasSpf?: boolean;
+                            hasDmarc?: boolean;
+                            smtpDeliverable?: boolean;
+                            smtpCatchAll?: boolean;
+                            smtpInconclusive?: boolean;
+                        };
+                        /** @enum {string} */
+                        source: 'none' | 'local' | 'verifymail' | 'truemail';
+                        validatorStatus: {
+                            remoteDisposableList: {
+                                urls: string[];
+                                entries: number;
+                                lastFetchedAt: string | null;
+                                refreshing: boolean;
+                            };
+                            dnsCache: {
+                                entries: number;
+                                maxEntries: number;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     admin___emoji___add: {
         requestBody: {
             content: {
@@ -12062,6 +12184,20 @@ export interface operations {
                         enableTruemailApi: boolean;
                         truemailInstance: string | null;
                         truemailAuthKey: string | null;
+                        /** @enum {string} */
+                        emailValidationPrivacyRelayAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        emailValidationRoleAccountAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        emailValidationDnsFailureAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        emailValidationSmtpCatchAllAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        emailValidationSmtpInconclusiveAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        emailValidationAllowImplicitMx: boolean;
+                        emailValidationRequireSpfOrDmarc: boolean;
+                        emailValidationEnableSmtpProbe: boolean;
+                        emailValidationAllowlistDomains: string[];
                         enableChartsForRemoteUser: boolean;
                         enableChartsForFederatedInstances: boolean;
                         enableStatsForFederatedInstances: boolean;
@@ -16200,6 +16336,20 @@ export interface operations {
                     enableTruemailApi?: boolean;
                     truemailInstance?: string | null;
                     truemailAuthKey?: string | null;
+                    /** @enum {string} */
+                    emailValidationPrivacyRelayAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    emailValidationRoleAccountAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    emailValidationDnsFailureAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    emailValidationSmtpCatchAllAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    emailValidationSmtpInconclusiveAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    emailValidationAllowImplicitMx?: boolean;
+                    emailValidationRequireSpfOrDmarc?: boolean;
+                    emailValidationEnableSmtpProbe?: boolean;
+                    emailValidationAllowlistDomains?: string[];
                     enableChartsForRemoteUser?: boolean;
                     enableChartsForFederatedInstances?: boolean;
                     enableStatsForFederatedInstances?: boolean;
@@ -25096,6 +25246,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
