@@ -551,6 +551,7 @@ function assignTempuraDirectFields<K extends keyof MiMeta>(
 ): void {
 	for (const key of keys) {
 		const value = ps[key];
+		// nullable な設定では null も保存対象なので、未指定 (undefined) だけを除外する
 		if (value !== undefined) {
 			Object.assign(set, { [key]: value });
 		}

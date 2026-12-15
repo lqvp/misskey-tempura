@@ -227,16 +227,15 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 			return { ...result, logId };
 		} catch (err) {
 			if (blockLogDedupeKey != null) {
-				try {
-					await this.redisClient.eval(
-						'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
-						1,
-						blockLogDedupeKey,
-						logId,
-					);
-				} catch (releaseErr) {
+				// Redis 障害時に拒否応答を遅らせないよう、所有者確認つきの解放は後処理に回す
+				void this.redisClient.eval(
+					'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
+					1,
+					blockLogDedupeKey,
+					logId,
+				).catch(releaseErr => {
 					this.logger.warn(`failed to release block log dedupe key: ${releaseErr}`);
-				}
+				});
 			}
 			this.logger.warn(`failed to record signup IP log: ${err}`);
 			return { ...result, logId: null };
