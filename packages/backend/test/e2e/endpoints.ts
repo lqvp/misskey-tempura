@@ -1197,6 +1197,13 @@ describe('Endpoints', () => {
 			}, alice);
 		});
 
+		test('公開metaはcontact form向けに有効状態を返す', async () => {
+			const res = await api('meta', { detail: true });
+
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(typeof (res.body as any).enableActiveEmailValidation, 'boolean');
+		});
+
 		test('一般ユーザーは利用できない', async () => {
 			const res = await api('admin/email-validation/dry-run', { emailAddress: 'not-an-email' }, bob);
 

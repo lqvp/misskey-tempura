@@ -6372,6 +6372,7 @@ export type components = {
             }[];
             disableRegistration: boolean;
             emailRequiredForSignup: boolean;
+            enableActiveEmailValidation: boolean;
             /** @default false */
             approvalRequiredForSignup: boolean;
             enableHcaptcha: boolean;

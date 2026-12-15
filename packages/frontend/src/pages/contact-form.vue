@@ -352,7 +352,7 @@ function onChangeEmail(): void {
 
 	// Active Email Validationが有効な場合のみAPI呼び出し
 	// （サーバー設定に応じて詳細検証をスキップ）
-	const enableActiveEmailValidation = (instance as any).enableActiveEmailValidation ?? false;
+	const enableActiveEmailValidation = instance.enableActiveEmailValidation ?? false;
 	if (!enableActiveEmailValidation) {
 		emailState.value = 'ok';
 		return;
