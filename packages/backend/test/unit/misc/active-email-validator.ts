@@ -32,6 +32,7 @@ describe('isDefinitiveSmtpRecipientRejection', () => {
 	test('distinguishes recipient failures from sender policy and temporary failures', () => {
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.1.1 user unknown')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 user unknown')).toBe(true);
+		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.1.8 sender address rejected')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.7.1 sender policy rejected')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 relaying denied')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(452, '452 temporary local problem')).toBe(false);

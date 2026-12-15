@@ -515,7 +515,8 @@ export function isDefinitiveSmtpRecipientRejection(code: number, line: string): 
 
 	const enhancedStatus = /\b5\.(\d+)\.(\d+)\b/.exec(line);
 	if (enhancedStatus) {
-		return enhancedStatus[1] === '1';
+		// 5.1.1/5.1.3 は宛先 mailbox 系だが、5.1.7/5.1.8 は送信元アドレス系なので混同しない
+		return enhancedStatus[1] === '1' && ['1', '3'].includes(enhancedStatus[2]);
 	}
 
 	return /user unknown|unknown user|no such user|no such mailbox|mailbox unavailable|recipient rejected|unknown recipient|invalid recipient|does not exist/i.test(line);
