@@ -474,6 +474,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const set = {} as Partial<MiMeta>;
+			const copyIfDefined = <K extends keyof MiMeta>(key: K, value: MiMeta[K] | undefined): void => {
+				if (value !== undefined) set[key] = value;
+			};
 
 			if (typeof ps.disableRegistration === 'boolean') {
 				set.disableRegistration = ps.disableRegistration;
@@ -1108,17 +1111,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.objectStorageCacheDays = ps.objectStorageCacheDays;
 			}
 
-			if (ps.enableLoginRiskDetection !== undefined) {
-				set.enableLoginRiskDetection = ps.enableLoginRiskDetection;
-			}
-
-			if (ps.loginRiskNotifyThreshold !== undefined) {
-				set.loginRiskNotifyThreshold = ps.loginRiskNotifyThreshold;
-			}
-
-			if (ps.loginRiskStepUpThreshold !== undefined) {
-				set.loginRiskStepUpThreshold = ps.loginRiskStepUpThreshold;
-			}
+			copyIfDefined('enableLoginRiskDetection', ps.enableLoginRiskDetection);
+			copyIfDefined('loginRiskNotifyThreshold', ps.loginRiskNotifyThreshold);
+			copyIfDefined('loginRiskStepUpThreshold', ps.loginRiskStepUpThreshold);
 
 			if (ps.loginRiskNotifyThreshold !== undefined || ps.loginRiskStepUpThreshold !== undefined) {
 				const notify = set.loginRiskNotifyThreshold ?? this.serverSettings.loginRiskNotifyThreshold;
@@ -1128,21 +1123,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			if (ps.loginRiskFlagUnverifiedUsers !== undefined) {
-				set.loginRiskFlagUnverifiedUsers = ps.loginRiskFlagUnverifiedUsers;
-			}
+			copyIfDefined('loginRiskFlagUnverifiedUsers', ps.loginRiskFlagUnverifiedUsers);
+			copyIfDefined('loginRiskShowDetailsToUser', ps.loginRiskShowDetailsToUser);
 
-			if (ps.loginRiskShowDetailsToUser !== undefined) {
-				set.loginRiskShowDetailsToUser = ps.loginRiskShowDetailsToUser;
-			}
-
-			if (ps.enableSignupIpRestriction !== undefined) {
-				set.enableSignupIpRestriction = ps.enableSignupIpRestriction;
-			}
-
-			if (ps.signupIpCountryMode !== undefined) {
-				set.signupIpCountryMode = ps.signupIpCountryMode;
-			}
+			copyIfDefined('enableSignupIpRestriction', ps.enableSignupIpRestriction);
+			copyIfDefined('signupIpCountryMode', ps.signupIpCountryMode);
 
 			if (ps.signupIpCountries !== undefined) {
 				const normalized = [...new Set(ps.signupIpCountries.map(c => c.trim().toUpperCase()))];
@@ -1152,9 +1137,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.signupIpCountries = normalized;
 			}
 
-			if (ps.signupIpCountryAction !== undefined) {
-				set.signupIpCountryAction = ps.signupIpCountryAction;
-			}
+			copyIfDefined('signupIpCountryAction', ps.signupIpCountryAction);
 
 			if (ps.enableSignupIpRestriction !== undefined || ps.signupIpCountryMode !== undefined || ps.signupIpCountries !== undefined) {
 				const enabled = set.enableSignupIpRestriction ?? this.serverSettings.enableSignupIpRestriction;
@@ -1165,41 +1148,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			if (ps.signupIpUnknownCountryAction !== undefined) {
-				set.signupIpUnknownCountryAction = ps.signupIpUnknownCountryAction;
-			}
-
-			if (ps.signupIpUntrustedIpAction !== undefined) {
-				set.signupIpUntrustedIpAction = ps.signupIpUntrustedIpAction;
-			}
-
-			if (ps.signupIpDataFailureMode !== undefined) {
-				set.signupIpDataFailureMode = ps.signupIpDataFailureMode;
-			}
-
-			if (ps.signupIpTorAction !== undefined) {
-				set.signupIpTorAction = ps.signupIpTorAction;
-			}
-
-			if (ps.signupIpSpamhausDropAction !== undefined) {
-				set.signupIpSpamhausDropAction = ps.signupIpSpamhausDropAction;
-			}
-
-			if (ps.signupIpVpnAction !== undefined) {
-				set.signupIpVpnAction = ps.signupIpVpnAction;
-			}
-
-			if (ps.signupIpDatacenterAction !== undefined) {
-				set.signupIpDatacenterAction = ps.signupIpDatacenterAction;
-			}
-
-			if (ps.signupIpIcloudRelayAction !== undefined) {
-				set.signupIpIcloudRelayAction = ps.signupIpIcloudRelayAction;
-			}
-
-			if (ps.signupIpInviteBypassMode !== undefined) {
-				set.signupIpInviteBypassMode = ps.signupIpInviteBypassMode;
-			}
+			copyIfDefined('signupIpUnknownCountryAction', ps.signupIpUnknownCountryAction);
+			copyIfDefined('signupIpUntrustedIpAction', ps.signupIpUntrustedIpAction);
+			copyIfDefined('signupIpDataFailureMode', ps.signupIpDataFailureMode);
+			copyIfDefined('signupIpTorAction', ps.signupIpTorAction);
+			copyIfDefined('signupIpSpamhausDropAction', ps.signupIpSpamhausDropAction);
+			copyIfDefined('signupIpVpnAction', ps.signupIpVpnAction);
+			copyIfDefined('signupIpDatacenterAction', ps.signupIpDatacenterAction);
+			copyIfDefined('signupIpIcloudRelayAction', ps.signupIpIcloudRelayAction);
+			copyIfDefined('signupIpInviteBypassMode', ps.signupIpInviteBypassMode);
 
 			if (ps.signupIpInviteBypassTargets !== undefined) {
 				set.signupIpInviteBypassTargets = [...new Set(ps.signupIpInviteBypassTargets)];
@@ -1217,9 +1174,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.signupIpAllowlistAsns = [...new Set(ps.signupIpAllowlistAsns)];
 			}
 
-			if (ps.signupIpLogRetentionDays !== undefined) {
-				set.signupIpLogRetentionDays = ps.signupIpLogRetentionDays;
-			}
+			copyIfDefined('signupIpLogRetentionDays', ps.signupIpLogRetentionDays);
 
 			if (ps.emailWhitelist !== undefined) {
 				set.emailWhitelist = ps.emailWhitelist;

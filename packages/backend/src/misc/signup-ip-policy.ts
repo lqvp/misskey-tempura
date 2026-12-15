@@ -131,6 +131,25 @@ export function pickStricterSignupIpAction(a: SignupIpAction, b: SignupIpAction)
 	return ACTION_SEVERITY[a] >= ACTION_SEVERITY[b] ? a : b;
 }
 
+function buildEvaluationResult(
+	decision: SignupIpAction,
+	reasons: SignupIpReason[],
+	normalizedIp: string | null,
+	intel: IpIntel,
+	overrides: Partial<Pick<SignupIpEvaluationResult, 'inviteBypassed' | 'allowlisted'>> = {},
+): SignupIpEvaluationResult {
+	return {
+		decision,
+		reasons,
+		normalizedIp,
+		country: intel.country,
+		asn: intel.asn,
+		asnOrg: intel.asnOrg,
+		inviteBypassed: overrides.inviteBypassed ?? false,
+		allowlisted: overrides.allowlisted ?? false,
+	};
+}
+
 export function evaluateSignupIpPolicy(
 	intel: IpIntel,
 	policy: SignupIpPolicyConfig,
@@ -139,75 +158,30 @@ export function evaluateSignupIpPolicy(
 	const normalizedIp = normalizeIp(ctx.ip);
 
 	if (!policy.enabled) {
-		return {
-			decision: 'allow',
-			reasons: [],
-			normalizedIp,
-			country: intel.country,
-			asn: intel.asn,
-			asnOrg: intel.asnOrg,
-			inviteBypassed: false,
-			allowlisted: false,
-		};
+		return buildEvaluationResult('allow', [], normalizedIp, intel);
 	}
 
 	// 1. 管理者定義 CIDR 許可リスト
 	if (normalizedIp != null && ctx.allowlistRangeSet != null && ctx.allowlistRangeSet.has(normalizedIp)) {
-		return {
-			decision: 'allow',
-			reasons: [],
-			normalizedIp,
-			country: intel.country,
-			asn: intel.asn,
-			asnOrg: intel.asnOrg,
-			inviteBypassed: false,
-			allowlisted: true,
-		};
+		return buildEvaluationResult('allow', [], normalizedIp, intel, { allowlisted: true });
 	}
 
 	// 2. 管理者定義 ASN 許可リスト
 	if (intel.asn != null && policy.allowlistAsns.includes(intel.asn)) {
-		return {
-			decision: 'allow',
-			reasons: [],
-			normalizedIp,
-			country: intel.country,
-			asn: intel.asn,
-			asnOrg: intel.asnOrg,
-			inviteBypassed: false,
-			allowlisted: true,
-		};
+		return buildEvaluationResult('allow', [], normalizedIp, intel, { allowlisted: true });
 	}
 
 	const canBypassByTarget = ctx.inviteKind != null && policy.inviteBypassTargets.includes(ctx.inviteKind);
 
 	// 3. 招待コード等による全バイパス
 	if (canBypassByTarget && policy.inviteBypassMode === 'bypassAll') {
-		return {
-			decision: 'allow',
-			reasons: [],
-			normalizedIp,
-			country: intel.country,
-			asn: intel.asn,
-			asnOrg: intel.asnOrg,
-			inviteBypassed: true,
-			allowlisted: false,
-		};
+		return buildEvaluationResult('allow', [], normalizedIp, intel, { inviteBypassed: true });
 	}
 
 	// trustProxy 未設定等でプライベート/不正 IP が渡された場合は設定された untrustedIpAction に従う。
 	// 明示的な CIDR/ASN 許可と bypassAll だけはこの判定より先に適用する
 	if (normalizedIp == null || isPrivateOrLoopbackIp(normalizedIp)) {
-		return {
-			decision: policy.untrustedIpAction,
-			reasons: ['untrustedIp'],
-			normalizedIp,
-			country: intel.country,
-			asn: intel.asn,
-			asnOrg: intel.asnOrg,
-			inviteBypassed: false,
-			allowlisted: false,
-		};
+		return buildEvaluationResult(policy.untrustedIpAction, ['untrustedIp'], normalizedIp, intel);
 	}
 
 	const bypassGeoAndVpn = canBypassByTarget && policy.inviteBypassMode === 'bypassGeoAndVpn';
@@ -233,7 +207,8 @@ export function evaluateSignupIpPolicy(
 	// 4. 国制限評価
 	if (policy.countryMode !== 'disabled') {
 		const countrySet = new Set(policy.countries.map(c => c.toUpperCase()));
-		if (intel.country == null) {
+		const country = intel.country?.toUpperCase();
+		if (country == null) {
 			if (!sources.country) {
 				// fail-open では国データ未ロード時の国制限自体を適用しない。
 				// unknownCountryAction はデータが読めた上で国が不明なケースにだけ使う。
@@ -244,12 +219,11 @@ export function evaluateSignupIpPolicy(
 				applyRule(policy.unknownCountryAction, 'countryUnknown', true);
 			}
 		} else {
-			const country = intel.country.toUpperCase();
-			if (policy.countryMode === 'allowlist' && !countrySet.has(country)) {
-				applyRule(policy.countryAction, 'countryNotAllowed', true);
-			} else if (policy.countryMode === 'denylist' && countrySet.has(country)) {
-				applyRule(policy.countryAction, 'countryDenied', true);
-			}
+			const isListed = countrySet.has(country);
+			const reason = policy.countryMode === 'allowlist'
+				? (isListed ? null : 'countryNotAllowed')
+				: (isListed ? 'countryDenied' : null);
+			if (reason != null) applyRule(policy.countryAction, reason, true);
 		}
 	}
 
@@ -267,34 +241,18 @@ export function evaluateSignupIpPolicy(
 		}
 	}
 
-	// 6. 高リスクネットワーク評価 (Tor / Spamhaus DROP は bypassGeoAndVpn でもバイパスしない)
-	if (intel.tor) {
-		applyRule(policy.torAction, 'tor', false);
-	}
-	if (intel.spamhausDrop) {
-		applyRule(policy.spamhausDropAction, 'spamhausDrop', false);
-	}
-
-	// 7. iCloud Private Relay は VPN / Datacenter より優先分類して誤検知を防ぐ
-	if (intel.icloudPrivateRelay) {
-		applyRule(policy.icloudRelayAction, 'icloudPrivateRelay', false);
-	} else {
-		if (intel.vpn) {
-			applyRule(policy.vpnAction, 'vpn', true);
-		}
-		if (intel.datacenter) {
-			applyRule(policy.datacenterAction, 'datacenter', true);
-		}
+	// 6-7. ネットワーク評価。Tor / Spamhaus DROP / iCloud Private Relay は bypassGeoAndVpn でもバイパスしない。
+	// iCloud Private Relay は VPN / Datacenter より優先分類して誤検知を防ぐ。
+	const networkRules = [
+		{ detected: intel.tor, action: policy.torAction, reason: 'tor', canBypassWithInvite: false },
+		{ detected: intel.spamhausDrop, action: policy.spamhausDropAction, reason: 'spamhausDrop', canBypassWithInvite: false },
+		{ detected: intel.icloudPrivateRelay, action: policy.icloudRelayAction, reason: 'icloudPrivateRelay', canBypassWithInvite: false },
+		{ detected: !intel.icloudPrivateRelay && intel.vpn, action: policy.vpnAction, reason: 'vpn', canBypassWithInvite: true },
+		{ detected: !intel.icloudPrivateRelay && intel.datacenter, action: policy.datacenterAction, reason: 'datacenter', canBypassWithInvite: true },
+	] as const;
+	for (const rule of networkRules) {
+		if (rule.detected) applyRule(rule.action, rule.reason, rule.canBypassWithInvite);
 	}
 
-	return {
-		decision,
-		reasons,
-		normalizedIp,
-		country: intel.country,
-		asn: intel.asn,
-		asnOrg: intel.asnOrg,
-		inviteBypassed,
-		allowlisted: false,
-	};
+	return buildEvaluationResult(decision, reasons, normalizedIp, intel, { inviteBypassed });
 }
