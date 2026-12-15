@@ -289,6 +289,14 @@ describe('signup-ip-policy', () => {
 		expect(ticketRes.decision).toBe('allow');
 		expect(ticketRes.inviteBypassed).toBe(true);
 
+		const noBypassableRuleRes = evaluateSignupIpPolicy(
+			makeIntel({ country: 'JP' }),
+			basePolicy,
+			{ ip: '198.51.100.1', inviteKind: 'ticket', allowlistRangeSet: null },
+		);
+		expect(noBypassableRuleRes.decision).toBe('allow');
+		expect(noBypassableRuleRes.inviteBypassed).toBe(false);
+
 		const fixedRes = evaluateSignupIpPolicy(
 			makeIntel({ country: 'US', vpn: true }),
 			basePolicy,

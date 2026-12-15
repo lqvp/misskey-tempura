@@ -184,11 +184,11 @@ export function evaluateSignupIpPolicy(
 		return buildEvaluationResult(policy.untrustedIpAction, ['untrustedIp'], normalizedIp, intel);
 	}
 
-	const bypassGeoAndVpn = canBypassByTarget && policy.inviteBypassMode === 'bypassGeoAndVpn';
+	const canBypassGeoAndVpnWithInvite = canBypassByTarget && policy.inviteBypassMode === 'bypassGeoAndVpn';
 	const sources = ctx.sourceAvailability ?? DEFAULT_SOURCE_AVAILABILITY;
 	let decision: SignupIpAction = 'allow';
 	const reasons: SignupIpReason[] = [];
-	let inviteBypassed = false;
+	let wasInviteBypassed = false;
 
 	const pushReason = (reason: SignupIpReason): void => {
 		if (!reasons.includes(reason)) reasons.push(reason);
@@ -196,8 +196,8 @@ export function evaluateSignupIpPolicy(
 
 	const applyRule = (action: SignupIpAction, reason: SignupIpReason, canBypassWithInvite: boolean): void => {
 		if (action === 'allow') return;
-		if (canBypassWithInvite && bypassGeoAndVpn) {
-			inviteBypassed = true;
+		if (canBypassWithInvite && canBypassGeoAndVpnWithInvite) {
+			wasInviteBypassed = true;
 			return;
 		}
 		pushReason(reason);
@@ -254,5 +254,5 @@ export function evaluateSignupIpPolicy(
 		if (rule.detected) applyRule(rule.action, rule.reason, rule.canBypassWithInvite);
 	}
 
-	return buildEvaluationResult(decision, reasons, normalizedIp, intel, { inviteBypassed });
+	return buildEvaluationResult(decision, reasons, normalizedIp, intel, { inviteBypassed: wasInviteBypassed });
 }

@@ -107,17 +107,17 @@ function parseSource(format: IpIntelSourceFormat, buf: Buffer): ParsedSource {
 		case 'mmdb': {
 			return { kind: 'mmdb', reader: new Reader<MmdbResponse>(buf), entries: null };
 		}
-		case 'lines': {
-			const cidrs = buf.toString('utf-8').split('\n')
-				.map(l => l.trim())
-				.filter(l => l !== '' && !l.startsWith('#') && isCidrOrIp(l));
-			if (cidrs.length === 0) throw new Error('no entries');
-			return { kind: 'ranges', set: IpRangeSet.fromCidrs(cidrs), entries: cidrs.length };
-		}
+		case 'lines':
 		case 'csvFirstColumn': {
-			const cidrs = buf.toString('utf-8').split('\n')
-				.map(l => l.split(',')[0]?.trim() ?? '')
-				.filter(l => l !== '' && !l.startsWith('#') && isCidrOrIp(l));
+			const cidrs: string[] = [];
+			const isCsv = format === 'csvFirstColumn';
+			for (const rawLine of buf.toString('utf-8').split('\n')) {
+				const commaIdx = isCsv ? rawLine.indexOf(',') : -1;
+				const entry = (commaIdx >= 0 ? rawLine.slice(0, commaIdx) : rawLine).trim();
+				if (entry !== '' && !entry.startsWith('#') && isCidrOrIp(entry)) {
+					cidrs.push(entry);
+				}
+			}
 			if (cidrs.length === 0) throw new Error('no entries');
 			return { kind: 'ranges', set: IpRangeSet.fromCidrs(cidrs), entries: cidrs.length };
 		}

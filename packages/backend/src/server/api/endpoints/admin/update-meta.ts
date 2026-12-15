@@ -458,6 +458,110 @@ export const paramDef = {
 	required: [],
 } as const;
 
+const TEMPURA_DIRECT_META_KEYS = [
+	'enableLongIconUrl',
+	'longIconUrl',
+	'youBlockedImageUrl',
+	'approvalRequiredForSignup',
+	'defaultRequireSigninToViewContents',
+	'openLlmModerationEnabled',
+	'openLlmModerationIncludeRemote',
+	'openLlmModerationVisibilities',
+	'objectStoragePrefixForRemote',
+	'objectStorageCacheDays',
+	'enableLoginRiskDetection',
+	'loginRiskNotifyThreshold',
+	'loginRiskStepUpThreshold',
+	'loginRiskFlagUnverifiedUsers',
+	'loginRiskShowDetailsToUser',
+	'enableSignupIpRestriction',
+	'signupIpCountryMode',
+	'signupIpCountryAction',
+	'signupIpUnknownCountryAction',
+	'signupIpUntrustedIpAction',
+	'signupIpDataFailureMode',
+	'signupIpTorAction',
+	'signupIpSpamhausDropAction',
+	'signupIpVpnAction',
+	'signupIpDatacenterAction',
+	'signupIpIcloudRelayAction',
+	'signupIpInviteBypassMode',
+	'signupIpLogRetentionDays',
+	'emailWhitelist',
+	'requireSignedApFetch',
+	'allowUnregisteredApSignerVerification',
+	'proxyAccountFollowMode',
+	'offlinePageConfig',
+	'blockMentionsFromUnfamiliarRemoteUsers',
+	'validateMinimumUsernameLength',
+	'useHanaEntrance',
+	'hanaThemeColor',
+	'hanaThemeAltColor',
+	'hanaThemeWeakOpacity',
+	'hanaModeIcon',
+	'hanaModeIconSize',
+	'hanaModeIconRadius',
+	'hanaModeBackground',
+	'deeplFreeMode',
+	'enableCpuModel',
+	'customCpuModel',
+	'enableCpuCore',
+	'customCpuCore',
+	'enableMemTotal',
+	'customMemTotal',
+	'enableFsTotal',
+	'customFsTotal',
+	'secondsPerSignup',
+	'entranceShowTimeLine',
+	'entranceShowFeatured',
+	'entranceShowEmojis',
+	'entranceShowStats',
+	'entranceShowFederation',
+	'entranceShowDashboard',
+	'entranceShowSignup',
+	'entranceShowAnotherInstance',
+	'entranceShowSignin',
+	'entranceMarginLeft',
+	'entranceMarginRight',
+	'entranceMarginTop',
+	'entranceMarginBottom',
+	'llmUsageRetentionMonths',
+	'serverOpenAIEnabled',
+	'serverOpenAIApiKey',
+	'serverOpenAIBaseURL',
+	'serverOpenAIModels',
+	'serverOpenAITemperature',
+	'serverOpenAIMaxTokens',
+	'serverOpenAITopP',
+	'serverOpenAIReasoningEffort',
+	'customCursorUrl',
+	'customCursorPointerUrl',
+	'customCursorTextUrl',
+	'customCursorProgressUrl',
+	'customCursorWaitUrl',
+	'enableContactForm',
+	'contactFormLimit',
+	'contactFormRequireAuth',
+] as const satisfies readonly (keyof MiMeta)[];
+
+function assignTempuraDirectFields<K extends keyof MiMeta>(
+	set: Partial<MiMeta>,
+	ps: { [P in K]?: MiMeta[P] },
+	keys: readonly K[],
+): void {
+	for (const key of keys) {
+		const value = ps[key];
+		if (value !== undefined) {
+			Object.assign(set, { [key]: value });
+		}
+	}
+}
+
+function trimToNull(value: string | null): string | null {
+	const trimmed = value?.trim() ?? '';
+	return trimmed === '' ? null : trimmed;
+}
+
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
@@ -474,9 +578,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const set = {} as Partial<MiMeta>;
-			const copyIfDefined = <K extends keyof MiMeta>(key: K, value: MiMeta[K] | undefined): void => {
-				if (value !== undefined) set[key] = value;
-			};
 
 			if (typeof ps.disableRegistration === 'boolean') {
 				set.disableRegistration = ps.disableRegistration;
@@ -1048,72 +1149,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			// tempura: フォーク独自の設定
-
-			if (ps.enableLongIconUrl !== undefined) {
-				set.enableLongIconUrl = ps.enableLongIconUrl;
-			}
-
-			if (ps.longIconUrl !== undefined) {
-				set.longIconUrl = ps.longIconUrl;
-			}
-
-			if (ps.youBlockedImageUrl !== undefined) {
-				set.youBlockedImageUrl = ps.youBlockedImageUrl;
-			}
+			assignTempuraDirectFields(set, ps, TEMPURA_DIRECT_META_KEYS);
+			applyAnonymousAccessFlagUpdates(set, ps);
 
 			if (ps.backgroundImageUrls !== undefined) {
 				set.backgroundImageUrls = ps.backgroundImageUrls ?? [];
 			}
 
-			if (ps.approvalRequiredForSignup !== undefined) {
-				set.approvalRequiredForSignup = ps.approvalRequiredForSignup;
-			}
-
-			if (ps.defaultRequireSigninToViewContents !== undefined) {
-				set.defaultRequireSigninToViewContents = ps.defaultRequireSigninToViewContents;
-			}
-
-			if (ps.openLlmModerationEnabled !== undefined) {
-				set.openLlmModerationEnabled = ps.openLlmModerationEnabled;
-			}
-
 			if (ps.openLlmModerationApiKey !== undefined) {
-				if (ps.openLlmModerationApiKey === '') {
-					set.openLlmModerationApiKey = null;
-				} else {
-					set.openLlmModerationApiKey = ps.openLlmModerationApiKey;
-				}
-			}
-
-			if (ps.openLlmModerationIncludeRemote !== undefined) {
-				set.openLlmModerationIncludeRemote = ps.openLlmModerationIncludeRemote;
-			}
-
-			if (ps.openLlmModerationVisibilities !== undefined) {
-				set.openLlmModerationVisibilities = ps.openLlmModerationVisibilities;
+				set.openLlmModerationApiKey = ps.openLlmModerationApiKey === '' ? null : ps.openLlmModerationApiKey;
 			}
 
 			if (ps.openLlmModerationApiUrl !== undefined) {
-				const trimmed = ps.openLlmModerationApiUrl?.trim() ?? '';
-				set.openLlmModerationApiUrl = trimmed === '' ? null : trimmed;
+				set.openLlmModerationApiUrl = trimToNull(ps.openLlmModerationApiUrl);
 			}
 
 			if (ps.openLlmModerationModel !== undefined) {
-				const trimmed = ps.openLlmModerationModel?.trim() ?? '';
-				set.openLlmModerationModel = trimmed === '' ? null : trimmed;
+				set.openLlmModerationModel = trimToNull(ps.openLlmModerationModel);
 			}
-
-			if (ps.objectStoragePrefixForRemote !== undefined) {
-				set.objectStoragePrefixForRemote = ps.objectStoragePrefixForRemote;
-			}
-
-			if (ps.objectStorageCacheDays !== undefined) {
-				set.objectStorageCacheDays = ps.objectStorageCacheDays;
-			}
-
-			copyIfDefined('enableLoginRiskDetection', ps.enableLoginRiskDetection);
-			copyIfDefined('loginRiskNotifyThreshold', ps.loginRiskNotifyThreshold);
-			copyIfDefined('loginRiskStepUpThreshold', ps.loginRiskStepUpThreshold);
 
 			if (ps.loginRiskNotifyThreshold !== undefined || ps.loginRiskStepUpThreshold !== undefined) {
 				const notify = set.loginRiskNotifyThreshold ?? this.serverSettings.loginRiskNotifyThreshold;
@@ -1123,12 +1176,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			copyIfDefined('loginRiskFlagUnverifiedUsers', ps.loginRiskFlagUnverifiedUsers);
-			copyIfDefined('loginRiskShowDetailsToUser', ps.loginRiskShowDetailsToUser);
-
-			copyIfDefined('enableSignupIpRestriction', ps.enableSignupIpRestriction);
-			copyIfDefined('signupIpCountryMode', ps.signupIpCountryMode);
-
 			if (ps.signupIpCountries !== undefined) {
 				const normalized = [...new Set(ps.signupIpCountries.map(c => c.trim().toUpperCase()))];
 				if (normalized.some(c => !isValidCountryCode(c))) {
@@ -1136,8 +1183,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 				set.signupIpCountries = normalized;
 			}
-
-			copyIfDefined('signupIpCountryAction', ps.signupIpCountryAction);
 
 			if (ps.enableSignupIpRestriction !== undefined || ps.signupIpCountryMode !== undefined || ps.signupIpCountries !== undefined) {
 				const enabled = set.enableSignupIpRestriction ?? this.serverSettings.enableSignupIpRestriction;
@@ -1147,16 +1192,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					throw new ApiError(meta.errors.emptySignupIpCountryAllowlist);
 				}
 			}
-
-			copyIfDefined('signupIpUnknownCountryAction', ps.signupIpUnknownCountryAction);
-			copyIfDefined('signupIpUntrustedIpAction', ps.signupIpUntrustedIpAction);
-			copyIfDefined('signupIpDataFailureMode', ps.signupIpDataFailureMode);
-			copyIfDefined('signupIpTorAction', ps.signupIpTorAction);
-			copyIfDefined('signupIpSpamhausDropAction', ps.signupIpSpamhausDropAction);
-			copyIfDefined('signupIpVpnAction', ps.signupIpVpnAction);
-			copyIfDefined('signupIpDatacenterAction', ps.signupIpDatacenterAction);
-			copyIfDefined('signupIpIcloudRelayAction', ps.signupIpIcloudRelayAction);
-			copyIfDefined('signupIpInviteBypassMode', ps.signupIpInviteBypassMode);
 
 			if (ps.signupIpInviteBypassTargets !== undefined) {
 				set.signupIpInviteBypassTargets = [...new Set(ps.signupIpInviteBypassTargets)];
@@ -1174,72 +1209,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.signupIpAllowlistAsns = [...new Set(ps.signupIpAllowlistAsns)];
 			}
 
-			copyIfDefined('signupIpLogRetentionDays', ps.signupIpLogRetentionDays);
-
-			if (ps.emailWhitelist !== undefined) {
-				set.emailWhitelist = ps.emailWhitelist;
-			}
-
-			if (ps.requireSignedApFetch !== undefined) {
-				set.requireSignedApFetch = ps.requireSignedApFetch;
-			}
-
-			if (ps.allowUnregisteredApSignerVerification !== undefined) {
-				set.allowUnregisteredApSignerVerification = ps.allowUnregisteredApSignerVerification;
-			}
-
-			if (ps.proxyAccountFollowMode !== undefined) {
-				set.proxyAccountFollowMode = ps.proxyAccountFollowMode;
-			}
-
-			applyAnonymousAccessFlagUpdates(set, ps);
-
 			if (Array.isArray(ps.customSplashText)) {
 				set.customSplashText = ps.customSplashText.filter(Boolean);
-			}
-
-			if (ps.offlinePageConfig !== undefined) {
-				set.offlinePageConfig = ps.offlinePageConfig;
-			}
-
-			if (ps.blockMentionsFromUnfamiliarRemoteUsers !== undefined) {
-				set.blockMentionsFromUnfamiliarRemoteUsers = ps.blockMentionsFromUnfamiliarRemoteUsers;
-			}
-
-			if (ps.validateMinimumUsernameLength !== undefined) {
-				set.validateMinimumUsernameLength = ps.validateMinimumUsernameLength;
-			}
-
-			if (ps.useHanaEntrance !== undefined) {
-				set.useHanaEntrance = ps.useHanaEntrance;
-			}
-
-			if (ps.hanaThemeColor !== undefined) {
-				set.hanaThemeColor = ps.hanaThemeColor;
-			}
-
-			if (ps.hanaThemeAltColor !== undefined) {
-				set.hanaThemeAltColor = ps.hanaThemeAltColor;
-			}
-
-			if (ps.hanaThemeWeakOpacity !== undefined) {
-				set.hanaThemeWeakOpacity = ps.hanaThemeWeakOpacity;
-			}
-
-			if (ps.hanaModeIcon !== undefined) {
-				set.hanaModeIcon = ps.hanaModeIcon;
-			}
-
-			if (ps.hanaModeIconSize !== undefined) {
-				set.hanaModeIconSize = ps.hanaModeIconSize;
-			}
-
-			if (ps.hanaModeIconRadius !== undefined) {
-				set.hanaModeIconRadius = ps.hanaModeIconRadius;
-			}
-
-			if (ps.hanaModeBackground !== undefined) {
-				set.hanaModeBackground = ps.hanaModeBackground;
 			}
 
 			if (Array.isArray(ps.defaultFollowedUsers)) {
@@ -1258,58 +1229,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.forciblyFollowedUsers = ps.forciblyFollowedUsers.filter(Boolean);
 			}
 
-			if (ps.deeplFreeMode !== undefined) {
-				set.deeplFreeMode = ps.deeplFreeMode;
-			}
-
 			if (ps.deeplFreeInstance !== undefined) {
-				if (ps.deeplFreeInstance === '') {
-					set.deeplFreeInstance = null;
-				} else {
-					set.deeplFreeInstance = ps.deeplFreeInstance;
-				}
-			}
-
-			if (ps.enableCpuModel !== undefined) {
-				set.enableCpuModel = ps.enableCpuModel;
-			}
-
-			if (ps.customCpuModel !== undefined) {
-				set.customCpuModel = ps.customCpuModel;
-			}
-
-			if (ps.enableCpuCore !== undefined) {
-				set.enableCpuCore = ps.enableCpuCore;
-			}
-
-			if (ps.customCpuCore !== undefined) {
-				set.customCpuCore = ps.customCpuCore;
-			}
-
-			if (ps.enableMemTotal !== undefined) {
-				set.enableMemTotal = ps.enableMemTotal;
-			}
-
-			if (ps.customMemTotal !== undefined) {
-				set.customMemTotal = ps.customMemTotal;
-			}
-
-			if (ps.enableFsTotal !== undefined) {
-				set.enableFsTotal = ps.enableFsTotal;
-			}
-
-			if (ps.customFsTotal !== undefined) {
-				set.customFsTotal = ps.customFsTotal;
-			}
-
-			if (ps.secondsPerSignup !== undefined) {
-				set.secondsPerSignup = ps.secondsPerSignup;
+				set.deeplFreeInstance = ps.deeplFreeInstance === '' ? null : ps.deeplFreeInstance;
 			}
 
 			if (ps.fixedInviteCode !== undefined) {
 				// 招待コードの入力欄は前後の空白を除いて照合するため、保存時にも除いておく
-				const fixedInviteCode = ps.fixedInviteCode?.trim() ?? null;
-				set.fixedInviteCode = fixedInviteCode === '' ? null : fixedInviteCode;
+				set.fixedInviteCode = trimToNull(ps.fixedInviteCode);
 			}
 
 			if (ps.fixedInviteCodeRoleIds !== undefined) {
@@ -1335,96 +1261,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					: ps.signupPassphrase;
 			}
 
-			if (ps.entranceShowTimeLine !== undefined) {
-				set.entranceShowTimeLine = ps.entranceShowTimeLine;
-			}
-
-			if (ps.entranceShowFeatured !== undefined) {
-				set.entranceShowFeatured = ps.entranceShowFeatured;
-			}
-
-			if (ps.entranceShowEmojis !== undefined) {
-				set.entranceShowEmojis = ps.entranceShowEmojis;
-			}
-
 			if (Array.isArray(ps.entranceSelectEmojis)) {
 				set.entranceSelectEmojis = ps.entranceSelectEmojis;
-			}
-
-			if (ps.entranceShowStats !== undefined) {
-				set.entranceShowStats = ps.entranceShowStats;
-			}
-
-			if (ps.entranceShowFederation !== undefined) {
-				set.entranceShowFederation = ps.entranceShowFederation;
-			}
-
-			if (ps.entranceShowDashboard !== undefined) {
-				set.entranceShowDashboard = ps.entranceShowDashboard;
-			}
-
-			if (ps.entranceShowSignup !== undefined) {
-				set.entranceShowSignup = ps.entranceShowSignup;
-			}
-
-			if (ps.entranceShowAnotherInstance !== undefined) {
-				set.entranceShowAnotherInstance = ps.entranceShowAnotherInstance;
-			}
-
-			if (ps.entranceShowSignin !== undefined) {
-				set.entranceShowSignin = ps.entranceShowSignin;
-			}
-
-			if (ps.entranceMarginLeft !== undefined) {
-				set.entranceMarginLeft = ps.entranceMarginLeft;
-			}
-
-			if (ps.entranceMarginRight !== undefined) {
-				set.entranceMarginRight = ps.entranceMarginRight;
-			}
-
-			if (ps.entranceMarginTop !== undefined) {
-				set.entranceMarginTop = ps.entranceMarginTop;
-			}
-
-			if (ps.entranceMarginBottom !== undefined) {
-				set.entranceMarginBottom = ps.entranceMarginBottom;
-			}
-
-			if (ps.llmUsageRetentionMonths !== undefined) {
-				set.llmUsageRetentionMonths = ps.llmUsageRetentionMonths;
-			}
-
-			if (ps.serverOpenAIEnabled !== undefined) {
-				set.serverOpenAIEnabled = ps.serverOpenAIEnabled;
-			}
-
-			if (ps.serverOpenAIApiKey !== undefined) {
-				set.serverOpenAIApiKey = ps.serverOpenAIApiKey;
-			}
-
-			if (ps.serverOpenAIBaseURL !== undefined) {
-				set.serverOpenAIBaseURL = ps.serverOpenAIBaseURL;
-			}
-
-			if (ps.serverOpenAIModels !== undefined) {
-				set.serverOpenAIModels = ps.serverOpenAIModels;
-			}
-
-			if (ps.serverOpenAITemperature !== undefined) {
-				set.serverOpenAITemperature = ps.serverOpenAITemperature;
-			}
-
-			if (ps.serverOpenAIMaxTokens !== undefined) {
-				set.serverOpenAIMaxTokens = ps.serverOpenAIMaxTokens;
-			}
-
-			if (ps.serverOpenAITopP !== undefined) {
-				set.serverOpenAITopP = ps.serverOpenAITopP;
-			}
-
-			if (ps.serverOpenAIReasoningEffort !== undefined) {
-				set.serverOpenAIReasoningEffort = ps.serverOpenAIReasoningEffort;
 			}
 
 			if (ps.serverOpenAIExtraParams !== undefined) {
@@ -1432,38 +1270,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					throw new ApiError(meta.errors.invalidServerOpenAIExtraParams);
 				}
 				set.serverOpenAIExtraParams = ps.serverOpenAIExtraParams;
-			}
-
-			if (ps.customCursorUrl !== undefined) {
-				set.customCursorUrl = ps.customCursorUrl;
-			}
-
-			if (ps.customCursorPointerUrl !== undefined) {
-				set.customCursorPointerUrl = ps.customCursorPointerUrl;
-			}
-
-			if (ps.customCursorTextUrl !== undefined) {
-				set.customCursorTextUrl = ps.customCursorTextUrl;
-			}
-
-			if (ps.customCursorProgressUrl !== undefined) {
-				set.customCursorProgressUrl = ps.customCursorProgressUrl;
-			}
-
-			if (ps.customCursorWaitUrl !== undefined) {
-				set.customCursorWaitUrl = ps.customCursorWaitUrl;
-			}
-
-			if (ps.enableContactForm !== undefined) {
-				set.enableContactForm = ps.enableContactForm;
-			}
-
-			if (ps.contactFormLimit !== undefined) {
-				set.contactFormLimit = ps.contactFormLimit;
-			}
-
-			if (ps.contactFormRequireAuth !== undefined) {
-				set.contactFormRequireAuth = ps.contactFormRequireAuth;
 			}
 
 			if (ps.contactFormCategories !== undefined) {
