@@ -507,6 +507,21 @@ async function defaultFetchText(url: string, timeoutMs: number): Promise<string>
 }
 
 /**
+ * RCPT の 5xx が「宛先不存在」と確定できる場合だけ true を返す。
+ * 5.7.x 系の送信元ポリシー拒否や短文の 550 は判定不能へ倒す。
+ */
+export function isDefinitiveSmtpRecipientRejection(code: number, line: string): boolean {
+	if (![550, 551, 553, 554].includes(code)) return false;
+
+	const enhancedStatus = /\b5\.(\d+)\.(\d+)\b/.exec(line);
+	if (enhancedStatus) {
+		return enhancedStatus[1] === '1';
+	}
+
+	return /user unknown|unknown user|no such user|no such mailbox|mailbox unavailable|recipient rejected|unknown recipient|invalid recipient|does not exist/i.test(line);
+}
+
+/**
  * 25 番ポートへの軽量・安全な SMTP RCPT TO プローブ
  * Greylisting (4xx) や接続遮断 (OP25B) は inconclusive として返し、誤検知を防ぐ
  */
@@ -608,11 +623,11 @@ export async function defaultSmtpProbe(
 						sendCmd('QUIT');
 						finish({ status: 'valid', catchAll: false });
 					}
-				} else if (code === 550 || code === 551 || code === 553 || code === 554) {
+				} else if (isDefinitiveSmtpRecipientRejection(code, line)) {
 					sendCmd('QUIT');
 					finish({ status: 'rejected', detail: `RCPT TO rejected (${code}): ${line}` });
 				} else {
-					// 4xx (greylisting / rate limit) や 5xx のポリシー拒否は誤検知を避けるため inconclusive
+					// 4xx (greylisting / rate limit) や送信元ポリシー系の 5xx は誤検知を避けるため inconclusive
 					sendCmd('QUIT');
 					finish({ status: 'inconclusive', detail: `RCPT TO inconclusive (${code}): ${line}` });
 				}
@@ -621,10 +636,13 @@ export async function defaultSmtpProbe(
 
 			if (step === 'catchAll') {
 				sendCmd('QUIT');
-				finish({
-					status: 'valid',
-					catchAll: code >= 200 && code < 300,
-				});
+				if (code >= 200 && code < 300) {
+					finish({ status: 'valid', catchAll: true });
+				} else if (isDefinitiveSmtpRecipientRejection(code, line)) {
+					finish({ status: 'valid', catchAll: false });
+				} else {
+					finish({ status: 'inconclusive', detail: `Catch-all probe inconclusive (${code}): ${line}` });
+				}
 			}
 		};
 

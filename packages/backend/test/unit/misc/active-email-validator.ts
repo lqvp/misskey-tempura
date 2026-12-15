@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { ActiveEmailValidator, type DnsClient, matchesDomainSet } from '@/misc/active-email-validator.js';
+import { ActiveEmailValidator, type DnsClient, isDefinitiveSmtpRecipientRejection, matchesDomainSet } from '@/misc/active-email-validator.js';
 
 function createMockDns(overrides: Partial<DnsClient> = {}): DnsClient {
 	return {
@@ -25,6 +25,16 @@ describe('matchesDomainSet', () => {
 		expect(matchesDomainSet('MAILINATOR.COM.', set)).toBe(true);
 		expect(matchesDomainSet('notmailinator.com', set)).toBe(false);
 		expect(matchesDomainSet('com', set)).toBe(false);
+	});
+});
+
+describe('isDefinitiveSmtpRecipientRejection', () => {
+	test('distinguishes recipient failures from sender policy and temporary failures', () => {
+		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.1.1 user unknown')).toBe(true);
+		expect(isDefinitiveSmtpRecipientRejection(550, '550 user unknown')).toBe(true);
+		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.7.1 sender policy rejected')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(550, '550 relaying denied')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(452, '452 temporary local problem')).toBe(false);
 	});
 });
 
