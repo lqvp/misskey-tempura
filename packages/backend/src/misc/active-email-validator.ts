@@ -927,15 +927,24 @@ export class ActiveEmailValidator {
 		this.dnsCache.set(domain, entry);
 	}
 
-	private async resolveHostIps(hostname: string): Promise<string[]> {
+	private async resolveHostIps(hostname: string): Promise<{ ips: string[]; dnsFailure: boolean }> {
 		const [v4, v6] = await Promise.allSettled([
 			this.options.dnsClient.resolve4(hostname),
 			this.options.dnsClient.resolve6(hostname),
 		]);
 		const ips: string[] = [];
-		if (v4.status === 'fulfilled') ips.push(...v4.value);
-		if (v6.status === 'fulfilled') ips.push(...v6.value);
-		return ips;
+		let dnsFailure = false;
+		for (const result of [v4, v6]) {
+			if (result.status === 'fulfilled') {
+				ips.push(...result.value);
+			} else {
+				const code = (result.reason as NodeJS.ErrnoException)?.code;
+				if (code !== 'ENODATA' && code !== 'ENOTFOUND') {
+					dnsFailure = true;
+				}
+			}
+		}
+		return { ips, dnsFailure };
 	}
 
 	private async checkSpfAndDmarc(domain: string): Promise<{ hasSpf: boolean; hasDmarc: boolean }> {
@@ -998,9 +1007,11 @@ export class ActiveEmailValidator {
 
 		// MX が無い場合の暗黙 A/AAAA フォールバック (オプション)。MX 解決自体の障害時は no-MX と区別する
 		if (mxHosts.length === 0 && !dnsFailure && options.allowImplicitMx) {
-			const fallbackIps = await this.resolveHostIps(domain);
-			if (fallbackIps.some(isPublicRoutableIp)) {
+			const fallback = await this.resolveHostIps(domain);
+			if (fallback.ips.some(isPublicRoutableIp)) {
 				mxHosts = [domain];
+			} else if (fallback.dnsFailure) {
+				dnsFailure = true;
 			}
 		}
 
@@ -1041,7 +1052,8 @@ export class ActiveEmailValidator {
 		// 上位 MX ホストが実在し、かつパブリックルーティング可能な IP を持つか検証
 		const targets = mxHosts.slice(0, options.maxMxHostsToVerify);
 		const ipResults = await Promise.all(targets.map(host => this.resolveHostIps(host)));
-		const allIps = ipResults.flat();
+		const allIps = ipResults.flatMap(result => result.ips);
+		const mxIpDnsFailure = ipResults.some(result => result.dnsFailure);
 		const mxIpValid = allIps.some(isPublicRoutableIp);
 
 		if (!mxIpValid) {
@@ -1052,11 +1064,13 @@ export class ActiveEmailValidator {
 				mxIpValid: false,
 				disposableMx,
 				privacyRelayMx,
-				dnsFailure: false,
-				failureReason: 'mx',
-				failureDetail: allIps.length === 0
-					? 'MX hosts failed to resolve to any A/AAAA record'
-					: 'MX hosts resolve only to non-public / reserved IP addresses',
+				dnsFailure: mxIpDnsFailure,
+				...(mxIpDnsFailure ? {} : {
+					failureReason: 'mx' as const,
+					failureDetail: allIps.length === 0
+						? 'MX hosts failed to resolve to any A/AAAA record'
+						: 'MX hosts resolve only to non-public / reserved IP addresses',
+				}),
 			};
 			this.setCachedDns(cacheKey, entry);
 			return entry;

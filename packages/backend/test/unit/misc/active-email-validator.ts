@@ -285,6 +285,28 @@ describe('ActiveEmailValidator', () => {
 		expect(res.checks.mxResolved).toBe(false);
 	});
 
+	test('treats MX host address lookup timeout as DNS failure evidence', async () => {
+		const timeoutError = new Error('temporary resolver failure') as NodeJS.ErrnoException;
+		timeoutError.code = 'ETIMEOUT';
+		const noDataError = new Error('no ipv6 data') as NodeJS.ErrnoException;
+		noDataError.code = 'ENODATA';
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.timeout.jp', priority: 10 }]),
+			resolve4: vi.fn().mockRejectedValue(timeoutError),
+			resolve6: vi.fn().mockRejectedValue(noDataError),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('alice@timeout-mx.jp');
+		expect(res.valid).toBe(true);
+		expect(res.checks.dnsFailure).toBe(true);
+		expect(res.checks.mxResolved).toBe(true);
+		expect(res.checks.mxIpValid).toBe(false);
+	});
+
 	test('caches DNS lookup results per domain', async () => {
 		const dns = createMockDns({
 			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.cached.jp', priority: 10 }]),
