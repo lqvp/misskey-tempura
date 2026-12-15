@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Resolver } from 'node:dns/promises';
+import { Resolver, lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { domainToASCII } from 'node:url';
 import ipaddr from 'ipaddr.js';
@@ -515,6 +515,22 @@ export async function defaultSmtpProbe(
 	email: string,
 	opts: SmtpProbeOptions,
 ): Promise<SmtpProbeResult> {
+	let targetAddress: string;
+	try {
+		const addresses = await withTimeout(
+			lookup(mxHost, { all: true, verbatim: true }),
+			opts.timeoutMs,
+			`lookup(${mxHost})`,
+		);
+		const target = addresses.find(address => isPublicRoutableIp(address.address));
+		if (!target) {
+			return { status: 'inconclusive', detail: 'SMTP host does not resolve to a public IP address' };
+		}
+		targetAddress = target.address;
+	} catch (err) {
+		return { status: 'inconclusive', detail: `SMTP host lookup failed: ${(err as Error).message}` };
+	}
+
 	return await new Promise<SmtpProbeResult>(resolve => {
 		let settled = false;
 		const finish = (result: SmtpProbeResult) => {
@@ -524,7 +540,7 @@ export async function defaultSmtpProbe(
 			resolve(result);
 		};
 
-		const socket = net.createConnection({ host: mxHost, port: 25 });
+		const socket = net.createConnection({ host: targetAddress, port: 25 });
 		socket.setTimeout(opts.timeoutMs);
 
 		// DNS 検証後の再解決でプライベートアドレスへ差し替えられた場合でもコマンドを送らない
