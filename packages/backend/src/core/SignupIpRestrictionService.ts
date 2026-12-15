@@ -193,23 +193,20 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 		}
 
 		const logId = this.idService.gen();
-		let blockLogDedupeKey: string | null = null;
-		let blockLogDedupeToken: string | null = null;
+		const dedupeActor = ipPrefixHash ?? result.normalizedIp ?? 'unknown';
+		const blockLogDedupeKey = result.decision === 'block'
+			? `signupIpRestriction:blockLogDedupe:${dedupeActor}:${result.decision}:${result.reasons.join(',')}`
+			: null;
 
 		// block ログは分散ボット連打による肥大化を防ぐため 1 時間単位で重複排除する
 		// (requireApproval / logOnly は監査・承認判断のため常に記録する)
-		if (result.decision === 'block') {
-			const dedupeActor = ipPrefixHash ?? result.normalizedIp ?? 'unknown';
-			blockLogDedupeKey = `signupIpRestriction:blockLogDedupe:${dedupeActor}:${result.decision}:${result.reasons.join(',')}`;
-			blockLogDedupeToken = logId;
+		if (blockLogDedupeKey != null) {
 			try {
-				const acquired = await this.redisClient.set(blockLogDedupeKey, blockLogDedupeToken, 'EX', BLOCK_LOG_DEDUPE_TTL_SEC, 'NX');
+				const acquired = await this.redisClient.set(blockLogDedupeKey, logId, 'EX', BLOCK_LOG_DEDUPE_TTL_SEC, 'NX');
 				if (acquired == null) {
 					return { ...result, logId: null };
 				}
 			} catch (err) {
-				blockLogDedupeKey = null;
-				blockLogDedupeToken = null;
 				this.logger.warn(`failed to check block log dedupe key: ${err}`);
 			}
 		}
@@ -229,17 +226,16 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 			});
 			return { ...result, logId };
 		} catch (err) {
-			if (blockLogDedupeKey != null && blockLogDedupeToken != null) {
-				try {
-					await this.redisClient.eval(
-						'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
-						1,
-						blockLogDedupeKey,
-						blockLogDedupeToken,
-					);
-				} catch (releaseErr) {
+			if (blockLogDedupeKey != null) {
+				// Redis 障害時に拒否応答を遅らせないよう、所有者確認つきの解放は後処理に回す
+				void this.redisClient.eval(
+					'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
+					1,
+					blockLogDedupeKey,
+					logId,
+				).catch(releaseErr => {
 					this.logger.warn(`failed to release block log dedupe key: ${releaseErr}`);
-				}
+				});
 			}
 			this.logger.warn(`failed to record signup IP log: ${err}`);
 			return { ...result, logId: null };

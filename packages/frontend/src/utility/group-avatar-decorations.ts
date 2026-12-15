@@ -26,9 +26,40 @@ export function groupAvatarDecorations<T extends AvatarDecorationBase>(decoratio
 }
 
 export function getAvatarDecorationsRemoteStatus<T extends AvatarDecorationRemoteBase>(decorations: T[]) {
-	const isRemoteOnly = decorations.every(decoration => decoration.isRemote === true);
-	const remoteHosts = [...new Set(decorations.map(decoration => decoration.host).filter((host): host is string => host != null))];
-	const remoteHost = isRemoteOnly && remoteHosts.length === 1 ? remoteHosts[0] ?? null : null;
+	let singleHost: string | null = null;
+	let hasMultipleHosts = false;
 
-	return { isRemoteOnly, remoteHost };
+	for (const decoration of decorations) {
+		if (decoration.isRemote !== true) {
+			return { isRemoteOnly: false, remoteHost: null };
+		}
+		if (!hasMultipleHosts && decoration.host != null) {
+			if (singleHost == null) {
+				singleHost = decoration.host;
+			} else if (singleHost !== decoration.host) {
+				hasMultipleHosts = true;
+				singleHost = null;
+			}
+		}
+	}
+
+	return { isRemoteOnly: true, remoteHost: singleHost };
+}
+
+/**
+ * 未分類 ('') を末尾にしたカテゴリ順でグループ化し、リモートのみのカテゴリ情報も付与します。
+ */
+export function getSortedAvatarDecorationGroups<T extends AvatarDecorationBase & AvatarDecorationRemoteBase>(decorations: T[]) {
+	const grouped = groupAvatarDecorations(decorations);
+	return Object.keys(grouped)
+		.sort((a, b) => {
+			if (a === '') return 1;
+			if (b === '') return -1;
+			return a.localeCompare(b);
+		})
+		.map(category => {
+			const items = grouped[category];
+			const { isRemoteOnly, remoteHost } = getAvatarDecorationsRemoteStatus(items);
+			return [category, items, isRemoteOnly, remoteHost] as const;
+		});
 }

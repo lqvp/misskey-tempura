@@ -16,11 +16,11 @@ export function signupIpReasonLabels(reasons: string[]): string {
 }
 
 export function signupIpActionLabel(action: string): string {
-	switch (action) {
-		case 'allow': return i18n.ts._signupIpRestriction.actionAllow;
-		case 'logOnly': return i18n.ts._signupIpRestriction.actionLogOnly;
-		case 'requireApproval': return i18n.ts._signupIpRestriction.actionRequireApproval;
-		case 'block': return i18n.ts._signupIpRestriction.actionBlock;
-		default: return action;
-	}
+	const labels: Record<string, string> = {
+		allow: i18n.ts._signupIpRestriction.actionAllow,
+		logOnly: i18n.ts._signupIpRestriction.actionLogOnly,
+		requireApproval: i18n.ts._signupIpRestriction.actionRequireApproval,
+		block: i18n.ts._signupIpRestriction.actionBlock,
+	};
+	return labels[action] ?? action;
 }

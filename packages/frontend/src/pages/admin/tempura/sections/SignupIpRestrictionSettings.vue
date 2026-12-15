@@ -39,12 +39,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			{{ i18n.ts._signupIpRestriction.emptyCountryAllowlistWarning }}
 		</MkInfo>
 
-		<MkSelect v-if="form.state.signupIpCountryMode !== 'disabled'" v-model="form.state.signupIpCountryAction" :items="actionItems">
-			<template #label>{{ i18n.ts._signupIpRestriction.countryAction }}</template>
-		</MkSelect>
-
-		<MkSelect v-if="form.state.signupIpCountryMode !== 'disabled'" v-model="form.state.signupIpUnknownCountryAction" :items="actionItems">
-			<template #label>{{ i18n.ts._signupIpRestriction.unknownCountryAction }}</template>
+		<MkSelect v-for="select in visibleCountryActionSelects" :key="select.key" v-model="form.state[select.key]" :items="actionItems">
+			<template #label>{{ select.label }}</template>
 		</MkSelect>
 
 		<MkInfo
@@ -64,25 +60,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<template #caption>{{ i18n.ts._signupIpRestriction.dataFailureModeDescription }}</template>
 		</MkSelect>
 
-		<MkSelect v-model="form.state.signupIpTorAction" :items="actionItems">
-			<template #label>{{ i18n.ts._signupIpRestriction.torAction }}</template>
-		</MkSelect>
-
-		<MkSelect v-model="form.state.signupIpSpamhausDropAction" :items="actionItems">
-			<template #label>{{ i18n.ts._signupIpRestriction.spamhausDropAction }}</template>
-		</MkSelect>
-
-		<MkSelect v-model="form.state.signupIpVpnAction" :items="actionItems">
-			<template #label>{{ i18n.ts._signupIpRestriction.vpnAction }}</template>
-		</MkSelect>
-
-		<MkSelect v-model="form.state.signupIpDatacenterAction" :items="actionItems">
-			<template #label>{{ i18n.ts._signupIpRestriction.datacenterAction }}</template>
-		</MkSelect>
-
-		<MkSelect v-model="form.state.signupIpIcloudRelayAction" :items="actionItems">
-			<template #label>{{ i18n.ts._signupIpRestriction.icloudRelayAction }}</template>
-			<template #caption>{{ i18n.ts._signupIpRestriction.icloudRelayActionDescription }}</template>
+		<MkSelect v-for="select in networkActionSelects" :key="select.key" v-model="form.state[select.key]" :items="actionItems">
+			<template #label>{{ select.label }}</template>
+			<template v-if="'caption' in select" #caption>{{ select.caption }}</template>
 		</MkSelect>
 
 		<MkSelect v-model="form.state.signupIpInviteBypassMode" :items="inviteBypassItems">
@@ -92,15 +72,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div v-if="form.state.signupIpInviteBypassMode !== 'none'" class="_gaps_s">
 			<div style="font-size: 0.9em; font-weight: bold;">{{ i18n.ts._signupIpRestriction.inviteBypassTargets }}</div>
-			<MkSwitch v-model="form.state.bypassTicket">
-				<template #label>{{ i18n.ts._signupIpRestriction.inviteTargetTicket }}</template>
-			</MkSwitch>
-			<MkSwitch v-model="form.state.bypassFixedInviteCode">
-				<template #label>{{ i18n.ts._signupIpRestriction.inviteTargetFixedInviteCode }}</template>
-			</MkSwitch>
-			<MkSwitch v-model="form.state.bypassSignupPassphrase">
-				<template #label>{{ i18n.ts._signupIpRestriction.inviteTargetSignupPassphrase }}</template>
-				<template #caption>{{ i18n.ts._signupIpRestriction.inviteTargetSignupPassphraseWarning }}</template>
+			<MkSwitch v-for="target in inviteTargetControls" :key="target.key" v-model="form.state[target.key]">
+				<template #label>{{ target.label }}</template>
+				<template v-if="'caption' in target" #caption>{{ target.caption }}</template>
 			</MkSwitch>
 		</div>
 
@@ -250,6 +224,25 @@ import { signupIpActionLabel, signupIpReasonLabels } from '@/utility/signup-ip-r
 
 const props = defineProps<{ meta: Misskey.Endpoints['admin/meta']['res'] }>();
 
+const countryActionSelects = [
+	{ key: 'signupIpCountryAction', label: i18n.ts._signupIpRestriction.countryAction },
+	{ key: 'signupIpUnknownCountryAction', label: i18n.ts._signupIpRestriction.unknownCountryAction },
+] as const;
+
+const networkActionSelects = [
+	{ key: 'signupIpTorAction', label: i18n.ts._signupIpRestriction.torAction },
+	{ key: 'signupIpSpamhausDropAction', label: i18n.ts._signupIpRestriction.spamhausDropAction },
+	{ key: 'signupIpVpnAction', label: i18n.ts._signupIpRestriction.vpnAction },
+	{ key: 'signupIpDatacenterAction', label: i18n.ts._signupIpRestriction.datacenterAction },
+	{ key: 'signupIpIcloudRelayAction', label: i18n.ts._signupIpRestriction.icloudRelayAction, caption: i18n.ts._signupIpRestriction.icloudRelayActionDescription },
+] as const;
+
+const inviteTargetControls = [
+	{ key: 'bypassTicket', target: 'ticket', label: i18n.ts._signupIpRestriction.inviteTargetTicket },
+	{ key: 'bypassFixedInviteCode', target: 'fixedInviteCode', label: i18n.ts._signupIpRestriction.inviteTargetFixedInviteCode },
+	{ key: 'bypassSignupPassphrase', target: 'signupPassphrase', label: i18n.ts._signupIpRestriction.inviteTargetSignupPassphrase, caption: i18n.ts._signupIpRestriction.inviteTargetSignupPassphraseWarning },
+] as const;
+
 const countryModeItems = [
 	{ value: 'disabled', label: i18n.ts.disabled },
 	{ value: 'allowlist', label: i18n.ts._signupIpRestriction.countryModeAllowlist },
@@ -338,10 +331,7 @@ const form = useForm({
 		throw new FormSaveCancel();
 	}
 
-	const inviteBypassTargets: ('ticket' | 'fixedInviteCode' | 'signupPassphrase')[] = [];
-	if (state.bypassTicket) inviteBypassTargets.push('ticket');
-	if (state.bypassFixedInviteCode) inviteBypassTargets.push('fixedInviteCode');
-	if (state.bypassSignupPassphrase) inviteBypassTargets.push('signupPassphrase');
+	const inviteBypassTargets = inviteTargetControls.flatMap(({ key, target }) => state[key] ? [target] : []);
 
 	await os.apiWithDialog('admin/update-meta', {
 		enableSignupIpRestriction: state.enableSignupIpRestriction,
@@ -365,6 +355,10 @@ const form = useForm({
 	fetchInstance(true);
 });
 
+const visibleCountryActionSelects = computed(() =>
+	form.state.signupIpCountryMode === 'disabled' ? [] : countryActionSelects,
+);
+
 const diagnose = ref<Misskey.Endpoints['admin/login-risk/diagnose']['res'] | null>(null);
 const diagnoseFetching = ref(false);
 
@@ -384,15 +378,18 @@ fetchDiagnose();
 const missingRequiredSources = computed(() => {
 	if (diagnose.value == null) return [];
 	const loaded = new Set(diagnose.value.sources.filter(s => s.loaded).map(s => s.name));
-	const missing: string[] = [];
-	if (form.state.signupIpCountryMode !== 'disabled' && !loaded.has('country')) missing.push('country');
-	if (form.state.signupIpTorAction !== 'allow' && !loaded.has('tor')) missing.push('tor');
-	if ((form.state.signupIpSpamhausDropAction !== 'allow' || parseAsns(form.state.signupIpAllowlistAsnsText).asns.length > 0) && !loaded.has('asn')) missing.push('asn');
-	if (form.state.signupIpSpamhausDropAction !== 'allow' && (!loaded.has('spamhausDropV4') || !loaded.has('spamhausDropV6') || !loaded.has('spamhausAsnDrop'))) missing.push('spamhaus');
-	if (form.state.signupIpVpnAction !== 'allow' && (!loaded.has('vpn') || !loaded.has('vpnV6'))) missing.push('vpn');
-	if (form.state.signupIpDatacenterAction !== 'allow' && (!loaded.has('datacenter') || !loaded.has('datacenterV6'))) missing.push('datacenter');
-	if (form.state.signupIpIcloudRelayAction !== 'allow' && !loaded.has('icloudPrivateRelay')) missing.push('icloudPrivateRelay');
-	return missing;
+	const requirements = [
+		['country', form.state.signupIpCountryMode !== 'disabled', ['country']],
+		['tor', form.state.signupIpTorAction !== 'allow', ['tor']],
+		['asn', form.state.signupIpSpamhausDropAction !== 'allow' || parseAsns(form.state.signupIpAllowlistAsnsText).asns.length > 0, ['asn']],
+		['spamhaus', form.state.signupIpSpamhausDropAction !== 'allow', ['spamhausDropV4', 'spamhausDropV6', 'spamhausAsnDrop']],
+		['vpn', form.state.signupIpVpnAction !== 'allow', ['vpn', 'vpnV6']],
+		['datacenter', form.state.signupIpDatacenterAction !== 'allow', ['datacenter', 'datacenterV6']],
+		['icloudPrivateRelay', form.state.signupIpIcloudRelayAction !== 'allow', ['icloudPrivateRelay']],
+	] as const;
+	return requirements.flatMap(([name, required, sources]) =>
+		required && sources.some(source => !loaded.has(source)) ? [name] : [],
+	);
 });
 
 const testIp = ref('');

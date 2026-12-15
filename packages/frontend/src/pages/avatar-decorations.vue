@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div v-if="avatarDecorations.length === 0" class="_gaps_s">
 					<template v-if="searchError">
 						<MkInfo warn>{{ i18n.ts.searchFailed }}</MkInfo>
-						<MkButton inline rounded style="margin: 0 auto;" @click="fetchDecorations(0)"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+						<MkButton inline rounded style="margin: 0 auto;" @click="reload"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
 					</template>
 					<MkInfo v-else>{{ i18n.ts.noResults }}</MkInfo>
 				</div>
@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, onUnmounted } from 'vue';
+import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
@@ -78,43 +78,32 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { getAvatarDecorationsRemoteStatus, groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
+import { groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
+import type { AvatarDecorationOrigin } from '@/composables/use-avatar-decoration-search.js';
+import { useAvatarDecorationSearch } from '@/composables/use-avatar-decoration-search.js';
 
 const $i = ensureSignin();
 
-// 一度に大量のデコレーションを描画するとクライアントが重くなるため、
-// ユーザー側の設定画面と同じく limit/offset で少しずつ読み込む
-const PAGE_SIZE = 50;
-let searchRequestId = 0;
-let searchTimeout: number | null = null;
-// サーバーから受け取った件数。表示件数は重複除外や削除で変わるので offset にはこちらを使う
-let fetchedCount = 0;
-
-type Origin = 'local' | 'remote' | 'combined';
-
-const searchQuery = ref('');
-const searchOrigin = ref<Origin>('combined');
-const avatarDecorations = ref<Misskey.entities.AdminAvatarDecorationsSearchResponse>([]);
-const isSearching = ref(false);
-const searchError = ref(false);
-const canLoadMore = ref(false);
-
-// リモート装飾でカテゴリ数が増えても見通しを保てるよう、未分類を末尾にしたカテゴリ単位でたたむ
-const groupedDecorations = computed(() => {
-	const grouped = groupAvatarDecorations(avatarDecorations.value);
-	return Object.keys(grouped)
-		.sort((a, b) => {
-			if (a === '') return 1;
-			if (b === '') return -1;
-			return a.localeCompare(b);
-		})
-		.map(category => {
-			const decorations = grouped[category];
-			const { isRemoteOnly, remoteHost } = getAvatarDecorationsRemoteStatus(decorations);
-			return [category, decorations, isRemoteOnly, remoteHost] as const;
-		});
+const {
+	searchQuery,
+	searchOrigin,
+	items: avatarDecorations,
+	isSearching,
+	searchError,
+	canLoadMore,
+	groupedDecorations,
+	defaultCategory,
+	onSearchInput,
+	onOriginChange,
+	loadMore,
+	reload,
+	updateItem,
+	removeItem,
+} = useAvatarDecorationSearch<Misskey.entities.AdminAvatarDecorationsSearchResponse[number]>({
+	initialOrigin: 'combined',
+	fetchPage: params => misskeyApi('admin/avatar-decorations/search', params),
+	onLoadMoreError: () => { os.toast(i18n.ts.searchFailed); },
 });
-const defaultCategory = computed(() => groupedDecorations.value[0]?.[0]);
 
 // ダイアログのカテゴリ候補は、検索結果ではなく全件から作る (開いたときに一度だけ取得する)
 let categoriesCache: string[] | null = null;
@@ -132,81 +121,11 @@ async function fetchCategories(): Promise<string[]> {
 	}
 }
 
-const originOptions = computed<{ value: Origin; label: string }[]>(() => [
+const originOptions = computed<{ value: AvatarDecorationOrigin; label: string }[]>(() => [
 	{ value: 'combined', label: i18n.ts.all },
 	{ value: 'local', label: i18n.ts.local },
 	{ value: 'remote', label: i18n.ts.remote },
 ]);
-
-async function fetchDecorations(offset = fetchedCount): Promise<void> {
-	const id = ++searchRequestId;
-	isSearching.value = true;
-	if (offset === 0) searchError.value = false;
-	try {
-		const results = await misskeyApi('admin/avatar-decorations/search', {
-			query: searchQuery.value,
-			origin: searchOrigin.value,
-			limit: PAGE_SIZE,
-			offset,
-		});
-		if (id !== searchRequestId) return; // 途中で検索条件が変わった場合は破棄
-		fetchedCount = offset + results.length;
-		if (offset === 0) {
-			avatarDecorations.value = results;
-		} else {
-			// 編集で並び順が変わった場合などにページ境界で重複しうるので id で除外する
-			const loadedIds = new Set(avatarDecorations.value.map(d => d.id));
-			avatarDecorations.value = [...avatarDecorations.value, ...results.filter(d => !loadedIds.has(d.id))];
-		}
-		canLoadMore.value = results.length === PAGE_SIZE;
-	} catch (err) {
-		if (id === searchRequestId) {
-			// 最初のページの失敗は「結果なし」と区別できるようエラー状態を保持する
-			if (offset === 0) {
-				searchError.value = true;
-			} else {
-				os.toast(i18n.ts.searchFailed);
-			}
-			console.error(err);
-		}
-	} finally {
-		if (id === searchRequestId) isSearching.value = false;
-	}
-}
-
-function resetResults() {
-	searchRequestId++;
-	if (searchTimeout != null) {
-		window.clearTimeout(searchTimeout);
-		searchTimeout = null;
-	}
-	avatarDecorations.value = [];
-	fetchedCount = 0;
-	canLoadMore.value = false;
-}
-
-function onSearchInput() {
-	resetResults();
-	isSearching.value = true;
-	searchTimeout = window.setTimeout(() => { void fetchDecorations(0); }, 300);
-}
-
-function onOriginChange() {
-	resetResults();
-	void fetchDecorations(0);
-}
-
-function loadMore() {
-	if (isSearching.value) return;
-	void fetchDecorations();
-}
-
-void fetchDecorations(0);
-
-onUnmounted(() => {
-	if (searchTimeout != null) window.clearTimeout(searchTimeout);
-	searchRequestId++;
-});
 
 async function add(ev: PointerEvent) {
 	const { dispose } = await os.popupAsyncWithDialog(import('./avatar-decoration-edit-dialog.vue').then(x => x.default), {
@@ -216,8 +135,7 @@ async function add(ev: PointerEvent) {
 			if (result.created) {
 				// 検索条件・並び順・ページ位置に合わせるため先頭から取り直す
 				categoriesCache = null;
-				resetResults();
-				void fetchDecorations(0);
+				reload();
 			}
 		},
 		closed: () => dispose(),
@@ -239,20 +157,10 @@ async function edit(decoration: AvatarDecorationEditable) {
 		done: result => {
 			if (result.updated) {
 				categoriesCache = null;
-				const index = avatarDecorations.value.findIndex(x => x.id === decoration.id);
-				if (index === -1) {
-					console.warn('avatar decoration not found', decoration.id);
-					return;
-				}
-				avatarDecorations.value[index] = {
-					...avatarDecorations.value[index],
-					...result.updated,
-				};
+				updateItem(decoration.id, result.updated);
 			} else if (result.deleted) {
-				// サーバー側の一覧も 1 件詰まるので、次ページの offset も 1 つ戻す
 				categoriesCache = null;
-				fetchedCount = Math.max(0, fetchedCount - 1);
-				avatarDecorations.value = avatarDecorations.value.filter(x => x.id !== decoration.id);
+				removeItem(decoration.id);
 			}
 		},
 		closed: () => dispose(),
