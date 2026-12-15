@@ -1090,8 +1090,10 @@ export class ActiveEmailValidator {
 		}
 
 		// MX ホスト名による捨てアド・プライバシーリレー検知
-		const disposableMx = mxHosts.some(host => this.isDisposableMxHost(host, allowlistDomains));
-		const privacyRelayMx = mxHosts.some(host => this.isPrivacyRelay(host, allowlistDomains));
+		// メールドメイン単位の許可リストは共有 MX の誤検知救済にも効かせる
+		const emailDomainAllowlisted = matchesDomainSet(domain, allowlistDomains);
+		const disposableMx = !emailDomainAllowlisted && mxHosts.some(host => this.isDisposableMxHost(host, allowlistDomains));
+		const privacyRelayMx = !emailDomainAllowlisted && mxHosts.some(host => this.isPrivacyRelay(host, allowlistDomains));
 
 		// 上位 MX ホストが実在し、かつパブリックルーティング可能な IP を持つか検証
 		const targets = mxHosts.slice(0, options.maxMxHostsToVerify);

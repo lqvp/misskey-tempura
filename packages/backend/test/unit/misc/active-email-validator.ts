@@ -183,6 +183,22 @@ describe('ActiveEmailValidator', () => {
 		expect(res.checks.disposableMx).toBe(true);
 	});
 
+	test('domain allowlist rescues shared disposable MX false positives', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.mail.tm', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			allowlistDomains: ['random-rotated-domain.xyz'],
+		});
+
+		const res = await validator.validate('user@random-rotated-domain.xyz');
+		expect(res.valid).toBe(true);
+		expect(res.checks.disposableMx).toBe(false);
+	});
+
 	test('rejects domain whose MX host matches runtime bannedHosts', async () => {
 		const dns = createMockDns({
 			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx1.evil-mail.net', priority: 10 }]),
