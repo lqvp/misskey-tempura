@@ -368,7 +368,7 @@ function onChangeEmail(): void {
 			emailAddress: email.value,
 		}, undefined, abortController.signal).then(result => {
 			if (abortController.signal.aborted) return;
-			emailState.value = result.available ? 'ok' :
+			emailState.value = result.available || result.reason === 'used' ? 'ok' :
 				result.reason === 'format' ? 'unavailable:format' :
 				result.reason === 'disposable' ? 'unavailable:disposable' :
 				result.reason === 'banned' ? 'unavailable:banned' :
