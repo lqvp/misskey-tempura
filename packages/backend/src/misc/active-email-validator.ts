@@ -536,9 +536,15 @@ export async function defaultSmtpProbe(
 		const finish = (result: SmtpProbeResult) => {
 			if (settled) return;
 			settled = true;
+			clearTimeout(overallTimer);
 			socket.destroy();
 			resolve(result);
 		};
+
+		const overallTimer = setTimeout(() => {
+			finish({ status: 'inconclusive', detail: 'SMTP probe exceeded total time limit' });
+		}, opts.timeoutMs);
+		overallTimer.unref?.();
 
 		const socket = net.createConnection({ host: targetAddress, port: 25 });
 		socket.setTimeout(opts.timeoutMs);
@@ -624,6 +630,10 @@ export async function defaultSmtpProbe(
 
 		socket.on('data', chunk => {
 			buffer += chunk.toString('utf8');
+			if (buffer.length > 16 * 1024) {
+				finish({ status: 'inconclusive', detail: 'SMTP response exceeded size limit' });
+				return;
+			}
 			const lines = buffer.split(/\r?\n/);
 			buffer = lines.pop() ?? '';
 
