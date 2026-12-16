@@ -51,6 +51,16 @@ import { prefer } from '@/preferences.js';
 
 type Ad = (typeof instance)['ads'][number];
 
+function parseHttpUrl(value: string): URL | null {
+	try {
+		const parsed = new URL(value);
+		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+		return parsed;
+	} catch {
+		return null;
+	}
+}
+
 const props = defineProps<{
 	preferForms?: string[];
 	specify?: Ad;
@@ -69,7 +79,7 @@ const choseAd = (): Ad | null => {
 	const allAds = instance.ads.map(ad => store.s.mutedAds.includes(ad.id) ? {
 		...ad,
 		ratio: 0,
-	} : ad);
+	} : ad).filter(ad => parseHttpUrl(ad.url) != null && parseHttpUrl(ad.imageUrl) != null);
 
 	let ads = props.preferForms ? allAds.filter(ad => props.preferForms!.includes(ad.place)) : allAds;
 
@@ -113,26 +123,11 @@ const localOrigin = (() => {
 	}
 })();
 
-const parsedUrl = computed(() => {
-	if (chosen.value == null) return null;
-	try {
-		const parsed = new URL(chosen.value.url);
-		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-		return parsed;
-	} catch {
-		return null;
-	}
-});
+const parsedUrl = computed(() => chosen.value == null ? null : parseHttpUrl(chosen.value.url));
 
 const safeImageUrl = computed(() => {
 	if (chosen.value == null) return null;
-	try {
-		const parsed = new URL(chosen.value.imageUrl);
-		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-		return parsed.href;
-	} catch {
-		return null;
-	}
+	return parseHttpUrl(chosen.value.imageUrl)?.href ?? null;
 });
 
 const self = computed(() => parsedUrl.value != null && localOrigin != null && parsedUrl.value.origin === localOrigin);
