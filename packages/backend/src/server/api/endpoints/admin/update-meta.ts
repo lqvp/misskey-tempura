@@ -1050,11 +1050,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (ps.emailValidationAllowlistDomains !== undefined) {
-				const normalized = normalizeHostList(ps.emailValidationAllowlistDomains);
-				if (normalized.some(host => host.length > 253)) {
+				const normalizedEntries = ps.emailValidationAllowlistDomains.map(host => normalizeDeliveryTargetHostname(host));
+				if (normalizedEntries.some(host => host == null || host.length > 253)) {
 					throw new ApiError(meta.errors.invalidEmailValidationAllowlistDomains);
 				}
-				set.emailValidationAllowlistDomains = normalized;
+				set.emailValidationAllowlistDomains = [...new Set(normalizedEntries.filter((host): host is string => host != null))];
 			}
 
 			if (ps.enableChartsForRemoteUser !== undefined) {
