@@ -148,7 +148,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</MkInput>
 							</SearchMarker>
 
-							<SearchMarker>
+							<SearchMarker :label="i18n.ts._emailValidation.openAdvancedSettings" icon="ti ti-git-fork" :keywords="['email', 'validation', 'advanced', 'tempura']">
 								<div class="_gaps_s">
 									<div style="font-size: 0.9em; opacity: 0.8;">{{ i18n.ts._emailValidation.advancedGuide }}</div>
 									<MkButton type="routerLink" to="/admin/tempura-admin#tempuraAdminActiveEmailValidation" inline><i class="ti ti-git-fork"></i> {{ i18n.ts._emailValidation.openAdvancedSettings }}</MkButton>
