@@ -1051,7 +1051,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.emailValidationAllowlistDomains !== undefined) {
 				const normalizedEntries = ps.emailValidationAllowlistDomains.map(host => normalizeDeliveryTargetHostname(host));
-				if (normalizedEntries.some(host => host == null || host.length > 253)) {
+				if (ps.emailValidationAllowlistDomains.some(host => host.includes(':')) || normalizedEntries.some(host => host == null || host.length > 253)) {
 					throw new ApiError(meta.errors.invalidEmailValidationAllowlistDomains);
 				}
 				set.emailValidationAllowlistDomains = [...new Set(normalizedEntries.filter((host): host is string => host != null))];

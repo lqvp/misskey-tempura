@@ -1198,12 +1198,14 @@ describe('Endpoints', () => {
 		});
 
 		test('無効な許可ドメインは黙って除外せず拒否する', async () => {
-			const res = await api('admin/update-meta', {
-				emailValidationAllowlistDomains: ['example.com/path'],
-			}, alice);
+			for (const domain of ['example.com/path', 'example.com:25']) {
+				const res = await api('admin/update-meta', {
+					emailValidationAllowlistDomains: [domain],
+				}, alice);
 
-			assert.strictEqual(res.status, 400);
-			assert.strictEqual((res.body as any).error.code, 'INVALID_EMAIL_VALIDATION_ALLOWLIST_DOMAINS');
+				assert.strictEqual(res.status, 400);
+				assert.strictEqual((res.body as any).error.code, 'INVALID_EMAIL_VALIDATION_ALLOWLIST_DOMAINS');
+			}
 		});
 
 		test('公開metaはcontact form向けに有効状態を返す', async () => {
