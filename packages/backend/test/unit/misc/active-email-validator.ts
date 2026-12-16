@@ -351,6 +351,25 @@ describe('ActiveEmailValidator', () => {
 		expect(res.checks.mxIpValid).toBe(false);
 	});
 
+	test('keeps MX host DNS failure evidence when another address family resolves', async () => {
+		const timeoutError = new Error('temporary resolver failure') as NodeJS.ErrnoException;
+		timeoutError.code = 'ETIMEOUT';
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.partial-timeout.jp', priority: 10 }]),
+			resolve4: vi.fn().mockRejectedValue(timeoutError),
+			resolve6: vi.fn().mockResolvedValue(['2606:4700:4700::1111']),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+		});
+
+		const res = await validator.validate('alice@partial-timeout.jp');
+		expect(res.valid).toBe(true);
+		expect(res.checks.mxIpValid).toBe(true);
+		expect(res.checks.dnsFailure).toBe(true);
+	});
+
 	test('recomputes disposable MX classification from the current remote list on cache hits', async () => {
 		let listBody = '# empty\n';
 		const fetchText = vi.fn().mockImplementation(() => Promise.resolve(listBody));

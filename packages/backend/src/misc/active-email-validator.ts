@@ -1162,7 +1162,7 @@ export class ActiveEmailValidator {
 			mxIpValid: true,
 			disposableMx,
 			privacyRelayMx,
-			dnsFailure: txtDnsFailure,
+			dnsFailure: mxIpDnsFailure || txtDnsFailure,
 			hasSpf,
 			hasDmarc,
 		};
