@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker v-slot="slotProps" markerId="tempuraAdminRegistration" :keywords="['registration', 'signup', 'join', 'account', 'invite', 'passphrase', 'email', 'domain', 'follow']">
+<SearchMarker v-slot="slotProps" markerId="tempuraAdminRegistration" :children="['tempuraAdminActiveEmailValidation']" :keywords="['registration', 'signup', 'join', 'account', 'invite', 'passphrase', 'email', 'domain', 'follow']">
 	<CategoryFolder :shouldOpen="Boolean(slotProps.isParentOfTarget) || isCategoryTarget">
 		<template #icon><SearchIcon><i class="ti ti-user-plus"></i></SearchIcon></template>
 		<template #label><SearchLabel>{{ i18n.ts._tempuraAdmin.groupRegistration }}</SearchLabel></template>
