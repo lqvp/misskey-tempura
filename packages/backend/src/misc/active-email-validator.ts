@@ -26,6 +26,7 @@ export interface ActiveEmailValidationChecks {
 	mxResolved: boolean;
 	mxIpValid: boolean;
 	dnsFailure: boolean;
+	spfDmarcDnsFailure?: boolean;
 	hasSpf?: boolean;
 	hasDmarc?: boolean;
 	smtpDeliverable?: boolean;
@@ -1163,6 +1164,7 @@ export class ActiveEmailValidator {
 			disposableMx,
 			privacyRelayMx,
 			dnsFailure: mxIpDnsFailure || txtDnsFailure,
+			spfDmarcDnsFailure: txtDnsFailure,
 			hasSpf,
 			hasDmarc,
 		};
@@ -1309,7 +1311,7 @@ export class ActiveEmailValidator {
 		}
 
 		// Layer 4: オプションの SPF / DMARC 必須チェック
-		if (!dnsInfo.dnsFailure && options.requireSpfOrDmarc && !dnsInfo.hasSpf && !dnsInfo.hasDmarc) {
+		if (!dnsInfo.spfDmarcDnsFailure && options.requireSpfOrDmarc && !dnsInfo.hasSpf && !dnsInfo.hasDmarc) {
 			return {
 				valid: false,
 				reason: 'mx',

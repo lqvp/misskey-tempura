@@ -370,6 +370,30 @@ describe('ActiveEmailValidator', () => {
 		expect(res.checks.dnsFailure).toBe(true);
 	});
 
+	test('still enforces required SPF/DMARC when only MX address resolution partially fails', async () => {
+		const timeoutError = new Error('temporary resolver failure') as NodeJS.ErrnoException;
+		timeoutError.code = 'ETIMEOUT';
+		const noDataError = new Error('no txt data') as NodeJS.ErrnoException;
+		noDataError.code = 'ENODATA';
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.auth-required.jp', priority: 10 }]),
+			resolve4: vi.fn().mockRejectedValue(timeoutError),
+			resolve6: vi.fn().mockResolvedValue(['2606:4700:4700::1111']),
+			resolveTxt: vi.fn().mockRejectedValue(noDataError),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			requireSpfOrDmarc: true,
+		});
+
+		const res = await validator.validate('alice@auth-required.jp');
+		expect(res.valid).toBe(false);
+		expect(res.reason).toBe('mx');
+		expect(res.detail).toBe('Domain has neither SPF nor DMARC TXT records');
+		expect(res.checks.dnsFailure).toBe(true);
+	});
+
 	test('recomputes disposable MX classification from the current remote list on cache hits', async () => {
 		let listBody = '# empty\n';
 		const fetchText = vi.fn().mockImplementation(() => Promise.resolve(listBody));
