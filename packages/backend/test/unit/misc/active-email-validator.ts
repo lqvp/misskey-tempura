@@ -31,12 +31,20 @@ describe('matchesDomainSet', () => {
 describe('isDefinitiveSmtpRecipientRejection', () => {
 	test('distinguishes recipient failures from sender policy and temporary failures', () => {
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.1.1 user unknown')).toBe(true);
+		expect(isDefinitiveSmtpRecipientRejection(550, '5.1.1 user unknown')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 user unknown')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.1.10 recipient not found')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.1.8 sender address rejected')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 5.7.1 sender policy rejected')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 relaying denied')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(452, '452 temporary local problem')).toBe(false);
+	});
+
+	test('does not classify sender rejection text or IP address octets as recipient absence', () => {
+		expect(isDefinitiveSmtpRecipientRejection(550, 'Access denied for client 10.5.1.3')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(550, 'recipient rejected: sender blocked')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(550, 'Sender domain does not exist')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(550, '550 recipient not found')).toBe(true);
 	});
 });
 
@@ -333,6 +341,70 @@ describe('ActiveEmailValidator', () => {
 		expect(res.checks.dnsFailure).toBe(true);
 		expect(res.checks.mxResolved).toBe(true);
 		expect(res.checks.mxIpValid).toBe(false);
+	});
+
+	test('recomputes disposable MX classification from the current remote list on cache hits', async () => {
+		let listBody = '# empty\n';
+		const fetchText = vi.fn().mockImplementation(() => Promise.resolve(listBody));
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx.fresh-throwaway.xyz', priority: 10 }]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: ['https://example.invalid/list.conf'],
+			fetchText,
+		});
+
+		const first = await validator.validate('a@cached-custom.jp');
+		expect(first.valid).toBe(true);
+
+		listBody = 'mx.fresh-throwaway.xyz\n';
+		await validator.refreshRemoteDisposableLists(true);
+
+		const second = await validator.validate('b@cached-custom.jp');
+		expect(second.valid).toBe(false);
+		expect(second.reason).toBe('disposable');
+		expect(second.checks.disposableMx).toBe(true);
+		expect(dns.resolveMx).toHaveBeenCalledTimes(1);
+	});
+
+	test('treats required SPF/DMARC lookup timeout as DNS failure evidence', async () => {
+		const timeoutError = new Error('temporary resolver failure') as NodeJS.ErrnoException;
+		timeoutError.code = 'ETIMEOUT';
+		const dns = createMockDns({
+			resolveTxt: vi.fn().mockRejectedValue(timeoutError),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			requireSpfOrDmarc: true,
+		});
+
+		const res = await validator.validate('alice@txt-timeout.jp');
+		expect(res.valid).toBe(true);
+		expect(res.checks.dnsFailure).toBe(true);
+	});
+
+	test('treats implicit MX address lookup timeout as DNS failure evidence', async () => {
+		const timeoutError = new Error('temporary resolver failure') as NodeJS.ErrnoException;
+		timeoutError.code = 'ETIMEOUT';
+		const noMxError = new Error('no mx data') as NodeJS.ErrnoException;
+		noMxError.code = 'ENODATA';
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockRejectedValue(noMxError),
+			resolve4: vi.fn().mockRejectedValue(timeoutError),
+			resolve6: vi.fn().mockResolvedValue([]),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			allowImplicitMx: true,
+		});
+
+		const res = await validator.validate('alice@implicit-timeout.jp');
+		expect(res.valid).toBe(true);
+		expect(res.checks.dnsFailure).toBe(true);
 	});
 
 	test('caches DNS lookup results per domain', async () => {

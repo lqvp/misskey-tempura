@@ -18913,7 +18913,7 @@ export interface Locale extends ILocale {
             "smtpInconclusive": string;
         };
         /**
-         * Active Email Validation が無効なため、形式・重複・ドメインリストだけの結果になります。
+         * Active Email Validation が無効なため、この画面のドライランでは形式とドメインリストだけの結果になります。重複検査はドライランの対象外です。
          */
         "validationDisabledNote": string;
         "_reasons": {

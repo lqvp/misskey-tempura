@@ -115,6 +115,21 @@ describe('EmailService.validateEmailDetailed', () => {
 		expect(res.source).toBe('verifymail');
 	});
 
+	test('keeps the local decision when an external provider is inconclusive', async () => {
+		const meta = createMeta({
+			enableVerifymailApi: true,
+			verifymailAuthKey: 'key',
+		});
+		const service = createService(meta, createMockDns());
+		(service as unknown as { verifyMail: () => Promise<{ valid: boolean; reason: string }> }).verifyMail = vi.fn().mockResolvedValue({ valid: false, reason: 'network' });
+
+		const res = await service.validateEmailDetailed('alice@example.jp');
+		expect(res.decision).toBe('allow');
+		expect(res.available).toBe(true);
+		expect(res.reason).toBeNull();
+		expect(res.source).toBe('verifymail');
+	});
+
 	test('account validation uses the SMTP probe setting outside the public availability endpoint', async () => {
 		const smtpProbe = vi.fn().mockResolvedValue({ status: 'valid', catchAll: false });
 		const service = createService(createMeta({

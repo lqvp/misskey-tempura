@@ -95,8 +95,7 @@ export class SignupUsecaseService {
 			}
 		}
 
-		// メールアドレスの DNS/MX 検証は重いため、ブロック対象かどうかを先に確定する。
-		// 招待コードはバイパス判定に影響するので、その有効性確認の直後に評価する
+		// IP 制限は招待コードのバイパス判定に影響するので、その有効性確認の直後に評価する
 		const inviteKind = this.resolveInviteBypassTarget(access, ticket);
 		const ipEval = input.ip != null
 			? await this.signupIpRestrictionService.evaluateAndRecord({
@@ -113,47 +112,57 @@ export class SignupUsecaseService {
 		const signupIpLogId = ipEval?.logId ?? null;
 		let signupEmailValidationReasons: EmailValidationRiskReason[] = [];
 
-		const requiresEmailVerification = this.requiresEmailVerification(await this.resolveEffectiveSkipFlags(ticket));
-		if (requiresEmailVerification && (input.emailAddress == null || typeof input.emailAddress !== 'string')) {
-			return { type: 'rejected', statusCode: 400 };
-		}
-
-		// メール認証スキップ付きの招待でも、アドレスが入力されている限り捨てアド・MX 検証は適用する
-		if (typeof input.emailAddress === 'string' && input.emailAddress.trim() !== '') {
-			const res = await this.emailService.validateEmailDetailed(input.emailAddress);
-			if (!res.available) {
-				return { type: 'rejected', statusCode: 400 };
-			}
-			if (res.decision === 'requireApproval') {
-				forceApproval = true;
-				signupEmailValidationReasons = res.riskReasons;
-			}
-		}
-
-		if (requiresEmailVerification && !input.emailAddress) {
-			throw new FastifyReplyError(400, 'EMAIL_NOT_PROVIDED');
-		}
-
-		if (this.meta.approvalRequiredForSignup) {
-			if (input.reason == null || typeof input.reason !== 'string') {
-				return { type: 'rejected', statusCode: 400 };
-			}
-		}
-
 		const gate = await this.gateRegistration(access, invitationCode, ticket);
 		if (gate.type === 'rejected') return gate;
 		ticket = gate.ticket;
 
 		try {
+			const releaseIfRejected = async <T extends SignupFlowResult>(result: T): Promise<T> => {
+				if (result.type === 'rejected' && gate.slotToken != null) {
+					await this.signupSlotService.releaseIfMine(gate.slotToken);
+				}
+				return result;
+			};
+
 			const roleIds = this.resolveSignupRoleIds(access, ticket);
 			const skipFlags = await this.resolveEffectiveSkipFlags(ticket);
+			const requiresEmailVerification = this.requiresEmailVerification(skipFlags);
+
+			if (requiresEmailVerification) {
+				if (input.emailAddress == null || typeof input.emailAddress !== 'string' || input.emailAddress.trim() === '') {
+					return await releaseIfRejected({ type: 'rejected', statusCode: 400 });
+				}
+			} else if (typeof input.emailAddress === 'string' && input.emailAddress.trim() === '') {
+				// 任意入力では空白だけの値を未入力として扱い、通知先や検証対象へ残さない
+				input = { ...input, emailAddress: undefined };
+			}
+
+			if (this.meta.approvalRequiredForSignup) {
+				if (input.reason == null || typeof input.reason !== 'string') {
+					return await releaseIfRejected({ type: 'rejected', statusCode: 400 });
+				}
+			}
+
+			// メール認証スキップ付きの招待でも、アドレスが入力されている限り捨てアド・MX 検証は適用する。
+			// 登録ゲートを通った要求だけに絞り、未認証リクエストによる DNS / 外部 API への増幅を防ぐ
+			if (typeof input.emailAddress === 'string' && input.emailAddress.trim() !== '') {
+				const res = await this.emailService.validateEmailDetailed(input.emailAddress);
+				if (!res.available) {
+					return await releaseIfRejected({ type: 'rejected', statusCode: 400 });
+				}
+				if (res.decision === 'requireApproval') {
+					forceApproval = true;
+					signupEmailValidationReasons = res.riskReasons;
+				}
+			}
+
 			switch (this.resolveRoute(skipFlags, forceApproval)) {
 				case 'emailVerificationPending':
-					return await this.signupWithEmailVerification(input, ticket, roleIds, forceApproval, signupIpLogId, inviteKind, signupEmailValidationReasons);
+					return await releaseIfRejected(await this.signupWithEmailVerification(input, ticket, roleIds, forceApproval, signupIpLogId, inviteKind, signupEmailValidationReasons));
 				case 'approvalPending':
-					return await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, forceApproval, false, ipEval?.decision === 'requireApproval' ? ipEval : undefined, signupEmailValidationReasons);
+					return await releaseIfRejected(await this.signupWithApproval(input, ticket, roleIds, signupIpLogId, forceApproval, false, ipEval?.decision === 'requireApproval' ? ipEval : undefined, signupEmailValidationReasons));
 				case 'immediate':
-					return await this.signupImmediately(input, ticket, roleIds, signupIpLogId);
+					return await releaseIfRejected(await this.signupImmediately(input, ticket, roleIds, signupIpLogId));
 			}
 		} catch (err) {
 			// 後続処理が失敗した場合、予約した登録スロットを自分のトークンであることを
@@ -441,11 +450,13 @@ export class SignupUsecaseService {
 		// 承認待ちフロー
 		// 承認制では承認完了までロールを付与しない。
 		// アカウント作成と同じトランザクションで profile に保持し、承認漏れの競合を防ぐ
-		const { account } = await this.signupService.signup({
+		const { account, secret } = await this.signupService.signup({
 			username, password, host, reason,
 			approved: false,
 			forcedSignupApproval,
 			pendingApprovalRoleIds: roleIds.length > 0 ? roleIds : undefined,
+			email: input.emailAddress ?? null,
+			emailVerified: false,
 		}).catch(async err => {
 			// 確保したコードが無駄に消費されたままになるのを防ぐ
 			// (release を await してから元のエラーを送出する。他の release フローと同じ)
@@ -458,6 +469,24 @@ export class SignupUsecaseService {
 		// 招待コードを消費する（承認待ちでもコードの再利用をさせない）
 		if (ticket) {
 			await this.signupInvitationService.consumeRegistrationTicket(ticket, account, { refreshUsedAt: true });
+		}
+
+		// 最初のユーザーは SignupService 側で常に承認済みになるため、承認待ち画面へ送らない
+		if (account.approved) {
+			await this.signupRoleAssignmentService.assignSignupRoles(account as MiLocalUser, roleIds, ticket);
+			if (roleIds.length > 0) {
+				await this.userProfilesRepository.update({ userId: account.id }, { pendingApprovalRoleIds: [] });
+			}
+
+			const res = await this.userEntityService.pack(account, account, {
+				schema: 'MeDetailed',
+				includeSecrets: true,
+			}) as Packed<'MeDetailed'> & { token: string };
+			res.token = secret;
+			return {
+				type: 'immediate',
+				body: res,
+			};
 		}
 
 		await this.signupNotificationService.sendApprovalPendingNotifications({

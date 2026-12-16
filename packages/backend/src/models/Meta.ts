@@ -624,7 +624,7 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	public emailValidationEnableSmtpProbe: boolean;
 
 	@Column('varchar', {
-		length: 128,
+		length: 253,
 		array: true,
 		default: '{}',
 	})

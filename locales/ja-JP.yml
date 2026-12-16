@@ -5086,7 +5086,7 @@ _emailValidation:
     dnsFailure: "DNS 一時失敗"
     smtpCatchAll: "SMTP catch-all"
     smtpInconclusive: "SMTP 判定不能"
-  validationDisabledNote: "Active Email Validation が無効なため、形式・重複・ドメインリストだけの結果になります。"
+  validationDisabledNote: "Active Email Validation が無効なため、この画面のドライランでは形式とドメインリストだけの結果になります。重複検査はドライランの対象外です。"
   _reasons:
     privacyRelay: "プライバシーリレー"
     roleAccount: "役割アカウント"

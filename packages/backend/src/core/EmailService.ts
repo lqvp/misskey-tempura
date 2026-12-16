@@ -382,7 +382,7 @@ export class EmailService {
 					externalValidated = { valid: false, reason: 'network' };
 				}
 
-				if (externalValidated != null && !externalValidated.valid) {
+				if (externalValidated != null && !externalValidated.valid && externalValidated.reason !== 'network') {
 					decision = 'block';
 					reason = this.normalizeValidationReason(externalValidated.reason);
 					riskReasons = [];
@@ -409,7 +409,7 @@ export class EmailService {
 
 	private async verifyMail(emailAddress: string, verifymailAuthKey: string): Promise<{
 		valid: boolean;
-		reason: 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | null;
+		reason: 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'network' | null;
 	}> {
 		const endpoint = 'https://verifymail.io/api/' + emailAddress + '?key=' + verifymailAuthKey;
 		const res = await this.httpRequestService.send(endpoint, {
@@ -442,13 +442,13 @@ export class EmailService {
 		if (Object.keys(json).length === 1 && Reflect.has(json, 'message')) {
 			return {
 				valid: false,
-				reason: null,
+				reason: 'network',
 			};
 		}
 		if (json.email_address === undefined) {
 			return {
 				valid: false,
-				reason: 'format',
+				reason: 'network',
 			};
 		}
 		if (json.deliverable_email !== undefined && !json.deliverable_email) {
@@ -510,7 +510,13 @@ export class EmailService {
 				} | null;
 			};
 
-			if (json.email === undefined || json.errors?.regex) {
+			if (json.email === undefined) {
+				return {
+					valid: false,
+					reason: 'network',
+				};
+			}
+			if (json.errors?.regex) {
 				return {
 					valid: false,
 					reason: 'format',

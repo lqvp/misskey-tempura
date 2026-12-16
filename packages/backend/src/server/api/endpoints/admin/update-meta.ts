@@ -68,6 +68,11 @@ export const meta = {
 			code: 'INVALID_SIGNUP_IP_CIDRS',
 			id: '7c3e1a5b-8d2f-4b6e-a1c9-5f0d3e7b2a41',
 		},
+		invalidEmailValidationAllowlistDomains: {
+			message: 'emailValidationAllowlistDomains must contain valid domain names of at most 253 characters.',
+			code: 'INVALID_EMAIL_VALIDATION_ALLOWLIST_DOMAINS',
+			id: '9af94bb8-e8c0-455a-8896-3ebc1fc58a64',
+		},
 		conflictingLlmUsageRetention: {
 			message: 'LLM usage retention settings were changed concurrently. Reload and try again.',
 			code: 'CONFLICTING_LLM_USAGE_RETENTION',
@@ -1045,7 +1050,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			if (ps.emailValidationAllowlistDomains !== undefined) {
-				set.emailValidationAllowlistDomains = normalizeHostList(ps.emailValidationAllowlistDomains);
+				const normalized = normalizeHostList(ps.emailValidationAllowlistDomains);
+				if (normalized.some(host => host.length > 253)) {
+					throw new ApiError(meta.errors.invalidEmailValidationAllowlistDomains);
+				}
+				set.emailValidationAllowlistDomains = normalized;
 			}
 
 			if (ps.enableChartsForRemoteUser !== undefined) {

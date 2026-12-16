@@ -15,7 +15,7 @@ export class ActiveEmailValidationPolicy1797341538632 {
 		await queryRunner.query(`ALTER TABLE "meta" ADD "emailValidationAllowImplicitMx" boolean NOT NULL DEFAULT false`);
 		await queryRunner.query(`ALTER TABLE "meta" ADD "emailValidationRequireSpfOrDmarc" boolean NOT NULL DEFAULT false`);
 		await queryRunner.query(`ALTER TABLE "meta" ADD "emailValidationEnableSmtpProbe" boolean NOT NULL DEFAULT false`);
-		await queryRunner.query(`ALTER TABLE "meta" ADD "emailValidationAllowlistDomains" character varying(128) array NOT NULL DEFAULT '{}'`);
+		await queryRunner.query(`ALTER TABLE "meta" ADD "emailValidationAllowlistDomains" character varying(253) array NOT NULL DEFAULT '{}'`);
 		await queryRunner.query(`ALTER TABLE "user_pending" ADD "signupEmailValidationReasons" character varying(32) array NOT NULL DEFAULT '{}'`);
 	}
 

@@ -513,13 +513,13 @@ async function defaultFetchText(url: string, timeoutMs: number): Promise<string>
 export function isDefinitiveSmtpRecipientRejection(code: number, line: string): boolean {
 	if (![550, 551, 553, 554].includes(code)) return false;
 
-	const enhancedStatus = /\b5\.(\d+)\.(\d+)\b/.exec(line);
+	const enhancedStatus = /^\s*(?:\d{3}\s+)?5\.(\d+)\.(\d+)(?=\s|$)/.exec(line);
 	if (enhancedStatus) {
 		// 宛先不存在を示す 5.1.x だけを確定扱いし、5.1.7/5.1.8 の送信元アドレス系とは混同しない
 		return enhancedStatus[1] === '1' && ['1', '3', '6', '10'].includes(enhancedStatus[2]);
 	}
 
-	return /user unknown|unknown user|no such user|no such mailbox|mailbox unavailable|recipient rejected|unknown recipient|invalid recipient|does not exist/i.test(line);
+	return /user unknown|unknown user|no such user|no such mailbox|mailbox unavailable|unknown recipient|invalid recipient|recipient unknown|recipient not found|user not found|mailbox not found|no such recipient|addressee unknown/i.test(line);
 }
 
 /**
@@ -992,7 +992,7 @@ export class ActiveEmailValidator {
 		return { ips, dnsFailure };
 	}
 
-	private async checkSpfAndDmarc(domain: string): Promise<{ hasSpf: boolean; hasDmarc: boolean }> {
+	private async checkSpfAndDmarc(domain: string): Promise<{ hasSpf: boolean; hasDmarc: boolean; dnsFailure: boolean }> {
 		const [rootTxt, dmarcTxt] = await Promise.allSettled([
 			this.options.dnsClient.resolveTxt(domain),
 			this.options.dnsClient.resolveTxt(`_dmarc.${domain}`),
@@ -1004,14 +1004,28 @@ export class ActiveEmailValidator {
 		const hasDmarc = dmarcTxt.status === 'fulfilled'
 			&& dmarcTxt.value.some(chunks => /^v=dmarc1(\s|;|$)/i.test(chunks.join('').trim()));
 
-		return { hasSpf, hasDmarc };
+		const dnsFailure = [rootTxt, dmarcTxt].some(result => {
+			if (result.status !== 'rejected') return false;
+			const code = (result.reason as NodeJS.ErrnoException)?.code;
+			return code !== 'ENODATA' && code !== 'ENOTFOUND';
+		});
+
+		return { hasSpf, hasDmarc, dnsFailure };
 	}
 
 	private async resolveAndInspectDomainDns(domain: string, options: typeof this.options, allowlistDomains: ReadonlySet<string>): Promise<DomainDnsCacheEntry> {
 		const allowlistKey = [...allowlistDomains].sort().join(',');
 		const cacheKey = `${domain}|implicit:${options.allowImplicitMx ? 1 : 0}|auth:${options.requireSpfOrDmarc ? 1 : 0}|allow:${allowlistKey}`;
 		const cached = this.getCachedDns(cacheKey);
-		if (cached) return cached;
+		if (cached) {
+			// DNS 結果はキャッシュしても、外部リスト更新で変わる MX 分類だけは毎回現在のリストで評価する
+			const emailDomainAllowlisted = matchesDomainSet(domain, allowlistDomains);
+			return {
+				...cached,
+				disposableMx: !emailDomainAllowlisted && cached.mxHosts.some(host => this.isDisposableMxHost(host, allowlistDomains)),
+				privacyRelayMx: !emailDomainAllowlisted && cached.mxHosts.some(host => this.isPrivacyRelay(host, allowlistDomains)),
+			};
+		}
 
 		const now = Date.now();
 		let mxHosts: string[] = [];
@@ -1125,10 +1139,12 @@ export class ActiveEmailValidator {
 
 		let hasSpf: boolean | undefined;
 		let hasDmarc: boolean | undefined;
+		let txtDnsFailure = false;
 		if (options.requireSpfOrDmarc) {
 			const auth = await this.checkSpfAndDmarc(domain);
 			hasSpf = auth.hasSpf;
 			hasDmarc = auth.hasDmarc;
+			txtDnsFailure = auth.dnsFailure && !hasSpf && !hasDmarc;
 		}
 
 		const entry: DomainDnsCacheEntry = {
@@ -1138,7 +1154,7 @@ export class ActiveEmailValidator {
 			mxIpValid: true,
 			disposableMx,
 			privacyRelayMx,
-			dnsFailure: false,
+			dnsFailure: txtDnsFailure,
 			hasSpf,
 			hasDmarc,
 		};
