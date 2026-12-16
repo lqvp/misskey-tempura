@@ -44,6 +44,8 @@ describe('isDefinitiveSmtpRecipientRejection', () => {
 		expect(isDefinitiveSmtpRecipientRejection(550, 'Access denied for client 10.5.1.3')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, 'recipient rejected: sender blocked')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, 'Sender domain does not exist')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(550, 'Sender mailbox unavailable')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(550, 'MAIL FROM user unknown')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 recipient not found')).toBe(true);
 	});
 });
