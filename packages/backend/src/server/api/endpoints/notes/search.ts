@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import ms from 'ms';
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { SearchService } from '@/core/SearchService.js';
@@ -15,6 +16,11 @@ export const meta = {
 	tags: ['notes'],
 
 	requireCredential: false,
+
+	limit: {
+		duration: ms('1min'),
+		max: 30,
+	},
 
 	res: {
 		type: 'array',
@@ -182,7 +188,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				limit: ps.limit,
 			});
 
-			return await this.noteEntityService.packMany(notes, me);
+			const packedNotes = await this.noteEntityService.packMany(notes, me);
+			return packedNotes.filter(note => note.isHidden !== true);
 		});
 	}
 }

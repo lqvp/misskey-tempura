@@ -18,6 +18,8 @@ import type { JsonLd as JsonLdObject, RemoteDocument } from 'jsonld/jsonld-spec.
 // RsaSignature2017 implementation is based on https://github.com/transmute-industries/RsaSignature2017
 
 const LD_SIGNATURE_CANONICALIZATION_TIMEOUT_MS = 5000;
+const MAX_REMOTE_CONTEXT_CACHE_SIZE = 32;
+const MAX_REMOTE_CONTEXT_RESPONSE_BYTES = 1024 * 1024;
 
 export class JsonLdError extends IdentifiableError {
 	constructor(id: string, message?: string) {
@@ -212,6 +214,7 @@ export class JsonLd {
 			if (this.debug) console.debug(`MISS: ${url}`);
 
 			if (this.frozen) throw new JsonLdCacheFrozenError();
+			if (this.cache.size >= MAX_REMOTE_CONTEXT_CACHE_SIZE) throw new JsonLdCacheOverflowError();
 
 			const document = await this.fetchDocument(url);
 			this.checkForForbiddenDirectives(document);
@@ -222,7 +225,6 @@ export class JsonLd {
 				documentUrl: url,
 			};
 			this.cache.set(url, remoteDocument);
-			if (this.cache.size > 256) throw new JsonLdCacheOverflowError();
 			return remoteDocument;
 		};
 	}
@@ -236,6 +238,7 @@ export class JsonLd {
 					Accept: 'application/ld+json, application/json',
 				},
 				timeout: this.loderTimeout,
+				size: MAX_REMOTE_CONTEXT_RESPONSE_BYTES,
 			},
 			{
 				throwErrorWhenResponseNotOk: false,

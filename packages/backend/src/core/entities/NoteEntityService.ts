@@ -523,7 +523,7 @@ export class NoteEntityService implements OnModuleInit {
 			channel: channel ? {
 				id: channel.id,
 				name: channel.name,
-				color: channel.color,
+				color: /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(channel.color) ? channel.color : '#86b300',
 				isSensitive: channel.isSensitive,
 				allowRenoteToExternal: channel.allowRenoteToExternal,
 				userId: channel.userId,

@@ -118,7 +118,7 @@ export class ChannelEntityService {
 			bannerUrl: bannerFile ? this.driveFileEntityService.getPublicUrl(bannerFile) : null,
 			bannerId: channel.bannerId,
 			pinnedNoteIds,
-			color: channel.color,
+			color: /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(channel.color) ? channel.color : '#86b300',
 			isArchived: channel.isArchived,
 			usersCount: channel.usersCount,
 			notesCount: channel.notesCount,

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="chosen && !shouldHide">
+<div v-if="chosen && parsedUrl && safeImageUrl && !shouldHide">
 	<div
 		v-if="!showMenu"
 		:class="[$style.main, {
@@ -18,14 +18,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:is="self ? 'MkA' : 'a'"
 			:class="$style.link"
 			v-bind="self ? {
-				to: chosen.url.substring(local.length),
+				to: localPath,
 			} : {
-				href: chosen.url,
+				href: parsedUrl.href,
 				rel: 'nofollow noopener',
 				target: '_blank',
 			}"
 		>
-			<img :src="chosen.imageUrl" :class="$style.img">
+			<img :src="safeImageUrl" :class="$style.img">
 			<button class="_button" :class="$style.i" @click.prevent.stop="toggleMenu"><i :class="$style.iIcon" class="ti ti-info-circle"></i></button>
 		</component>
 	</div>
@@ -105,7 +105,38 @@ const choseAd = (): Ad | null => {
 
 const chosen = ref(choseAd());
 
-const self = computed(() => chosen.value?.url.startsWith(local));
+const localOrigin = (() => {
+	try {
+		return new URL(local).origin;
+	} catch {
+		return null;
+	}
+})();
+
+const parsedUrl = computed(() => {
+	if (chosen.value == null) return null;
+	try {
+		const parsed = new URL(chosen.value.url);
+		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+		return parsed;
+	} catch {
+		return null;
+	}
+});
+
+const safeImageUrl = computed(() => {
+	if (chosen.value == null) return null;
+	try {
+		const parsed = new URL(chosen.value.imageUrl);
+		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+		return parsed.href;
+	} catch {
+		return null;
+	}
+});
+
+const self = computed(() => parsedUrl.value != null && localOrigin != null && parsedUrl.value.origin === localOrigin);
+const localPath = computed(() => parsedUrl.value ? `${parsedUrl.value.pathname}${parsedUrl.value.search}${parsedUrl.value.hash}` : '/');
 
 const shouldHide = ref(!prefer.s.forceShowAds && $i && $i.policies.canHideAds && (props.specify == null));
 

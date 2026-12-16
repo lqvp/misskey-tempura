@@ -54,6 +54,20 @@ export class ChatRoomChannel extends Channel {
 
 	@bindThis
 	private async onEvent(data: GlobalEvents['chatRoom']['payload']) {
+		if (!this.user) {
+			this.connection.disconnectChannel(this.id);
+			return;
+		}
+
+		const room = await this.chatRoomsRepository.findOneBy({
+			id: this.roomId,
+		});
+
+		if (room == null || !(await this.chatService.hasPermissionToViewRoomTimeline(this.user.id, room))) {
+			this.connection.disconnectChannel(this.id);
+			return;
+		}
+
 		this.send(data.type, data.body);
 	}
 
