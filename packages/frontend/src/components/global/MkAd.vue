@@ -130,7 +130,8 @@ const safeImageUrl = computed(() => {
 	return parseHttpUrl(chosen.value.imageUrl)?.href ?? null;
 });
 
-const self = computed(() => parsedUrl.value != null && localOrigin != null && parsedUrl.value.origin === localOrigin);
+const self = computed(() => parsedUrl.value != null && localOrigin != null &&
+	parsedUrl.value.origin === localOrigin && !parsedUrl.value.pathname.startsWith('//'));
 const localPath = computed(() => parsedUrl.value ? `${parsedUrl.value.pathname}${parsedUrl.value.search}${parsedUrl.value.hash}` : '/');
 
 const shouldHide = ref(!prefer.s.forceShowAds && $i && $i.policies.canHideAds && (props.specify == null));

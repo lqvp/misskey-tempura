@@ -190,6 +190,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (this.searchService.usesMeilisearch()) {
 				const scanCursor = { offset: 0 };
 				const items: Packed<'Note'>[] = [];
+				const seenNoteIds = new Set<Packed<'Note'>['id']>();
 
 				while (items.length < ps.limit) {
 					const notes = await this.searchService.searchNote(searchQuery, me, searchOpts, {
@@ -203,7 +204,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					const packedNotes = await this.noteEntityService.packMany(notes, me);
 					for (const note of packedNotes) {
 						if (items.length >= ps.limit) break;
-						if (note.isHidden !== true) items.push(note);
+						if (note.isHidden !== true && !seenNoteIds.has(note.id)) {
+							seenNoteIds.add(note.id);
+							items.push(note);
+						}
 					}
 
 					if (notes.length < batchSize) break;
@@ -219,7 +223,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				targetCount: ps.limit,
 				batchSize,
 				scanLimit: TIMELINE_SCAN_BUDGET,
-				continueWhenEmptyAfterScanLimit: true,
 				fetchBatch: window => this.searchService.searchNote(searchQuery, me, searchOpts, {
 					untilId: window.untilId,
 					sinceId: window.sinceId,

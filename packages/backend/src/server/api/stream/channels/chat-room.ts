@@ -20,6 +20,8 @@ export class ChatRoomChannel extends Channel {
 	public static requireCredential = true as const;
 	public static kind = 'read:chat';
 	private roomId: string;
+	// イベント毎の権限確認はasyncなので、同じルームのイベントを受信順に直列処理する。
+	private eventQueue: Promise<void> = Promise.resolve();
 
 	constructor(
 		@Inject(REQUEST)
@@ -53,7 +55,13 @@ export class ChatRoomChannel extends Channel {
 	}
 
 	@bindThis
-	private async onEvent(data: GlobalEvents['chatRoom']['payload']) {
+	private onEvent(data: GlobalEvents['chatRoom']['payload']) {
+		this.eventQueue = this.eventQueue.then(() => this.handleEvent(data)).catch(() => {
+			// 個別イベントの処理失敗で以後の配信を止めない。
+		});
+	}
+
+	private async handleEvent(data: GlobalEvents['chatRoom']['payload']) {
 		if (!this.user) {
 			this.connection.disconnectChannel(this.id);
 			return;

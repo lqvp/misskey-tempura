@@ -155,4 +155,30 @@ describe('notes/search term boundaries', () => {
 		// 括弧を含む語はcompileTerm が丸ごと引用する
 		expect(nested.pgQuery).toBe('"+(dog" "bird"');
 	});
+
+	test('Meilisearch refill suppresses duplicate notes across search calls', async () => {
+		const first = [
+			{ id: 'A' },
+			...Array.from({ length: 19 }, (_, i) => ({ id: `first-hidden-${i}` })),
+		];
+		const second = [
+			{ id: 'A' },
+			{ id: 'B' },
+			...Array.from({ length: 18 }, (_, i) => ({ id: `second-hidden-${i}` })),
+		];
+		const searchNote = vi.fn()
+			.mockResolvedValueOnce(first)
+			.mockResolvedValueOnce(second)
+			.mockResolvedValue([]);
+		const endpoint = new SearchEndpoint({
+			packMany: async (notes: any[]) => notes.map(note => ({
+				...note,
+				isHidden: note.id !== 'A' && note.id !== 'B',
+			})),
+		} as any, { searchNote, usesMeilisearch: () => true } as any,
+			{ getUserPolicies: async () => ({ canSearchNotes: true }) } as any, {} as any);
+
+		const result = await endpoint.exec({ query: 'cat', limit: 2 }, null, null);
+		expect(result.map((note: any) => note.id)).toEqual(['A', 'B']);
+	});
 });
