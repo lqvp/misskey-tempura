@@ -71,6 +71,58 @@ describe('PGroonga search query compilation', () => {
 	});
 });
 
+describe('Meilisearch scan cursor', () => {
+	function createService(hitIds: string[], visibleIds: Set<string>) {
+		const query: any = {
+			innerJoinAndSelect: () => query,
+			leftJoinAndSelect: () => query,
+			where: (_condition: string, params: { noteIds: string[] }) => {
+				query.noteIds = params.noteIds;
+				return query;
+			},
+			getMany: async () => query.noteIds.filter((id: string) => visibleIds.has(id)).map((id: string) => ({ id })),
+		};
+		const index = {
+			search: vi.fn(async (_query: string, options: { limit: number, offset: number, sort?: string[] }) => ({
+				hits: hitIds.slice(options.offset, options.offset + options.limit).map(id => ({ id, createdAt: Number(id) })),
+			})),
+		};
+		const service: SearchService = Object.assign(Object.create(SearchService.prototype), {
+			provider: 'meilisearch',
+			meilisearch: {},
+			meilisearchNoteIndex: index,
+			notesRepository: { createQueryBuilder: () => query },
+			queryService: {
+				generateBlockedHostQueryForNote: vi.fn(),
+				generateSuspendedUserQueryForNote: vi.fn(),
+				generateMutedUserQueryForNotes: vi.fn(),
+				generateVisibilityQuery: vi.fn(),
+			},
+			meta: { ugcVisibilityForVisitor: 'all' },
+			idService: { parse: (id: string) => ({ date: new Date(Number(id)) }) },
+		});
+		return { service, index };
+	}
+
+	test('返却件数を満たした時点より後ろの候補へカーソルを進めない', async () => {
+		const { service } = createService(['5', '4', '3', '2', '1'], new Set(['4', '3', '2', '1']));
+		const scanCursor = { offset: 0 };
+
+		const first = await service.searchNote('cat', null, {}, { limit: 2, scanCursor });
+		expect(first.map(note => note.id)).toEqual(['4', '3']);
+		expect(scanCursor.offset).toBe(3);
+
+		const second = await service.searchNote('cat', null, {}, { limit: 2, scanCursor });
+		expect(second.map(note => note.id)).toEqual(['2', '1']);
+	});
+
+	test('sinceIdだけの指定では昇順で検索する', async () => {
+		const { service, index } = createService(['1', '2'], new Set(['1', '2']));
+		await service.searchNote('cat', null, {}, { limit: 1, sinceId: '0', scanCursor: { offset: 0 } });
+		expect(index.search.mock.calls[0][1].sort).toEqual(['createdAt:asc']);
+	});
+});
+
 describe('notes/search term boundaries', () => {
 	test.each([
 		['cat +(dog bird) fish', true, 'or', 'cat OR +(dog bird) OR fish'],

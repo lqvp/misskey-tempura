@@ -600,14 +600,21 @@ export class SearchService {
 			if (res.hits.length === 0) break;
 
 			fetchedInThisCall = true;
-			scannedCount += res.hits.length;
-			offset += res.hits.length;
 
-			for (const note of await fetchVisibleNotes(res.hits.map(x => x.id))) {
-				if (seenNoteIds.has(note.id)) continue;
-				seenNoteIds.add(note.id);
-				notes.push(note);
+			const visibleNotes = new Map((await fetchVisibleNotes(res.hits.map(x => x.id))).map(note => [note.id, note]));
+			let consumedInBatch = 0;
+			for (const hit of res.hits) {
+				consumedInBatch++;
+				const note = visibleNotes.get(hit.id);
+				if (note != null && !seenNoteIds.has(note.id)) {
+					seenNoteIds.add(note.id);
+					notes.push(note);
+				}
+				if (notes.length >= pagination.limit) break;
 			}
+
+			scannedCount += consumedInBatch;
+			offset += consumedInBatch;
 
 			if (res.hits.length < batchLimit) break;
 		}
