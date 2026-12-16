@@ -50,7 +50,7 @@ function createChannel() {
 		chatService as unknown as ChatService,
 	);
 
-	return { channel, subscriber, sent, chatService };
+	return { channel, connection, subscriber, sent, chatService };
 }
 
 describe('ChatRoomChannel', () => {
@@ -77,5 +77,22 @@ describe('ChatRoomChannel', () => {
 		expect(sent.map(event => event.type)).toEqual(['message', 'deleted']);
 
 		channel.dispose();
+	});
+
+	test('does not disconnect a reused channel id after disposal', async () => {
+		const { channel, connection, subscriber, chatService } = createChannel();
+		await channel.init({ roomId: 'room1' });
+
+		const permission = deferred<boolean>();
+		chatService.hasPermissionToViewRoomTimeline
+			.mockReset()
+			.mockReturnValueOnce(permission.promise);
+
+		subscriber.emit('chatRoomStream:room1', { type: 'message', body: { id: 'm1' } });
+		channel.dispose();
+		permission.resolve(false);
+		await flushMicrotasks();
+
+		expect(connection.disconnectChannel).not.toHaveBeenCalled();
 	});
 });
