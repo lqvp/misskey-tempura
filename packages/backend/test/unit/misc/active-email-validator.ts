@@ -421,6 +421,25 @@ describe('ActiveEmailValidator', () => {
 		expect(dns.resolveMx).toHaveBeenCalledTimes(1);
 	});
 
+	test('does not treat unqueried SPF/DMARC state as confirmed absence after MX failure', async () => {
+		const timeoutError = new Error('temporary resolver failure') as NodeJS.ErrnoException;
+		timeoutError.code = 'ETIMEOUT';
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockRejectedValue(timeoutError),
+		});
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			requireSpfOrDmarc: true,
+		});
+
+		const res = await validator.validate('alice@mx-timeout-auth-required.jp');
+		expect(res.valid).toBe(true);
+		expect(res.checks.dnsFailure).toBe(true);
+		expect(res.checks.hasSpf).toBeUndefined();
+		expect(res.checks.hasDmarc).toBeUndefined();
+	});
+
 	test('treats required SPF/DMARC lookup timeout as DNS failure evidence', async () => {
 		const timeoutError = new Error('temporary resolver failure') as NodeJS.ErrnoException;
 		timeoutError.code = 'ETIMEOUT';

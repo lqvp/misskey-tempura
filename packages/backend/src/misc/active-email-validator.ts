@@ -1311,7 +1311,7 @@ export class ActiveEmailValidator {
 		}
 
 		// Layer 4: オプションの SPF / DMARC 必須チェック
-		if (!dnsInfo.spfDmarcDnsFailure && options.requireSpfOrDmarc && !dnsInfo.hasSpf && !dnsInfo.hasDmarc) {
+		if (options.requireSpfOrDmarc && dnsInfo.hasSpf === false && dnsInfo.hasDmarc === false && !dnsInfo.spfDmarcDnsFailure) {
 			return {
 				valid: false,
 				reason: 'mx',
