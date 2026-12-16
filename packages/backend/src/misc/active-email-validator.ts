@@ -522,10 +522,9 @@ export function isDefinitiveSmtpRecipientRejection(code: number, line: string): 
 	const recipientAbsence = /user unknown|unknown user|no such user|no such mailbox|mailbox unavailable|unknown recipient|invalid recipient|recipient unknown|recipient not found|user not found|mailbox not found|no such recipient|addressee unknown/i.exec(line);
 	if (!recipientAbsence) return false;
 
-	// 宛先不存在フレーズより前に送信元側の明示がある場合は確定しない。
+	// 送信元側の明示がある場合は確定しない。
 	// sender@example.jp のような宛先アドレスの引用は送信元マーカーにしない
-	const prefix = line.slice(0, recipientAbsence.index);
-	return !/\bsender\b(?!@)|\bmail\s+from\b|\bfrom\s+address\b/i.test(prefix);
+	return !/\bsender\b(?!@)|\bmail\s+from\b|\bfrom\s+address\b/i.test(line);
 }
 
 /**

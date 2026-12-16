@@ -50,6 +50,7 @@ describe('isDefinitiveSmtpRecipientRejection', () => {
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 user unknown: sender@example.jp')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 <sender@example.jp>: user unknown')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 Sender <sender@example.jp>: User unknown')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(550, '550 mailbox unavailable: sender blocked')).toBe(false);
 	});
 });
 
