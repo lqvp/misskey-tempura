@@ -115,12 +115,6 @@ describe('Meilisearch scan cursor', () => {
 		const second = await service.searchNote('cat', null, {}, { limit: 2, scanCursor });
 		expect(second.map(note => note.id)).toEqual(['2', '1']);
 	});
-
-	test('sinceIdだけの指定では昇順で検索する', async () => {
-		const { service, index } = createService(['1', '2'], new Set(['1', '2']));
-		await service.searchNote('cat', null, {}, { limit: 1, sinceId: '0', scanCursor: { offset: 0 } });
-		expect(index.search.mock.calls[0][1].sort).toEqual(['createdAt:asc']);
-	});
 });
 
 describe('notes/search term boundaries', () => {

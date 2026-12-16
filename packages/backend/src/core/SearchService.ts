@@ -579,7 +579,6 @@ export class SearchService {
 		// end pagination before later visible notes.
 		const maxScanCount = 10000; // pagination.maxTotalHits in the index settings
 		const refillBatchLimit = Math.min(100, Math.max(pagination.limit, 50));
-		const ascending = pagination.sinceId != null && pagination.untilId == null;
 		const notes: MiNote[] = [];
 		const seenNoteIds = new Set<MiNote['id']>();
 		let scannedCount = pagination.scanCursor?.offset ?? 0;
@@ -590,7 +589,7 @@ export class SearchService {
 			const remainingScanCount = maxScanCount - scannedCount;
 			const batchLimit = Math.min(fetchedInThisCall ? refillBatchLimit : pagination.limit, remainingScanCount);
 			const res = await this.meilisearchNoteIndex.search(q, {
-				sort: [`createdAt:${ascending ? 'asc' : 'desc'}`],
+				sort: ['createdAt:desc'],
 				matchingStrategy: 'all',
 				attributesToRetrieve: ['id', 'createdAt'],
 				filter: compileQuery(filter),
@@ -624,9 +623,7 @@ export class SearchService {
 		}
 
 		return notes
-			.sort((a, b) => ascending
-				? (a.id < b.id ? -1 : 1)
-				: (a.id > b.id ? -1 : 1))
+			.sort((a, b) => a.id > b.id ? -1 : 1)
 			.slice(0, pagination.limit);
 	}
 }
