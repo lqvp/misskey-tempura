@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkFolder>
+<MkFolder :defaultOpen="isValidationTarget">
 	<template #icon><i class="ti ti-mail-check"></i></template>
 	<template #label>{{ i18n.ts._emailValidation.title }}<span class="_beta">{{ i18n.ts.originalFeature }}</span></template>
 	<template v-if="meta.enableActiveEmailValidation" #suffix>{{ i18n.ts.enabled }}</template>
@@ -136,8 +136,11 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { signupIpActionLabel } from '@/utility/signup-ip-reason.js';
+import { useIsCategorySearchTarget } from '../categories/use-category-target.js';
 
 const props = defineProps<{ meta: Misskey.Endpoints['admin/meta']['res'] }>();
+
+const isValidationTarget = useIsCategorySearchTarget('tempuraAdminActiveEmailValidation');
 
 const form = useForm({
 	emailValidationPrivacyRelayAction: props.meta.emailValidationPrivacyRelayAction,
