@@ -18727,6 +18727,26 @@ export interface Locale extends ILocale {
     };
     "_emailValidation": {
         /**
+         * 高度な Active Email Validation
+         */
+        "title": string;
+        /**
+         * 独自の多層メール検証ポリシー、誤検知救済、SMTP / DNS の詳細検査、ドライランを設定します。基本の Active Email Validation と外部 API 設定は従来のセキュリティ画面にあります。
+         */
+        "advancedDescription": string;
+        /**
+         * より高機能な独自実装の検証ポリシーとドライランは、Tempura 独自機能管理画面にあります。
+         */
+        "advancedGuide": string;
+        /**
+         * 高度な独自メール検証を開く
+         */
+        "openAdvancedSettings": string;
+        /**
+         * 基本設定を開く
+         */
+        "openBasicSettings": string;
+        /**
          * 検証ポリシー
          */
         "policyTitle": string;

@@ -5039,6 +5039,11 @@ _loginRisk:
     untrustedIp: "接続元IPを判定できない"
 
 _emailValidation:
+  title: "高度な Active Email Validation"
+  advancedDescription: "独自の多層メール検証ポリシー、誤検知救済、SMTP / DNS の詳細検査、ドライランを設定します。基本の Active Email Validation と外部 API 設定は従来のセキュリティ画面にあります。"
+  advancedGuide: "より高機能な独自実装の検証ポリシーとドライランは、Tempura 独自機能管理画面にあります。"
+  openAdvancedSettings: "高度な独自メール検証を開く"
+  openBasicSettings: "基本設定を開く"
   policyTitle: "検証ポリシー"
   policyDescription: "確実に受信できないアドレスは拒否し、正規利用があり得る曖昧なアドレスは承認制送りまたはログのみにできます。承認制は新規登録時にだけ適用されます。"
   privacyRelayAction: "プライバシーリレー（SimpleLogin / iCloud Hide My Email 等）"
