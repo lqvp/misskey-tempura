@@ -50,10 +50,15 @@ export type SearchOpts = {
 	rangeEndAt?: number | null;
 };
 
+export type SearchScanCursor = {
+	offset: number;
+};
+
 export type SearchPagination = {
 	untilId?: MiNote['id'];
 	sinceId?: MiNote['id'];
 	limit: number;
+	scanCursor?: SearchScanCursor;
 };
 
 function compileValue(value: V): string {
@@ -212,6 +217,11 @@ export class SearchService {
 				return [];
 			}
 		}
+	}
+
+	@bindThis
+	public usesMeilisearch(): boolean {
+		return this.provider === 'meilisearch';
 	}
 
 	@bindThis
@@ -569,17 +579,18 @@ export class SearchService {
 		// end pagination before later visible notes.
 		const maxScanCount = 10000; // pagination.maxTotalHits in the index settings
 		const refillBatchLimit = Math.min(100, Math.max(pagination.limit, 50));
+		const ascending = pagination.sinceId != null && pagination.untilId == null;
 		const notes: MiNote[] = [];
 		const seenNoteIds = new Set<MiNote['id']>();
-		let scannedCount = 0;
-		let offset = 0;
+		let scannedCount = pagination.scanCursor?.offset ?? 0;
+		let offset = scannedCount;
+		let fetchedInThisCall = false;
 
 		while (scannedCount < maxScanCount && notes.length < pagination.limit) {
-			const batchLimit = scannedCount === 0
-				? pagination.limit
-				: Math.min(refillBatchLimit, maxScanCount - scannedCount);
+			const remainingScanCount = maxScanCount - scannedCount;
+			const batchLimit = Math.min(fetchedInThisCall ? refillBatchLimit : pagination.limit, remainingScanCount);
 			const res = await this.meilisearchNoteIndex.search(q, {
-				sort: ['createdAt:desc'],
+				sort: [`createdAt:${ascending ? 'asc' : 'desc'}`],
 				matchingStrategy: 'all',
 				attributesToRetrieve: ['id', 'createdAt'],
 				filter: compileQuery(filter),
@@ -588,6 +599,7 @@ export class SearchService {
 			});
 			if (res.hits.length === 0) break;
 
+			fetchedInThisCall = true;
 			scannedCount += res.hits.length;
 			offset += res.hits.length;
 
@@ -600,8 +612,14 @@ export class SearchService {
 			if (res.hits.length < batchLimit) break;
 		}
 
+		if (pagination.scanCursor != null) {
+			pagination.scanCursor.offset = offset;
+		}
+
 		return notes
-			.sort((a, b) => a.id > b.id ? -1 : 1)
+			.sort((a, b) => ascending
+				? (a.id < b.id ? -1 : 1)
+				: (a.id > b.id ? -1 : 1))
 			.slice(0, pagination.limit);
 	}
 }

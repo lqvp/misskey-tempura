@@ -11,6 +11,7 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { IdService } from '@/core/IdService.js';
 import { TIMELINE_SCAN_BUDGET, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
+import type { Packed } from '@/misc/json-schema.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -169,29 +170,57 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
+			const searchOpts = {
+				userId: ps.userId,
+				channelId: ps.channelId,
+				host: ps.host,
+				visibility: ps.visibility,
+				hasFiles: ps.hasFiles,
+				hasCw: ps.hasCw,
+				hasReply: ps.hasReply,
+				hasPoll: ps.hasPoll,
+				searchOperator: ps.searchOperator,
+				excludeWords: ps.excludeWords,
+				rangeStartAt: ps.rangeStartAt,
+				rangeEndAt: ps.rangeEndAt,
+				advancedSyntax: ps.advancedSyntax,
+			};
+			const batchSize = Math.min(100, Math.max(ps.limit * 2, 20));
+
+			if (this.searchService.usesMeilisearch()) {
+				const scanCursor = { offset: 0 };
+				const items: Packed<'Note'>[] = [];
+
+				while (items.length < ps.limit) {
+					const notes = await this.searchService.searchNote(searchQuery, me, searchOpts, {
+						untilId,
+						sinceId,
+						limit: batchSize,
+						scanCursor,
+					});
+					if (notes.length === 0) break;
+
+					const packedNotes = await this.noteEntityService.packMany(notes, me);
+					for (const note of packedNotes) {
+						if (items.length >= ps.limit) break;
+						if (note.isHidden !== true) items.push(note);
+					}
+
+					if (notes.length < batchSize) break;
+				}
+
+				return items;
+			}
+
 			const scan = await scanIdOrderedWindow({
 				ascending: sinceId != null && untilId == null,
 				sinceId,
 				untilId,
 				targetCount: ps.limit,
-				batchSize: Math.min(100, Math.max(ps.limit * 2, 20)),
+				batchSize,
 				scanLimit: TIMELINE_SCAN_BUDGET,
 				continueWhenEmptyAfterScanLimit: true,
-				fetchBatch: window => this.searchService.searchNote(searchQuery, me, {
-					userId: ps.userId,
-					channelId: ps.channelId,
-					host: ps.host,
-					visibility: ps.visibility,
-					hasFiles: ps.hasFiles,
-					hasCw: ps.hasCw,
-					hasReply: ps.hasReply,
-					hasPoll: ps.hasPoll,
-					searchOperator: ps.searchOperator,
-					excludeWords: ps.excludeWords,
-					rangeStartAt: ps.rangeStartAt,
-					rangeEndAt: ps.rangeEndAt,
-					advancedSyntax: ps.advancedSyntax,
-				}, {
+				fetchBatch: window => this.searchService.searchNote(searchQuery, me, searchOpts, {
 					untilId: window.untilId,
 					sinceId: window.sinceId,
 					limit: window.limit,
