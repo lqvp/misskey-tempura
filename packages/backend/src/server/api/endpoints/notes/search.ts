@@ -10,6 +10,7 @@ import { SearchService } from '@/core/SearchService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { IdService } from '@/core/IdService.js';
+import { TIMELINE_SCAN_BUDGET, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -168,28 +169,41 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
-			const notes = await this.searchService.searchNote(searchQuery, me, {
-				userId: ps.userId,
-				channelId: ps.channelId,
-				host: ps.host,
-				visibility: ps.visibility,
-				hasFiles: ps.hasFiles,
-				hasCw: ps.hasCw,
-				hasReply: ps.hasReply,
-				hasPoll: ps.hasPoll,
-				searchOperator: ps.searchOperator,
-				excludeWords: ps.excludeWords,
-				rangeStartAt: ps.rangeStartAt,
-				rangeEndAt: ps.rangeEndAt,
-				advancedSyntax: ps.advancedSyntax,
-			}, {
-				untilId: untilId,
-				sinceId: sinceId,
-				limit: ps.limit,
+			const scan = await scanIdOrderedWindow({
+				ascending: sinceId != null && untilId == null,
+				sinceId,
+				untilId,
+				targetCount: ps.limit,
+				batchSize: Math.min(100, Math.max(ps.limit * 2, 20)),
+				scanLimit: TIMELINE_SCAN_BUDGET,
+				continueWhenEmptyAfterScanLimit: true,
+				fetchBatch: window => this.searchService.searchNote(searchQuery, me, {
+					userId: ps.userId,
+					channelId: ps.channelId,
+					host: ps.host,
+					visibility: ps.visibility,
+					hasFiles: ps.hasFiles,
+					hasCw: ps.hasCw,
+					hasReply: ps.hasReply,
+					hasPoll: ps.hasPoll,
+					searchOperator: ps.searchOperator,
+					excludeWords: ps.excludeWords,
+					rangeStartAt: ps.rangeStartAt,
+					rangeEndAt: ps.rangeEndAt,
+					advancedSyntax: ps.advancedSyntax,
+				}, {
+					untilId: window.untilId,
+					sinceId: window.sinceId,
+					limit: window.limit,
+				}),
+				getId: note => note.id,
+				selectBatch: async batch => {
+					const packedNotes = await this.noteEntityService.packMany(batch, me);
+					return packedNotes.filter(note => note.isHidden !== true);
+				},
 			});
 
-			const packedNotes = await this.noteEntityService.packMany(notes, me);
-			return packedNotes.filter(note => note.isHidden !== true);
+			return scan.items;
 		});
 	}
 }
