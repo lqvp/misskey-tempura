@@ -18725,6 +18725,220 @@ export interface Locale extends ILocale {
             "untrustedIp": string;
         };
     };
+    "_emailValidation": {
+        /**
+         * 高度な Active Email Validation
+         */
+        "title": string;
+        /**
+         * 独自の多層メール検証ポリシー、誤検知救済、SMTP / DNS の詳細検査、ドライランを設定します。基本の Active Email Validation と外部 API 設定は従来のセキュリティ画面にあります。
+         */
+        "advancedDescription": string;
+        /**
+         * より高機能な独自実装の検証ポリシーとドライランは、Tempura 独自機能管理画面にあります。
+         */
+        "advancedGuide": string;
+        /**
+         * 高度な独自メール検証を開く
+         */
+        "openAdvancedSettings": string;
+        /**
+         * 基本設定を開く
+         */
+        "openBasicSettings": string;
+        /**
+         * 検証ポリシー
+         */
+        "policyTitle": string;
+        /**
+         * 確実に受信できないアドレスは拒否し、正規利用があり得る曖昧なアドレスは承認制送りまたはログのみにできます。承認制は新規登録時にだけ適用されます。
+         */
+        "policyDescription": string;
+        /**
+         * プライバシーリレー（SimpleLogin / iCloud Hide My Email 等）
+         */
+        "privacyRelayAction": string;
+        /**
+         * 使い捨てではなく正規ユーザーの転送メールとして使われることがあるため、初期値は許可です。
+         */
+        "privacyRelayActionDescription": string;
+        /**
+         * 役割アカウント（admin / info / support 等）
+         */
+        "roleAccountAction": string;
+        /**
+         * 個人の所有確認として弱いアドレスを検出します。誤検知があり得るため初期値はログのみです。
+         */
+        "roleAccountActionDescription": string;
+        /**
+         * DNS 一時失敗
+         */
+        "dnsFailureAction": string;
+        /**
+         * MX が存在しない確定結果ではなく、DNS 解決に失敗した場合の動作です。
+         */
+        "dnsFailureActionDescription": string;
+        /**
+         * SMTP catch-all
+         */
+        "smtpCatchAllAction": string;
+        /**
+         * 存在しないアドレスも受け付けるドメインです。アドレス実在性を確認できないだけなので、拒否より承認制向きです。
+         */
+        "smtpCatchAllActionDescription": string;
+        /**
+         * SMTP 判定不能
+         */
+        "smtpInconclusiveAction": string;
+        /**
+         * Greylisting や OP25B などで RCPT 検証ができなかった場合の動作です。
+         */
+        "smtpInconclusiveActionDescription": string;
+        /**
+         * 詳細検査
+         */
+        "advancedTitle": string;
+        /**
+         * MX が無い場合に A/AAAA へのフォールバックを許可
+         */
+        "allowImplicitMx": string;
+        /**
+         * SPF または DMARC を必須にする
+         */
+        "requireSpfOrDmarc": string;
+        /**
+         * SMTP RCPT プローブを有効にする
+         */
+        "enableSmtpProbe": string;
+        /**
+         * 25番ポートへ接続してアドレス実在性を確認します。多くの日本のVPSでは OP25B で遮断されるため、判定不能時の動作と併せて設定してください。
+         */
+        "enableSmtpProbeDescription": string;
+        /**
+         * 検証から除外するドメイン
+         */
+        "allowlistDomains": string;
+        /**
+         * 捨てアドリストの誤検知を救済するための許可リストです。1行またはカンマ区切りで指定し、サブドメインにも適用されます。
+         */
+        "allowlistDomainsDescription": string;
+        /**
+         * メール検証テスト（ドライラン）
+         */
+        "dryRunTitle": string;
+        /**
+         * 保存済みの設定で検証し、判定・理由・MX・データソース状態を表示します。外部 API や SMTP プローブが有効な場合は実際に問い合わせます。フォーム上の未保存の変更は反映されません。
+         */
+        "dryRunDescription": string;
+        /**
+         * メールアドレス
+         */
+        "emailAddress": string;
+        /**
+         * 検証をテスト
+         */
+        "runTest": string;
+        /**
+         * 判定ソース
+         */
+        "source": string;
+        /**
+         * 検出理由
+         */
+        "reasons": string;
+        /**
+         * 拒否理由
+         */
+        "failureReason": string;
+        /**
+         * 詳細
+         */
+        "detail": string;
+        /**
+         * 正規化ドメイン
+         */
+        "normalizedDomain": string;
+        /**
+         * MX ホスト
+         */
+        "mxHosts": string;
+        /**
+         * 捨てアドリスト
+         */
+        "disposableList": string;
+        /**
+         * 件
+         */
+        "entries": string;
+        /**
+         * DNS キャッシュ
+         */
+        "dnsCache": string;
+        /**
+         * 検出されたシグナル
+         */
+        "detectedChecks": string;
+        "_checks": {
+            /**
+             * 捨てアドドメイン
+             */
+            "disposableDomain": string;
+            /**
+             * 捨てアド共有 MX
+             */
+            "disposableMx": string;
+            /**
+             * プライバシーリレー
+             */
+            "privacyRelay": string;
+            /**
+             * 役割アカウント
+             */
+            "roleAccount": string;
+            /**
+             * 禁止 MX
+             */
+            "bannedMx": string;
+            /**
+             * DNS 一時失敗
+             */
+            "dnsFailure": string;
+            /**
+             * SMTP catch-all
+             */
+            "smtpCatchAll": string;
+            /**
+             * SMTP 判定不能
+             */
+            "smtpInconclusive": string;
+        };
+        /**
+         * Active Email Validation が無効なため、この画面のドライランでは形式とドメインリストだけの結果になります。重複検査はドライランの対象外です。
+         */
+        "validationDisabledNote": string;
+        "_reasons": {
+            /**
+             * プライバシーリレー
+             */
+            "privacyRelay": string;
+            /**
+             * 役割アカウント
+             */
+            "roleAccount": string;
+            /**
+             * DNS 一時失敗
+             */
+            "dnsFailure": string;
+            /**
+             * SMTP catch-all
+             */
+            "smtpCatchAll": string;
+            /**
+             * SMTP 判定不能
+             */
+            "smtpInconclusive": string;
+        };
+    };
     "_signupIpRestriction": {
         /**
          * 新規登録時の国・VPN制限

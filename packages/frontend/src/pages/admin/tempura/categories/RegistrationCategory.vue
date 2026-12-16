@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<SearchMarker v-slot="slotProps" markerId="tempuraAdminRegistration" :keywords="['registration', 'signup', 'join', 'account', 'invite', 'passphrase', 'email', 'domain', 'follow']">
+<SearchMarker v-slot="slotProps" markerId="tempuraAdminRegistration" :children="['tempuraAdminActiveEmailValidation']" :keywords="['registration', 'signup', 'join', 'account', 'invite', 'passphrase', 'email', 'domain', 'follow']">
 	<CategoryFolder :shouldOpen="Boolean(slotProps.isParentOfTarget) || isCategoryTarget">
 		<template #icon><SearchIcon><i class="ti ti-user-plus"></i></SearchIcon></template>
 		<template #label><SearchLabel>{{ i18n.ts._tempuraAdmin.groupRegistration }}</SearchLabel></template>
@@ -28,6 +28,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<SearchMarker label="Email Domain Settings" icon="ti ti-mail" :keywords="['email', 'domain', 'whitelist', 'blacklist', 'signup']">
 				<EmailDomainSettings :meta="meta"/>
 			</SearchMarker>
+			<SearchMarker markerId="tempuraAdminActiveEmailValidation" :label="i18n.ts._emailValidation.title" icon="ti ti-mail-check" :keywords="['email', 'validation', 'mx', 'smtp', 'disposable', 'signup']">
+				<ActiveEmailValidationSettings :meta="meta"/>
+			</SearchMarker>
 			<SearchMarker :label="i18n.ts._extraSettings.defaultFollowedUsers" icon="ti ti-user-star" :keywords="['default', 'follow', 'forcibly', 'users', 'signup']">
 				<DefaultFollowedUsers :meta="meta"/>
 			</SearchMarker>
@@ -46,6 +49,7 @@ import UsernameMinLength from '../sections/UsernameMinLength.vue';
 import SecondsPerSignup from '../sections/SecondsPerSignup.vue';
 import SignupCodesSettings from '../sections/SignupCodesSettings.vue';
 import EmailDomainSettings from '../sections/EmailDomainSettings.vue';
+import ActiveEmailValidationSettings from '../sections/ActiveEmailValidationSettings.vue';
 import DefaultFollowedUsers from '../sections/DefaultFollowedUsers.vue';
 import SignupIpRestrictionSettings from '../sections/SignupIpRestrictionSettings.vue';
 import CategoryFolder from '../CategoryFolder.vue';

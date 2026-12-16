@@ -19,6 +19,7 @@ import { normalizeSignupPassphrase } from '@/misc/normalize-signup-passphrase.js
 import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from '@/misc/anonymous-access-settings.js';
 import { normalizeDeliveryTargetHostname } from '@/misc/delivery-targets.js';
 import { isValidCidrOrIp, isValidCountryCode, signupIpActions, signupIpCountryModes, signupIpDataFailureModes, signupIpInviteBypassModes, signupIpInviteBypassTargets } from '@/misc/signup-ip-policy.js';
+import { emailValidationActions } from '@/misc/email-validation-policy.js';
 
 function normalizeHostList(hosts: string[]): string[] {
 	return [...new Set(hosts.map(host => normalizeDeliveryTargetHostname(host)).filter((host): host is string => host != null))];
@@ -66,6 +67,11 @@ export const meta = {
 			message: 'signupIpAllowlistCidrs must contain valid IP addresses or CIDR ranges.',
 			code: 'INVALID_SIGNUP_IP_CIDRS',
 			id: '7c3e1a5b-8d2f-4b6e-a1c9-5f0d3e7b2a41',
+		},
+		invalidEmailValidationAllowlistDomains: {
+			message: 'emailValidationAllowlistDomains must contain valid domain names of at most 253 characters.',
+			code: 'INVALID_EMAIL_VALIDATION_ALLOWLIST_DOMAINS',
+			id: '9af94bb8-e8c0-455a-8896-3ebc1fc58a64',
 		},
 		conflictingLlmUsageRetention: {
 			message: 'LLM usage retention settings were changed concurrently. Reload and try again.',
@@ -232,6 +238,18 @@ export const paramDef = {
 		enableTruemailApi: { type: 'boolean' },
 		truemailInstance: { type: 'string', nullable: true },
 		truemailAuthKey: { type: 'string', nullable: true },
+		emailValidationPrivacyRelayAction: { type: 'string', enum: emailValidationActions },
+		emailValidationRoleAccountAction: { type: 'string', enum: emailValidationActions },
+		emailValidationDnsFailureAction: { type: 'string', enum: emailValidationActions },
+		emailValidationSmtpCatchAllAction: { type: 'string', enum: emailValidationActions },
+		emailValidationSmtpInconclusiveAction: { type: 'string', enum: emailValidationActions },
+		emailValidationAllowImplicitMx: { type: 'boolean' },
+		emailValidationRequireSpfOrDmarc: { type: 'boolean' },
+		emailValidationEnableSmtpProbe: { type: 'boolean' },
+		emailValidationAllowlistDomains: {
+			type: 'array',
+			items: { type: 'string' },
+		},
 		enableChartsForRemoteUser: { type: 'boolean' },
 		enableChartsForFederatedInstances: { type: 'boolean' },
 		enableStatsForFederatedInstances: { type: 'boolean' },
@@ -997,6 +1015,46 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				} else {
 					set.truemailAuthKey = ps.truemailAuthKey;
 				}
+			}
+
+			if (ps.emailValidationPrivacyRelayAction !== undefined) {
+				set.emailValidationPrivacyRelayAction = ps.emailValidationPrivacyRelayAction;
+			}
+
+			if (ps.emailValidationRoleAccountAction !== undefined) {
+				set.emailValidationRoleAccountAction = ps.emailValidationRoleAccountAction;
+			}
+
+			if (ps.emailValidationDnsFailureAction !== undefined) {
+				set.emailValidationDnsFailureAction = ps.emailValidationDnsFailureAction;
+			}
+
+			if (ps.emailValidationSmtpCatchAllAction !== undefined) {
+				set.emailValidationSmtpCatchAllAction = ps.emailValidationSmtpCatchAllAction;
+			}
+
+			if (ps.emailValidationSmtpInconclusiveAction !== undefined) {
+				set.emailValidationSmtpInconclusiveAction = ps.emailValidationSmtpInconclusiveAction;
+			}
+
+			if (ps.emailValidationAllowImplicitMx !== undefined) {
+				set.emailValidationAllowImplicitMx = ps.emailValidationAllowImplicitMx;
+			}
+
+			if (ps.emailValidationRequireSpfOrDmarc !== undefined) {
+				set.emailValidationRequireSpfOrDmarc = ps.emailValidationRequireSpfOrDmarc;
+			}
+
+			if (ps.emailValidationEnableSmtpProbe !== undefined) {
+				set.emailValidationEnableSmtpProbe = ps.emailValidationEnableSmtpProbe;
+			}
+
+			if (ps.emailValidationAllowlistDomains !== undefined) {
+				const normalizedEntries = ps.emailValidationAllowlistDomains.map(host => normalizeDeliveryTargetHostname(host));
+				if (ps.emailValidationAllowlistDomains.some(host => host.includes(':')) || normalizedEntries.some(host => host == null || host.length > 253)) {
+					throw new ApiError(meta.errors.invalidEmailValidationAllowlistDomains);
+				}
+				set.emailValidationAllowlistDomains = [...new Set(normalizedEntries.filter((host): host is string => host != null))];
 			}
 
 			if (ps.enableChartsForRemoteUser !== undefined) {

@@ -65,6 +65,8 @@ export class SignupService {
 		approved?: boolean;
 		forcedSignupApproval?: boolean;
 		pendingApprovalRoleIds?: string[];
+		email?: string | null;
+		emailVerified?: boolean;
 	}) {
 		const { username, password, passwordHash, host } = opts;
 		let hash = passwordHash;
@@ -180,6 +182,8 @@ export class SignupService {
 				autoAcceptFollowed: true,
 				password: hash,
 				pendingApprovalRoleIds: opts.pendingApprovalRoleIds ?? [],
+				email: opts.email ?? null,
+				emailVerified: opts.emailVerified ?? false,
 			}));
 
 			await transactionalEntityManager.save(new MiUsedUsername({

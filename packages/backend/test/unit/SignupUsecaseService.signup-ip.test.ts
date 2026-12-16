@@ -16,7 +16,9 @@ function createUsecase(overrides?: {
 	pendingUser?: Record<string, unknown>;
 	pendingTicket?: Record<string, unknown> | null;
 	usersFindOneBy?: ReturnType<typeof vi.fn>;
+	validateEmailDetailed?: ReturnType<typeof vi.fn>;
 	canSkipInviteApproval?: boolean;
+	canSkipInviteEmailAuth?: boolean;
 }) {
 	const meta = {
 		disableRegistration: false,
@@ -50,6 +52,7 @@ function createUsecase(overrides?: {
 			forceApproval: true,
 			signupIpLogId: 'log1',
 			signupInviteKind: null,
+			signupEmailValidationReasons: [],
 		}),
 		delete: vi.fn().mockResolvedValue(undefined),
 	};
@@ -68,6 +71,12 @@ function createUsecase(overrides?: {
 	};
 	const emailService = {
 		validateEmailForAccount: vi.fn().mockResolvedValue({ available: true }),
+		validateEmailDetailed: overrides?.validateEmailDetailed ?? vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'allow',
+			riskReasons: [],
+		}),
 		sendEmail: vi.fn(),
 	};
 	const signupInvitationService = {
@@ -93,7 +102,7 @@ function createUsecase(overrides?: {
 	};
 	const roleService = {
 		isAdministrator: vi.fn().mockResolvedValue(false),
-		getUserPolicies: vi.fn().mockResolvedValue({ canSkipInviteEmailAuth: false, canSkipInviteApproval: overrides?.canSkipInviteApproval ?? false }),
+		getUserPolicies: vi.fn().mockResolvedValue({ canSkipInviteEmailAuth: overrides?.canSkipInviteEmailAuth ?? false, canSkipInviteApproval: overrides?.canSkipInviteApproval ?? false }),
 	};
 	const signupIpRestrictionService = {
 		evaluateAndRecord: overrides?.evaluateAndRecord ?? vi.fn().mockResolvedValue({
@@ -175,6 +184,7 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		});
 
 		expect(emailService.validateEmailForAccount).not.toHaveBeenCalled();
+		expect(emailService.validateEmailDetailed).not.toHaveBeenCalled();
 		expect(signupSlotService.reserve).not.toHaveBeenCalled();
 		expect(signupInvitationService.claimRegistrationTicket).not.toHaveBeenCalled();
 		expect(signupService.signup).not.toHaveBeenCalled();
@@ -216,6 +226,219 @@ describe('SignupUsecaseService IP restriction integration', () => {
 				asn: 14061,
 			}),
 		}));
+	});
+
+	test('email validation requireApproval is stored on pending signup for later approval', async () => {
+		const validateEmailDetailed = vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'requireApproval',
+			riskReasons: ['dnsFailure'],
+		});
+		const { usecase, userPendingsRepository } = createUsecase({
+			meta: { emailRequiredForSignup: true, approvalRequiredForSignup: false },
+			validateEmailDetailed,
+		});
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			ip: '203.0.113.10',
+		});
+
+		expect(res).toEqual({ type: 'emailVerificationPending' });
+		expect(userPendingsRepository.insertOne).toHaveBeenCalledWith(expect.objectContaining({
+			forceApproval: true,
+			signupEmailValidationReasons: ['dnsFailure'],
+		}));
+	});
+
+	test('email validation runs when an address is provided even if email verification is not required', async () => {
+		const validateEmailDetailed = vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'requireApproval',
+			riskReasons: ['smtpCatchAll'],
+		});
+		const { usecase, signupNotificationService } = createUsecase({
+			meta: { emailRequiredForSignup: false, approvalRequiredForSignup: false },
+			validateEmailDetailed,
+		});
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			ip: '203.0.113.10',
+		});
+
+		expect(validateEmailDetailed).toHaveBeenCalledWith('alice@example.com');
+		expect(res).toEqual({ type: 'approvalPending' });
+		expect(signupNotificationService.sendApprovalPendingNotifications).toHaveBeenCalledWith(expect.objectContaining({
+			emailValidationReasons: ['smtpCatchAll'],
+		}));
+	});
+
+	test('registration gate rejection happens before expensive email validation', async () => {
+		const validateEmailDetailed = vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'allow',
+			riskReasons: [],
+		});
+		const { usecase, signupSlotService } = createUsecase({
+			meta: { secondsPerSignup: 60, emailRequiredForSignup: true },
+			validateEmailDetailed,
+		});
+		signupSlotService.reserve.mockResolvedValueOnce(null);
+
+		await expect(usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			ip: '203.0.113.10',
+		})).rejects.toMatchObject({ statusCode: 429 });
+		expect(validateEmailDetailed).not.toHaveBeenCalled();
+	});
+
+	test('signup slot reservation happens before expensive email validation', async () => {
+		const validateEmailDetailed = vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'allow',
+			riskReasons: [],
+		});
+		const { usecase, signupSlotService } = createUsecase({
+			meta: { secondsPerSignup: 60, emailRequiredForSignup: true },
+			validateEmailDetailed,
+		});
+
+		await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			ip: '203.0.113.10',
+		});
+
+		expect(signupSlotService.reserve).toHaveBeenCalledTimes(1);
+		expect(validateEmailDetailed).toHaveBeenCalledTimes(1);
+		expect(signupSlotService.reserve.mock.invocationCallOrder[0]).toBeLessThan(validateEmailDetailed.mock.invocationCallOrder[0]);
+	});
+
+	test('whitespace-only email is rejected when required and ignored when optional', async () => {
+		const validateEmailDetailed = vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'allow',
+			riskReasons: [],
+		});
+		const required = createUsecase({
+			meta: { emailRequiredForSignup: true },
+			validateEmailDetailed,
+		});
+
+		const rejected = await required.usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: '   ',
+			ip: '203.0.113.10',
+		});
+		expect(rejected).toEqual({ type: 'rejected', statusCode: 400 });
+		expect(validateEmailDetailed).not.toHaveBeenCalled();
+
+		const optional = createUsecase({
+			meta: { emailRequiredForSignup: false, approvalRequiredForSignup: false },
+			validateEmailDetailed,
+		});
+		const res = await optional.usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: '   ',
+			ip: '203.0.113.10',
+		});
+		expect(res.type).toBe('immediate');
+		expect(validateEmailDetailed).not.toHaveBeenCalled();
+	});
+
+	test('approval signup stores the supplied email as unverified for the approval completion notice', async () => {
+		const validateEmailDetailed = vi.fn().mockResolvedValue({
+			available: true,
+			reason: null,
+			decision: 'requireApproval',
+			riskReasons: ['smtpCatchAll'],
+		});
+		const { usecase, signupService } = createUsecase({
+			meta: { emailRequiredForSignup: false, approvalRequiredForSignup: false },
+			validateEmailDetailed,
+		});
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			ip: '203.0.113.10',
+		});
+
+		expect(res).toEqual({ type: 'approvalPending' });
+		expect(signupService.signup).toHaveBeenCalledWith(expect.objectContaining({
+			email: 'alice@example.com',
+			emailVerified: false,
+		}));
+	});
+
+	test('first user in the approval route receives an immediate approved session', async () => {
+		const { usecase, signupService, signupNotificationService, userEntityService } = createUsecase({
+			meta: { approvalRequiredForSignup: true, emailRequiredForSignup: false },
+		});
+		signupService.signup.mockResolvedValueOnce({
+			account: { id: 'u1', username: 'alice', approved: true },
+			secret: 'tok',
+			isTheFirstUser: true,
+		});
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			reason: 'first user',
+			ip: '203.0.113.10',
+		});
+
+		expect(res.type).toBe('immediate');
+		expect(userEntityService.pack).toHaveBeenCalledTimes(1);
+		expect(signupNotificationService.sendApprovalPendingNotifications).not.toHaveBeenCalled();
+	});
+
+	test('signup uses reevaluated skipEmailAuth after email validation', async () => {
+		const usersFindOneBy = vi.fn()
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: true });
+		const ticket = {
+			id: 'ticket1',
+			createdById: 'inviter1',
+			skipApproval: false,
+			skipEmailAuth: true,
+			roleIds: [],
+		};
+		const { usecase, signupService, signupInvitationService, userPendingsRepository } = createUsecase({
+			meta: { approvalRequiredForSignup: false, emailRequiredForSignup: true },
+			canSkipInviteEmailAuth: true,
+			usersFindOneBy,
+			resolveAccess: vi.fn().mockResolvedValue({ type: 'ticket', ticket }),
+		});
+		signupInvitationService.findByCode.mockResolvedValue(ticket);
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			invitationCode: 'invite',
+			ip: '203.0.113.10',
+		});
+
+		expect(res).toEqual({ type: 'emailVerificationPending' });
+		expect(userPendingsRepository.insertOne).toHaveBeenCalledTimes(1);
+		expect(signupService.signup).not.toHaveBeenCalled();
 	});
 
 	test('signup reroutes to approval when inviter is suspended before immediate completion', async () => {

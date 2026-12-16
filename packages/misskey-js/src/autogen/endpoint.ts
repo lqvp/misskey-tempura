@@ -55,6 +55,8 @@ import type {
 	AdminDriveShowFileRequest,
 	AdminDriveShowFileResponse,
 	AdminDropAllNotesRequest,
+	AdminEmailValidationDryRunRequest,
+	AdminEmailValidationDryRunResponse,
 	AdminEmojiAddRequest,
 	AdminEmojiAddResponse,
 	AdminEmojiAddAliasesBulkRequest,
@@ -804,6 +806,7 @@ export type Endpoints = {
 	'admin/drive/files': { req: AdminDriveFilesRequest; res: AdminDriveFilesResponse };
 	'admin/drive/show-file': { req: AdminDriveShowFileRequest; res: AdminDriveShowFileResponse };
 	'admin/drop-all-notes': { req: AdminDropAllNotesRequest; res: EmptyResponse };
+	'admin/email-validation/dry-run': { req: AdminEmailValidationDryRunRequest; res: AdminEmailValidationDryRunResponse };
 	'admin/emoji/add': { req: AdminEmojiAddRequest; res: AdminEmojiAddResponse };
 	'admin/emoji/add-aliases-bulk': { req: AdminEmojiAddAliasesBulkRequest; res: EmptyResponse };
 	'admin/emoji/copy': { req: AdminEmojiCopyRequest; res: AdminEmojiCopyResponse };

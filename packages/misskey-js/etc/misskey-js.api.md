@@ -206,6 +206,12 @@ type AdminDriveShowFileResponse = operations['admin___drive___show-file']['respo
 type AdminDropAllNotesRequest = operations['admin___drop-all-notes']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type AdminEmailValidationDryRunRequest = operations['admin___email-validation___dry-run']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminEmailValidationDryRunResponse = operations['admin___email-validation___dry-run']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminEmojiAddAliasesBulkRequest = operations['admin___emoji___add-aliases-bulk']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1833,6 +1839,8 @@ declare namespace entities {
         AdminDriveShowFileRequest,
         AdminDriveShowFileResponse,
         AdminDropAllNotesRequest,
+        AdminEmailValidationDryRunRequest,
+        AdminEmailValidationDryRunResponse,
         AdminEmojiAddRequest,
         AdminEmojiAddResponse,
         AdminEmojiAddAliasesBulkRequest,

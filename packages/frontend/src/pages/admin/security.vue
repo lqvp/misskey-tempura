@@ -147,6 +147,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<template #label><SearchLabel>TrueMail API Auth Key</SearchLabel></template>
 								</MkInput>
 							</SearchMarker>
+
+							<div class="_gaps_s">
+								<div style="font-size: 0.9em; opacity: 0.8;">{{ i18n.ts._emailValidation.advancedGuide }}</div>
+								<MkButton type="routerLink" to="/admin/tempura-admin#tempuraAdminActiveEmailValidation" inline><i class="ti ti-git-fork"></i> {{ i18n.ts._emailValidation.openAdvancedSettings }}</MkButton>
+							</div>
+
 						</div>
 					</MkFolder>
 				</SearchMarker>
@@ -184,6 +190,7 @@ import MkRadios from '@/components/MkRadios.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkRange from '@/components/MkRange.vue';
 import MkInput from '@/components/MkInput.vue';
+import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';

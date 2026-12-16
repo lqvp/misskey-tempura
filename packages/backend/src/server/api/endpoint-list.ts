@@ -72,6 +72,7 @@ export * as 'admin/login-risk/diagnose' from './endpoints/admin/login-risk/diagn
 export * as 'admin/login-risk/user-footprints' from './endpoints/admin/login-risk/user-footprints.js';
 export * as 'admin/signup-ip-restriction/logs' from './endpoints/admin/signup-ip-restriction/logs.js';
 export * as 'admin/signup-ip-restriction/test-ip' from './endpoints/admin/signup-ip-restriction/test-ip.js';
+export * as 'admin/email-validation/dry-run' from './endpoints/admin/email-validation/dry-run.js';
 export * as 'admin/meta' from './endpoints/admin/meta.js';
 export * as 'admin/promo/create' from './endpoints/admin/promo/create.js';
 export * as 'admin/queue/clear' from './endpoints/admin/queue/clear.js';

@@ -1169,6 +1169,59 @@ describe('Endpoints', () => {
 		});
 	});
 
+	describe('admin/email-validation/dry-run', () => {
+		test('管理者は不正な形式の判定結果を取得できる', async () => {
+			const res = await api('admin/email-validation/dry-run', { emailAddress: 'not-an-email' }, alice);
+
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual((res.body as any).decision, 'block');
+			assert.strictEqual((res.body as any).reason, 'format');
+			assert.strictEqual((res.body as any).available, false);
+		});
+
+		test('管理者は検証ポリシー設定を保存して読み戻せる', async () => {
+			const updateRes = await api('admin/update-meta', {
+				emailValidationRoleAccountAction: 'requireApproval',
+				emailValidationAllowlistDomains: ['false-positive.example'],
+			}, alice);
+			assert.strictEqual(updateRes.status, 204);
+
+			const metaRes = await api('admin/meta', {}, alice);
+			assert.strictEqual(metaRes.status, 200);
+			assert.strictEqual((metaRes.body as any).emailValidationRoleAccountAction, 'requireApproval');
+			assert.deepStrictEqual((metaRes.body as any).emailValidationAllowlistDomains, ['false-positive.example']);
+
+			await api('admin/update-meta', {
+				emailValidationRoleAccountAction: 'logOnly',
+				emailValidationAllowlistDomains: [],
+			}, alice);
+		});
+
+		test('無効な許可ドメインは黙って除外せず拒否する', async () => {
+			for (const domain of ['example.com/path', 'example.com:25']) {
+				const res = await api('admin/update-meta', {
+					emailValidationAllowlistDomains: [domain],
+				}, alice);
+
+				assert.strictEqual(res.status, 400);
+				assert.strictEqual((res.body as any).error.code, 'INVALID_EMAIL_VALIDATION_ALLOWLIST_DOMAINS');
+			}
+		});
+
+		test('公開metaはcontact form向けに有効状態を返す', async () => {
+			const res = await api('meta', { detail: true });
+
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(typeof (res.body as any).enableActiveEmailValidation, 'boolean');
+		});
+
+		test('一般ユーザーは利用できない', async () => {
+			const res = await api('admin/email-validation/dry-run', { emailAddress: 'not-an-email' }, bob);
+
+			assert.strictEqual(res.status, 403);
+		});
+	});
+
 	describe('admin/signup-ip-restriction', () => {
 		beforeAll(async () => {
 			await api('admin/update-meta', {

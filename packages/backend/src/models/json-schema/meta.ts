@@ -136,6 +136,10 @@ export const packedMetaLiteSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		enableActiveEmailValidation: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
 		approvalRequiredForSignup: {
 			type: 'boolean',
 			optional: false, default: false,

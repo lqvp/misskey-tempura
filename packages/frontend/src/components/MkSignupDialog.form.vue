@@ -84,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onBeforeUnmount } from 'vue';
 import { toUnicode } from 'punycode.js';
 import * as Misskey from 'misskey-js';
 import * as config from '@@/js/config.js';
@@ -153,6 +153,7 @@ const capResponse = ref<string | null>(null);
 const testcaptchaResponse = ref<string | null>(null);
 let usernameAbortController: AbortController | null = null;
 let emailAbortController: AbortController | null = null;
+let emailValidationDebounceTimer: number | null = null;
 
 const canSubmitForm = computed(() => {
 	if (usernameState.value !== 'ok') return false;
@@ -251,15 +252,22 @@ function onInputEmail(ev: Event): void {
 		return;
 	}
 
+	cancelEmailValidation();
+	emailState.value = null;
+}
+
+function cancelEmailValidation(): void {
+	if (emailValidationDebounceTimer != null) {
+		window.clearTimeout(emailValidationDebounceTimer);
+		emailValidationDebounceTimer = null;
+	}
 	emailAbortController?.abort();
 	emailAbortController = null;
-	emailState.value = null;
 }
 
 function onChangeEmail(): void {
 	// 前の値の問い合わせの結果で状態を上書きしないよう中断する
-	emailAbortController?.abort();
-	emailAbortController = null;
+	cancelEmailValidation();
 
 	if (email.value === '') {
 		emailState.value = null;
@@ -267,28 +275,33 @@ function onChangeEmail(): void {
 	}
 
 	emailState.value = 'wait';
-	const abortController = new AbortController();
-	emailAbortController = abortController;
+	emailValidationDebounceTimer = window.setTimeout(() => {
+		emailValidationDebounceTimer = null;
+		const abortController = new AbortController();
+		emailAbortController = abortController;
 
-	misskeyApi('email-address/available', {
-		emailAddress: email.value,
-	}, undefined, abortController.signal).then(result => {
-		if (abortController.signal.aborted) return;
-		emailState.value = result.available ? 'ok' :
-			result.reason === 'used' ? 'unavailable:used' :
-			result.reason === 'format' ? 'unavailable:format' :
-			result.reason === 'disposable' ? 'unavailable:disposable' :
-			result.reason === 'banned' ? 'unavailable:banned' :
-			result.reason === 'mx' ? 'unavailable:mx' :
-			result.reason === 'smtp' ? 'unavailable:smtp' :
-			'unavailable';
-	}).catch((err) => {
-		if (abortController.signal.aborted) return;
-		if (err.name !== 'AbortError') {
-			emailState.value = 'error';
-		}
-	});
+		misskeyApi('email-address/available', {
+			emailAddress: email.value,
+		}, undefined, abortController.signal).then(result => {
+			if (abortController.signal.aborted) return;
+			emailState.value = result.available ? 'ok' :
+				result.reason === 'used' ? 'unavailable:used' :
+				result.reason === 'format' ? 'unavailable:format' :
+				result.reason === 'disposable' ? 'unavailable:disposable' :
+				result.reason === 'banned' ? 'unavailable:banned' :
+				result.reason === 'mx' ? 'unavailable:mx' :
+				result.reason === 'smtp' ? 'unavailable:smtp' :
+				'unavailable';
+		}).catch((err) => {
+			if (abortController.signal.aborted) return;
+			if (err.name !== 'AbortError') {
+				emailState.value = 'error';
+			}
+		});
+	}, 500);
 }
+
+onBeforeUnmount(cancelEmailValidation);
 
 function onChangePassword(): void {
 	if (password.value === '') {

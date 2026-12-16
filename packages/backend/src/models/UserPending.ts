@@ -6,6 +6,7 @@
 import { PrimaryColumn, Entity, Index, Column } from 'typeorm';
 import { id } from './util/id.js';
 import type { SignupIpInviteBypassTarget } from '@/misc/signup-ip-policy.js';
+import type { EmailValidationRiskReason } from '@/misc/email-validation-policy.js';
 
 @Entity('user_pending')
 export class MiUserPending {
@@ -61,4 +62,12 @@ export class MiUserPending {
 		nullable: true,
 	})
 	public signupInviteKind: SignupIpInviteBypassTarget | null;
+
+	// メール検証ポリシーで承認制送りになった理由 (申込時点のスナップショット)
+	@Column('varchar', {
+		length: 32,
+		array: true,
+		default: '{}',
+	})
+	public signupEmailValidationReasons: EmailValidationRiskReason[];
 }
