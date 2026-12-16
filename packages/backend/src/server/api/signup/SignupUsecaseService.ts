@@ -156,7 +156,13 @@ export class SignupUsecaseService {
 				}
 			}
 
-			switch (this.resolveRoute(skipFlags, forceApproval)) {
+			// 検証待ちの間に招待者の停止・権限剥奪があっても、古いスキップ権限で登録しない
+			const latestSkipFlags = await this.resolveEffectiveSkipFlags(ticket);
+			if (this.requiresEmailVerification(latestSkipFlags) && (input.emailAddress == null || typeof input.emailAddress !== 'string' || input.emailAddress.trim() === '')) {
+				return await releaseIfRejected({ type: 'rejected', statusCode: 400 });
+			}
+
+			switch (this.resolveRoute(latestSkipFlags, forceApproval)) {
 				case 'emailVerificationPending':
 					return await releaseIfRejected(await this.signupWithEmailVerification(input, ticket, roleIds, forceApproval, signupIpLogId, inviteKind, signupEmailValidationReasons));
 				case 'approvalPending':

@@ -18,6 +18,7 @@ function createUsecase(overrides?: {
 	usersFindOneBy?: ReturnType<typeof vi.fn>;
 	validateEmailDetailed?: ReturnType<typeof vi.fn>;
 	canSkipInviteApproval?: boolean;
+	canSkipInviteEmailAuth?: boolean;
 }) {
 	const meta = {
 		disableRegistration: false,
@@ -101,7 +102,7 @@ function createUsecase(overrides?: {
 	};
 	const roleService = {
 		isAdministrator: vi.fn().mockResolvedValue(false),
-		getUserPolicies: vi.fn().mockResolvedValue({ canSkipInviteEmailAuth: false, canSkipInviteApproval: overrides?.canSkipInviteApproval ?? false }),
+		getUserPolicies: vi.fn().mockResolvedValue({ canSkipInviteEmailAuth: overrides?.canSkipInviteEmailAuth ?? false, canSkipInviteApproval: overrides?.canSkipInviteApproval ?? false }),
 	};
 	const signupIpRestrictionService = {
 		evaluateAndRecord: overrides?.evaluateAndRecord ?? vi.fn().mockResolvedValue({
@@ -408,8 +409,41 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		expect(signupNotificationService.sendApprovalPendingNotifications).not.toHaveBeenCalled();
 	});
 
+	test('signup uses reevaluated skipEmailAuth after email validation', async () => {
+		const usersFindOneBy = vi.fn()
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: true });
+		const ticket = {
+			id: 'ticket1',
+			createdById: 'inviter1',
+			skipApproval: false,
+			skipEmailAuth: true,
+			roleIds: [],
+		};
+		const { usecase, signupService, signupInvitationService, userPendingsRepository } = createUsecase({
+			meta: { approvalRequiredForSignup: false, emailRequiredForSignup: true },
+			canSkipInviteEmailAuth: true,
+			usersFindOneBy,
+			resolveAccess: vi.fn().mockResolvedValue({ type: 'ticket', ticket }),
+		});
+		signupInvitationService.findByCode.mockResolvedValue(ticket);
+
+		const res = await usecase.signup({
+			username: 'alice',
+			password: 'password123',
+			emailAddress: 'alice@example.com',
+			invitationCode: 'invite',
+			ip: '203.0.113.10',
+		});
+
+		expect(res).toEqual({ type: 'emailVerificationPending' });
+		expect(userPendingsRepository.insertOne).toHaveBeenCalledTimes(1);
+		expect(signupService.signup).not.toHaveBeenCalled();
+	});
+
 	test('signup reroutes to approval when inviter is suspended before immediate completion', async () => {
 		const usersFindOneBy = vi.fn()
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
 			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
 			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: true });
 		const ticket = {
@@ -442,11 +476,12 @@ describe('SignupUsecaseService IP restriction integration', () => {
 		}));
 		expect(userEntityService.pack).not.toHaveBeenCalled();
 		expect(signupInvitationService.claimRegistrationTicket).toHaveBeenCalledTimes(1);
-		expect(usersFindOneBy.mock.invocationCallOrder[1]).toBeGreaterThan(signupInvitationService.claimRegistrationTicket.mock.invocationCallOrder[0]);
+		expect(usersFindOneBy.mock.invocationCallOrder[2]).toBeGreaterThan(signupInvitationService.claimRegistrationTicket.mock.invocationCallOrder[0]);
 	});
 
 	test('signup releases a claimed ticket when the final inviter lookup fails', async () => {
 		const usersFindOneBy = vi.fn()
+			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
 			.mockResolvedValueOnce({ id: 'inviter1', isSuspended: false })
 			.mockRejectedValueOnce(new Error('lookup failed'));
 		const ticket = {
