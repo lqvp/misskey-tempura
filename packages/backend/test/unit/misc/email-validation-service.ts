@@ -130,6 +130,36 @@ describe('EmailService.validateEmailDetailed', () => {
 		expect(res.source).toBe('verifymail');
 	});
 
+	test('encodes email addresses before calling external validation providers', async () => {
+		const service = createService(createMeta(), createMockDns());
+		const send = vi.fn().mockResolvedValue({
+			json: vi.fn().mockResolvedValue({ email_address: 'a+b?x#y@example.jp', deliverable_email: true, mx: true }),
+		});
+		(service as unknown as { httpRequestService: { send: typeof send } }).httpRequestService = { send };
+
+		await (service as unknown as { verifyMail: (email: string, key: string) => Promise<unknown> }).verifyMail('a+b?x#y@example.jp', 'key');
+
+		expect(send).toHaveBeenCalledWith(
+			'https://verifymail.io/api/a%2Bb%3Fx%23y%40example.jp?key=key',
+			expect.objectContaining({ method: 'GET' }),
+		);
+	});
+
+	test('encodes email addresses before calling TrueMail', async () => {
+		const service = createService(createMeta(), createMockDns());
+		const send = vi.fn().mockResolvedValue({
+			json: vi.fn().mockResolvedValue({ email: 'a+b?x#y@example.jp', success: true }),
+		});
+		(service as unknown as { httpRequestService: { send: typeof send } }).httpRequestService = { send };
+
+		await (service as unknown as { trueMail: (instance: string, email: string, key: string) => Promise<unknown> }).trueMail('https://truemail.example/verify', 'a+b?x#y@example.jp', 'key');
+
+		expect(send).toHaveBeenCalledWith(
+			'https://truemail.example/verify?email=a%2Bb%3Fx%23y%40example.jp',
+			expect.objectContaining({ method: 'POST' }),
+		);
+	});
+
 	test('account validation uses the SMTP probe setting outside the public availability endpoint', async () => {
 		const smtpProbe = vi.fn().mockResolvedValue({ status: 'valid', catchAll: false });
 		const service = createService(createMeta({
