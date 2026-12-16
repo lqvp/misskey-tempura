@@ -519,11 +519,13 @@ export function isDefinitiveSmtpRecipientRejection(code: number, line: string): 
 		return enhancedStatus[1] === '1' && ['1', '3', '6', '10'].includes(enhancedStatus[2]);
 	}
 
-	// RCPT 応答でも sender 側の不存在・ポリシー拒否を含む場合は宛先不存在と確定しない。
-	// 宛先アドレスの引用に sender を含むだけの応答は除外しない
-	if (/\bsender(?:'s)?\s+(?:unknown|blocked|rejected|denied|domain|mailbox|user|address|verify|is)\b|\bmail\s+from\b|\bfrom\s+address\b/i.test(line)) return false;
+	const recipientAbsence = /user unknown|unknown user|no such user|no such mailbox|mailbox unavailable|unknown recipient|invalid recipient|recipient unknown|recipient not found|user not found|mailbox not found|no such recipient|addressee unknown/i.exec(line);
+	if (!recipientAbsence) return false;
 
-	return /user unknown|unknown user|no such user|no such mailbox|mailbox unavailable|unknown recipient|invalid recipient|recipient unknown|recipient not found|user not found|mailbox not found|no such recipient|addressee unknown/i.test(line);
+	// 宛先不存在フレーズより前に送信元側の明示がある場合は確定しない。
+	// sender@example.jp のような宛先アドレスの引用は送信元マーカーにしない
+	const prefix = line.slice(0, recipientAbsence.index);
+	return !/\bsender\b(?!@)|\bmail\s+from\b|\bfrom\s+address\b/i.test(prefix);
 }
 
 /**
