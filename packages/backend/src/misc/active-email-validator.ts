@@ -26,7 +26,6 @@ export interface ActiveEmailValidationChecks {
 	mxResolved: boolean;
 	mxIpValid: boolean;
 	dnsFailure: boolean;
-	spfDmarcDnsFailure?: boolean;
 	hasSpf?: boolean;
 	hasDmarc?: boolean;
 	smtpDeliverable?: boolean;
@@ -411,6 +410,7 @@ interface DomainDnsCacheEntry {
 	disposableMx: boolean;
 	privacyRelayMx: boolean;
 	dnsFailure: boolean;
+	spfDmarcDnsFailure?: boolean;
 	hasSpf?: boolean;
 	hasDmarc?: boolean;
 	failureReason?: ActiveEmailValidationReason;
