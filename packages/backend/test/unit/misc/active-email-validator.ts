@@ -46,6 +46,7 @@ describe('isDefinitiveSmtpRecipientRejection', () => {
 		expect(isDefinitiveSmtpRecipientRejection(550, 'Sender domain does not exist')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, 'Sender mailbox unavailable')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, 'MAIL FROM user unknown')).toBe(false);
+		expect(isDefinitiveSmtpRecipientRejection(550, '550 MAIL FROM:<sender@example.jp>: user unknown')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 recipient not found')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 user unknown: sender@example.jp')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 <sender@example.jp>: user unknown')).toBe(true);
