@@ -657,6 +657,7 @@ export function useUploader(options: {
 	async function preprocess(item: UploaderItem): Promise<void> {
 		item.preprocessing = true;
 		item.preprocessProgress = null;
+		item.preprocessedFile = undefined;
 
 		if (IMAGE_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
 			try {
@@ -730,7 +731,7 @@ export function useUploader(options: {
 			}
 		}
 
-		if (!items.value.includes(item) || item.aborted) return;
+		if (!items.value.includes(item)) return;
 		updateItemObjectUrls(item, preprocessedFile);
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}
@@ -790,7 +791,7 @@ export function useUploader(options: {
 			item.suffix = '';
 		}
 
-		if (!items.value.includes(item) || item.aborted) return;
+		if (!items.value.includes(item)) return;
 		updateItemObjectUrls(item, preprocessedFile);
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}

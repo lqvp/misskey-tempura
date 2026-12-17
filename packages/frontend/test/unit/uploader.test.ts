@@ -7,17 +7,20 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp, defineComponent } from 'vue';
 import type { App } from 'vue';
 import { useUploader } from '@/composables/use-uploader.js';
+import type { MenuButton, MenuParent } from '@/types/menu.js';
 
 const mocks = vi.hoisted(() => ({
 	resize: vi.fn(),
 	animated: vi.fn(),
 	close: vi.fn(),
 	uploadFile: vi.fn(),
+	cropImageFile: vi.fn(),
 	settings: {
 		keepOriginalFilename: true,
 		defaultImageCompressionLevel: 1,
 		defaultVideoCompressionLevel: 0,
 		watermarkPresets: [],
+		imageFramePresets: [],
 	},
 }));
 
@@ -25,7 +28,7 @@ vi.mock('@misskey-dev/browser-image-resizer', () => ({ readAndCompressImage: moc
 vi.mock('is-file-animated', () => ({ default: mocks.animated }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: mocks.settings } }));
 vi.mock('@/i.js', () => ({ ensureSignin: () => ({ policies: { watermarkAvailable: false } }) }));
-vi.mock('@/os.js', () => ({}));
+vi.mock('@/os.js', () => ({ cropImageFile: mocks.cropImageFile }));
 vi.mock('@/utility/drive.js', () => ({ uploadFile: mocks.uploadFile, UploadAbortedError: class extends Error {} }));
 vi.mock('@/utility/isWebpSupported.js', () => ({ isWebpSupported: () => true }));
 
@@ -36,7 +39,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.settings.defaultImageCompressionLevel = 1;
 	mocks.animated.mockResolvedValue(false);
-	mocks.resize.mockResolvedValue(new Blob(['small'], { type: 'image/webp' }));
+	mocks.resize.mockImplementation(() => Promise.resolve(new Blob(['small'], { type: 'image/webp' })));
 	vi.spyOn(window, 'createImageBitmap').mockResolvedValue({ width: 10, height: 10, close: mocks.close } as unknown as ImageBitmap);
 	vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
 	vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -145,7 +148,6 @@ describe('uploader image preprocessing', () => {
 		await uploadPromise;
 
 		expect(mocks.uploadFile).not.toHaveBeenCalled();
-		expect(uploader.items.value[0].preprocessedFile).toBeUndefined();
 	});
 
 	test('ignores a late successful upload after abort', async () => {
@@ -171,6 +173,46 @@ describe('uploader image preprocessing', () => {
 
 		expect(item.uploaded).toBeNull();
 		expect(itemUploaded).not.toHaveBeenCalled();
+	});
+
+	test('uses the edited preprocessing result when retrying after upload abort', async () => {
+		let finishUpload!: (file: unknown) => void;
+		mocks.uploadFile.mockImplementationOnce(() => ({
+			filePromise: new Promise((resolve) => {
+				finishUpload = resolve;
+			}),
+			abort: vi.fn(),
+		}));
+
+		const { item } = await addImage();
+		const stalePreprocessedFile = item.preprocessedFile;
+		const uploadPromise = uploader.upload();
+		await vi.waitFor(() => expect(mocks.uploadFile).toHaveBeenCalled());
+		uploader.abortAll();
+		finishUpload({ id: 'late-upload' });
+		await uploadPromise;
+
+		const croppedFile = new File(['cropped'.repeat(20)], 'photo.png', { type: 'image/png' });
+		mocks.cropImageFile.mockResolvedValue(croppedFile);
+		const editMenu = uploader.getMenu(item).find(menuItem => (menuItem as MenuParent).type === 'parent' && (menuItem as MenuParent).icon === 'ti ti-photo-edit') as MenuParent | undefined;
+		if (editMenu == null) throw new Error('edit menu not found');
+		const cropMenu = (editMenu.children as MenuButton[]).find(menuItem => menuItem.icon === 'ti ti-crop');
+		if (cropMenu == null) throw new Error('crop menu not found');
+		await cropMenu.action({} as PointerEvent);
+
+		const editedItem = uploader.items.value.find(x => x.id === item.id)!;
+		await vi.waitFor(() => expect(editedItem.preprocessing).toBe(false));
+		expect(mocks.resize.mock.calls.at(-1)?.[0]).toBe(croppedFile);
+		expect(editedItem.preprocessedFile).toBeDefined();
+		expect(editedItem.preprocessedFile).not.toBe(stalePreprocessedFile);
+
+		mocks.uploadFile.mockClear();
+		mocks.uploadFile.mockImplementation(() => ({
+			filePromise: Promise.resolve({ id: 'uploaded' }),
+			abort: vi.fn(),
+		}));
+		await uploader.upload();
+		expect(mocks.uploadFile).toHaveBeenCalledWith(editedItem.preprocessedFile, expect.anything());
 	});
 
 	test('removing a stale item does not remove the latest current item', async () => {
