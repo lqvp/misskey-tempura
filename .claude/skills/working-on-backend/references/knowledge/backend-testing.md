@@ -206,3 +206,5 @@ docker compose -f compose.local-db.yml up -d
 ```
 
 `compose.local-db.yml` は開発向け (標準ポート `5432` / `6379`) で、テスト用 DB (`test-misskey` / ポート `54312` / `56312`) とは別物。CI (`.github/workflows/test-backend.yml`) は docker compose ではなく GitHub Actions の `services:` で同じテスト用ポートの postgres / redis コンテナを立ててから走る。
+
+ローカル E2E で Redis のキー (通知タイムラインなど) を直接確認するとき、キーにはサーバーホスト名の prefix が付く (例: `misskey.local:notificationTimeline:{userId}`)。`XLEN notificationTimeline:{userId}` が 0 でも通知が無いとは限らないので、まず `SCAN 0 MATCH '*notificationTimeline:{userId}'` で実際のキーを確認すること。
