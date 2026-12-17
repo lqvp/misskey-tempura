@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import type { MiNotification } from './Notification.js';
@@ -24,6 +24,12 @@ export class MiNotificationRecord {
 		comment: 'The recipient user ID of the notification.',
 	})
 	public notifieeId: MiUser['id'];
+
+	@ManyToOne(() => MiUser, {
+		onDelete: 'CASCADE',
+	})
+	@JoinColumn()
+	public notifiee: MiUser | null;
 
 	@Column('timestamp with time zone', {
 		comment: 'The created date of the notification.',
