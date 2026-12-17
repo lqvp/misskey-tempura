@@ -21,6 +21,18 @@ describe('groupAvatarDecorations', () => {
 		expect(grouped['__proto__'].map(decoration => decoration.id)).toEqual(['2']);
 		expect(grouped[''].map(decoration => decoration.id)).toEqual(['4']);
 	});
+
+	test('groups empty and whitespace-only categories as uncategorized', () => {
+		const grouped = groupAvatarDecorations([
+			{ id: '1', category: null },
+			{ id: '2', category: '' },
+			{ id: '3', category: '  \t' },
+			{ id: '4', category: 'cats' },
+		]);
+
+		expect(grouped[''].map(decoration => decoration.id)).toEqual(['1', '2', '3']);
+		expect(grouped.cats.map(decoration => decoration.id)).toEqual(['4']);
+	});
 });
 
 describe('getAvatarDecorationsRemoteStatus', () => {

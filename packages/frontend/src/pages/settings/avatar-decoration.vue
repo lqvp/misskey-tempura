@@ -68,7 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:defaultOpen="category === defaultCategory"
 						:canPage="false"
 					>
-						<template #label>{{ category || i18n.ts.other }}</template>
+						<template #label>{{ category || i18n.ts._avatarDecoration.uncategorized }}</template>
 						<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
 						<template #suffix>{{ decorations.length }}</template>
 						<div :class="$style.decorations">
@@ -81,15 +81,40 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</MkFolder>
 				</template>
-				<div v-else :class="$style.decorations">
-					<XDecoration
-						v-for="avatarDecoration in searchResults"
-						:key="avatarDecoration.id"
-						:decoration="avatarDecoration"
-						@click="openDecoration(avatarDecoration)"
-					/>
+				<template v-else>
+					<div v-if="categorizedItems.length > 0" :class="$style.decorations">
+						<XDecoration
+							v-for="avatarDecoration in categorizedItems"
+							:key="avatarDecoration.id"
+							:decoration="avatarDecoration"
+							@click="openDecoration(avatarDecoration)"
+						/>
+					</div>
+					<MkFolder
+						v-if="uncategorizedItems.length > 0"
+						:defaultOpen="categorizedItems.length === 0"
+						:canPage="false"
+					>
+						<template #label>{{ i18n.ts._avatarDecoration.uncategorized }}</template>
+						<template #caption><span v-if="uncategorizedRemoteStatus.isRemoteOnly">{{ uncategorizedRemoteStatus.remoteHost ? i18n.ts.remote + ': ' + uncategorizedRemoteStatus.remoteHost : i18n.ts.remote }}</span></template>
+						<template #suffix>{{ uncategorizedItems.length }}</template>
+						<div :class="$style.decorations">
+							<XDecoration
+								v-for="avatarDecoration in uncategorizedItems"
+								:key="avatarDecoration.id"
+								:decoration="avatarDecoration"
+								@click="openDecoration(avatarDecoration)"
+							/>
+						</div>
+					</MkFolder>
+				</template>
+				<div v-if="canLoadMore">
+					<div v-if="enableInfiniteScroll" :key="loadMoreKey" v-appear="loadMore" :class="$style.loadingMore">
+						<MkButton v-if="loadMoreError" inline rounded style="margin: 0 auto;" @click="retryLoadMore"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+						<MkLoading v-else-if="isSearching"/>
+					</div>
+					<MkButton v-else :disabled="isSearching" style="margin: 0 auto;" @click="retryLoadMore">{{ i18n.ts.loadMore }}</MkButton>
 				</div>
-				<MkButton v-if="canLoadMore" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
 			</template>
 		</div>
 		<div v-else>
@@ -133,12 +158,19 @@ const {
 	items: searchResults,
 	isSearching,
 	searchError,
+	loadMoreError,
 	canLoadMore,
+	loadMoreKey,
 	groupedDecorations,
 	defaultCategory,
+	categorizedItems,
+	uncategorizedItems,
+	uncategorizedRemoteStatus,
+	enableInfiniteScroll,
 	onSearchInput,
 	onOriginChange,
 	loadMore,
+	retryLoadMore,
 	reload,
 } = useAvatarDecorationSearch({
 	initialOrigin: canUseRemote ? 'combined' : 'local',
@@ -264,5 +296,9 @@ definePage(() => ({
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
 	grid-gap: 12px;
+}
+
+.loadingMore {
+	min-height: 1px;
 }
 </style>

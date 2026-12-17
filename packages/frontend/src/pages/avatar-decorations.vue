@@ -45,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:defaultOpen="category === defaultCategory"
 						:canPage="false"
 					>
-						<template #label>{{ category || i18n.ts.other }}</template>
+						<template #label>{{ category || i18n.ts._avatarDecoration.uncategorized }}</template>
 						<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
 						<template #suffix>{{ decorations.length }}</template>
 						<div :class="$style.decorations">
@@ -63,21 +63,51 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</MkFolder>
 				</template>
-				<div v-else :class="$style.decorations">
-					<div
-						v-for="avatarDecoration in avatarDecorations"
-						:key="avatarDecoration.id"
-						v-panel
-						:class="$style.decoration"
-						@click="edit(avatarDecoration)"
-					>
-						<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
-						<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
-						<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+				<template v-else>
+					<div v-if="categorizedItems.length > 0" :class="$style.decorations">
+						<div
+							v-for="avatarDecoration in categorizedItems"
+							:key="avatarDecoration.id"
+							v-panel
+							:class="$style.decoration"
+							@click="edit(avatarDecoration)"
+						>
+							<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
+							<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
+							<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+						</div>
 					</div>
-				</div>
+					<MkFolder
+						v-if="uncategorizedItems.length > 0"
+						:defaultOpen="categorizedItems.length === 0"
+						:canPage="false"
+					>
+						<template #label>{{ i18n.ts._avatarDecoration.uncategorized }}</template>
+						<template #caption><span v-if="uncategorizedRemoteStatus.isRemoteOnly">{{ uncategorizedRemoteStatus.remoteHost ? i18n.ts.remote + ': ' + uncategorizedRemoteStatus.remoteHost : i18n.ts.remote }}</span></template>
+						<template #suffix>{{ uncategorizedItems.length }}</template>
+						<div :class="$style.decorations">
+							<div
+								v-for="avatarDecoration in uncategorizedItems"
+								:key="avatarDecoration.id"
+								v-panel
+								:class="$style.decoration"
+								@click="edit(avatarDecoration)"
+							>
+								<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
+								<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
+								<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+							</div>
+						</div>
+					</MkFolder>
+				</template>
 
-				<MkButton v-if="canLoadMore" :disabled="isSearching" style="margin: 0 auto;" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
+				<div v-if="canLoadMore">
+					<div v-if="enableInfiniteScroll" :key="loadMoreKey" v-appear="loadMore" :class="$style.loadingMore">
+						<MkButton v-if="loadMoreError" inline rounded style="margin: 0 auto;" @click="retryLoadMore"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+						<MkLoading v-else-if="isSearching"/>
+					</div>
+					<MkButton v-else :disabled="isSearching" style="margin: 0 auto;" @click="retryLoadMore">{{ i18n.ts.loadMore }}</MkButton>
+				</div>
 			</template>
 		</div>
 	</div>
@@ -112,12 +142,19 @@ const {
 	items: avatarDecorations,
 	isSearching,
 	searchError,
+	loadMoreError,
 	canLoadMore,
+	loadMoreKey,
 	groupedDecorations,
 	defaultCategory,
+	categorizedItems,
+	uncategorizedItems,
+	uncategorizedRemoteStatus,
+	enableInfiniteScroll,
 	onSearchInput,
 	onOriginChange,
 	loadMore,
+	retryLoadMore,
 	reload,
 	removeItem,
 } = useAvatarDecorationSearch<Misskey.entities.AdminAvatarDecorationsSearchResponse[number]>({
@@ -245,5 +282,9 @@ definePage(() => ({
 	z-index: 10;
 	font-weight: bold;
 	margin-bottom: 20px;
+}
+
+.loadingMore {
+	min-height: 1px;
 }
 </style>
