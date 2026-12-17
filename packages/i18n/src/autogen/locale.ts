@@ -5434,6 +5434,44 @@ export interface Locale extends ILocale {
      * アイコンのデコレーションを表示
      */
     "showAvatarDecorations": string;
+    "_avatarDecoration": {
+        /**
+         * ローカル優先・名前順
+         */
+        "sortDefault": string;
+        /**
+         * 名前昇順
+         */
+        "sortNameAsc": string;
+        /**
+         * 名前降順
+         */
+        "sortNameDesc": string;
+        /**
+         * 作成日時昇順
+         */
+        "sortCreatedAtAsc": string;
+        /**
+         * 作成日時降順
+         */
+        "sortCreatedAtDesc": string;
+        /**
+         * 更新日時昇順
+         */
+        "sortUpdatedAtAsc": string;
+        /**
+         * 更新日時降順
+         */
+        "sortUpdatedAtDesc": string;
+        /**
+         * ホスト昇順
+         */
+        "sortHostAsc": string;
+        /**
+         * ホスト降順
+         */
+        "sortHostDesc": string;
+    };
     /**
      * 離してリロード
      */

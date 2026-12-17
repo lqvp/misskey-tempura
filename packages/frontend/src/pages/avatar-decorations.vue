@@ -23,6 +23,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@update:modelValue="onOriginChange"
 			/>
 
+			<MkSelect v-model="sort" :items="sortOptions">
+				<template #label>{{ i18n.ts.sort }}</template>
+			</MkSelect>
+
 			<MkLoading v-if="isSearching && avatarDecorations.length === 0"/>
 
 			<template v-else>
@@ -34,29 +38,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-else>{{ i18n.ts.noResults }}</MkInfo>
 				</div>
 
-				<MkFolder
-					v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations"
-					:key="category"
-					:defaultOpen="category === defaultCategory"
-					:canPage="false"
-				>
-					<template #label>{{ category || i18n.ts.other }}</template>
-					<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
-					<template #suffix>{{ decorations.length }}</template>
-					<div :class="$style.decorations">
-						<div
-							v-for="avatarDecoration in decorations"
-							:key="avatarDecoration.id"
-							v-panel
-							:class="$style.decoration"
-							@click="edit(avatarDecoration)"
-						>
-							<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
-							<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
-							<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+				<template v-if="sort === 'default'">
+					<MkFolder
+						v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations"
+						:key="category"
+						:defaultOpen="category === defaultCategory"
+						:canPage="false"
+					>
+						<template #label>{{ category || i18n.ts.other }}</template>
+						<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
+						<template #suffix>{{ decorations.length }}</template>
+						<div :class="$style.decorations">
+							<div
+								v-for="avatarDecoration in decorations"
+								:key="avatarDecoration.id"
+								v-panel
+								:class="$style.decoration"
+								@click="edit(avatarDecoration)"
+							>
+								<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
+								<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
+								<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+							</div>
 						</div>
+					</MkFolder>
+				</template>
+				<div v-else :class="$style.decorations">
+					<div
+						v-for="avatarDecoration in avatarDecorations"
+						:key="avatarDecoration.id"
+						v-panel
+						:class="$style.decoration"
+						@click="edit(avatarDecoration)"
+					>
+						<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
+						<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
+						<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
 					</div>
-				</MkFolder>
+				</div>
 
 				<MkButton v-if="canLoadMore" :disabled="isSearching" style="margin: 0 auto;" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
 			</template>
@@ -70,6 +89,7 @@ import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
+import MkSelect from '@/components/MkSelect.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
@@ -87,6 +107,8 @@ const $i = ensureSignin();
 const {
 	searchQuery,
 	searchOrigin,
+	sort,
+	sortOptions,
 	items: avatarDecorations,
 	isSearching,
 	searchError,
@@ -97,7 +119,6 @@ const {
 	onOriginChange,
 	loadMore,
 	reload,
-	updateItem,
 	removeItem,
 } = useAvatarDecorationSearch<Misskey.entities.AdminAvatarDecorationsSearchResponse[number]>({
 	initialOrigin: 'combined',
@@ -156,8 +177,9 @@ async function edit(decoration: AvatarDecorationEditable) {
 	}, {
 		done: result => {
 			if (result.updated) {
+				// 更新でソートキーが変わることがあるため、並び順とページ位置をサーバー側へ合わせ直す
 				categoriesCache = null;
-				updateItem(decoration.id, result.updated);
+				reload();
 			} else if (result.deleted) {
 				categoriesCache = null;
 				removeItem(decoration.id);

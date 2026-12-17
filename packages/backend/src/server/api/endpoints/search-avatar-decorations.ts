@@ -8,7 +8,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { AvatarDecorationService, isImportedAvatarDecoration } from '@/core/AvatarDecorationService.js';
 import { RoleService } from '@/core/RoleService.js';
-import { filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
+import { avatarDecorationSorts, filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
 
 export const meta = {
 	tags: ['avatar-decorations'],
@@ -43,6 +43,7 @@ export const paramDef = {
 	properties: {
 		query: { type: 'string' },
 		origin: { type: 'string', enum: ['local', 'remote', 'combined'], default: 'combined' },
+		sort: { type: 'string', enum: [...avatarDecorationSorts], default: 'default' },
 		host: { type: 'string', nullable: true },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
 		offset: { type: 'integer', default: 0 },
@@ -69,7 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			// ページネーション
-			const filtered = filterAvatarDecorations(visibleDecorations, { query: ps.query, origin: ps.origin })
+			const filtered = filterAvatarDecorations(visibleDecorations, { query: ps.query, origin: ps.origin, sort: ps.sort })
 				.slice(ps.offset, ps.offset + ps.limit);
 
 			return filtered.map(decoration => ({

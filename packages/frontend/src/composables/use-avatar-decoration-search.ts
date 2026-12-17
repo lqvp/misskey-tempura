@@ -3,10 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
+import type * as Misskey from 'misskey-js';
 import { getSortedAvatarDecorationGroups } from '@/utility/group-avatar-decorations.js';
+import { i18n } from '@/i18n.js';
 
 export type AvatarDecorationOrigin = 'local' | 'remote' | 'combined';
+export type AvatarDecorationSort = NonNullable<Misskey.entities.SearchAvatarDecorationsRequest['sort']>;
 
 type SearchableDecoration = {
 	id: string;
@@ -21,6 +24,7 @@ type UseAvatarDecorationSearchOptions<T extends SearchableDecoration> = {
 	fetchPage: (params: {
 		query: string;
 		origin: AvatarDecorationOrigin;
+		sort: AvatarDecorationSort;
 		limit: number;
 		offset: number;
 	}) => Promise<T[]>;
@@ -38,6 +42,7 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 
 	const searchQuery = ref('');
 	const searchOrigin = ref<AvatarDecorationOrigin>(options.initialOrigin);
+	const sort = ref<AvatarDecorationSort>('default');
 	const items = shallowRef<T[]>([]);
 	const isSearching = ref(false);
 	const searchError = ref(false);
@@ -46,6 +51,17 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 	// リモート装飾でカテゴリ数が増えても見通しを保てるよう、未分類を末尾にしたカテゴリ単位でたたむ
 	const groupedDecorations = computed(() => getSortedAvatarDecorationGroups(items.value));
 	const defaultCategory = computed(() => groupedDecorations.value[0]?.[0] ?? '');
+	const sortOptions = computed<{ value: AvatarDecorationSort; label: string }[]>(() => [
+		{ value: 'default', label: i18n.ts._avatarDecoration.sortDefault },
+		{ value: '+name', label: i18n.ts._avatarDecoration.sortNameAsc },
+		{ value: '-name', label: i18n.ts._avatarDecoration.sortNameDesc },
+		{ value: '-createdAt', label: i18n.ts._avatarDecoration.sortCreatedAtDesc },
+		{ value: '+createdAt', label: i18n.ts._avatarDecoration.sortCreatedAtAsc },
+		{ value: '-updatedAt', label: i18n.ts._avatarDecoration.sortUpdatedAtDesc },
+		{ value: '+updatedAt', label: i18n.ts._avatarDecoration.sortUpdatedAtAsc },
+		{ value: '+host', label: i18n.ts._avatarDecoration.sortHostAsc },
+		{ value: '-host', label: i18n.ts._avatarDecoration.sortHostDesc },
+	]);
 
 	async function fetchDecorations(offset = fetchedCount): Promise<void> {
 		const id = ++searchRequestId;
@@ -55,6 +71,7 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 			const results = await options.fetchPage({
 				query: searchQuery.value,
 				origin: searchOrigin.value,
+				sort: sort.value,
 				limit: pageSize,
 				offset,
 			});
@@ -114,16 +131,9 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 		void fetchDecorations();
 	}
 
-	function updateItem(id: string, patch: Partial<T>) {
-		const index = items.value.findIndex(x => x.id === id);
-		if (index === -1) {
-			console.warn('avatar decoration not found', id);
-			return;
-		}
-		const next = [...items.value];
-		next[index] = { ...next[index], ...patch };
-		items.value = next;
-	}
+	watch(sort, () => {
+		reload();
+	});
 
 	function removeItem(id: string) {
 		// サーバー側の一覧も 1 件詰まるので、次ページの offset も 1 つ戻す
@@ -141,6 +151,8 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 	return {
 		searchQuery,
 		searchOrigin,
+		sort,
+		sortOptions,
 		items,
 		isSearching,
 		searchError,
@@ -151,7 +163,6 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 		onOriginChange,
 		loadMore,
 		reload,
-		updateItem,
 		removeItem,
 	};
 }

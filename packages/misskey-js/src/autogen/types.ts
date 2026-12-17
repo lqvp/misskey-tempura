@@ -8368,6 +8368,11 @@ export interface operations {
                      * @enum {string}
                      */
                     origin?: 'local' | 'remote' | 'combined';
+                    /**
+                     * @default default
+                     * @enum {string}
+                     */
+                    sort?: 'default' | '+name' | '-name' | '+createdAt' | '-createdAt' | '+updatedAt' | '-updatedAt' | '+host' | '-host';
                     /** @default 30 */
                     limit?: number;
                     /** @default 0 */
@@ -40854,6 +40859,11 @@ export interface operations {
                      * @enum {string}
                      */
                     origin?: 'local' | 'remote' | 'combined';
+                    /**
+                     * @default default
+                     * @enum {string}
+                     */
+                    sort?: 'default' | '+name' | '-name' | '+createdAt' | '-createdAt' | '+updatedAt' | '-updatedAt' | '+host' | '-host';
                     host?: string | null;
                     /** @default 10 */
                     limit?: number;
