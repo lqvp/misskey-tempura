@@ -171,7 +171,7 @@ describe('NotificationService', () => {
 		expect(insertBuilder.values).toHaveBeenCalled();
 		expect(insertBuilder.insertedRows.map((r: any) => r.id)).toEqual(['n2', 'n1']);
 		// フラグが立つ
-		expect(service.redisClient.set).toHaveBeenCalledWith('notificationTimelineBackfilled:me', '1');
+		expect(service.redisClient.set).toHaveBeenCalledWith('notificationTimelineBackfilled:me', '1', 'EX', 86400);
 	});
 
 	test('getNotifications paginates forward from db when persist enabled', async () => {

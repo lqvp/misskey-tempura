@@ -63,23 +63,38 @@ export class NotificationService implements OnApplicationShutdown {
 
 	@bindThis
 	private async persistNotificationRecord(notifieeId: MiUser['id'], notification: MiNotification): Promise<void> {
-		try {
-			await this.notificationRecordsRepository.insert({
+		// 並行する backfill が同じ通知を先に取り込みうるため冪等にする
+		const insertRecord = () => this.notificationRecordsRepository.createQueryBuilder()
+			.insert()
+			.values({
 				id: notification.id,
 				notifieeId,
 				type: notification.type,
 				createdAt: new Date(notification.createdAt),
 				data: notification,
-			});
+			})
+			.orIgnore()
+			.execute();
+
+		try {
+			await insertRecord();
 		} catch (err) {
 			// 永続化の失敗で通知本体の作成を失敗させない。
-			// Redis には残っているので、backfill をやり直して取り込めるようフラグを消す
-			try {
-				await this.redisClient.del(`notificationTimelineBackfilled:${notifieeId}`);
-			} catch {
-				// Redis が落ちている場合は次回の読み書き時の backfill 判定に委ねる
-			}
+			// 一過性の障害なら数秒後の再挿入で回復し、それも駄目なら backfill をやり直せるようフラグを消す。
+			// 即時にフラグを消すと並行する backfill の完了フラグと競合し得るため、遅延させる
 			console.error(err);
+			setTimeout(5000, undefined, { signal: this.#shutdownController.signal }).then(async () => {
+				try {
+					await insertRecord();
+				} catch (retryErr) {
+					console.error(retryErr);
+					try {
+						await this.redisClient.del(`notificationTimelineBackfilled:${notifieeId}`);
+					} catch {
+						// Redis が落ちている場合は次回の読み書き時の backfill 判定に委ねる
+					}
+				}
+			}, () => { /* aborted, ignore it */ });
 		}
 	}
 
@@ -111,14 +126,18 @@ export class NotificationService implements OnApplicationShutdown {
 					};
 				});
 
-				await this.notificationRecordsRepository.createQueryBuilder()
-					.insert()
-					.values(rows)
-					.orIgnore()
-					.execute();
+				// PostgreSQL のバインドパラメータ上限 (65535) を踏まないよう分割する
+				for (let i = 0; i < rows.length; i += 500) {
+					await this.notificationRecordsRepository.createQueryBuilder()
+						.insert()
+						.values(rows.slice(i, i + 500))
+						.orIgnore()
+						.execute();
+				}
 			}
 
-			await this.redisClient.set(flagKey, '1');
+			// TTL 付きにして、万が一フラグの整合性が壊れても自己修復するようにする
+			await this.redisClient.set(flagKey, '1', 'EX', 60 * 60 * 24);
 		} catch (err) {
 			// backfill の失敗で通知の読み書きを失敗させない
 			console.error(err);

@@ -1367,6 +1367,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				set.contactFormCategories = ps.contactFormCategories;
 			}
 
+			// config で固定された項目の更新だけが指定された場合など、反映対象が空なら
+			// 空の UPDATE でエラーにせず無視する
+			if (Object.keys(set).length === 0) {
+				return;
+			}
+
 			const before = await this.metaService.fetch(true);
 			const expectsLlmUsageRetention = ps.expectedLlmUsageRetentionMonths !== undefined || ps.expectedLlmUsageStartedAt !== undefined;
 			if (expectsLlmUsageRetention && (ps.expectedLlmUsageRetentionMonths === undefined || ps.expectedLlmUsageStartedAt === undefined)) {
