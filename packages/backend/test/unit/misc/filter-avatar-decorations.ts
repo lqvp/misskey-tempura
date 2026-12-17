@@ -5,6 +5,10 @@
 
 import { describe, expect, test } from 'vitest';
 import { filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
+import { genAid } from '@/misc/id/aid.js';
+import { genAidx } from '@/misc/id/aidx.js';
+import { genMeid } from '@/misc/id/meid.js';
+import { genObjectId } from '@/misc/id/object-id.js';
 
 const deco = (name: string, description = '', category: string | null = null, isRemote = false, host: string | null = null, id = name, updatedAt: Date | null = null) => ({ id, name, description, category, isRemote, host, updatedAt });
 
@@ -69,14 +73,28 @@ describe('filterAvatarDecorations', () => {
 		expect(names(filterAvatarDecorations(input, { query: '', origin: 'combined', sort: '-name' }))).toEqual(['gamma', 'beta', 'alpha']);
 	});
 
-	test('sorts by id as created-at order in both directions', () => {
+	test('sorts mixed time-ordered id formats by created-at in both directions', () => {
+		const oldest = Date.parse('2024-01-01T00:00:00Z');
+		const middle = Date.parse('2024-02-01T00:00:00Z');
+		const newer = Date.parse('2024-03-01T00:00:00Z');
+		const newest = Date.parse('2024-04-01T00:00:00Z');
 		const input = [
-			deco('middle', '', null, false, null, 'b'),
-			deco('oldest', '', null, false, null, 'a'),
-			deco('newest', '', null, false, null, 'c'),
+			deco('meid newest', '', null, false, null, genMeid(newest)),
+			deco('aid middle', '', null, false, null, genAid(middle)),
+			deco('objectid oldest', '', null, false, null, genObjectId(oldest)),
+			deco('aidx newer', '', null, false, null, genAidx(newer)),
 		];
-		expect(names(filterAvatarDecorations(input, { query: '', origin: 'combined', sort: '+createdAt' }))).toEqual(['oldest', 'middle', 'newest']);
-		expect(names(filterAvatarDecorations(input, { query: '', origin: 'combined', sort: '-createdAt' }))).toEqual(['newest', 'middle', 'oldest']);
+		expect(names(filterAvatarDecorations(input, { query: '', origin: 'combined', sort: '+createdAt' }))).toEqual(['objectid oldest', 'aid middle', 'aidx newer', 'meid newest']);
+		expect(names(filterAvatarDecorations(input, { query: '', origin: 'combined', sort: '-createdAt' }))).toEqual(['meid newest', 'aidx newer', 'aid middle', 'objectid oldest']);
+	});
+
+	test('keeps ids with unknown time formats last in created-at order', () => {
+		const input = [
+			deco('unknown', '', null, false, null, 'custom-id'),
+			deco('known', '', null, false, null, genAid(Date.parse('2024-01-01T00:00:00Z'))),
+		];
+		expect(names(filterAvatarDecorations(input, { query: '', origin: 'combined', sort: '+createdAt' }))).toEqual(['known', 'unknown']);
+		expect(names(filterAvatarDecorations(input, { query: '', origin: 'combined', sort: '-createdAt' }))).toEqual(['known', 'unknown']);
 	});
 
 	test('sorts by updatedAt and keeps missing values last in both directions', () => {
