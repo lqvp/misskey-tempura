@@ -18195,10 +18195,6 @@ export interface Locale extends ILocale {
          */
         "caption": string;
     };
-    /**
-     * {search}件
-     */
-    "searchResults": ParameterizedString<"search">;
     "_decorationMuting": {
         /**
          * デコレーションをミュート
