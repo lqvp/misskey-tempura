@@ -82,6 +82,7 @@ export type UploaderItem = {
 	caption?: string | null;
 	abort?: (() => void) | null;
 	abortPreprocess?: (() => void) | null;
+	_preprocessAborted?: boolean;
 };
 
 export function getUploadName(item: UploaderItem): string {
@@ -298,6 +299,9 @@ export function useUploader(options: {
 						items.value.splice(items.value.indexOf(item), 1, {
 							...item,
 							file: markRaw(cropped),
+							preprocessedFile: undefined,
+							compressedSize: null,
+							suffix: '',
 							thumbnail: THUMBNAIL_SUPPORTED_TYPES.includes(cropped.type) ? newObjectUrl : null,
 							objectUrl: newObjectUrl,
 						});
@@ -324,6 +328,9 @@ export function useUploader(options: {
 								items.value.splice(items.value.indexOf(item), 1, {
 									...item,
 									file: markRaw(file),
+									preprocessedFile: undefined,
+									compressedSize: null,
+									suffix: '',
 									thumbnail: THUMBNAIL_SUPPORTED_TYPES.includes(file.type) ? newObjectUrl : null,
 									objectUrl: newObjectUrl,
 								});
@@ -466,8 +473,12 @@ export function useUploader(options: {
 			!item.uploaded
 		) {
 			function changeCompressionLevel(level: 0 | 1 | 2 | 3) {
+				const previousCompressionLevel = item.compressionLevel;
 				item.compressionLevel = level;
 				preprocess(item).then(() => {
+					if (item._preprocessAborted) {
+						item.compressionLevel = previousCompressionLevel;
+					}
 					triggerRef(items);
 				});
 			}
@@ -657,7 +668,7 @@ export function useUploader(options: {
 	async function preprocess(item: UploaderItem): Promise<void> {
 		item.preprocessing = true;
 		item.preprocessProgress = null;
-		item.preprocessedFile = undefined;
+		item._preprocessAborted = false;
 
 		if (IMAGE_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
 			try {
@@ -774,14 +785,14 @@ export function useUploader(options: {
 
 			item.abortPreprocess = () => {
 				item.abortPreprocess = null;
+				item._preprocessAborted = true;
 				currentConversion.cancel();
-				item.preprocessing = false;
-				item.preprocessProgress = null;
 			};
 
 			await currentConversion.execute();
 
 			item.abortPreprocess = null;
+			item._preprocessAborted = false;
 
 			preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
 			item.compressedSize = output.target.buffer!.byteLength;

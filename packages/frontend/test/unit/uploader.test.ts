@@ -4,10 +4,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createApp, defineComponent } from 'vue';
+import { createApp, defineComponent, markRaw } from 'vue';
 import type { App } from 'vue';
 import { useUploader } from '@/composables/use-uploader.js';
-import type { MenuButton, MenuParent } from '@/types/menu.js';
+import type { MenuButton, MenuParent, MenuRadioOption } from '@/types/menu.js';
 
 const mocks = vi.hoisted(() => ({
 	resize: vi.fn(),
@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
 	close: vi.fn(),
 	uploadFile: vi.fn(),
 	cropImageFile: vi.fn(),
+	conversionInit: vi.fn(),
+	conversionExecute: vi.fn(),
+	conversionCancel: vi.fn(),
 	settings: {
 		keepOriginalFilename: true,
 		defaultImageCompressionLevel: 1,
@@ -31,6 +34,33 @@ vi.mock('@/i.js', () => ({ ensureSignin: () => ({ policies: { watermarkAvailable
 vi.mock('@/os.js', () => ({ cropImageFile: mocks.cropImageFile }));
 vi.mock('@/utility/drive.js', () => ({ uploadFile: mocks.uploadFile, UploadAbortedError: class extends Error {} }));
 vi.mock('@/utility/isWebpSupported.js', () => ({ isWebpSupported: () => true }));
+vi.mock('mediabunny', () => ({
+	BlobSource: class {
+		constructor(public blob: Blob) {}
+	},
+	Input: class {
+		constructor(public options: unknown) {}
+	},
+	Output: class {
+		target: { buffer?: ArrayBuffer };
+		format: { mimeType: string };
+		constructor(options: { target: { buffer?: ArrayBuffer }; format: { mimeType: string } }) {
+			this.target = options.target;
+			this.format = options.format;
+		}
+	},
+	BufferTarget: class {
+		buffer = new ArrayBuffer(4);
+	},
+	Mp4OutputFormat: class {
+		mimeType = 'video/mp4';
+	},
+	ALL_FORMATS: [],
+	QUALITY_VERY_HIGH: 'very-high',
+	QUALITY_MEDIUM: 'medium',
+	QUALITY_VERY_LOW: 'very-low',
+	Conversion: { init: mocks.conversionInit },
+}));
 
 let app: App;
 let uploader: ReturnType<typeof useUploader>;
@@ -40,6 +70,15 @@ beforeEach(() => {
 	mocks.settings.defaultImageCompressionLevel = 1;
 	mocks.animated.mockResolvedValue(false);
 	mocks.resize.mockImplementation(() => Promise.resolve(new Blob(['small'], { type: 'image/webp' })));
+	mocks.conversionInit.mockReset();
+	mocks.conversionExecute.mockReset();
+	mocks.conversionCancel.mockReset();
+	mocks.conversionExecute.mockResolvedValue(undefined);
+	mocks.conversionInit.mockResolvedValue({
+		execute: mocks.conversionExecute,
+		cancel: mocks.conversionCancel,
+		onProgress: null,
+	});
 	vi.spyOn(window, 'createImageBitmap').mockResolvedValue({ width: 10, height: 10, close: mocks.close } as unknown as ImageBitmap);
 	vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
 	vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -59,6 +98,13 @@ afterEach(() => {
 
 async function addImage() {
 	const file = new File(['x'.repeat(100)], 'photo.png', { type: 'image/png' });
+	uploader.addFiles([file]);
+	await vi.waitFor(() => expect(uploader.items.value.at(-1)?.preprocessing).toBe(false));
+	return { file, item: uploader.items.value.at(-1)! };
+}
+
+async function addVideo() {
+	const file = new File(['x'.repeat(100)], 'video.mp4', { type: 'video/mp4' });
 	uploader.addFiles([file]);
 	await vi.waitFor(() => expect(uploader.items.value.at(-1)?.preprocessing).toBe(false));
 	return { file, item: uploader.items.value.at(-1)! };
@@ -213,6 +259,46 @@ describe('uploader image preprocessing', () => {
 		}));
 		await uploader.upload();
 		expect(mocks.uploadFile).toHaveBeenCalledWith(editedItem.preprocessedFile, expect.anything());
+	});
+
+	test('restores the previous compressed video when recompression is aborted', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { item } = await addVideo();
+		const previousCompressed = markRaw(new Blob(['compressed'], { type: 'video/mp4' }));
+		item.preprocessedFile = previousCompressed;
+		item.compressedSize = previousCompressed.size;
+		item.suffix = '.mp4';
+		item.compressionLevel = 1;
+
+		let rejectExecute!: (err: Error) => void;
+		mocks.conversionExecute.mockImplementation(() => new Promise((_resolve, reject) => {
+			rejectExecute = reject;
+		}));
+		mocks.conversionCancel.mockImplementation(() => {
+			rejectExecute(new Error('cancelled'));
+		});
+
+		const compressionMenu = uploader.getMenu(item).find(menuItem => (menuItem as MenuParent).type === 'parent' && (menuItem as MenuParent).icon === 'ti ti-leaf') as MenuParent | undefined;
+		if (compressionMenu == null) throw new Error('compression menu not found');
+		const highCompression = (compressionMenu.children as MenuRadioOption[]).filter(menuItem => menuItem.type === 'radioOption').at(-1);
+		if (highCompression == null) throw new Error('high compression menu not found');
+		highCompression.action({} as PointerEvent);
+
+		await vi.waitFor(() => expect(mocks.conversionInit).toHaveBeenCalled());
+		await vi.waitFor(() => expect(item.abortPreprocess).not.toBeNull());
+		item.abortPreprocess!();
+		await vi.waitFor(() => expect(item.compressionLevel).toBe(1));
+
+		expect(item.preprocessedFile).toBe(previousCompressed);
+		expect(item.compressedSize).toBe(previousCompressed.size);
+
+		mocks.uploadFile.mockImplementation(() => ({
+			filePromise: Promise.resolve({ id: 'uploaded' }),
+			abort: vi.fn(),
+		}));
+		await uploader.upload();
+		expect(mocks.uploadFile).toHaveBeenCalledWith(previousCompressed, expect.anything());
+		expect(log).toHaveBeenCalledWith('Failed to preprocess video', expect.anything());
 	});
 
 	test('removing a stale item does not remove the latest current item', async () => {
