@@ -5436,6 +5436,10 @@ export interface Locale extends ILocale {
     "showAvatarDecorations": string;
     "_avatarDecoration": {
         /**
+         * 未分類
+         */
+        "uncategorized": string;
+        /**
          * ローカル優先・名前順
          */
         "sortDefault": string;

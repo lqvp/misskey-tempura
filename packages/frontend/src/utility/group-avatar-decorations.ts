@@ -4,6 +4,15 @@
  */
 
 type AvatarDecorationBase = { category?: string | null | undefined };
+
+export function getAvatarDecorationCategory(category: string | null | undefined): string {
+	return category != null && category.trim() !== '' ? category : '';
+}
+
+export function isUncategorizedAvatarDecoration(decoration: AvatarDecorationBase): boolean {
+	return getAvatarDecorationCategory(decoration.category ?? null) === '';
+}
+
 type AvatarDecorationRemoteBase = { host?: string | null | undefined; isRemote?: boolean | null | undefined };
 
 /**
@@ -15,7 +24,8 @@ export function groupAvatarDecorations<T extends AvatarDecorationBase>(decoratio
 	const grouped: Record<string, T[]> = Object.create(null);
 
 	for (const decoration of decorations) {
-		const category = decoration.category ?? '';
+		// null・空文字・空白だけのカテゴリは未分類フォルダへ集約する
+		const category = getAvatarDecorationCategory(decoration.category ?? null);
 		if (!(category in grouped)) {
 			grouped[category] = [];
 		}

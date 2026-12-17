@@ -5,7 +5,7 @@
 
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
-import { getSortedAvatarDecorationGroups } from '@/utility/group-avatar-decorations.js';
+import { getAvatarDecorationsRemoteStatus, getSortedAvatarDecorationGroups, isUncategorizedAvatarDecoration } from '@/utility/group-avatar-decorations.js';
 import { i18n } from '@/i18n.js';
 
 export type AvatarDecorationOrigin = 'local' | 'remote' | 'combined';
@@ -46,11 +46,16 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 	const items = shallowRef<T[]>([]);
 	const isSearching = ref(false);
 	const searchError = ref(false);
+	const loadMoreError = ref(false);
 	const canLoadMore = ref(false);
+	const loadMoreKey = ref(0);
 
 	// リモート装飾でカテゴリ数が増えても見通しを保てるよう、未分類を末尾にしたカテゴリ単位でたたむ
 	const groupedDecorations = computed(() => getSortedAvatarDecorationGroups(items.value));
 	const defaultCategory = computed(() => groupedDecorations.value[0]?.[0] ?? '');
+	const categorizedItems = computed(() => items.value.filter(decoration => !isUncategorizedAvatarDecoration(decoration)));
+	const uncategorizedItems = computed(() => items.value.filter(isUncategorizedAvatarDecoration));
+	const uncategorizedRemoteStatus = computed(() => getAvatarDecorationsRemoteStatus(uncategorizedItems.value));
 	const sortOptions = computed<{ value: AvatarDecorationSort; label: string }[]>(() => [
 		{ value: 'default', label: i18n.ts._avatarDecoration.sortDefault },
 		{ value: '+name', label: i18n.ts._avatarDecoration.sortNameAsc },
@@ -85,12 +90,15 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 				items.value = [...items.value, ...results.filter(d => !loadedIds.has(d.id))];
 			}
 			canLoadMore.value = results.length === pageSize;
+			if (offset > 0) loadMoreError.value = false;
+			loadMoreKey.value += 1;
 		} catch (err) {
 			if (id === searchRequestId) {
 				// 最初のページの失敗は「結果なし」と区別できるようエラー状態を保持する
 				if (offset === 0) {
 					searchError.value = true;
 				} else {
+					loadMoreError.value = true;
 					options.onLoadMoreError?.(err);
 				}
 				console.error(err);
@@ -109,6 +117,7 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 		items.value = [];
 		fetchedCount = 0;
 		canLoadMore.value = false;
+		loadMoreError.value = false;
 	}
 
 	function reload() {
@@ -127,8 +136,13 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 	}
 
 	function loadMore() {
-		if (isSearching.value) return;
+		if (isSearching.value || loadMoreError.value) return;
 		void fetchDecorations();
+	}
+
+	function retryLoadMore() {
+		loadMoreError.value = false;
+		loadMore();
 	}
 
 	watch(sort, () => {
@@ -156,12 +170,18 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 		items,
 		isSearching,
 		searchError,
+		loadMoreError,
 		canLoadMore,
+		loadMoreKey,
 		groupedDecorations,
 		defaultCategory,
+		categorizedItems,
+		uncategorizedItems,
+		uncategorizedRemoteStatus,
 		onSearchInput,
 		onOriginChange,
 		loadMore,
+		retryLoadMore,
 		reload,
 		removeItem,
 	};
