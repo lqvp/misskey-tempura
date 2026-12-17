@@ -108,9 +108,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</MkFolder>
 				</template>
-				<div v-if="canLoadMore" :key="loadMoreKey" v-appear="loadMore" :class="$style.loadingMore">
-					<MkButton v-if="loadMoreError" inline rounded style="margin: 0 auto;" @click="retryLoadMore"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
-					<MkLoading v-else-if="isSearching"/>
+				<div v-if="canLoadMore">
+					<div v-if="enableInfiniteScroll" :key="loadMoreKey" v-appear="loadMore" :class="$style.loadingMore">
+						<MkButton v-if="loadMoreError" inline rounded style="margin: 0 auto;" @click="retryLoadMore"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+						<MkLoading v-else-if="isSearching"/>
+					</div>
+					<MkButton v-else :disabled="isSearching" style="margin: 0 auto;" @click="retryLoadMore">{{ i18n.ts.loadMore }}</MkButton>
 				</div>
 			</template>
 		</div>
@@ -163,6 +166,7 @@ const {
 	categorizedItems,
 	uncategorizedItems,
 	uncategorizedRemoteStatus,
+	enableInfiniteScroll,
 	onSearchInput,
 	onOriginChange,
 	loadMore,

@@ -7,6 +7,7 @@ import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { getAvatarDecorationsRemoteStatus, getSortedAvatarDecorationGroups, isUncategorizedAvatarDecoration } from '@/utility/group-avatar-decorations.js';
 import { i18n } from '@/i18n.js';
+import { prefer } from '@/preferences.js';
 
 export type AvatarDecorationOrigin = 'local' | 'remote' | 'combined';
 export type AvatarDecorationSort = NonNullable<Misskey.entities.SearchAvatarDecorationsRequest['sort']>;
@@ -56,6 +57,7 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 	const categorizedItems = computed(() => items.value.filter(decoration => !isUncategorizedAvatarDecoration(decoration)));
 	const uncategorizedItems = computed(() => items.value.filter(isUncategorizedAvatarDecoration));
 	const uncategorizedRemoteStatus = computed(() => getAvatarDecorationsRemoteStatus(uncategorizedItems.value));
+	const enableInfiniteScroll = computed(() => prefer.r.enableInfiniteScroll.value);
 	const sortOptions = computed<{ value: AvatarDecorationSort; label: string }[]>(() => [
 		{ value: 'default', label: i18n.ts._avatarDecoration.sortDefault },
 		{ value: '+name', label: i18n.ts._avatarDecoration.sortNameAsc },
@@ -178,6 +180,7 @@ export function useAvatarDecorationSearch<T extends SearchableDecoration>(
 		categorizedItems,
 		uncategorizedItems,
 		uncategorizedRemoteStatus,
+		enableInfiniteScroll,
 		onSearchInput,
 		onOriginChange,
 		loadMore,
