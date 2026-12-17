@@ -71,15 +71,50 @@ export class NotificationService implements OnApplicationShutdown {
 				createdAt: new Date(notification.createdAt),
 				data: notification,
 			});
-
-			// Redis Stream (perUserNotificationsMaxCount) と同じ上限で pruning する。
-			// id は時系列ソート可能なので、上限を超えた古いものを消す。
-			await this.notificationRecordsRepository.query(
-				'DELETE FROM "notification" WHERE "notifieeId" = $1 AND "id" NOT IN (SELECT "id" FROM "notification" WHERE "notifieeId" = $1 ORDER BY "id" DESC LIMIT $2)',
-				[notifieeId, this.config.perUserNotificationsMaxCount],
-			);
 		} catch (err) {
 			// 永続化の失敗で通知本体の作成を失敗させない
+			console.error(err);
+		}
+	}
+
+	/**
+	 * 永続化が有効なとき、Redis Stream にだけ残っている通知 (有効化前や無効期間中のもの)
+	 * を DB へ一度だけコピーする。冪等なので Redis のデータ喪失でフラグが消えても安全。
+	 */
+	@bindThis
+	private async backfillPersistedNotifications(userId: MiUser['id']): Promise<void> {
+		const flagKey = `notificationTimelineBackfilled:${userId}`;
+		if ((await this.redisClient.get(flagKey)) === '1') return;
+
+		try {
+			const entries = await this.redisClient.xrevrange(
+				`notificationTimeline:${userId}`,
+				'+',
+				'-',
+			);
+
+			if (entries.length > 0) {
+				const rows = entries.map(([, fields]) => {
+					const notification = JSON.parse(fields[1]) as MiNotification;
+					return {
+						id: notification.id,
+						notifieeId: userId,
+						type: notification.type,
+						createdAt: new Date(notification.createdAt),
+						data: notification,
+					};
+				});
+
+				await this.notificationRecordsRepository.createQueryBuilder()
+					.insert()
+					.values(rows)
+					.orIgnore()
+					.execute();
+			}
+
+			await this.redisClient.set(flagKey, '1');
+		} catch (err) {
+			// backfill の失敗で通知の読み書きを失敗させない
 			console.error(err);
 		}
 	}
@@ -216,7 +251,11 @@ export class NotificationService implements OnApplicationShutdown {
 		} while (true);
 
 		if (await this.isPersistToDbEnabled()) {
+			await this.backfillPersistedNotifications(notifieeId);
 			await this.persistNotificationRecord(notifieeId, notification);
+		} else {
+			// 無効期間中の通知は DB に入らないので、再有効化時に backfill し直せるようフラグを消す
+			await this.redisClient.del(`notificationTimelineBackfilled:${notifieeId}`);
 		}
 
 		const packed = await this.notificationEntityService.pack(notification, notifieeId, {});
@@ -352,21 +391,17 @@ export class NotificationService implements OnApplicationShutdown {
 			excludeTypes?: (MiNotification['type'] | string)[],
 		},
 	): Promise<MiNotification[]> {
-		const result = await this.getNotificationsFromRedis(userId, {
-			sinceId, untilId, limit, includeTypes, excludeTypes,
-		});
-
-		if (result.length >= limit) {
-			return result;
-		}
-
 		if (!(await this.isPersistToDbEnabled())) {
-			return result;
+			return await this.getNotificationsFromRedis(userId, {
+				sinceId, untilId, limit, includeTypes, excludeTypes,
+			});
 		}
 
-		// Redis Stream では上限 (perUserNotificationsMaxCount) までしか保持されない、
-		// あるいは Redis のデータが揮発した場合に備えて、DB に永続化されたレコードから続きを読む。
-		return await this.continueNotificationsFromDb(userId, result, {
+		// 永続化が有効な場合は DB を正とする。
+		// Redis の部分喪失やスナップショット復旧で内容が食い違っても影響を受けない。
+		await this.backfillPersistedNotifications(userId);
+
+		return await this.getNotificationsFromDb(userId, {
 			sinceId, untilId, limit, includeTypes, excludeTypes,
 		});
 	}
@@ -442,9 +477,8 @@ export class NotificationService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async continueNotificationsFromDb(
+	private async getNotificationsFromDb(
 		userId: MiUser['id'],
-		redisResult: MiNotification[],
 		{
 			sinceId,
 			untilId,
@@ -459,23 +493,11 @@ export class NotificationService implements OnApplicationShutdown {
 			excludeTypes?: (MiNotification['type'] | string)[],
 		},
 	): Promise<MiNotification[]> {
-		// sinceidのみの場合は古い順(新しい方向)。その場合 Redis にデータがある限り
-		// 最新の通知は Redis が持っているので、Redis が空のときだけ DB にフォールバックする。
+		// sinceidのみの場合は古い順(新しい方向)。 QueryService.makePaginationQueryも参照
 		const forward = sinceId != null && untilId == null;
-		if (forward && redisResult.length > 0) {
-			return redisResult;
-		}
 
-		const result = [...redisResult];
-
-		// backward: Redis で既にスキャン済みの範囲を読み直さないよう、
-		// 取得済みの最古の通知より古いものだけを読む。0件なら untilId が上界。
-		let cursor: string | undefined;
-		if (forward) {
-			cursor = sinceId;
-		} else {
-			cursor = result.length > 0 ? result[result.length - 1].id : untilId;
-		}
+		const result: MiNotification[] = [];
+		let cursor: string | undefined = forward ? sinceId : untilId;
 
 		for (; ;) {
 			const query = this.notificationRecordsRepository.createQueryBuilder('record')
