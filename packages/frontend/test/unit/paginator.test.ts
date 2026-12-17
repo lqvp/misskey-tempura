@@ -37,15 +37,28 @@ test('retained IDs track queue eviction and release even at a constant queue siz
 	const paginator = new Paginator('antennas/notes', {});
 	paginator.prepend(notes(0, 1)[0]);
 	for (const note of notes(1, 101)) paginator.enqueue(note);
+	expect(paginator.queuedAheadItemsDropped.value).toBe(true);
 	expect(paginator.getRetainedIds().size).toBe(101);
 	expect(paginator.getRetainedIds().has('0000')).toBe(true);
 	expect(paginator.getRetainedIds().has('0001')).toBe(false);
 	expect(paginator.getRetainedIds().has('0101')).toBe(true);
 
 	paginator.releaseQueue();
+	expect(paginator.queuedAheadItemsDropped.value).toBe(false);
 	expect(paginator.getRetainedIds().size).toBe(30);
 	expect(paginator.getRetainedIds().has('0000')).toBe(false);
 	expect(paginator.getRetainedIds().has('0101')).toBe(true);
+});
+
+test('newer fetches return their fetched count', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce([] as never);
+	api.mockResolvedValueOnce(notes(1, 2) as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	await expect(paginator.fetchNewer()).resolves.toBe(2);
 });
 
 test('empty newer fetches can use a date cursor when enabled', async () => {

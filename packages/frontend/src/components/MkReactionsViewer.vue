@@ -42,7 +42,6 @@ import { prefer } from '@/preferences.js';
 import { customEmojisMap } from '@/custom-emojis.js';
 import { DI } from '@/di.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { ReactionVisibilityCache } from '@/utility/reaction-visibility.js';
 import { useGlobalEvent } from '@/events.js';
 
 const props = withDefaults(defineProps<{
@@ -68,10 +67,6 @@ const initialReactions = ref(new Set<string>());
 const _reactions = ref<[string, number][]>([]);
 const hasMoreReactions = ref(false);
 const visibleReactions = ref<Set<string> | null>(null);
-const visibilityCache = new ReactionVisibilityCache(async type => {
-	const users = await misskeyApi('notes/reactions', { noteId: props.noteId, type, limit: 1 });
-	return users.length > 0;
-});
 let visibilityRevision = 0;
 
 const filteredReactions = computed(() => {
@@ -90,7 +85,13 @@ async function updateVisibility() {
 	}
 
 	try {
-		const visible = await visibilityCache.getVisible(props.reactions);
+		const reactionTypes = Object.keys(props.reactions).filter(type => props.reactions[type] > 0);
+		const results = await Promise.all(reactionTypes.map(type => misskeyApi('notes/reactions', {
+			noteId: props.noteId,
+			type,
+			limit: 1,
+		})));
+		const visible = new Set(reactionTypes.filter((_, i) => results[i].length > 0));
 		if (revision === visibilityRevision) visibleReactions.value = visible;
 	} catch (error) {
 		console.error(error);
@@ -100,12 +101,10 @@ async function updateVisibility() {
 }
 
 watch([() => props.noteId, () => prefer.s.reactionChecksMuting], () => {
-	visibilityCache.clear();
 	updateVisibility();
 });
 
 useGlobalEvent('userRelationsChanged', () => {
-	visibilityCache.clear();
 	updateVisibility();
 });
 

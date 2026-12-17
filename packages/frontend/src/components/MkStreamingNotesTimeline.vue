@@ -86,7 +86,7 @@ import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
-import { Paginator } from '@/utility/paginator.js';
+import { Paginator, SECOND_FETCH_LIMIT } from '@/utility/paginator.js';
 
 const props = withDefaults(defineProps<{
 	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role' | 'custom';
@@ -220,8 +220,13 @@ if (props.src === 'custom') {
 	throw new Error('Unrecognized timeline type: ' + props.src);
 }
 
+let paginatorReady = false;
+
 onMounted(() => {
-	paginator.init();
+	void paginator.init().then(() => {
+		paginatorReady = true;
+		if (streamDirty) void resyncAfterStreamGap();
+	});
 
 	if (paginator.computedParams) {
 		watch(paginator.computedParams, () => {
@@ -242,7 +247,7 @@ let scrollContainer: HTMLElement | null = null;
 
 function onScrollContainerScroll() {
 	if (isTop()) {
-		paginator.releaseQueue();
+		releaseQueue();
 	}
 }
 
@@ -262,17 +267,43 @@ onUnmounted(() => {
 });
 
 const visibility = useDocumentVisibility();
-let isPausingUpdate = false;
+let isPausingUpdate = visibility.value === 'hidden';
+let visibilityReleaseFrame: number | null = null;
+
+function cancelVisibilityRelease() {
+	if (visibilityReleaseFrame == null) return;
+	window.cancelAnimationFrame(visibilityReleaseFrame);
+	visibilityReleaseFrame = null;
+}
+
+function scheduleVisibilityRelease() {
+	cancelVisibilityRelease();
+	visibilityReleaseFrame = window.requestAnimationFrame(() => {
+		visibilityReleaseFrame = window.requestAnimationFrame(() => {
+			visibilityReleaseFrame = null;
+			void (async () => {
+				if (streamDirty) await resyncAfterStreamGap();
+				if (visibility.value !== 'visible') return;
+				isPausingUpdate = false;
+				if (isTop()) {
+					releaseQueue();
+				}
+			})();
+		});
+	});
+}
 
 watch(visibility, () => {
 	if (visibility.value === 'hidden') {
 		isPausingUpdate = true;
+		cancelVisibilityRelease();
 	} else { // 'visible'
-		isPausingUpdate = false;
-		if (isTop()) {
-			releaseQueue();
-		}
+		scheduleVisibilityRelease();
 	}
+}, { flush: 'sync' });
+
+onUnmounted(() => {
+	cancelVisibilityRelease();
 });
 
 let adInsertionCounter = 0;
@@ -313,6 +344,12 @@ useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
 });
 
 function releaseQueue() {
+	if (paginator.queuedAheadItemsDropped.value) {
+		void paginator.reload().then(() => {
+			if (rootEl.value) scrollToTop(rootEl.value);
+		});
+		return;
+	}
 	paginator.releaseQueue();
 	scrollToTop(rootEl.value!);
 }
@@ -363,7 +400,7 @@ function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
 	return true;
 }
 
-function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+function insertNote(note: Misskey.entities.Note & MisskeyEntity, forceQueue = false) {
 	if (props.src === 'custom' && paginator.getRetainedIds().has(note.id)) return;
 	if (!matchesCustomTimeline(note)) return;
 	adInsertionCounter++;
@@ -372,7 +409,7 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 		note._shouldInsertAd_ = true;
 	}
 
-	if (isTop() && !isPausingUpdate) {
+	if (!forceQueue && isTop() && !isPausingUpdate) {
 		paginator.prepend(note);
 	} else {
 		paginator.enqueue(note);
@@ -386,6 +423,14 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 			sound.playMisskeySfx($i && (note.userId === $i.id) ? 'noteMy' : 'note');
 		}
 	}
+}
+
+function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+	if (streamDirty) {
+		if (!streamDirtyNotes.some(x => x.id === note.id)) streamDirtyNotes.push(note);
+		return;
+	}
+	insertNote(note);
 }
 
 type AntennaMatchInfo = { matchedKeywords: string[][]; matchedExcludeKeywords: string[][] };
@@ -459,6 +504,87 @@ if (props.src === 'antenna') {
 }
 
 const stream = store.s.realtimeMode ? useStream() : null;
+const MAX_STREAM_CATCH_UP_FETCHES = 10;
+let streamDirty = stream?.state === 'reconnecting';
+let streamDirtyNotes: (Misskey.entities.Note & MisskeyEntity)[] = [];
+let streamResyncPromise: Promise<void> | null = null;
+
+function onStreamDisconnected() {
+	streamDirty = true;
+}
+
+function flushStreamDirtyNotes(onlyNewerThan?: string) {
+	const notes = streamDirtyNotes.filter(note => onlyNewerThan == null || note.id > onlyNewerThan);
+	streamDirtyNotes = [];
+	for (const note of notes) {
+		insertNote(note, true);
+	}
+	if (isTop() && !isPausingUpdate) {
+		releaseQueue();
+	}
+}
+
+function finishStreamResync() {
+	streamDirty = false;
+	flushStreamDirtyNotes();
+}
+
+async function reloadAfterStreamGap() {
+	await paginator.reload();
+	if (paginator.error.value) return;
+	streamDirty = false;
+	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
+	flushStreamDirtyNotes(newestId);
+}
+
+function resyncAfterStreamGap(): Promise<void> {
+	if (!streamDirty || !paginatorReady) return Promise.resolve();
+	if (streamResyncPromise != null) return streamResyncPromise;
+
+	streamResyncPromise = (async () => {
+		if (paginator.queuedAheadItemsDropped.value) {
+			await reloadAfterStreamGap();
+			return;
+		}
+
+		let caughtUp = false;
+		for (let i = 0; i < MAX_STREAM_CATCH_UP_FETCHES; i++) {
+			const fetched = await paginator.fetchNewer({ toQueue: true });
+			if (fetched === -2) {
+				finishStreamResync();
+				return;
+			}
+			if (fetched === -1) return;
+			if (paginator.queuedAheadItemsDropped.value) {
+				await reloadAfterStreamGap();
+				return;
+			}
+			if (fetched < SECOND_FETCH_LIMIT) {
+				caughtUp = true;
+				break;
+			}
+		}
+
+		if (caughtUp) {
+			finishStreamResync();
+		} else {
+			await reloadAfterStreamGap();
+		}
+	})().finally(() => {
+		streamResyncPromise = null;
+	});
+	return streamResyncPromise;
+}
+
+function onStreamConnected() {
+	void resyncAfterStreamGap();
+}
+
+if (stream != null) {
+	if (streamDirty) void resyncAfterStreamGap();
+	stream.on('_disconnected_', onStreamDisconnected);
+	stream.on('_connected_', onStreamConnected);
+}
 
 const connections = {
 	antenna: null as Misskey.IChannelConnection<Misskey.Channels['antenna']> | null,
@@ -578,6 +704,13 @@ function disconnectChannel() {
 		}
 	}
 }
+
+onUnmounted(() => {
+	if (stream != null) {
+		stream.off('_disconnected_', onStreamDisconnected);
+		stream.off('_connected_', onStreamConnected);
+	}
+});
 
 if (store.s.realtimeMode) {
 	connectChannel();

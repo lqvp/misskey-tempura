@@ -11,7 +11,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 const MAX_ITEMS = 30;
 const MAX_QUEUE_ITEMS = 100;
 const FIRST_FETCH_LIMIT = 15;
-const SECOND_FETCH_LIMIT = 30;
+export const SECOND_FETCH_LIMIT = 30;
 
 export type MisskeyEntity = {
 	id: string;
@@ -40,6 +40,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	 */
 	items: Ref<_T[]> | ShallowRef<_T[]>;
 	queuedAheadItemsCount: Ref<number>;
+	queuedAheadItemsDropped: Ref<boolean>;
 	fetching: Ref<boolean>;
 	fetchingOlder: Ref<boolean>;
 	fetchingNewer: Ref<boolean>;
@@ -59,7 +60,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	init(): Promise<void>;
 	reload(): Promise<void>;
 	fetchOlder(): Promise<void>;
-	fetchNewer(options?: { toQueue?: boolean }): Promise<void>;
+	fetchNewer(options?: { toQueue?: boolean }): Promise<number>;
 	getRetainedIds(): Set<MisskeyEntity['id']>;
 	trim(trigger?: boolean): void;
 	unshiftItems(newItems: (_T)[]): void;
@@ -83,6 +84,7 @@ export class Paginator<
 	public items: SRef extends true ? ShallowRef<T[]> : Ref<T[]>;
 
 	public queuedAheadItemsCount = ref(0);
+	public queuedAheadItemsDropped = ref(false);
 	public fetching = ref(true);
 	public fetchingOlder = ref(false);
 	public fetchingNewer = ref(false);
@@ -213,6 +215,7 @@ export class Paginator<
 		this.items.value = [];
 		this.aheadQueue = [];
 		this.queuedAheadItemsCount.value = 0;
+		this.queuedAheadItemsDropped.value = false;
 		this.fetching.value = true;
 		this.fetchingOlder.value = false;
 		this.fetchingNewer.value = false;
@@ -344,7 +347,7 @@ export class Paginator<
 
 	public async fetchNewer(options: {
 		toQueue?: boolean;
-	} = {}): Promise<void> {
+	} = {}): Promise<number> {
 		const generation = this.generation;
 		this.fetchingNewer.value = true;
 
@@ -368,20 +371,25 @@ export class Paginator<
 		const apiRes = (await misskeyApi<Endpoint, E['req'], T[]>(this.endpoint, data as any).catch(_ => {
 			return null;
 		})) as T[] | null;
-		if (generation !== this.generation) return;
+		if (generation !== this.generation) return -2;
 
 		this.fetchingNewer.value = false;
 		if (apiRes != null && this.useDateCursorWhenEmpty) this.newestDateCursor = requestedAt;
 
-		if (apiRes == null || apiRes.length === 0) {
+		if (apiRes == null) {
+			this.canFetchNewer.value = false;
+			return -1;
+		}
+		if (apiRes.length === 0) {
 			this.canFetchNewer.value = false;
 			// 余計なre-renderを防止するためここで終了
-			return;
+			return 0;
 		}
 
 		if (options.toQueue) {
 			this.aheadQueue.unshift(...apiRes.toReversed());
 			if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
+				this.queuedAheadItemsDropped.value = true;
 				this.aheadQueue = this.aheadQueue.slice(0, MAX_QUEUE_ITEMS);
 			}
 			this.queuedAheadItemsCount.value = this.aheadQueue.length;
@@ -402,6 +410,7 @@ export class Paginator<
 		}
 		// canFetchDetectionが'safe'の場合・apiRes.length === 0 の場合は apiRes.length === 0 の場合に canFetchNewer.value = false になるが、
 		// 余計な re-render を防ぐために上部で処理している。そのため、ここでは何もしない
+		return apiRes.length;
 	}
 
 	public trim(trigger = true): void {
@@ -431,9 +440,10 @@ export class Paginator<
 	}
 
 	public enqueue(item: T): void {
-		if (this.aheadQueue.some(x => x.id === item.id)) return;
+		if (this.items.value.some(x => x.id === item.id) || this.aheadQueue.some(x => x.id === item.id)) return;
 		this.aheadQueue.unshift(item);
 		if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
+			this.queuedAheadItemsDropped.value = true;
 			this.aheadQueue.pop();
 		}
 		this.queuedAheadItemsCount.value = this.aheadQueue.length;
@@ -444,6 +454,7 @@ export class Paginator<
 		this.unshiftItems(this.aheadQueue);
 		this.aheadQueue = [];
 		this.queuedAheadItemsCount.value = 0;
+		this.queuedAheadItemsDropped.value = false;
 	}
 
 	public removeItem(id: string): void {
