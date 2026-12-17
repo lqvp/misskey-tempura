@@ -180,12 +180,13 @@ createVisibilityAwareInterval(() => {
 	fetchNoteDiffs(ids);
 }, POLLING_INTERVAL);
 
-function subscribeFetchedDiff(noteId: string, $note: ReactiveNoteData): void {
+function subscribeFetchedDiff(noteId: string, $note: ReactiveNoteData, afterApply?: () => void): void {
 	function onFetched(data: NoteDiff): void {
 		$note.reactions = data.reactions;
 		$note.reactionCount = Object.values(data.reactions).reduce((a, b) => a + b, 0);
 		$note.reactionEmojis = data.reactionEmojis;
 		if (data.pollChoices) $note.pollChoices = data.pollChoices;
+		afterApply?.();
 	}
 
 	fetchEvent.on(noteId, onFetched);
@@ -197,11 +198,12 @@ function subscribeFetchedDiff(noteId: string, $note: ReactiveNoteData): void {
 function pollingSubscribe(props: {
 	note: Pick<Misskey.entities.Note, 'id' | 'createdAt'>;
 	$note: ReactiveNoteData;
+	afterApplyFetchedDiff?: () => void;
 }) {
 	const { note, $note } = props;
 
 	pollingEnqueue(note);
-	subscribeFetchedDiff(note.id, $note);
+	subscribeFetchedDiff(note.id, $note, props.afterApplyFetchedDiff);
 
 	onUnmounted(() => {
 		pollingDequeue(note);
@@ -212,12 +214,13 @@ function realtimeSubscribe(props: {
 	note: Pick<Misskey.entities.Note, 'id' | 'createdAt' | 'userId' | 'visibility' | 'poll'>;
 	$note: ReactiveNoteData;
 	isDeletedRef?: { value: boolean };
+	afterApplyFetchedDiff?: () => void;
 }): void {
 	const note = props.note;
 	const connection = useStream();
 	ensureRealtimeResync(connection);
 	realtimeCaptureEnqueue(note);
-	subscribeFetchedDiff(note.id, props.$note);
+	subscribeFetchedDiff(note.id, props.$note, props.afterApplyFetchedDiff);
 
 	function onStreamNoteUpdated(noteData: NoteUpdatedEvent): void {
 		const { type, id, body } = noteData;
@@ -412,16 +415,23 @@ export function useNoteCapture(props: {
 			return;
 		}
 
+		const afterApplyFetchedDiff = () => {
+			reactionUserMap.clear();
+			latestPollVotedKey = null;
+		};
+
 		if ($i && store.s.realtimeMode) {
 			realtimeSubscribe({
 				note,
 				$note,
 				isDeletedRef: props.isDeletedRef,
+				afterApplyFetchedDiff,
 			});
 		} else {
 			pollingSubscribe({
 				note,
 				$note,
+				afterApplyFetchedDiff,
 			});
 		}
 	}
