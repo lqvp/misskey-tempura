@@ -10,6 +10,15 @@ import { DI } from '@/di-symbols.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { ApiError } from '../../../error.js';
 
+function isValidHttpUrl(value: string): boolean {
+	try {
+		const parsed = new URL(value);
+		return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+	} catch {
+		return false;
+	}
+}
+
 export const meta = {
 	tags: ['admin'],
 
@@ -22,6 +31,11 @@ export const meta = {
 			message: 'No such ad.',
 			code: 'NO_SUCH_AD',
 			id: 'b7aa1727-1354-47bc-a182-3a9c3973d300',
+		},
+		invalidUrl: {
+			message: 'Invalid URL.',
+			code: 'INVALID_URL',
+			id: '7d1c3e5f-2a4b-4c6d-8e9f-0a1b2c3d4e5f',
 		},
 	},
 } as const;
@@ -56,6 +70,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const ad = await this.adsRepository.findOneBy({ id: ps.id });
 
 			if (ad == null) throw new ApiError(meta.errors.noSuchAd);
+
+			if (ps.url != null && !isValidHttpUrl(ps.url)) {
+				throw new ApiError(meta.errors.invalidUrl);
+			}
+
+			if (ps.imageUrl != null && !isValidHttpUrl(ps.imageUrl)) {
+				throw new ApiError(meta.errors.invalidUrl);
+			}
 
 			await this.adsRepository.update(ad.id, {
 				url: ps.url,

@@ -50,10 +50,15 @@ export type SearchOpts = {
 	rangeEndAt?: number | null;
 };
 
+export type SearchScanCursor = {
+	offset: number;
+};
+
 export type SearchPagination = {
 	untilId?: MiNote['id'];
 	sinceId?: MiNote['id'];
 	limit: number;
+	scanCursor?: SearchScanCursor;
 };
 
 function compileValue(value: V): string {
@@ -212,6 +217,11 @@ export class SearchService {
 				return [];
 			}
 		}
+	}
+
+	@bindThis
+	public usesMeilisearch(): boolean {
+		return this.provider === 'meilisearch';
 	}
 
 	@bindThis
@@ -571,13 +581,13 @@ export class SearchService {
 		const refillBatchLimit = Math.min(100, Math.max(pagination.limit, 50));
 		const notes: MiNote[] = [];
 		const seenNoteIds = new Set<MiNote['id']>();
-		let scannedCount = 0;
-		let offset = 0;
+		let scannedCount = pagination.scanCursor?.offset ?? 0;
+		let offset = scannedCount;
+		let fetchedInThisCall = false;
 
 		while (scannedCount < maxScanCount && notes.length < pagination.limit) {
-			const batchLimit = scannedCount === 0
-				? pagination.limit
-				: Math.min(refillBatchLimit, maxScanCount - scannedCount);
+			const remainingScanCount = maxScanCount - scannedCount;
+			const batchLimit = Math.min(fetchedInThisCall ? refillBatchLimit : pagination.limit, remainingScanCount);
 			const res = await this.meilisearchNoteIndex.search(q, {
 				sort: ['createdAt:desc'],
 				matchingStrategy: 'all',
@@ -588,16 +598,28 @@ export class SearchService {
 			});
 			if (res.hits.length === 0) break;
 
-			scannedCount += res.hits.length;
-			offset += res.hits.length;
+			fetchedInThisCall = true;
 
-			for (const note of await fetchVisibleNotes(res.hits.map(x => x.id))) {
-				if (seenNoteIds.has(note.id)) continue;
-				seenNoteIds.add(note.id);
-				notes.push(note);
+			const visibleNotes = new Map((await fetchVisibleNotes(res.hits.map(x => x.id))).map(note => [note.id, note]));
+			let consumedInBatch = 0;
+			for (const hit of res.hits) {
+				consumedInBatch++;
+				const note = visibleNotes.get(hit.id);
+				if (note != null && !seenNoteIds.has(note.id)) {
+					seenNoteIds.add(note.id);
+					notes.push(note);
+				}
+				if (notes.length >= pagination.limit) break;
 			}
 
+			scannedCount += consumedInBatch;
+			offset += consumedInBatch;
+
 			if (res.hits.length < batchLimit) break;
+		}
+
+		if (pagination.scanCursor != null) {
+			pagination.scanCursor.offset = offset;
 		}
 
 		return notes

@@ -9,6 +9,16 @@ import type { AdsRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { DI } from '@/di-symbols.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { ApiError } from '../../../error.js';
+
+function isValidHttpUrl(value: string): boolean {
+	try {
+		const parsed = new URL(value);
+		return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+	} catch {
+		return false;
+	}
+}
 
 export const meta = {
 	tags: ['admin'],
@@ -21,6 +31,14 @@ export const meta = {
 		optional: false,
 		nullable: false,
 		ref: 'Ad',
+	},
+
+	errors: {
+		invalidUrl: {
+			message: 'Invalid URL.',
+			code: 'INVALID_URL',
+			id: '2f8e4a1b-9c3d-4e5f-a6b7-8c9d0e1f2a3b',
+		},
 	},
 } as const;
 
@@ -51,6 +69,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private moderationLogService: ModerationLogService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (!isValidHttpUrl(ps.url) || !isValidHttpUrl(ps.imageUrl)) {
+				throw new ApiError(meta.errors.invalidUrl);
+			}
+
 			const ad = await this.adsRepository.insertOne({
 				id: this.idService.gen(),
 				expiresAt: new Date(ps.expiresAt),

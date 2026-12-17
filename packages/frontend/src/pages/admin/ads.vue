@@ -192,6 +192,13 @@ function remove(ad: Misskey.entities.Ad) {
 	});
 }
 
+function showSaveError(err: unknown) {
+	os.alert({
+		type: 'error',
+		text: err instanceof Error ? err.message : String(err),
+	});
+}
+
 function save(ad: Misskey.entities.Ad) {
 	if (ad.id === '') {
 		misskeyApi('admin/ad/create', {
@@ -204,12 +211,7 @@ function save(ad: Misskey.entities.Ad) {
 				text: i18n.ts.saved,
 			});
 			refresh();
-		}).catch(err => {
-			os.alert({
-				type: 'error',
-				text: err,
-			});
-		});
+		}).catch(showSaveError);
 	} else {
 		misskeyApi('admin/ad/update', {
 			...ad,
@@ -220,12 +222,7 @@ function save(ad: Misskey.entities.Ad) {
 				type: 'success',
 				text: i18n.ts.saved,
 			});
-		}).catch(err => {
-			os.alert({
-				type: 'error',
-				text: err,
-			});
-		});
+		}).catch(showSaveError);
 	}
 }
 

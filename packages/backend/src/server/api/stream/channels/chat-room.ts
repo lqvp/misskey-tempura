@@ -20,6 +20,9 @@ export class ChatRoomChannel extends Channel {
 	public static requireCredential = true as const;
 	public static kind = 'read:chat';
 	private roomId: string;
+	// イベント毎の権限確認はasyncなので、同じルームのイベントを受信順に直列処理する。
+	private eventQueue: Promise<void> = Promise.resolve();
+	private disposed = false;
 
 	constructor(
 		@Inject(REQUEST)
@@ -53,7 +56,33 @@ export class ChatRoomChannel extends Channel {
 	}
 
 	@bindThis
-	private async onEvent(data: GlobalEvents['chatRoom']['payload']) {
+	private onEvent(data: GlobalEvents['chatRoom']['payload']) {
+		if (this.disposed) return;
+		this.eventQueue = this.eventQueue.then(() => this.handleEvent(data)).catch(() => {
+			// 個別イベントの処理失敗で以後の配信を止めない。
+		});
+	}
+
+	private async handleEvent(data: GlobalEvents['chatRoom']['payload']) {
+		if (this.disposed) return;
+
+		if (!this.user) {
+			this.connection.disconnectChannel(this.id);
+			return;
+		}
+
+		const room = await this.chatRoomsRepository.findOneBy({
+			id: this.roomId,
+		});
+
+		if (this.disposed) return;
+
+		if (room == null || !(await this.chatService.hasPermissionToViewRoomTimeline(this.user.id, room))) {
+			if (!this.disposed) this.connection.disconnectChannel(this.id);
+			return;
+		}
+
+		if (this.disposed) return;
 		this.send(data.type, data.body);
 	}
 
@@ -70,6 +99,7 @@ export class ChatRoomChannel extends Channel {
 
 	@bindThis
 	public dispose() {
+		this.disposed = true;
 		this.subscriber.off(`chatRoomStream:${this.roomId}`, this.onEvent);
 	}
 }

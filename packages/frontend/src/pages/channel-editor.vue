@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.description }}</template>
 			</MkTextarea>
 
-			<MkColorInput v-model="color">
+			<MkColorInput :modelValue="color" @update:modelValue="onColorInput">
 				<template #label>{{ i18n.ts.color }}</template>
 			</MkColorInput>
 
@@ -96,6 +96,7 @@ const description = ref<string | null>(null);
 const bannerUrl = ref<string | null>(null);
 const bannerId = ref<string | null>(null);
 const color = ref('#000');
+const isColorEdited = ref(false);
 const isSensitive = ref(false);
 const allowRenoteToExternal = ref(true);
 const pinnedNoteIds = ref<Misskey.entities.Note['id'][]>([]);
@@ -147,24 +148,34 @@ function removePinnedNote(id: string) {
 	pinnedNoteIds.value = pinnedNoteIds.value.filter(x => x !== id);
 }
 
+function onColorInput(value: string) {
+	color.value = value;
+	isColorEdited.value = true;
+}
+
 function save() {
-	const params = {
+	const baseParams = {
 		name: name.value,
 		description: description.value,
 		bannerId: bannerId.value,
-		color: color.value,
 		isSensitive: isSensitive.value,
 		allowRenoteToExternal: allowRenoteToExternal.value,
-	} satisfies Misskey.entities.ChannelsCreateRequest;
+	};
 
 	if (props.channelId != null) {
 		os.apiWithDialog('channels/update', {
-			...params,
+			...baseParams,
+			// 既存の不正な色を表示用fallbackへ置き換えただけで上書きしないよう、
+			// 編集された場合だけ color を送る。
+			...(isColorEdited.value ? { color: color.value } : {}),
 			channelId: props.channelId,
 			pinnedNoteIds: pinnedNoteIds.value,
 		});
 	} else {
-		os.apiWithDialog('channels/create', params).then(created => {
+		os.apiWithDialog('channels/create', {
+			...baseParams,
+			color: color.value,
+		}).then(created => {
 			router.push('/channels/:channelId', {
 				params: {
 					channelId: created.id,

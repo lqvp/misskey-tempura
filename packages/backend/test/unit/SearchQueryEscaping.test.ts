@@ -71,6 +71,52 @@ describe('PGroonga search query compilation', () => {
 	});
 });
 
+describe('Meilisearch scan cursor', () => {
+	function createService(hitIds: string[], visibleIds: Set<string>) {
+		const query: any = {
+			innerJoinAndSelect: () => query,
+			leftJoinAndSelect: () => query,
+			where: (_condition: string, params: { noteIds: string[] }) => {
+				query.noteIds = params.noteIds;
+				return query;
+			},
+			getMany: async () => query.noteIds.filter((id: string) => visibleIds.has(id)).map((id: string) => ({ id })),
+		};
+		const index = {
+			search: vi.fn(async (_query: string, options: { limit: number, offset: number, sort?: string[] }) => ({
+				hits: hitIds.slice(options.offset, options.offset + options.limit).map(id => ({ id, createdAt: Number(id) })),
+			})),
+		};
+		const service: SearchService = Object.assign(Object.create(SearchService.prototype), {
+			provider: 'meilisearch',
+			meilisearch: {},
+			meilisearchNoteIndex: index,
+			notesRepository: { createQueryBuilder: () => query },
+			queryService: {
+				generateBlockedHostQueryForNote: vi.fn(),
+				generateSuspendedUserQueryForNote: vi.fn(),
+				generateMutedUserQueryForNotes: vi.fn(),
+				generateVisibilityQuery: vi.fn(),
+			},
+			meta: { ugcVisibilityForVisitor: 'all' },
+			idService: { parse: (id: string) => ({ date: new Date(Number(id)) }) },
+		});
+		return { service, index };
+	}
+
+	test('返却件数を満たした時点より後ろの候補へカーソルを進めない', async () => {
+		const { service } = createService(['5', '4', '3', '2', '1'], new Set(['4', '3', '2', '1']));
+		const scanCursor = { offset: 0 };
+
+		const first = await service.searchNote('cat', null, {}, { limit: 2, scanCursor });
+		expect(first.map(note => note.id)).toEqual(['4', '3']);
+		expect(scanCursor.offset).toBe(3);
+
+		const second = await service.searchNote('cat', null, {}, { limit: 2, scanCursor });
+		expect(second.map(note => note.id)).toEqual(['2', '1']);
+	});
+});
+
 describe('notes/search term boundaries', () => {
 	test.each([
 		['cat +(dog bird) fish', true, 'or', 'cat OR +(dog bird) OR fish'],
@@ -83,7 +129,7 @@ describe('notes/search term boundaries', () => {
 		['cat%20dog %ZZ', true, 'or', 'cat dog OR %ZZ'],
 	] as const)('parses %s (advanced=%s, operator=%s)', async (query, advancedSyntax, searchOperator, expected) => {
 		const searchNote = vi.fn().mockResolvedValue([]);
-		const endpoint = new SearchEndpoint({ packMany: async (notes: any) => notes } as any, { searchNote } as any,
+		const endpoint = new SearchEndpoint({ packMany: async (notes: any) => notes } as any, { searchNote, usesMeilisearch: () => false } as any,
 			{ getUserPolicies: async () => ({ canSearchNotes: true }) } as any, {} as any);
 		await endpoint.exec({ query, advancedSyntax, searchOperator }, null, null);
 		expect(searchNote.mock.calls[0][0]).toBe(expected);
@@ -108,5 +154,31 @@ describe('notes/search term boundaries', () => {
 		// 閉じ括弧が無いトークンは regroupBalanced が従来どおり空白で分割し、
 		// 括弧を含む語はcompileTerm が丸ごと引用する
 		expect(nested.pgQuery).toBe('"+(dog" "bird"');
+	});
+
+	test('Meilisearch refill suppresses duplicate notes across search calls', async () => {
+		const first = [
+			{ id: 'A' },
+			...Array.from({ length: 19 }, (_, i) => ({ id: `first-hidden-${i}` })),
+		];
+		const second = [
+			{ id: 'A' },
+			{ id: 'B' },
+			...Array.from({ length: 18 }, (_, i) => ({ id: `second-hidden-${i}` })),
+		];
+		const searchNote = vi.fn()
+			.mockResolvedValueOnce(first)
+			.mockResolvedValueOnce(second)
+			.mockResolvedValue([]);
+		const endpoint = new SearchEndpoint({
+			packMany: async (notes: any[]) => notes.map(note => ({
+				...note,
+				isHidden: note.id !== 'A' && note.id !== 'B',
+			})),
+		} as any, { searchNote, usesMeilisearch: () => true } as any,
+			{ getUserPolicies: async () => ({ canSearchNotes: true }) } as any, {} as any);
+
+		const result = await endpoint.exec({ query: 'cat', limit: 2 }, null, null);
+		expect(result.map((note: any) => note.id)).toEqual(['A', 'B']);
 	});
 });
