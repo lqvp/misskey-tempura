@@ -193,7 +193,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #header>
 			{{ i18n.ts.searchResult }}
 		</template>
-		<MkNotesTimeline :key="`searchNotes:${key}`" :paginator="paginator" :autoLoad="false"/>
+		<MkNotesTimeline :key="`searchNotes:${key}`" :paginator="paginator"/>
 	</MkFoldableSection>
 </div>
 </template>
@@ -474,9 +474,6 @@ async function search() {
 		limit: 10,
 		params: params,
 	}));
-
-	// autoLoad=false のため手動で初期化
-	await paginator.value.init();
 
 	key.value++;
 }
