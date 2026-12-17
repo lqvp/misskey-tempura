@@ -8,7 +8,7 @@ import { aidRegExp, parseAid } from '@/misc/id/aid.js';
 import { aidxRegExp, parseAidx } from '@/misc/id/aidx.js';
 import { meidRegExp, parseMeid } from '@/misc/id/meid.js';
 import { meidgRegExp, parseMeidg } from '@/misc/id/meidg.js';
-import { objectIdRegExp, parseObjectId } from '@/misc/id/object-id.js';
+import { parseObjectId } from '@/misc/id/object-id.js';
 import { parseUlid, ulidRegExp } from '@/misc/id/ulid.js';
 import type { MiAvatarDecoration } from '@/models/AvatarDecoration.js';
 
@@ -86,7 +86,7 @@ function parseTimeOrderedId(id: string): number | null {
 	if (aidxRegExp.test(id)) return parseAidx(id).date.getTime();
 	if (meidgRegExp.test(id)) return parseMeidg(id).date.getTime();
 	if (ulidRegExp.test(id)) return parseUlid(id).date.getTime();
-	if (objectIdRegExp.test(id) && meidRegExp.test(id)) return parseMeidOrObjectIdTime(id);
+	if (meidRegExp.test(id)) return parseMeidOrObjectIdTime(id);
 	return null;
 }
 
