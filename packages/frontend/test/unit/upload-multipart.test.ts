@@ -70,6 +70,47 @@ describe('multipart upload cancellation', () => {
 		expect(paths.some(path => path.includes('/drive/files/abort-multipart-upload'))).toBe(true);
 	});
 
+	test('releases the reservation when aborted while multipart creation is in flight', async () => {
+		let finishCreate!: () => void;
+		let createRequests = 0;
+		let partUploads = 0;
+		let abortRequests = 0;
+		vi.spyOn(window, 'fetch').mockImplementation((input) => {
+			const path = requestPath(input);
+			if (path.includes('/drive/files/create-multipart-upload')) {
+				createRequests++;
+				return new Promise<Response>((resolve) => {
+					finishCreate = () => resolve(Response.json({ id: 'upload-id' }));
+				});
+			}
+			if (path.includes('/drive/files/upload-multipart-part')) {
+				partUploads++;
+				return Promise.resolve(Response.json({}));
+			}
+			if (path.includes('/drive/files/abort-multipart-upload')) {
+				abortRequests++;
+				return Promise.resolve(Response.json({}));
+			}
+			return Promise.reject(new Error(`Unexpected request: ${path}`));
+		});
+
+		const controller = new AbortController();
+		const uploadPromise = uploadFileMultipart(createLargeFile(), {
+			name: 'large.bin',
+			signal: controller.signal,
+		});
+		const rejection = expect(uploadPromise).rejects.toMatchObject({ name: 'AbortError' });
+
+		await vi.waitFor(() => expect(createRequests).toBe(1));
+		controller.abort();
+		expect(abortRequests).toBe(0);
+		finishCreate();
+		await rejection;
+
+		expect(partUploads).toBe(0);
+		expect(abortRequests).toBe(1);
+	});
+
 	test('does not start multipart creation when already aborted', async () => {
 		const fetchSpy = vi.spyOn(window, 'fetch');
 		const controller = new AbortController();

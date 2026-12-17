@@ -108,9 +108,9 @@ export async function uploadFileMultipart(
 
 	// Step 1: Create multipart upload
 	throwIfAborted(options.signal);
+	// 予約IDを受け取る前に中断するとサーバー側の容量予約を解放できないため、作成要求だけはabortしない
 	const createMultipartRes = await window.fetch(`${apiUrl}/drive/files/create-multipart-upload`, {
 		method: 'POST',
-		signal: options.signal,
 		headers: {
 			'Content-Type': 'application/json',
 		},
