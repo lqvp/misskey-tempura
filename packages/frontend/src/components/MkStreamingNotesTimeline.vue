@@ -247,7 +247,7 @@ let scrollContainer: HTMLElement | null = null;
 
 function onScrollContainerScroll() {
 	if (isTop()) {
-		releaseQueue();
+		releaseQueue(false);
 	}
 }
 
@@ -343,15 +343,15 @@ useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
 	}
 });
 
-function releaseQueue() {
+function releaseQueue(scroll = true) {
 	if (paginator.queuedAheadItemsDropped.value) {
 		void paginator.reload().then(() => {
-			if (rootEl.value) scrollToTop(rootEl.value);
+			if (scroll && rootEl.value) scrollToTop(rootEl.value);
 		});
 		return;
 	}
 	paginator.releaseQueue();
-	scrollToTop(rootEl.value!);
+	if (scroll) scrollToTop(rootEl.value!);
 }
 
 function customTimelineNoteText(note: Misskey.entities.Note): string {
