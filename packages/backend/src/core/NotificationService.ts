@@ -72,7 +72,13 @@ export class NotificationService implements OnApplicationShutdown {
 				data: notification,
 			});
 		} catch (err) {
-			// 永続化の失敗で通知本体の作成を失敗させない
+			// 永続化の失敗で通知本体の作成を失敗させない。
+			// Redis には残っているので、backfill をやり直して取り込めるようフラグを消す
+			try {
+				await this.redisClient.del(`notificationTimelineBackfilled:${notifieeId}`);
+			} catch {
+				// Redis が落ちている場合は次回の読み書き時の backfill 判定に委ねる
+			}
 			console.error(err);
 		}
 	}
@@ -219,6 +225,13 @@ export class NotificationService implements OnApplicationShutdown {
 			}
 		}
 
+		// MAXLEN で古い通知が切り捨てられる前に、Redis にだけ残っている通知を DB へ取り込む。
+		// xadd より先に行わないと、有効化直後の書き込みで未取り込みの通知が失われる
+		const persistToDb = await this.isPersistToDbEnabled();
+		if (persistToDb) {
+			await this.backfillPersistedNotifications(notifieeId);
+		}
+
 		const createdAt = new Date();
 		let notification: FilterUnionByProperty<MiNotification, 'type', T>;
 		let redisId: string;
@@ -250,8 +263,7 @@ export class NotificationService implements OnApplicationShutdown {
 			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 		} while (true);
 
-		if (await this.isPersistToDbEnabled()) {
-			await this.backfillPersistedNotifications(notifieeId);
+		if (persistToDb) {
 			await this.persistNotificationRecord(notifieeId, notification);
 		} else {
 			// 無効期間中の通知は DB に入らないので、再有効化時に backfill し直せるようフラグを消す
