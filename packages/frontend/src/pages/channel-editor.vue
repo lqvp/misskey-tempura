@@ -96,6 +96,7 @@ const description = ref<string | null>(null);
 const bannerUrl = ref<string | null>(null);
 const bannerId = ref<string | null>(null);
 const color = ref('#000');
+const originalColor = ref<string | null>(null);
 const isSensitive = ref(false);
 const allowRenoteToExternal = ref(true);
 const pinnedNoteIds = ref<Misskey.entities.Note['id'][]>([]);
@@ -124,6 +125,7 @@ async function fetchChannel() {
 	isSensitive.value = result.isSensitive;
 	pinnedNoteIds.value = result.pinnedNoteIds;
 	color.value = result.color;
+	originalColor.value = result.color;
 	allowRenoteToExternal.value = result.allowRenoteToExternal;
 
 	channel.value = result;
@@ -148,23 +150,28 @@ function removePinnedNote(id: string) {
 }
 
 function save() {
-	const params = {
+	const baseParams = {
 		name: name.value,
 		description: description.value,
 		bannerId: bannerId.value,
-		color: color.value,
 		isSensitive: isSensitive.value,
 		allowRenoteToExternal: allowRenoteToExternal.value,
-	} satisfies Misskey.entities.ChannelsCreateRequest;
+	};
 
 	if (props.channelId != null) {
 		os.apiWithDialog('channels/update', {
-			...params,
+			...baseParams,
+			// 既存の不正な色を表示用fallbackへ置き換えただけで上書きしないよう、
+			// 編集された場合だけ color を送る。
+			...(color.value !== originalColor.value ? { color: color.value } : {}),
 			channelId: props.channelId,
 			pinnedNoteIds: pinnedNoteIds.value,
 		});
 	} else {
-		os.apiWithDialog('channels/create', params).then(created => {
+		os.apiWithDialog('channels/create', {
+			...baseParams,
+			color: color.value,
+		}).then(created => {
 			router.push('/channels/:channelId', {
 				params: {
 					channelId: created.id,
