@@ -61,24 +61,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton v-if="searchError" inline rounded style="margin: 0 auto;" @click="reload"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
 					<MkInfo v-else>{{ i18n.ts.noResults }}</MkInfo>
 				</div>
-				<MkFolder
-					v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations"
-					:key="category"
-					:defaultOpen="category === defaultCategory"
-					:canPage="false"
-				>
-					<template #label>{{ category || i18n.ts.other }}</template>
-					<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
-					<template #suffix>{{ decorations.length }}</template>
-					<div :class="$style.decorations">
-						<XDecoration
-							v-for="avatarDecoration in decorations"
-							:key="avatarDecoration.id"
-							:decoration="avatarDecoration"
-							@click="openDecoration(avatarDecoration)"
-						/>
-					</div>
-				</MkFolder>
+				<template v-if="sort === 'default'">
+					<MkFolder
+						v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations"
+						:key="category"
+						:defaultOpen="category === defaultCategory"
+						:canPage="false"
+					>
+						<template #label>{{ category || i18n.ts.other }}</template>
+						<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
+						<template #suffix>{{ decorations.length }}</template>
+						<div :class="$style.decorations">
+							<XDecoration
+								v-for="avatarDecoration in decorations"
+								:key="avatarDecoration.id"
+								:decoration="avatarDecoration"
+								@click="openDecoration(avatarDecoration)"
+							/>
+						</div>
+					</MkFolder>
+				</template>
+				<div v-else :class="$style.decorations">
+					<XDecoration
+						v-for="avatarDecoration in searchResults"
+						:key="avatarDecoration.id"
+						:decoration="avatarDecoration"
+						@click="openDecoration(avatarDecoration)"
+					/>
+				</div>
 				<MkButton v-if="canLoadMore" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
 			</template>
 		</div>
