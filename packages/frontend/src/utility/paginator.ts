@@ -352,6 +352,7 @@ export class Paginator<
 		this.fetchingNewer.value = true;
 
 		const newestId = this.getNewestId();
+		const usesAscendingCursor = !this.offsetMode && (newestId != null || (this.useDateCursorWhenEmpty && newestId == null && this.newestDateCursor != null));
 		const requestedAt = Date.now();
 		const data = {
 			...(typeof this.params === 'function' ? this.params() : this.params),
@@ -386,8 +387,11 @@ export class Paginator<
 			return 0;
 		}
 
+		const newestFirst = usesAscendingCursor ? apiRes.toReversed() : apiRes;
+		const oldestFirst = usesAscendingCursor ? apiRes : apiRes.toReversed();
+
 		if (options.toQueue) {
-			this.aheadQueue.unshift(...apiRes.toReversed());
+			this.aheadQueue.unshift(...newestFirst);
 			if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
 				this.queuedAheadItemsDropped.value = true;
 				this.aheadQueue = this.aheadQueue.slice(0, MAX_QUEUE_ITEMS);
@@ -395,9 +399,9 @@ export class Paginator<
 			this.queuedAheadItemsCount.value = this.aheadQueue.length;
 		} else {
 			if (this.order.value === 'oldest') {
-				this.pushItems(apiRes);
+				this.pushItems(oldestFirst);
 			} else {
-				this.unshiftItems(apiRes.toReversed(), false);
+				this.unshiftItems(newestFirst, false);
 			}
 		}
 
