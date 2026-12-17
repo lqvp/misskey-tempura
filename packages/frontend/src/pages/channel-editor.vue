@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.description }}</template>
 			</MkTextarea>
 
-			<MkColorInput v-model="color">
+			<MkColorInput :modelValue="color" @update:modelValue="onColorInput">
 				<template #label>{{ i18n.ts.color }}</template>
 			</MkColorInput>
 
@@ -96,7 +96,7 @@ const description = ref<string | null>(null);
 const bannerUrl = ref<string | null>(null);
 const bannerId = ref<string | null>(null);
 const color = ref('#000');
-const originalColor = ref<string | null>(null);
+const isColorEdited = ref(false);
 const isSensitive = ref(false);
 const allowRenoteToExternal = ref(true);
 const pinnedNoteIds = ref<Misskey.entities.Note['id'][]>([]);
@@ -125,7 +125,6 @@ async function fetchChannel() {
 	isSensitive.value = result.isSensitive;
 	pinnedNoteIds.value = result.pinnedNoteIds;
 	color.value = result.color;
-	originalColor.value = result.color;
 	allowRenoteToExternal.value = result.allowRenoteToExternal;
 
 	channel.value = result;
@@ -149,6 +148,11 @@ function removePinnedNote(id: string) {
 	pinnedNoteIds.value = pinnedNoteIds.value.filter(x => x !== id);
 }
 
+function onColorInput(value: string) {
+	color.value = value;
+	isColorEdited.value = true;
+}
+
 function save() {
 	const baseParams = {
 		name: name.value,
@@ -163,7 +167,7 @@ function save() {
 			...baseParams,
 			// 既存の不正な色を表示用fallbackへ置き換えただけで上書きしないよう、
 			// 編集された場合だけ color を送る。
-			...(color.value !== originalColor.value ? { color: color.value } : {}),
+			...(isColorEdited.value ? { color: color.value } : {}),
 			channelId: props.channelId,
 			pinnedNoteIds: pinnedNoteIds.value,
 		});
