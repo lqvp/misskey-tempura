@@ -5,7 +5,7 @@
 
 import * as Misskey from 'misskey-js';
 import { EventEmitter } from 'eventemitter3';
-import { computed, markRaw, onMounted, onUnmounted, ref, triggerRef, watch } from 'vue';
+import { computed, markRaw, onUnmounted, ref, triggerRef } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { WatermarkLayers, WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
 import type { ImageFrameParams, ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
@@ -189,8 +189,10 @@ export function useUploader(options: {
 	}
 
 	function removeItem(item: UploaderItem) {
+		const index = items.value.indexOf(item);
+		if (index === -1) return;
 		revokeItemObjectUrls(item);
-		items.value.splice(items.value.indexOf(item), 1);
+		items.value.splice(index, 1);
 	}
 
 	function getMenu(item: UploaderItem): MenuItem[] {
@@ -563,6 +565,7 @@ export function useUploader(options: {
 	}
 
 	async function uploadOne(item: UploaderItem): Promise<void> {
+		item.aborted = false;
 		item.uploadFailed = false;
 		item.uploading = true;
 
@@ -583,12 +586,14 @@ export function useUploader(options: {
 
 		item.abort = () => {
 			item.abort = null;
+			item.aborted = true;
 			abort();
 			item.uploading = false;
 			item.uploadFailed = true;
 		};
 
 		await filePromise.then((file) => {
+			if (item.aborted || !items.value.includes(item)) return;
 			item.uploaded = file;
 			item.abort = null;
 			events.emit('itemUploaded', { item });
@@ -614,14 +619,7 @@ export function useUploader(options: {
 
 		for (const item of items.value.filter(item => item.uploaded == null)) {
 			while (items.value.some(item => item.preprocessing)) {
-				await new Promise<void>((resolve) => {
-					const stop = watch(() => items.value.some(item => item.preprocessing), (preprocessing) => {
-						if (!preprocessing) {
-							stop();
-							resolve();
-						}
-					});
-				});
+				await new Promise(resolve => window.setTimeout(resolve, 50));
 				if (abortVersion !== uploadAbortVersion) return;
 			}
 
@@ -732,6 +730,7 @@ export function useUploader(options: {
 			}
 		}
 
+		if (!items.value.includes(item) || item.aborted) return;
 		updateItemObjectUrls(item, preprocessedFile);
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}
@@ -791,6 +790,7 @@ export function useUploader(options: {
 			item.suffix = '';
 		}
 
+		if (!items.value.includes(item) || item.aborted) return;
 		updateItemObjectUrls(item, preprocessedFile);
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}

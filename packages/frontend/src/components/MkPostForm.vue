@@ -120,7 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch, nextTick, onMounted, defineAsyncComponent, provide, shallowRef, ref, computed, reactive, useTemplateRef, onUnmounted, onBeforeUnmount } from 'vue';
+import { watch, nextTick, onMounted, defineAsyncComponent, provide, shallowRef, ref, computed, reactive, useTemplateRef, onBeforeUnmount } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
 import insertTextAtCursor from 'insert-text-at-cursor';
@@ -265,9 +265,20 @@ const uploader = useUploader({
 	multiple: true,
 });
 
-onUnmounted(() => {
-	uploader.dispose();
-});
+let postInvocationActive = false;
+let postSubmissionInvalidated = false;
+let closeConfirmationOpen = false;
+
+function invalidatePostSubmission() {
+	postSubmissionInvalidated = true;
+	uploader.abortAll();
+}
+
+async function waitForCloseConfirmation() {
+	while (closeConfirmationOpen && !postSubmissionInvalidated) {
+		await new Promise(resolve => window.setTimeout(resolve, 50));
+	}
+}
 
 uploader.events.on('itemUploaded', ctx => {
 	files.value.push(ctx.item.uploaded!);
@@ -1167,6 +1178,16 @@ async function getPostAccountToken(): Promise<string | undefined | null> {
 }
 
 async function post(ev?: PointerEvent) {
+	if (postInvocationActive || postSubmissionInvalidated) return;
+	postInvocationActive = true;
+	try {
+		await postInner(ev);
+	} finally {
+		postInvocationActive = false;
+	}
+}
+
+async function postInner(ev?: PointerEvent) {
 	if (ev != null) {
 		const el = (ev.currentTarget ?? ev.target) as HTMLElement | null;
 
@@ -1183,6 +1204,7 @@ async function post(ev?: PointerEvent) {
 	if (scheduledAt.value != null) {
 		if (uploader.items.value.some(x => x.uploaded == null)) {
 			await uploadFiles();
+			if (postSubmissionInvalidated) return;
 
 			// アップロード失敗したものがあったら中止
 			if (uploader.items.value.some(x => x.uploaded == null)) {
@@ -1190,6 +1212,8 @@ async function post(ev?: PointerEvent) {
 			}
 		}
 
+		await waitForCloseConfirmation();
+		if (postSubmissionInvalidated) return;
 		if (await postAsScheduled()) {
 			clear();
 			emit('posted');
@@ -1219,6 +1243,7 @@ async function post(ev?: PointerEvent) {
 			}],
 		});
 
+		if (postSubmissionInvalidated) return;
 		if (canceled) return;
 		if (result === 'cancel') return;
 		if (result === 'home') {
@@ -1228,6 +1253,7 @@ async function post(ev?: PointerEvent) {
 
 	if (uploader.items.value.some(x => x.uploaded == null)) {
 		await uploadFiles();
+		if (postSubmissionInvalidated) return;
 
 		// アップロード失敗したものがあったら中止
 		if (uploader.items.value.some(x => x.uploaded == null)) {
@@ -1272,13 +1298,18 @@ async function post(ev?: PointerEvent) {
 		for (const interruptor of notePostInterruptors) {
 			try {
 				postData = await interruptor.handler(deepClone(postData)) as typeof postData;
+				if (postSubmissionInvalidated) return;
 			} catch (err) {
 				console.error(err);
 			}
 		}
 	}
 
+	await waitForCloseConfirmation();
+	if (postSubmissionInvalidated) return;
+
 	const token = await getPostAccountToken();
+	if (postSubmissionInvalidated) return;
 	if (token === null) return;
 
 	posting.value = true;
@@ -1364,6 +1395,7 @@ async function postAsScheduled(): Promise<boolean> {
 	if (props.mock) return true;
 
 	const token = await getPostAccountToken();
+	if (postSubmissionInvalidated) return false;
 	if (token === null) return false;
 
 	await saveServerDraft({
@@ -1679,7 +1711,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-	uploader.abortAll();
+	invalidatePostSubmission();
 	disposeDeliveryTargetsDialog();
 	if (textAutocomplete) {
 		textAutocomplete.detach();
@@ -1694,21 +1726,24 @@ onBeforeUnmount(() => {
 
 async function canClose() {
 	if (!uploader.allItemsUploaded.value) {
+		closeConfirmationOpen = true;
 		const { canceled } = await os.confirm({
 			type: 'question',
 			text: i18n.ts._postForm.quitInspiteOfThereAreUnuploadedFilesConfirm,
 			okText: i18n.ts.yes,
 			cancelText: i18n.ts.no,
 		});
+		closeConfirmationOpen = false;
 		if (canceled) return false;
 	}
 
+	invalidatePostSubmission();
 	return true;
 }
 
 defineExpose({
 	clear,
-	abortUploader: () => uploader.abortAll(),
+	abortUploader: invalidatePostSubmission,
 	canClose,
 });
 </script>

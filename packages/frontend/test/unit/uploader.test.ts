@@ -57,8 +57,8 @@ afterEach(() => {
 async function addImage() {
 	const file = new File(['x'.repeat(100)], 'photo.png', { type: 'image/png' });
 	uploader.addFiles([file]);
-	await vi.waitFor(() => expect(uploader.items.value[0].preprocessing).toBe(false));
-	return { file, item: uploader.items.value[0] };
+	await vi.waitFor(() => expect(uploader.items.value.at(-1)?.preprocessing).toBe(false));
+	return { file, item: uploader.items.value.at(-1)! };
 }
 
 describe('uploader image preprocessing', () => {
@@ -145,5 +145,41 @@ describe('uploader image preprocessing', () => {
 		await uploadPromise;
 
 		expect(mocks.uploadFile).not.toHaveBeenCalled();
+		expect(uploader.items.value[0].preprocessedFile).toBeUndefined();
+	});
+
+	test('ignores a late successful upload after abort', async () => {
+		let finishUpload!: (file: unknown) => void;
+		const abort = vi.fn();
+		mocks.uploadFile.mockImplementationOnce(() => ({
+			filePromise: new Promise((resolve) => {
+				finishUpload = resolve;
+			}),
+			abort,
+		}));
+		const itemUploaded = vi.fn();
+		uploader.events.on('itemUploaded', itemUploaded);
+
+		const { item } = await addImage();
+		const uploadPromise = uploader.upload();
+		await vi.waitFor(() => expect(mocks.uploadFile).toHaveBeenCalled());
+
+		uploader.abortAll();
+		expect(abort).toHaveBeenCalled();
+		finishUpload({ id: 'late-upload' });
+		await uploadPromise;
+
+		expect(item.uploaded).toBeNull();
+		expect(itemUploaded).not.toHaveBeenCalled();
+	});
+
+	test('removing a stale item does not remove the latest current item', async () => {
+		const first = await addImage();
+		const second = await addImage();
+
+		uploader.removeItem(first.item);
+		uploader.removeItem(first.item);
+
+		expect(uploader.items.value.map(item => item.id)).toEqual([second.item.id]);
 	});
 });

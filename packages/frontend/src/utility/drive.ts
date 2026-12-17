@@ -79,9 +79,12 @@ export function uploadFile(file: File | Blob, options: {
 			onProgress: options.onProgress,
 			isSensitive: options.isSensitive,
 			caption: options.caption,
+			signal,
 		})
 			.then(resolve)
-			.catch(reject);
+			.catch(err => {
+				reject(signal.aborted ? new UploadAbortedError() : err);
+			});
 		return; // Prevent standard XHR logic from running for multipart uploads
 	}
 
