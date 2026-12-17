@@ -4896,8 +4896,6 @@ _enableViewedRenotes:
   title: "閲覧したリノートを記録"
   caption: "リノートを閲覧した際に、そのノートIDを記録します。記録されたリノートは自動的に折りたたまれます。"
 
-searchResults: "{search}件"
-
 _decorationMuting:
   mute: "デコレーションをミュート"
   unmute: "デコレーションのミュートを解除"

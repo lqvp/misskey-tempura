@@ -192,9 +192,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkFoldableSection v-if="paginator">
 		<template #header>
 			{{ i18n.ts.searchResult }}
-			<span v-if="hitCount !== null" class="_text">
-				{{ i18n.tsx.searchResults({ search: hitCount }) }}
-			</span>
 		</template>
 		<MkNotesTimeline :key="`searchNotes:${key}`" :paginator="paginator" :autoLoad="false"/>
 	</MkFoldableSection>
@@ -291,7 +288,6 @@ const initialSearchQuery = parseNoteSearchQuery(props, { noteSearchableScope });
 
 const key = ref(0);
 const paginator = shallowRef<Paginator<'notes/search'> | null>(null);
-const hitCount = ref<number | null>(null);
 
 const searchQuery = ref(initialSearchQuery.filters.query);
 const hostInput = ref(initialSearchQuery.filters.hostInput);
@@ -479,13 +475,8 @@ async function search() {
 		params: params,
 	}));
 
-	// 手動で初期化してヒット数を取得
-	try {
-		await paginator.value.init();
-		hitCount.value = paginator.value.items.value.length;
-	} catch (err) {
-		hitCount.value = null;
-	}
+	// autoLoad=false のため手動で初期化
+	await paginator.value.init();
 
 	key.value++;
 }
