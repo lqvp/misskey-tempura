@@ -505,9 +505,12 @@ if (props.src === 'antenna') {
 
 const stream = store.s.realtimeMode ? useStream() : null;
 const MAX_STREAM_CATCH_UP_FETCHES = 10;
+const STREAM_RESYNC_RETRY_DELAYS = [1000, 3000, 10000];
 let streamDirty = stream?.state === 'reconnecting';
 let streamDirtyNotes: (Misskey.entities.Note & MisskeyEntity)[] = [];
 let streamResyncPromise: Promise<void> | null = null;
+let streamResyncRetryTimer: number | null = null;
+let streamResyncFailureCount = 0;
 
 function onStreamDisconnected() {
 	streamDirty = true;
@@ -524,15 +527,47 @@ function flushStreamDirtyNotes(onlyNewerThan?: string) {
 	}
 }
 
+function clearStreamResyncRetry() {
+	if (streamResyncRetryTimer == null) return;
+	window.clearTimeout(streamResyncRetryTimer);
+	streamResyncRetryTimer = null;
+}
+
+function scheduleStreamResyncRetry() {
+	if (streamResyncRetryTimer != null) return;
+	const delay = STREAM_RESYNC_RETRY_DELAYS[Math.min(streamResyncFailureCount - 1, STREAM_RESYNC_RETRY_DELAYS.length - 1)];
+	streamResyncRetryTimer = window.setTimeout(() => {
+		streamResyncRetryTimer = null;
+		if (streamDirty && stream?.state === 'connected') void resyncAfterStreamGap();
+	}, delay);
+}
+
 function finishStreamResync() {
 	streamDirty = false;
+	streamResyncFailureCount = 0;
+	clearStreamResyncRetry();
 	flushStreamDirtyNotes();
+}
+
+function failStreamResync() {
+	streamResyncFailureCount++;
+	if (streamResyncFailureCount > STREAM_RESYNC_RETRY_DELAYS.length) {
+		// 永遠に新着を止めるよりは、欠損の可能性を残して realtime 表示へ復帰する
+		finishStreamResync();
+		return;
+	}
+	scheduleStreamResyncRetry();
 }
 
 async function reloadAfterStreamGap() {
 	await paginator.reload();
-	if (paginator.error.value) return;
+	if (paginator.error.value) {
+		failStreamResync();
+		return;
+	}
 	streamDirty = false;
+	streamResyncFailureCount = 0;
+	clearStreamResyncRetry();
 	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
 	flushStreamDirtyNotes(newestId);
 }
@@ -554,7 +589,10 @@ function resyncAfterStreamGap(): Promise<void> {
 				finishStreamResync();
 				return;
 			}
-			if (fetched === -1) return;
+			if (fetched === -1) {
+				failStreamResync();
+				return;
+			}
 			if (paginator.queuedAheadItemsDropped.value) {
 				await reloadAfterStreamGap();
 				return;
@@ -706,6 +744,7 @@ function disconnectChannel() {
 }
 
 onUnmounted(() => {
+	clearStreamResyncRetry();
 	if (stream != null) {
 		stream.off('_disconnected_', onStreamDisconnected);
 		stream.off('_connected_', onStreamConnected);
