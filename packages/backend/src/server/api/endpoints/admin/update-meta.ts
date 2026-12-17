@@ -6,6 +6,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
+import type { Config } from '@/config.js';
 import type { RolesRepository } from '@/models/_.js';
 import { In } from 'typeorm';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
@@ -266,6 +267,7 @@ export const paramDef = {
 		perUserHomeTimelineCacheMax: { type: 'integer' },
 		perUserListTimelineCacheMax: { type: 'integer' },
 		enableReactionsBuffering: { type: 'boolean' },
+		persistNotificationsToDb: { type: 'boolean' },
 		notesPerOneAd: { type: 'integer' },
 		silencedHosts: {
 			type: 'array',
@@ -584,6 +586,9 @@ function trimToNull(value: string | null): string | null {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.config)
+		private config: Config,
+
 		@Inject(DI.meta)
 		private serverSettings: MiMeta,
 
@@ -1115,6 +1120,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.enableReactionsBuffering !== undefined) {
 				set.enableReactionsBuffering = ps.enableReactionsBuffering;
+			}
+
+			// config (yaml) で notificationsPersistToDb が明示されている場合はそちらが優先され、
+			// 管理画面からの更新は反映されない
+			if (ps.persistNotificationsToDb !== undefined && this.config.notificationsPersistToDb == null) {
+				set.persistNotificationsToDb = ps.persistNotificationsToDb;
 			}
 
 			if (ps.notesPerOneAd !== undefined) {

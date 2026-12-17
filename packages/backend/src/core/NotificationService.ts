@@ -9,7 +9,7 @@ import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { In } from 'typeorm';
 import { ReplyError } from 'ioredis';
 import { DI } from '@/di-symbols.js';
-import type { UsersRepository } from '@/models/_.js';
+import type { NotificationRecordsRepository, UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNotification } from '@/models/Notification.js';
 import { bindThis } from '@/decorators.js';
@@ -20,6 +20,7 @@ import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
 import type { Config } from '@/config.js';
 import { UserListService } from '@/core/UserListService.js';
+import { MetaService } from '@/core/MetaService.js';
 import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTypes } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
 // import { escapeHtml } from '@/misc/escape-html.js';
@@ -38,13 +39,49 @@ export class NotificationService implements OnApplicationShutdown {
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
+		@Inject(DI.notificationRecordsRepository)
+		private notificationRecordsRepository: NotificationRecordsRepository,
+
 		private notificationEntityService: NotificationEntityService,
 		private idService: IdService,
 		private globalEventService: GlobalEventService,
 		private pushNotificationService: PushNotificationService,
 		private cacheService: CacheService,
 		private userListService: UserListService,
+		private metaService: MetaService,
 	) {
+	}
+
+	@bindThis
+	private async isPersistToDbEnabled(): Promise<boolean> {
+		if (this.config.notificationsPersistToDb != null) {
+			return this.config.notificationsPersistToDb;
+		}
+		const meta = await this.metaService.fetch();
+		return meta.persistNotificationsToDb;
+	}
+
+	@bindThis
+	private async persistNotificationRecord(notifieeId: MiUser['id'], notification: MiNotification): Promise<void> {
+		try {
+			await this.notificationRecordsRepository.insert({
+				id: notification.id,
+				notifieeId,
+				type: notification.type,
+				createdAt: new Date(notification.createdAt),
+				data: notification,
+			});
+
+			// Redis Stream (perUserNotificationsMaxCount) と同じ上限で pruning する。
+			// id は時系列ソート可能なので、上限を超えた古いものを消す。
+			await this.notificationRecordsRepository.query(
+				'DELETE FROM "notification" WHERE "notifieeId" = $1 AND "id" NOT IN (SELECT "id" FROM "notification" WHERE "notifieeId" = $1 ORDER BY "id" DESC LIMIT $2)',
+				[notifieeId, this.config.perUserNotificationsMaxCount],
+			);
+		} catch (err) {
+			// 永続化の失敗で通知本体の作成を失敗させない
+			console.error(err);
+		}
 	}
 
 	@bindThis
@@ -178,6 +215,10 @@ export class NotificationService implements OnApplicationShutdown {
 			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 		} while (true);
 
+		if (await this.isPersistToDbEnabled()) {
+			await this.persistNotificationRecord(notifieeId, notification);
+		}
+
 		const packed = await this.notificationEntityService.pack(notification, notifieeId, {});
 
 		if (packed == null) return null;
@@ -277,6 +318,7 @@ export class NotificationService implements OnApplicationShutdown {
 		await Promise.all([
 			this.redisClient.del(`notificationTimeline:${userId}`),
 			this.redisClient.del(`latestReadNotification:${userId}`),
+			this.notificationRecordsRepository.delete({ notifieeId: userId }),
 		]);
 		this.globalEventService.publishMainStream(userId, 'notificationFlushed');
 	}
@@ -306,6 +348,42 @@ export class NotificationService implements OnApplicationShutdown {
 			untilId?: string,
 			limit?: number,
 			// any extra types are allowed, those are no-op
+			includeTypes?: (MiNotification['type'] | string)[],
+			excludeTypes?: (MiNotification['type'] | string)[],
+		},
+	): Promise<MiNotification[]> {
+		const result = await this.getNotificationsFromRedis(userId, {
+			sinceId, untilId, limit, includeTypes, excludeTypes,
+		});
+
+		if (result.length >= limit) {
+			return result;
+		}
+
+		if (!(await this.isPersistToDbEnabled())) {
+			return result;
+		}
+
+		// Redis Stream では上限 (perUserNotificationsMaxCount) までしか保持されない、
+		// あるいは Redis のデータが揮発した場合に備えて、DB に永続化されたレコードから続きを読む。
+		return await this.continueNotificationsFromDb(userId, result, {
+			sinceId, untilId, limit, includeTypes, excludeTypes,
+		});
+	}
+
+	@bindThis
+	private async getNotificationsFromRedis(
+		userId: MiUser['id'],
+		{
+			sinceId,
+			untilId,
+			limit = 20,
+			includeTypes,
+			excludeTypes,
+		}: {
+			sinceId?: string,
+			untilId?: string,
+			limit?: number,
 			includeTypes?: (MiNotification['type'] | string)[],
 			excludeTypes?: (MiNotification['type'] | string)[],
 		},
@@ -360,6 +438,83 @@ export class NotificationService implements OnApplicationShutdown {
 			} else {
 				untilTime = notificationsRes[notificationsRes.length - 1][0];
 			}
+		}
+	}
+
+	@bindThis
+	private async continueNotificationsFromDb(
+		userId: MiUser['id'],
+		redisResult: MiNotification[],
+		{
+			sinceId,
+			untilId,
+			limit = 20,
+			includeTypes,
+			excludeTypes,
+		}: {
+			sinceId?: string,
+			untilId?: string,
+			limit?: number,
+			includeTypes?: (MiNotification['type'] | string)[],
+			excludeTypes?: (MiNotification['type'] | string)[],
+		},
+	): Promise<MiNotification[]> {
+		// sinceidのみの場合は古い順(新しい方向)。その場合 Redis にデータがある限り
+		// 最新の通知は Redis が持っているので、Redis が空のときだけ DB にフォールバックする。
+		const forward = sinceId != null && untilId == null;
+		if (forward && redisResult.length > 0) {
+			return redisResult;
+		}
+
+		const result = [...redisResult];
+
+		// backward: Redis で既にスキャン済みの範囲を読み直さないよう、
+		// 取得済みの最古の通知より古いものだけを読む。0件なら untilId が上界。
+		let cursor: string | undefined;
+		if (forward) {
+			cursor = sinceId;
+		} else {
+			cursor = result.length > 0 ? result[result.length - 1].id : untilId;
+		}
+
+		for (; ;) {
+			const query = this.notificationRecordsRepository.createQueryBuilder('record')
+				.where('record."notifieeId" = :userId', { userId })
+				.orderBy('record.id', forward ? 'ASC' : 'DESC')
+				.limit(limit);
+
+			if (forward) {
+				if (cursor) query.andWhere('record.id > :cursor', { cursor });
+			} else {
+				if (cursor) query.andWhere('record.id < :cursor', { cursor });
+				if (sinceId) query.andWhere('record.id > :sinceId', { sinceId });
+			}
+
+			if (includeTypes && includeTypes.length > 0) {
+				query.andWhere('record.type IN (:...includeTypes)', { includeTypes });
+			} else if (excludeTypes && excludeTypes.length > 0) {
+				query.andWhere('record.type NOT IN (:...excludeTypes)', { excludeTypes });
+			}
+
+			const records = await query.getMany();
+
+			if (records.length === 0) {
+				return result;
+			}
+
+			let notifications = records.map(record => record.data);
+
+			notifications = await this.notificationEntityService.filterValidNotifier(notifications, userId);
+			result.push(...notifications);
+
+			if (result.length >= limit) {
+				return result.slice(0, limit);
+			}
+			if (records.length < limit) {
+				return result;
+			}
+
+			cursor = records[records.length - 1].id;
 		}
 	}
 

@@ -119,6 +119,8 @@ type Source = {
 
 	perChannelMaxNoteCacheCount?: number;
 	perUserNotificationsMaxCount?: number;
+	// true/false のいずれかが明示された場合、管理画面の設定を上書きして固定する
+	notificationsPersistToDb?: boolean;
 	deactivateAntennaThreshold?: number;
 	pidFile: string;
 
@@ -248,6 +250,7 @@ export type Config = {
 	} | undefined;
 	perChannelMaxNoteCacheCount: number;
 	perUserNotificationsMaxCount: number;
+	notificationsPersistToDb: boolean | undefined;
 	deactivateAntennaThreshold: number;
 	pidFile: string;
 };
@@ -383,6 +386,7 @@ export function loadConfig(): Config {
 		},
 		perChannelMaxNoteCacheCount: config.perChannelMaxNoteCacheCount ?? 1000,
 		perUserNotificationsMaxCount: config.perUserNotificationsMaxCount ?? 500,
+		notificationsPersistToDb: config.notificationsPersistToDb,
 		deactivateAntennaThreshold: config.deactivateAntennaThreshold ?? (1000 * 60 * 60 * 24 * 7),
 		pidFile: config.pidFile,
 		logging: config.logging,
