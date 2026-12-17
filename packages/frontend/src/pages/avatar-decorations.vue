@@ -23,6 +23,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@update:modelValue="onOriginChange"
 			/>
 
+			<MkSelect v-model="sort" :items="sortOptions">
+				<template #label>{{ i18n.ts.sort }}</template>
+			</MkSelect>
+
 			<MkLoading v-if="isSearching && avatarDecorations.length === 0"/>
 
 			<template v-else>
@@ -70,6 +74,7 @@ import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
+import MkSelect from '@/components/MkSelect.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
@@ -87,6 +92,8 @@ const $i = ensureSignin();
 const {
 	searchQuery,
 	searchOrigin,
+	sort,
+	sortOptions,
 	items: avatarDecorations,
 	isSearching,
 	searchError,
@@ -97,7 +104,6 @@ const {
 	onOriginChange,
 	loadMore,
 	reload,
-	updateItem,
 	removeItem,
 } = useAvatarDecorationSearch<Misskey.entities.AdminAvatarDecorationsSearchResponse[number]>({
 	initialOrigin: 'combined',
@@ -156,8 +162,9 @@ async function edit(decoration: AvatarDecorationEditable) {
 	}, {
 		done: result => {
 			if (result.updated) {
+				// 更新でソートキーが変わることがあるため、並び順とページ位置をサーバー側へ合わせ直す
 				categoriesCache = null;
-				updateItem(decoration.id, result.updated);
+				reload();
 			} else if (result.deleted) {
 				categoriesCache = null;
 				removeItem(decoration.id);

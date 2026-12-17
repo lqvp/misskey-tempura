@@ -47,6 +47,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@update:modelValue="onOriginChange"
 			/>
 
+			<MkSelect v-model="sort" :items="sortOptions">
+				<template #label>{{ i18n.ts.sort }}</template>
+			</MkSelect>
+
 			<template v-if="isSearching && searchResults.length === 0">
 				<MkLoading/>
 			</template>
@@ -98,6 +102,7 @@ import { ensureSignin } from '@/i.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
+import MkSelect from '@/components/MkSelect.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import { definePage } from '@/page.js';
 import type { AvatarDecorationOrigin } from '@/composables/use-avatar-decoration-search.js';
@@ -113,6 +118,8 @@ const canUseRemote = $i.policies.canUseRemoteIconDecorations === true;
 const {
 	searchQuery,
 	searchOrigin,
+	sort,
+	sortOptions,
 	items: searchResults,
 	isSearching,
 	searchError,
