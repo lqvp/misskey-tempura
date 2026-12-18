@@ -63,6 +63,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	fetchNewer(options?: { toQueue?: boolean }): Promise<number>;
 	getRetainedIds(): Set<MisskeyEntity['id']>;
 	trim(trigger?: boolean): void;
+	sortItemsNewestFirst(trigger?: boolean): void;
 	unshiftItems(newItems: (_T)[]): void;
 	pushItems(oldItems: (_T)[]): void;
 	prepend(item: _T): void;
@@ -113,6 +114,7 @@ export class Paginator<
 	private aheadQueue: T[] = [];
 	private useShallowRef: SRef;
 	private useDateCursorWhenEmpty: boolean;
+	private sinceIdResponseOrder: 'ascending' | 'descending';
 	private newestDateCursor: number | null = null;
 	private generation = 0;
 
@@ -150,6 +152,9 @@ export class Paginator<
 		// IDカーソルが作れない状態で全履歴を毎回走査するのを防ぐ。
 		useDateCursorWhenEmpty?: boolean;
 
+		// sinceId指定時のAPI応答順。多くのendpointは昇順だが、roles/notes のように降順のものもある。
+		sinceIdResponseOrder?: 'ascending' | 'descending';
+
 		canSearch?: boolean;
 		searchParamName?: keyof E['req'];
 	}) {
@@ -174,6 +179,7 @@ export class Paginator<
 		this.canSearch = props.canSearch ?? false;
 		this.searchParamName = props.searchParamName ?? 'search';
 		this.useDateCursorWhenEmpty = props.useDateCursorWhenEmpty ?? false;
+		this.sinceIdResponseOrder = props.sinceIdResponseOrder ?? 'ascending';
 
 		this.getNewestId = this.getNewestId.bind(this);
 		this.getOldestId = this.getOldestId.bind(this);
@@ -182,6 +188,7 @@ export class Paginator<
 		this.setParams = this.setParams.bind(this);
 		this.fetchOlder = this.fetchOlder.bind(this);
 		this.fetchNewer = this.fetchNewer.bind(this);
+		this.sortItemsNewestFirst = this.sortItemsNewestFirst.bind(this);
 		this.unshiftItems = this.unshiftItems.bind(this);
 		this.pushItems = this.pushItems.bind(this);
 		this.prepend = this.prepend.bind(this);
@@ -352,7 +359,7 @@ export class Paginator<
 		this.fetchingNewer.value = true;
 
 		const newestId = this.getNewestId();
-		const usesAscendingCursor = !this.offsetMode && (newestId != null || (this.useDateCursorWhenEmpty && newestId == null && this.newestDateCursor != null));
+		const usesAscendingCursor = this.sinceIdResponseOrder === 'ascending' && !this.offsetMode && (newestId != null || (this.useDateCursorWhenEmpty && newestId == null && this.newestDateCursor != null));
 		const requestedAt = Date.now();
 		const data = {
 			...(typeof this.params === 'function' ? this.params() : this.params),
@@ -420,6 +427,11 @@ export class Paginator<
 	public trim(trigger = true): void {
 		if (this.items.value.length >= MAX_ITEMS) this.canFetchOlder.value = true;
 		this.items.value = this.items.value.slice(0, MAX_ITEMS);
+		if (this.useShallowRef && trigger) triggerRef(this.items);
+	}
+
+	public sortItemsNewestFirst(trigger = true): void {
+		this.items.value.sort((a, b) => (a.id > b.id ? -1 : a.id < b.id ? 1 : 0));
 		if (this.useShallowRef && trigger) triggerRef(this.items);
 	}
 

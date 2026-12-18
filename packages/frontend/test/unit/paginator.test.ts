@@ -83,6 +83,18 @@ test('newer fetches without a cursor keep the endpoint’s newest-first order', 
 	expect(paginator.items.value.map(item => item.id)).toEqual(['0003', '0002', '0001']);
 });
 
+test('newer fetches can keep a descending sinceId response order', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce(notes(1, 1) as never);
+	api.mockResolvedValueOnce(notes(2, 2).toReversed() as never);
+
+	const paginator = new Paginator('roles/notes', { sinceIdResponseOrder: 'descending' });
+	await paginator.init();
+	await paginator.fetchNewer();
+	expect(paginator.items.value.map(item => item.id)).toEqual(['0003', '0002', '0001']);
+});
+
 test('empty newer fetches can use a date cursor when enabled', async () => {
 	const api = vi.mocked(misskeyApi);
 	api.mockReset();
