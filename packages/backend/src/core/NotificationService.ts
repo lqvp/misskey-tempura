@@ -84,7 +84,12 @@ export class NotificationService implements OnApplicationShutdown {
 		const insertRecord = async () => {
 			const createdAtMs = new Date(notification.createdAt).getTime();
 			const flushedAt = await this.getNotificationFlushedAt(notifieeId);
-			if (flushedAt != null && createdAtMs <= flushedAt) return;
+			if (flushedAt != null && createdAtMs <= flushedAt) {
+				// 削除済みの通知。書き込まないだけでなく、競合で残った行があれば消し直す
+				// (消し直しをしないと、削除に失敗した場合の再試行でも早期 return になり残り続ける)
+				await this.notificationRecordsRepository.delete({ notifieeId, id: notification.id });
+				return;
+			}
 			await this.notificationRecordsRepository.createQueryBuilder()
 				.insert()
 				.values({
@@ -146,7 +151,7 @@ export class NotificationService implements OnApplicationShutdown {
 			if (entries.length > 0) {
 				// 全削除と競合した場合、ウォーターマークより古い (≒ 削除済みの) 通知は書き戻さない
 				const flushedAt = await this.getNotificationFlushedAt(userId);
-				const rows = entries.map(([, fields]) => {
+				const allRows = entries.map(([, fields]) => {
 					const notification = JSON.parse(fields[1]) as MiNotification;
 					return {
 						id: notification.id,
@@ -155,7 +160,8 @@ export class NotificationService implements OnApplicationShutdown {
 						createdAt: new Date(notification.createdAt),
 						data: notification,
 					};
-				}).filter(row => flushedAt == null || row.createdAt.getTime() > flushedAt);
+				});
+				const rows = allRows.filter(row => flushedAt == null || row.createdAt.getTime() > flushedAt);
 
 				// PostgreSQL のバインドパラメータ上限 (65535) を踏まないよう分割する
 				for (let i = 0; i < rows.length; i += 500) {
@@ -166,11 +172,12 @@ export class NotificationService implements OnApplicationShutdown {
 						.execute();
 				}
 
-				// 取り込み中に全削除が走った場合、insert が DB 側の DELETE より後に着地して
-				// 削除済み通知が残りうる。挿入後に再確認して、新しいマークより古い行を消し直す
+				// マークより古い通知は削除済み扱いなので、書き戻さないだけでなく
+				// 競合で残った行があれば消し直す。取り込み中に全削除が走った場合に備え、
+				// 挿入後の時点のマークで判定する (DELETE が insert より後なら DB 側の DELETE が消す)
 				const flushedAtAfter = await this.getNotificationFlushedAt(userId);
 				if (flushedAtAfter != null) {
-					const staleIds = rows.filter(row => row.createdAt.getTime() <= flushedAtAfter).map(row => row.id);
+					const staleIds = allRows.filter(row => row.createdAt.getTime() <= flushedAtAfter).map(row => row.id);
 					if (staleIds.length > 0) {
 						await this.notificationRecordsRepository.delete({ notifieeId: userId, id: In(staleIds) });
 					}

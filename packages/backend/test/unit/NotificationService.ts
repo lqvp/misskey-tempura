@@ -113,7 +113,7 @@ function makeService({
 		notificationEntityService: {
 			filterValidNotifier: async (notifications: MiNotification[]) => notifications.filter(x => !('notifierId' in x) || x.notifierId !== 'blocked'),
 		},
-		notificationRecordsRepository: { createQueryBuilder },
+		notificationRecordsRepository: { createQueryBuilder, delete: vi.fn(async () => ({})) },
 		config: { notificationsPersistToDb: undefined, perUserNotificationsMaxCount: 500 },
 		metaService: { fetch: async () => ({ persistNotificationsToDb: persist }) },
 		idService: {
@@ -189,8 +189,9 @@ describe('NotificationService', () => {
 
 		await service.getNotifications('me', { limit: 3 });
 
-		// ウォーターマーク (1000) より古い n1 は書き戻されない
+		// ウォーターマーク (1000) より古い n1 は書き戻されず、残っていた場合に備え削除される
 		expect(insertBuilder.insertedRows.map((r: any) => r.id)).toEqual(['n2']);
+		expect(service.notificationRecordsRepository.delete).toHaveBeenCalled();
 	});
 
 	test('getNotifications paginates forward from db when persist enabled', async () => {
