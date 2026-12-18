@@ -427,7 +427,12 @@ function insertNote(note: Misskey.entities.Note & MisskeyEntity, forceQueue = fa
 
 function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 	if (streamDirty) {
-		if (!streamDirtyNotes.some(x => x.id === note.id)) streamDirtyNotes.push(note);
+		if (streamDirtyNotes.some(x => x.id === note.id)) return;
+		if (streamDirtyNotes.length >= MAX_STREAM_DIRTY_NOTES) {
+			streamDirtyNotesDropped = true;
+			return;
+		}
+		streamDirtyNotes.push(note);
 		return;
 	}
 	insertNote(note);
@@ -505,9 +510,11 @@ if (props.src === 'antenna') {
 
 const stream = store.s.realtimeMode ? useStream() : null;
 const MAX_STREAM_CATCH_UP_FETCHES = 10;
+const MAX_STREAM_DIRTY_NOTES = 100;
 const STREAM_RESYNC_RETRY_DELAYS = [1000, 3000, 10000];
 let streamDirty = stream?.state === 'reconnecting';
 let streamDirtyNotes: (Misskey.entities.Note & MisskeyEntity)[] = [];
+let streamDirtyNotesDropped = false;
 let streamResyncPromise: Promise<void> | null = null;
 let streamResyncRetryTimer: number | null = null;
 let streamResyncFailureCount = 0;
@@ -519,6 +526,7 @@ function onStreamDisconnected() {
 function flushStreamDirtyNotes(onlyNewerThan?: string) {
 	const notes = streamDirtyNotes.filter(note => onlyNewerThan == null || note.id > onlyNewerThan);
 	streamDirtyNotes = [];
+	streamDirtyNotesDropped = false;
 	for (const note of notes) {
 		insertNote(note, true);
 	}
@@ -546,16 +554,12 @@ function finishStreamResync() {
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
-	flushStreamDirtyNotes();
+	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
+	flushStreamDirtyNotes(newestId);
 }
 
 function failStreamResync() {
 	streamResyncFailureCount++;
-	if (streamResyncFailureCount > STREAM_RESYNC_RETRY_DELAYS.length) {
-		// 永遠に新着を止めるよりは、欠損の可能性を残して realtime 表示へ復帰する
-		finishStreamResync();
-		return;
-	}
 	scheduleStreamResyncRetry();
 }
 
@@ -577,7 +581,7 @@ function resyncAfterStreamGap(): Promise<void> {
 	if (streamResyncPromise != null) return streamResyncPromise;
 
 	streamResyncPromise = (async () => {
-		if (paginator.queuedAheadItemsDropped.value) {
+		if (paginator.queuedAheadItemsDropped.value || streamDirtyNotesDropped || streamResyncFailureCount >= STREAM_RESYNC_RETRY_DELAYS.length) {
 			await reloadAfterStreamGap();
 			return;
 		}
@@ -586,7 +590,7 @@ function resyncAfterStreamGap(): Promise<void> {
 		for (let i = 0; i < MAX_STREAM_CATCH_UP_FETCHES; i++) {
 			const fetched = await paginator.fetchNewer({ toQueue: true });
 			if (fetched === -2) {
-				finishStreamResync();
+				failStreamResync();
 				return;
 			}
 			if (fetched === -1) {
