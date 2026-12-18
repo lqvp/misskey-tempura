@@ -92,7 +92,7 @@ const props = defineProps<{
 const dialog = ref<InstanceType<typeof MkModalWindow> | undefined>(undefined);
 const name = ref(props.role?.name ?? '');
 const description = ref(props.role?.description ?? '');
-const color = ref(props.role?.color ?? '#000000');
+const color = ref<string | null>(props.role == null ? '#000000' : props.role.color);
 const isPublic = ref(props.role?.isPublic ?? false);
 const imgUrl = ref<string | null>(props.role?.iconUrl ?? null);
 const assignedRoles = ref<Misskey.entities.Role[]>([]);
@@ -120,7 +120,7 @@ type CommunityRoleFormValues = {
 	name: string;
 	description: string;
 	iconUrl: string | null;
-	color: string;
+	color: string | null;
 	isPublic: boolean;
 };
 
