@@ -149,7 +149,7 @@ describe('Annual recap', () => {
 				reactions: [{ name: '👍', count: 2 }, { name: '❤️', count: 1 }],
 			});
 			expect(res.stats.mostRenoted).toMatchObject({ id: homeNote.id, renoteCount: 4 });
-			expect(res.stats.mostReacted).toMatchObject({ id: outdatedReactionCountNote.id, reactionCount: 3 });
+			expect(res.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 2 });
 			expect(res.stats.mostRenoted.deliveryTargets).toBeUndefined();
 			expect(res.stats.mostReacted.myReaction).toBeUndefined();
 

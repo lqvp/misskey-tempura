@@ -220,22 +220,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.getOne();
 
 			const [reactionScoreSourceSql, reactionScoreSourceParams] = highlightNotesQuery()
-				.select(['note.id', 'note.reactions'])
+				.select('note.id')
 				.getQueryAndParameters();
 			const reactionScoreRows = await this.notesRepository.query(`
-				SELECT recap_note.note_id AS id
+				SELECT recap_note.note_id AS id, COUNT(reaction.id)::int AS count
 				FROM (${reactionScoreSourceSql}) AS recap_note
-				CROSS JOIN LATERAL (
-					SELECT COALESCE(SUM(value::int), 0)::int AS count
-					FROM jsonb_each_text(recap_note.note_reactions)
-				) reaction_score
-				WHERE reaction_score.count > 0
-				ORDER BY reaction_score.count DESC, recap_note.note_id DESC
+				INNER JOIN note_reaction reaction ON reaction."noteId" = recap_note.note_id
+				GROUP BY recap_note.note_id
+				ORDER BY count DESC, recap_note.note_id DESC
 				LIMIT 1
-			`, reactionScoreSourceParams) as { id: string }[];
+			`, reactionScoreSourceParams) as { id: string; count: number | string }[];
 			const mostReactedCandidate = reactionScoreRows[0] == null
 				? null
 				: await this.notesRepository.findOneBy({ id: reactionScoreRows[0].id });
+			const mostReactedReactions = mostReactedCandidate == null ? null : await this.notesRepository.query(`
+				SELECT reaction, COUNT(*)::int AS count
+				FROM note_reaction
+				WHERE "noteId" = $1
+				GROUP BY reaction
+			`, [mostReactedCandidate.id]) as { reaction: string; count: number | string }[];
 
 			const canEmbedNestedNote = async (packed: Packed<'Note'>) => {
 				if (packed.isHidden) return false;
@@ -273,10 +276,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			};
 
-			const packHighlight = async (candidate: MiNote | null) => {
+			const packHighlight = async (candidate: MiNote | null, reactionOverride?: { count: number; reactions: Record<string, number> }) => {
 				if (candidate == null) return null;
 				const packed = await this.noteEntityService.pack(candidate, me, { detail: true });
 				if (packed.isHidden) return null;
+				if (reactionOverride != null) {
+					packed.reactionCount = reactionOverride.count;
+					packed.reactions = reactionOverride.reactions;
+				}
 				await sanitizePackedNote(packed);
 				return packed;
 			};
@@ -342,6 +349,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.limit(5)
 				.getRawMany<{ name: string; count: number | string }>();
 			const reactions = reactionRows.map(row => ({ name: row.name, count: Number(row.count) }));
+			const mostReactedOverride = mostReactedCandidate == null || mostReactedReactions == null || reactionScoreRows[0] == null ? undefined : {
+				count: Number(reactionScoreRows[0].count),
+				reactions: Object.fromEntries(mostReactedReactions.map(row => [row.reaction, Number(row.count)])),
+			};
 
 			return {
 				available,
@@ -354,7 +365,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					tag,
 					reactions,
 					mostRenoted: await packHighlight(mostRenotedCandidate),
-					mostReacted: await packHighlight(mostReactedCandidate),
+					mostReacted: await packHighlight(mostReactedCandidate, mostReactedOverride),
 				},
 			};
 		});
