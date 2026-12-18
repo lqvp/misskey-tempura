@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { DI } from '@/di-symbols.js';
-import { MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
+import { MiAccessToken, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { genAidx } from '@/misc/id/aidx.js';
 import AnnualRecapEndpoint from '@/server/api/endpoints/i/annual-recap.js';
@@ -53,9 +53,25 @@ describe('Annual recap', () => {
 		if (db?.isInitialized) await db.destroy();
 	});
 
-	test('requires a signed-in user', async () => {
-		const res = await api('i/annual-recap', {});
-		expect(res.status).toBe(401);
+	test('allows only first-party signed-in use', async () => {
+		const anonymous = await api('i/annual-recap', {});
+		expect(anonymous.status).toBe(400);
+		expect((anonymous.body as any).error.code).toBe('ACCESS_DENIED');
+
+		const thirdPartyToken = 'recap-third-party-token';
+		await db.getRepository(MiAccessToken).save({
+			id: idAt('2024-01-01T00:00:00Z'),
+			token: thirdPartyToken,
+			hash: thirdPartyToken,
+			userId: author.id,
+			permission: ['read:account', 'read:reactions'],
+		});
+		const thirdParty = await api('i/annual-recap', {}, { token: thirdPartyToken });
+		expect(thirdParty.status).toBe(400);
+		expect((thirdParty.body as any).error.code).toBe('ACCESS_DENIED');
+
+		const firstParty = await api('i/annual-recap', { statusOnly: true }, { token: author.token! });
+		expect(firstParty.status).toBe(200);
 	});
 
 	test('opens only during the year-end sharing period in UTC', async () => {

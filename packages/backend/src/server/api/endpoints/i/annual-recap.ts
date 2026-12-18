@@ -41,8 +41,8 @@ const noteSchema = {
 
 export const meta = {
 	tags: ['account'],
+	secure: true,
 	requireCredential: true,
-	kind: 'read:account',
 	limit: {
 		duration: ms('1hour'),
 		max: 30,

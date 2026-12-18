@@ -2785,7 +2785,8 @@ export type paths = {
          * i/annual-recap
          * @description Get a shareable summary of the authenticated user's activity in the current calendar year.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
          */
         post: operations['i___annual-recap'];
     };
