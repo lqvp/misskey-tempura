@@ -19491,6 +19491,10 @@ export interface Locale extends ILocale {
          */
         "sensitiveMediaHidden": ParameterizedString<"count">;
         /**
+         * CWの内容は画像に含めていません
+         */
+        "cwContentHidden": string;
+        /**
          * 今年の振り返りを作成しませんか？
          */
         "bannerTitle": string;

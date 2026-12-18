@@ -5237,6 +5237,7 @@ _annualRecap:
   mostRenoted: "最もリノートされた投稿"
   mostReacted: "最もリアクションされた投稿"
   sensitiveMediaHidden: "センシティブなメディア{count}件は表示していません"
+  cwContentHidden: "CWの内容は画像に含めていません"
   bannerTitle: "今年の振り返りを作成しませんか？"
   bannerDescription: "投稿の記録を1枚の画像にまとめられます。"
   bannerOpen: "作成する"

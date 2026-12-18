@@ -17,11 +17,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="note.cw" :class="$style.cw">
 		<MkMfm :text="note.cw" :author="note.user" :emojiUrls="note.emojis" :nyaize="'respect'"/>
 	</div>
-	<div v-if="note.text" :class="$style.text">
+	<div v-if="cwContentHidden" :class="$style.sensitiveNotice">
+		<i class="ti ti-eye-off"></i>
+		{{ i18n.ts._annualRecap.cwContentHidden }}
+	</div>
+	<div v-if="note.text && !cwContentHidden" :class="$style.text">
 		<MkMfm :text="note.text" :author="note.user" :emojiUrls="note.emojis" :nyaize="'respect'" :plain="depth > 0"/>
 	</div>
 
-	<div v-if="note.poll" :class="$style.poll">
+	<div v-if="note.poll && !cwContentHidden" :class="$style.poll">
 		<div v-for="choice in note.poll.choices" :key="choice.text" :class="$style.pollChoice">
 			<div :class="$style.pollMeter" :style="{ width: `${pollTotal > 0 ? (choice.votes / pollTotal) * 100 : 0}%` }"></div>
 			<MkMfm :class="$style.pollText" :text="choice.text" :author="note.user" :nyaize="'respect'" :plain="true"/>
@@ -29,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 	</div>
 
-	<div v-if="visibleFiles.length > 0" :class="[$style.files, { [$style.filesSingle]: visibleFiles.length === 1 }]">
+	<div v-if="visibleFiles.length > 0 && !cwContentHidden" :class="[$style.files, { [$style.filesSingle]: visibleFiles.length === 1 }]">
 		<template v-for="file in visibleFiles" :key="file.id">
 			<img v-if="file.type.startsWith('image/')" :class="$style.file" :src="file.thumbnailUrl ?? file.url" :alt="file.comment ?? ''">
 			<video v-else-if="file.type.startsWith('video/')" :class="$style.file" :src="file.url" :poster="file.thumbnailUrl ?? undefined" muted playsinline preload="auto"></video>
@@ -38,12 +42,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</template>
 	</div>
-	<div v-if="sensitiveFileCount > 0" :class="$style.sensitiveNotice">
+	<div v-if="sensitiveFileCount > 0 && !cwContentHidden" :class="$style.sensitiveNotice">
 		<i class="ti ti-eye-off"></i>
 		{{ i18n.tsx._annualRecap.sensitiveMediaHidden({ count: sensitiveFileCount }) }}
 	</div>
 
-	<div v-if="note.renote && depth === 0" :class="$style.quote">
+	<div v-if="note.renote && depth === 0 && !cwContentHidden" :class="$style.quote">
 		<AnnualRecapNote :note="note.renote" :depth="depth + 1"/>
 	</div>
 </article>
@@ -63,6 +67,7 @@ const props = withDefaults(defineProps<{
 });
 
 const files = computed(() => props.note.files ?? []);
+const cwContentHidden = computed(() => props.note.cw != null);
 const visibleFiles = computed(() => files.value.filter(file => !file.isSensitive).slice(0, 4));
 const sensitiveFileCount = computed(() => files.value.filter(file => file.isSensitive).length);
 const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice) => total + choice.votes, 0) ?? 0);

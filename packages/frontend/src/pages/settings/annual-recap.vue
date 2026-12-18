@@ -184,11 +184,8 @@ const imageAlt = computed(() => {
 });
 
 function noteAccessibleText(note: RecapNote): string {
-	const text = [note.cw, note.text]
-		.filter((part): part is string => part != null)
-		.join(' ')
-		.replace(/\s+/g, ' ')
-		.trim();
+	const source = note.cw ?? note.text ?? '';
+	const text = source.replace(/\s+/g, ' ').trim();
 	return text === '' ? i18n.ts._annualRecap.noTextContent : text;
 }
 
