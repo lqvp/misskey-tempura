@@ -149,6 +149,7 @@ export class ClientServerService {
 	@bindThis
 	private async manifestHandler(reply: FastifyReply) {
 		let manifest = {
+			'id': '/',
 			// 空文字列の場合右辺を使いたいため
 			// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
 			'short_name': this.meta.shortName || this.meta.name || this.config.host,

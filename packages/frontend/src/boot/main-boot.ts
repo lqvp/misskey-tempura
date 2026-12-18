@@ -119,6 +119,15 @@ export async function mainBoot() {
 				return;
 			}
 
+			const isRunningAsPwa = window.matchMedia('(display-mode: standalone)').matches ||
+				(window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+			if (store.s.showPwaInstallSuggestion && window.isSecureContext && !isRunningAsPwa) {
+				store.set('showPwaInstallSuggestion', false);
+				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkPwaInstallSuggestion.vue')), {}, {
+					closed: () => dispose(),
+				});
+			}
+
 			const tempuraUpdate = instance.tempuraUpdate;
 			if (tempuraUpdate?.status === 'outdated') {
 				const shownFor = tempuraUpdate.latestVersion ?? 'outdated';
