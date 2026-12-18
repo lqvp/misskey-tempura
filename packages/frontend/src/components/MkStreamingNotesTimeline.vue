@@ -600,15 +600,29 @@ function failStreamResync(generation: number) {
 	scheduleStreamResyncRetry();
 }
 
+function getOldestItemId(items: { id: string }[]): string | null {
+	return items.length === 0 ? null : items.map(item => item.id).sort().at(0)!;
+}
+
+async function fetchReloadedHistoryCoverage(previousOldestId: string, generation: number): Promise<boolean> {
+	for (let i = 0; i < MAX_STREAM_CATCH_UP_FETCHES; i++) {
+		const oldestFetchedId = getOldestItemId(paginator.items.value);
+		if (oldestFetchedId == null || oldestFetchedId <= previousOldestId) return true;
+		const fetchedCount = paginator.items.value.length;
+		await paginator.fetchOlder();
+		if (timelineDisposed || generation !== streamDirtyGeneration) return false;
+		if (paginator.fetchOlderFailed.value || paginator.items.value.length === fetchedCount) return true;
+	}
+	return true;
+}
+
 function mergePreviousItemsAfterReload(previousItems: (Misskey.entities.Note & MisskeyEntity)[]): void {
 	const fetchedItems = paginator.items.value;
 	if (previousItems.length === 0 || fetchedItems.length === 0) return;
-	const oldestFetchedId = fetchedItems.map(item => item.id).sort().at(0)!;
-	const newestPreviousId = previousItems.map(item => item.id).sort().at(-1)!;
-	if (oldestFetchedId > newestPreviousId) return;
+	const oldestFetchedId = getOldestItemId(fetchedItems)!;
 
 	const fetchedIds = new Set(fetchedItems.map(item => item.id));
-	const missingPreviousItems = previousItems.filter(item => !fetchedIds.has(item.id));
+	const missingPreviousItems = previousItems.filter(item => item.id < oldestFetchedId && !fetchedIds.has(item.id));
 	if (missingPreviousItems.length === 0) return;
 	paginator.pushItems(missingPreviousItems);
 	paginator.sortItemsNewestFirst();
@@ -616,6 +630,7 @@ function mergePreviousItemsAfterReload(previousItems: (Misskey.entities.Note & M
 
 async function reloadAfterStreamGap(generation: number) {
 	const previousItems = [...paginator.items.value];
+	const previousOldestId = getOldestItemId(previousItems);
 	await paginator.reload();
 	if (timelineDisposed) return;
 	if (paginator.error.value) {
@@ -623,6 +638,11 @@ async function reloadAfterStreamGap(generation: number) {
 		return;
 	}
 	if (generation !== streamDirtyGeneration) return;
+	if (previousOldestId != null && !await fetchReloadedHistoryCoverage(previousOldestId, generation)) return;
+	if (paginator.fetchOlderFailed.value) {
+		failStreamResync(generation);
+		return;
+	}
 	mergePreviousItemsAfterReload(previousItems);
 	streamDirty = false;
 	streamResyncFailureCount = 0;
