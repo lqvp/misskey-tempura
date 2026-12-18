@@ -149,7 +149,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import { definePage } from '@/page.js';
 import * as os from '@/os.js';
 import { captureElementAsPng } from '@/utility/capture-element.js';
-import { UploadAbortedError, uploadFile } from '@/utility/drive.js';
+import { uploadFile } from '@/utility/drive.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 const includeFollowersKey = `annualRecapIncludeFollowers:${$i?.id ?? 'unknown'}` as const;
@@ -164,7 +164,6 @@ const imageUrl = ref<string | null>(null);
 const imageBlob = ref<Blob | null>(null);
 const captureTarget = useTemplateRef('captureTarget');
 let loadGeneration = 0;
-let abortUpload: (() => void) | null = null;
 
 const stats = computed(() => recap.value?.stats ?? null);
 const available = computed(() => recap.value?.available ?? false);
@@ -217,8 +216,6 @@ async function generateImage(generation = loadGeneration) {
 
 async function load() {
 	const generation = ++loadGeneration;
-	abortUpload?.();
-	abortUpload = null;
 	loading.value = true;
 	failed.value = false;
 	generationFailed.value = false;
@@ -253,7 +250,6 @@ async function share() {
 			caption,
 			isSensitive: includeFollowers.value,
 		});
-		abortUpload = upload.abort;
 		const file = await upload.filePromise;
 		if (shareGeneration !== loadGeneration) {
 			await misskeyApi('drive/files/delete', { fileId: file.id }).catch(() => undefined);
@@ -264,14 +260,12 @@ async function share() {
 			initialFiles: [file],
 			instant: true,
 		});
-	} catch (error) {
-		if (error instanceof UploadAbortedError) return;
+	} catch {
 		await os.alert({
 			type: 'error',
 			text: i18n.ts._annualRecap.shareFailed,
 		});
 	} finally {
-		abortUpload = null;
 		sharing.value = false;
 	}
 }
@@ -288,7 +282,6 @@ watch(includeFollowers, value => {
 onBeforeUnmount(() => {
 	loadGeneration++;
 	clearImage();
-	abortUpload?.();
 });
 
 load();
