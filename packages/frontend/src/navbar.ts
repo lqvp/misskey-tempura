@@ -210,7 +210,7 @@ export const navbarItemDef = reactive<{
 		action: (ev) => {
 			roleManager();
 		},
-		show: computed(() => $i != null && $i.policies.canAddRoles),
+		show: computed(() => $i != null && ($i.policies.canAddRoles || $i.policies.canCreateRole)),
 	},
 	reactionStats: {
 		title: i18n.ts._reactionStats.reactionStats,
