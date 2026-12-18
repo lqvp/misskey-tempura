@@ -238,8 +238,15 @@ function scheduleBioFetch(userIds: string[]): void {
 	}, 100);
 }
 
+function reevaluateWaitingBioRecordsWithCache(): void {
+	for (const record of targetRecords.values()) {
+		if (record.state === 'waitingBio' && getCachedBio(record.authorId) != null) evaluateTargetRecord(record);
+	}
+}
+
 async function flushBioFetch(): Promise<void> {
 	await ensureBiosLoaded();
+	reevaluateWaitingBioRecordsWithCache();
 	const userIds = [...bioFetchQueued].filter(userId => getCachedBio(userId) == null && !bioFetching.has(userId)).slice(0, 100);
 	for (const userId of userIds) bioFetchQueued.delete(userId);
 	if (bioFetchQueued.size > 0) scheduleBioFetch([]);
@@ -268,9 +275,7 @@ async function flushBioFetch(): Promise<void> {
 	} finally {
 		for (const userId of userIds) bioFetching.delete(userId);
 		schedulePersistBios();
-		for (const record of targetRecords.values()) {
-			if (record.state === 'waitingBio' && userIds.includes(record.authorId)) evaluateTargetRecord(record);
-		}
+		reevaluateWaitingBioRecordsWithCache();
 	}
 }
 
