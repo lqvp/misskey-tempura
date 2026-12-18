@@ -518,9 +518,11 @@ let streamDirtyNotesDropped = false;
 let streamResyncPromise: Promise<void> | null = null;
 let streamResyncRetryTimer: number | null = null;
 let streamResyncFailureCount = 0;
+let streamDirtyGeneration = 0;
 
 function onStreamDisconnected() {
 	streamDirty = true;
+	streamDirtyGeneration++;
 }
 
 function flushStreamDirtyNotes(onlyNewerThan?: string) {
@@ -550,7 +552,8 @@ function scheduleStreamResyncRetry() {
 	}, delay);
 }
 
-function finishStreamResync() {
+function finishStreamResync(generation: number) {
+	if (generation !== streamDirtyGeneration) return;
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
@@ -563,12 +566,13 @@ function failStreamResync() {
 	scheduleStreamResyncRetry();
 }
 
-async function reloadAfterStreamGap() {
+async function reloadAfterStreamGap(generation: number) {
 	await paginator.reload();
 	if (paginator.error.value) {
 		failStreamResync();
 		return;
 	}
+	if (generation !== streamDirtyGeneration) return;
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
@@ -580,9 +584,10 @@ function resyncAfterStreamGap(): Promise<void> {
 	if (!streamDirty || !paginatorReady) return Promise.resolve();
 	if (streamResyncPromise != null) return streamResyncPromise;
 
+	const generation = streamDirtyGeneration;
 	streamResyncPromise = (async () => {
 		if (paginator.queuedAheadItemsDropped.value || streamDirtyNotesDropped || streamResyncFailureCount >= STREAM_RESYNC_RETRY_DELAYS.length) {
-			await reloadAfterStreamGap();
+			await reloadAfterStreamGap(generation);
 			return;
 		}
 
@@ -598,7 +603,7 @@ function resyncAfterStreamGap(): Promise<void> {
 				return;
 			}
 			if (paginator.queuedAheadItemsDropped.value) {
-				await reloadAfterStreamGap();
+				await reloadAfterStreamGap(generation);
 				return;
 			}
 			if (fetched < SECOND_FETCH_LIMIT) {
@@ -608,12 +613,13 @@ function resyncAfterStreamGap(): Promise<void> {
 		}
 
 		if (caughtUp) {
-			finishStreamResync();
+			finishStreamResync(generation);
 		} else {
-			await reloadAfterStreamGap();
+			await reloadAfterStreamGap(generation);
 		}
 	})().finally(() => {
 		streamResyncPromise = null;
+		if (generation !== streamDirtyGeneration && stream?.state === 'connected') void resyncAfterStreamGap();
 	});
 	return streamResyncPromise;
 }
