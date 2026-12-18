@@ -5,7 +5,7 @@
 
 import * as Misskey from 'misskey-js';
 import { EventEmitter } from 'eventemitter3';
-import { computed, markRaw, onMounted, onUnmounted, ref, triggerRef, watch } from 'vue';
+import { computed, markRaw, onUnmounted, ref, triggerRef } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { WatermarkLayers, WatermarkPreset } from '@/utility/watermark/WatermarkRenderer.js';
 import type { ImageFrameParams, ImageFramePreset } from '@/utility/image-frame-renderer/ImageFrameRenderer.js';
@@ -82,6 +82,7 @@ export type UploaderItem = {
 	caption?: string | null;
 	abort?: (() => void) | null;
 	abortPreprocess?: (() => void) | null;
+	_preprocessAborted?: boolean;
 };
 
 export function getUploadName(item: UploaderItem): string {
@@ -189,8 +190,10 @@ export function useUploader(options: {
 	}
 
 	function removeItem(item: UploaderItem) {
+		const index = items.value.indexOf(item);
+		if (index === -1) return;
 		revokeItemObjectUrls(item);
-		items.value.splice(items.value.indexOf(item), 1);
+		items.value.splice(index, 1);
 	}
 
 	function getMenu(item: UploaderItem): MenuItem[] {
@@ -296,6 +299,9 @@ export function useUploader(options: {
 						items.value.splice(items.value.indexOf(item), 1, {
 							...item,
 							file: markRaw(cropped),
+							preprocessedFile: undefined,
+							compressedSize: null,
+							suffix: '',
 							thumbnail: THUMBNAIL_SUPPORTED_TYPES.includes(cropped.type) ? newObjectUrl : null,
 							objectUrl: newObjectUrl,
 						});
@@ -322,6 +328,9 @@ export function useUploader(options: {
 								items.value.splice(items.value.indexOf(item), 1, {
 									...item,
 									file: markRaw(file),
+									preprocessedFile: undefined,
+									compressedSize: null,
+									suffix: '',
 									thumbnail: THUMBNAIL_SUPPORTED_TYPES.includes(file.type) ? newObjectUrl : null,
 									objectUrl: newObjectUrl,
 								});
@@ -464,8 +473,12 @@ export function useUploader(options: {
 			!item.uploaded
 		) {
 			function changeCompressionLevel(level: 0 | 1 | 2 | 3) {
+				const previousCompressionLevel = item.compressionLevel;
 				item.compressionLevel = level;
 				preprocess(item).then(() => {
+					if (item._preprocessAborted) {
+						item.compressionLevel = previousCompressionLevel;
+					}
 					triggerRef(items);
 				});
 			}
@@ -563,6 +576,7 @@ export function useUploader(options: {
 	}
 
 	async function uploadOne(item: UploaderItem): Promise<void> {
+		item.aborted = false;
 		item.uploadFailed = false;
 		item.uploading = true;
 
@@ -583,12 +597,14 @@ export function useUploader(options: {
 
 		item.abort = () => {
 			item.abort = null;
+			item.aborted = true;
 			abort();
 			item.uploading = false;
 			item.uploadFailed = true;
 		};
 
 		await filePromise.then((file) => {
+			if (item.aborted || !items.value.includes(item)) return;
 			item.uploaded = file;
 			item.abort = null;
 			events.emit('itemUploaded', { item });
@@ -614,14 +630,7 @@ export function useUploader(options: {
 
 		for (const item of items.value.filter(item => item.uploaded == null)) {
 			while (items.value.some(item => item.preprocessing)) {
-				await new Promise<void>((resolve) => {
-					const stop = watch(() => items.value.some(item => item.preprocessing), (preprocessing) => {
-						if (!preprocessing) {
-							stop();
-							resolve();
-						}
-					});
-				});
+				await new Promise(resolve => window.setTimeout(resolve, 50));
 				if (abortVersion !== uploadAbortVersion) return;
 			}
 
@@ -659,6 +668,7 @@ export function useUploader(options: {
 	async function preprocess(item: UploaderItem): Promise<void> {
 		item.preprocessing = true;
 		item.preprocessProgress = null;
+		item._preprocessAborted = false;
 
 		if (IMAGE_PREPROCESS_NEEDED_TYPES.includes(item.file.type)) {
 			try {
@@ -732,6 +742,7 @@ export function useUploader(options: {
 			}
 		}
 
+		if (!items.value.includes(item)) return;
 		updateItemObjectUrls(item, preprocessedFile);
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}
@@ -774,14 +785,14 @@ export function useUploader(options: {
 
 			item.abortPreprocess = () => {
 				item.abortPreprocess = null;
+				item._preprocessAborted = true;
 				currentConversion.cancel();
-				item.preprocessing = false;
-				item.preprocessProgress = null;
 			};
 
 			await currentConversion.execute();
 
 			item.abortPreprocess = null;
+			item._preprocessAborted = false;
 
 			preprocessedFile = new Blob([output.target.buffer!], { type: output.format.mimeType });
 			item.compressedSize = output.target.buffer!.byteLength;
@@ -791,6 +802,7 @@ export function useUploader(options: {
 			item.suffix = '';
 		}
 
+		if (!items.value.includes(item)) return;
 		updateItemObjectUrls(item, preprocessedFile);
 		item.preprocessedFile = markRaw(preprocessedFile);
 	}

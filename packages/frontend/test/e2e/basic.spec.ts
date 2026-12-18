@@ -3,14 +3,17 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { test } from './fixtures.js';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test, expect } from './fixtures.js';
 import {
 	// const
 	ADMIN_SETUP_PASSWORD, BASE_URL,
 	// locator helper
 	locateMkInput, locateMkSwitch, locateMkTextarea,
 	// utils
-	registerUser, resetState, visitHome, closeUserSetupDialog, postNote,
+	registerUser, resetState, visitHome, closeUserSetupDialog, postNote, api,
 	acceptSignupRules, acceptSignupInviteCheck, createInvitationCode,
 	// page utils
 	waitApiResponse, signIn,
@@ -192,9 +195,11 @@ test.describe('After user signed in', () => {
 });
 
 test.describe('After user setup', () => {
+	let admin: RegisteredUser;
+
 	test.beforeEach(async ({ page }) => {
 		await resetState();
-		await registerUser('admin', 'pass', true);
+		admin = await registerUser('admin', 'pass', true);
 		await registerUser('alice', 'alice1234');
 		await signIn(page, 'alice', 'alice1234');
 
@@ -203,6 +208,72 @@ test.describe('After user setup', () => {
 
 	test('note', async ({ page }) => {
 		await postNote(page, 'Hello, Misskey!');
+	});
+
+	test('cancelling during a multipart upload does not complete or post the note', async ({ page }) => {
+		await api(BASE_URL, 'admin/roles/update-default-policies', {
+			i: admin.token,
+			policies: { maxFileSizeMb: 200 },
+		});
+		await page.reload();
+		const userSetupClose = page.locator('[data-testid="user-setup-dialog"] [data-testid="modal-window-close"]');
+		if (await userSetupClose.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)) {
+			await userSetupClose.click();
+			await page.getByTestId('modal-dialog-ok').click();
+		}
+
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'misskey-upload-test-'));
+		const largeFilePath = path.join(dir, 'large.bin');
+		const fd = fs.openSync(largeFilePath, 'w');
+		fs.ftruncateSync(fd, 96 * 1024 * 1024);
+		fs.closeSync(fd);
+
+		let partRequests = 0;
+		let completeRequests = 0;
+		let abortRequests = 0;
+		let noteCreateRequests = 0;
+
+		try {
+			await page.route('**/api/drive/files/create-multipart-upload', route => route.fulfill({ json: { id: 'upload-id' } }));
+			await page.route('**/api/drive/files/upload-multipart-part', async route => {
+				partRequests++;
+				await new Promise(resolve => setTimeout(resolve, 600));
+				await route.fulfill({ json: {} });
+			});
+			await page.route('**/api/drive/files/complete-multipart-upload', route => {
+				completeRequests++;
+				return route.fulfill({ json: { id: 'uploaded-file' } });
+			});
+			await page.route('**/api/drive/files/abort-multipart-upload', route => {
+				abortRequests++;
+				return route.fulfill({ json: {} });
+			});
+			await page.route('**/api/notes/create', route => {
+				noteCreateRequests++;
+				return route.fulfill({ status: 400, json: { error: { message: 'test', code: 'TEST', id: 'test' } } });
+			});
+
+			await page.getByTestId('open-post-form').click();
+			await page.getByTestId('post-form-text').fill('cancel while uploading');
+
+			const fileChooserPromise = page.waitForEvent('filechooser');
+			await page.locator('button:has(.ti-photo-plus)').click();
+			const fileChooser = await fileChooserPromise;
+			await fileChooser.setFiles(largeFilePath);
+
+			await expect(page.getByTestId('post-form-submit')).toBeEnabled();
+			await page.getByTestId('post-form-submit').click();
+			await expect.poll(() => partRequests).toBeGreaterThan(0);
+			await page.keyboard.press('Escape');
+			await page.getByTestId('modal-dialog-ok').click();
+			await page.waitForTimeout(1500);
+
+			expect(completeRequests).toBe(0);
+			expect(noteCreateRequests).toBe(0);
+			expect(abortRequests).toBe(1);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	test('open note form with hotkey', async ({ page }) => {
