@@ -67,27 +67,35 @@ async function replaceVideos(root: HTMLElement): Promise<() => void> {
 		const width = Math.max(1, Math.round(video.clientWidth || video.videoWidth || 1));
 		const height = Math.max(1, Math.round(video.clientHeight || video.videoHeight || 1));
 
+		let captured = false;
 		try {
-			if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-				await Promise.race([
-					new Promise<void>(resolve => {
-						video.addEventListener('loadeddata', () => resolve(), { once: true });
-						video.load();
-					}),
-					new Promise<void>(resolve => window.setTimeout(resolve, 3000)),
-				]);
+			const source = video.currentSrc || video.src;
+			const isSameOrigin = new URL(source, window.location.href).origin === window.location.origin;
+			if (isSameOrigin) {
+				if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+					await Promise.race([
+						new Promise<void>(resolve => {
+							video.addEventListener('loadeddata', () => resolve(), { once: true });
+							video.load();
+						}),
+						new Promise<void>(resolve => window.setTimeout(resolve, 3000)),
+					]);
+				}
+
+				if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
+					const canvas = window.document.createElement('canvas');
+					canvas.width = width;
+					canvas.height = height;
+					const context = canvas.getContext('2d');
+					if (context != null) {
+						context.drawImage(video, 0, 0, width, height);
+						replacement.src = canvas.toDataURL('image/png');
+						captured = true;
+					}
+				}
 			}
 
-			if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
-				const canvas = window.document.createElement('canvas');
-				canvas.width = width;
-				canvas.height = height;
-				const context = canvas.getContext('2d');
-				if (context != null) {
-					context.drawImage(video, 0, 0, width, height);
-					replacement.src = canvas.toDataURL('image/png');
-				}
-			} else if (video.poster) {
+			if (!captured && video.poster) {
 				replacement.src = video.poster;
 			}
 		} catch {
