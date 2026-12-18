@@ -81,7 +81,6 @@ function realtimeCaptureDequeue(note: Pick<Misskey.entities.Note, 'id'>) {
 
 	if (data.referenceCount === 1) {
 		realtimeCaptureQueue.delete(note.id);
-		realtimeNoteUpdateRevisions.delete(note.id);
 	} else {
 		realtimeCaptureQueue.set(note.id, {
 			...data,
@@ -97,7 +96,6 @@ function isNoSuchNoteError(error: unknown): boolean {
 function markNoteUnavailable(noteId: string): void {
 	globalEvents.emit('noteDeleted', noteId);
 	realtimeCaptureQueue.delete(noteId);
-	realtimeNoteUpdateRevisions.delete(noteId);
 }
 
 const realtimeNoteUpdateRevisions = new Map<string, number>();
