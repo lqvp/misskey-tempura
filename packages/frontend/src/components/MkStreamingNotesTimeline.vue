@@ -535,11 +535,13 @@ let streamResyncFailureCount = 0;
 let streamDirtyGeneration = 0;
 let streamGapPreviousItems: (Misskey.entities.Note & MisskeyEntity)[] = [];
 let streamGapDeletedNoteIds = new Set<string>();
+let streamGapSnapshotMerged = false;
 
 function onStreamDisconnected() {
 	if (timelineDisposed) return;
 	streamGapPreviousItems = [...paginator.items.value];
 	streamGapDeletedNoteIds.clear();
+	streamGapSnapshotMerged = false;
 	streamDirty = true;
 	streamDirtyGeneration++;
 }
@@ -575,6 +577,7 @@ function scheduleStreamResyncRetry() {
 function clearStreamGapSnapshot() {
 	streamGapPreviousItems = [];
 	streamGapDeletedNoteIds.clear();
+	streamGapSnapshotMerged = false;
 }
 
 function resetStreamSyncState() {
@@ -641,9 +644,12 @@ function mergePreviousItemsAfterReload(previousItems: (Misskey.entities.Note & M
 }
 
 async function reloadAfterStreamGap(generation: number) {
-	const snapshotIds = new Set(streamGapPreviousItems.map(item => item.id));
-	for (const item of paginator.items.value) {
-		if (!snapshotIds.has(item.id)) streamGapPreviousItems.push(item);
+	if (!streamGapSnapshotMerged) {
+		const snapshotIds = new Set(streamGapPreviousItems.map(item => item.id));
+		for (const item of paginator.items.value) {
+			if (!snapshotIds.has(item.id)) streamGapPreviousItems.push(item);
+		}
+		streamGapSnapshotMerged = true;
 	}
 	const previousItems = streamGapPreviousItems;
 	const previousOldestId = getOldestItemId(previousItems);
