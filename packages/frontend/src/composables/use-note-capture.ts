@@ -92,6 +92,15 @@ function realtimeCaptureDequeue(note: Pick<Misskey.entities.Note, 'id'>) {
 	}
 }
 
+function isNoSuchNoteError(error: unknown): boolean {
+	return error != null && typeof error === 'object' && (error as { code?: unknown }).code === 'NO_SUCH_NOTE';
+}
+
+function markNoteUnavailable(noteId: string): void {
+	globalEvents.emit('noteDeleted', noteId);
+	realtimeCaptureQueue.delete(noteId);
+}
+
 function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['reactions']; reactionEmojis: Misskey.entities.Note['reactionEmojis']; pollChoices?: NoteDiff['pollChoices'] }[], generation?: number): void {
 	if (generation != null && generation !== realtimeCaptureDirtyGeneration) return;
 	for (const item of items) {
@@ -109,6 +118,12 @@ function fetchNoteDiffs(ids: string[], generation?: number): Promise<boolean> {
 		noteIds: ids,
 	}).then(items => {
 		emitNoteDiffs(items, generation);
+		if (generation != null && $i != null) {
+			const fetchedIds = new Set(items.map(item => item.id));
+			for (const id of ids.filter(id => !fetchedIds.has(id))) {
+				markNoteUnavailable(id);
+			}
+		}
 		return true;
 	}).catch(() => {
 		// 次回のポーリングまたは再接続で再同期する
@@ -131,7 +146,11 @@ function resyncRealtimeCaptures(generation?: number): Promise<boolean> {
 				pollChoices: item.poll?.choices,
 			}], generation);
 			return true;
-		}).catch(() => {
+		}).catch(error => {
+			if (isNoSuchNoteError(error)) {
+				markNoteUnavailable(id);
+				return true;
+			}
 			// 次回の再接続で再同期する
 			return false;
 		}));
