@@ -525,8 +525,9 @@ function onStreamDisconnected() {
 	streamDirtyGeneration++;
 }
 
-function flushStreamDirtyNotes() {
-	const notes = streamDirtyNotes;
+function flushStreamDirtyNotes(onlyNewerThan?: string) {
+	// 連合ノートは配送遅延でIDだけが古いことがあるため、IDでは落とさない
+	const notes = streamDirtyNotes.filter(note => onlyNewerThan == null || note.id > onlyNewerThan || note.user.host != null);
 	streamDirtyNotes = [];
 	streamDirtyNotesDropped = false;
 	for (const note of notes) {
@@ -557,7 +558,8 @@ function finishStreamResync(generation: number) {
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
-	flushStreamDirtyNotes();
+	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
+	flushStreamDirtyNotes(newestId);
 }
 
 function failStreamResync() {
@@ -575,7 +577,8 @@ async function reloadAfterStreamGap(generation: number) {
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
-	flushStreamDirtyNotes();
+	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
+	flushStreamDirtyNotes(newestId);
 }
 
 function resyncAfterStreamGap(): Promise<void> {
