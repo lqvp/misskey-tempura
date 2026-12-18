@@ -65,13 +65,16 @@ let hiddenStorageKey = hiddenStorageKeyFor(new Date());
 const dismissed = ref(false);
 let timer: number | null = null;
 let fetching = false;
+let disposed = false;
 
 function schedule(delay: number) {
+	if (disposed) return;
 	if (timer != null) window.clearTimeout(timer);
 	timer = window.setTimeout(refresh, Math.min(86400000, Math.max(1, delay)));
 }
 
 function refresh() {
+	if (disposed) return;
 	const now = Date.now();
 	let cache = readStatusCache();
 	if (cache == null) {
@@ -110,8 +113,9 @@ async function fetchStatus() {
 			asOf: res.asOf,
 			validUntil: nextBoundary(asOf),
 		});
-		refresh();
+		if (!disposed) refresh();
 	} catch {
+		if (disposed) return;
 		available.value = false;
 		schedule(3600000);
 	} finally {
@@ -129,6 +133,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+	disposed = true;
 	if (timer != null) window.clearTimeout(timer);
 });
 </script>
