@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="visibleFiles.length > 0 && !cwContentHidden" :class="[$style.files, { [$style.filesSingle]: visibleFiles.length === 1 }]">
 		<template v-for="file in visibleFiles" :key="file.id">
 			<img v-if="file.type.startsWith('image/')" :class="$style.file" :src="file.thumbnailUrl ?? file.url" :alt="file.comment ?? ''">
-			<video v-else-if="file.type.startsWith('video/')" :class="$style.file" :src="file.url" :poster="file.thumbnailUrl ?? undefined" muted playsinline preload="auto"></video>
+			<video v-else-if="file.type.startsWith('video/')" :class="$style.file" :src="file.url" :poster="file.thumbnailUrl ?? undefined" muted playsinline preload="none"></video>
 			<div v-else :class="[$style.file, $style.fileFallback]">
 				<i class="ti ti-file"></i>
 			</div>
