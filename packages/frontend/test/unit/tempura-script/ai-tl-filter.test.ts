@@ -72,6 +72,13 @@ describe('AI TL filter note preparation', () => {
 		expect(excerpt.length).toBeLessThanOrEqual(802);
 	});
 
+	test('上限をまたぐトリガー全体を送信テキストへ残す', () => {
+		const text = `${'あ'.repeat(799)}政治の文脈`;
+		const excerpt = buildAiTlFilterTextAroundTriggers(text, ['政治'], 800);
+
+		expect(excerpt).toContain('政治');
+	});
+
 	test('純リノートは元ノートだけを判定対象にする', () => {
 		const target = makeNote({ id: 'target', text: '元ノート' });
 		const renote = makeNote({ id: 'renote', text: null, renoteId: target.id, renote: target } as Partial<Misskey.entities.Note> & { id: string });

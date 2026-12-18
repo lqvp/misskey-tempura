@@ -118,8 +118,10 @@ function findTriggerIndexes(text: string, trigger: string): number[] {
 
 	return trigger.split(/\s+/)
 		.filter(keyword => keyword !== '')
-		.map(keyword => text.indexOf(keyword))
-		.filter(index => index >= 0);
+		.flatMap(keyword => {
+			const start = text.indexOf(keyword);
+			return start >= 0 ? [start, start + keyword.length - 1] : [];
+		});
 }
 
 /**
