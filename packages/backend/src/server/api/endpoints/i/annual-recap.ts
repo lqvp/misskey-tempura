@@ -220,16 +220,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.getOne();
 
 			const [reactionScoreSourceSql, reactionScoreSourceParams] = highlightNotesQuery()
-				.select('note.id', 'id')
+				.select(['note.id', 'note.reactions'])
 				.getQueryAndParameters();
 			const reactionScoreRows = await this.notesRepository.query(`
-				SELECT recap_note.id, COUNT(reaction.id)::int AS count
+				SELECT recap_note.note_id AS id
 				FROM (${reactionScoreSourceSql}) AS recap_note
-				INNER JOIN note_reaction reaction ON reaction."noteId" = recap_note.id
-				GROUP BY recap_note.id
-				ORDER BY count DESC, recap_note.id DESC
+				CROSS JOIN LATERAL (
+					SELECT COALESCE(SUM(value::int), 0)::int AS count
+					FROM jsonb_each_text(recap_note.note_reactions)
+				) reaction_score
+				WHERE reaction_score.count > 0
+				ORDER BY reaction_score.count DESC, recap_note.note_id DESC
 				LIMIT 1
-			`, reactionScoreSourceParams) as { id: string; count: number | string }[];
+			`, reactionScoreSourceParams) as { id: string }[];
 			const mostReactedCandidate = reactionScoreRows[0] == null
 				? null
 				: await this.notesRepository.findOneBy({ id: reactionScoreRows[0].id });

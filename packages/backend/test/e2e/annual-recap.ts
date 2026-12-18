@@ -103,6 +103,9 @@ describe('Annual recap', () => {
 			tags: ['alpha'],
 			renoteCount: 4,
 		});
+		const outdatedReactionCountNote = await insertNote('2024-01-02T13:00:00Z', {
+			reactions: { '👍': 3 },
+		});
 		const followersNote = await insertNote('2024-01-03T12:00:00Z', {
 			visibility: 'followers',
 			tags: ['limited'],
@@ -126,6 +129,7 @@ describe('Annual recap', () => {
 		await db.getRepository(MiNoteReaction).save([
 			{ id: idAt('2024-01-01T13:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '👍' },
 			{ id: idAt('2024-01-01T14:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '❤️' },
+			{ id: idAt('2024-01-02T14:00:00Z'), userId: otherUser.id, noteId: outdatedReactionCountNote.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T00:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T01:00:00Z'), userId: author.id, noteId: reactionTargetB.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T02:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '❤️' },
@@ -137,15 +141,15 @@ describe('Annual recap', () => {
 			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
 			const res = await endpoint.exec({}, author, null);
 			expect(res.stats).toMatchObject({
-				notesCount: 4,
+				notesCount: 5,
 				activeDays: 3,
 				longestStreak: 3,
-				months: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+				months: [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 				tag: { name: 'alpha', count: 2 },
 				reactions: [{ name: '👍', count: 2 }, { name: '❤️', count: 1 }],
 			});
 			expect(res.stats.mostRenoted).toMatchObject({ id: homeNote.id, renoteCount: 4 });
-			expect(res.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 2 });
+			expect(res.stats.mostReacted).toMatchObject({ id: outdatedReactionCountNote.id, reactionCount: 3 });
 			expect(res.stats.mostRenoted.deliveryTargets).toBeUndefined();
 			expect(res.stats.mostReacted.myReaction).toBeUndefined();
 
@@ -165,7 +169,7 @@ describe('Annual recap', () => {
 			author.makeNotesFollowersOnlyBefore = Date.parse('2024-01-02T13:00:00Z') / 1000;
 			author.makeNotesHiddenBefore = null;
 			const followersLimited = await endpoint.exec({}, author, null);
-			expect(followersLimited.stats.notesCount).toBe(4);
+			expect(followersLimited.stats.notesCount).toBe(5);
 			expect(followersLimited.stats.mostRenoted).toBeNull();
 			const inclusive = await endpoint.exec({ includeFollowers: true }, author, null);
 			expect(inclusive.stats.mostRenoted).toMatchObject({ renoteCount: 99 });
