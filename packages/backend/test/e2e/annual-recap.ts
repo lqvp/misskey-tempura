@@ -124,6 +124,8 @@ describe('Annual recap', () => {
 		const reactionTargetB = await insertNote('2024-01-05T12:00:00Z', {}, otherUser.id);
 		const reactionTargetLimited = await insertNote('2024-01-06T12:00:00Z', { visibility: 'followers' }, otherUser.id);
 		await db.getRepository(MiNoteReaction).save([
+			{ id: idAt('2024-01-01T13:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '👍' },
+			{ id: idAt('2024-01-01T14:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '❤️' },
 			{ id: idAt('2024-02-01T00:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T01:00:00Z'), userId: author.id, noteId: reactionTargetB.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T02:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '❤️' },
@@ -212,6 +214,32 @@ describe('Annual recap', () => {
 				id: publicTarget.id,
 				text: 'public quote target',
 			});
+
+			const deliveryRestrictedTarget = await insertNote('2024-01-11T12:00:00Z', {
+				text: 'delivery restricted quote target',
+				deliveryTargets: { mode: 'include', hosts: ['example.test'] },
+			}, otherUser.id);
+			const deliveryRestrictedQuote = await insertNote('2024-01-12T12:00:00Z', {
+				text: 'quote of a delivery restricted note',
+				renoteId: deliveryRestrictedTarget.id,
+				renoteCount: 102,
+			});
+			const deliveryRestricted = await endpoint.exec({}, author, null);
+			expect(deliveryRestricted.stats.mostRenoted).toMatchObject({ id: deliveryRestrictedQuote.id });
+			expect(deliveryRestricted.stats.mostRenoted.renote).toBeNull();
+
+			const ownLimitedTarget = await insertNote('2024-01-13T12:00:00Z', {
+				text: 'own limited quote target',
+				visibility: 'followers',
+			});
+			const ownLimitedQuote = await insertNote('2024-01-14T12:00:00Z', {
+				text: 'quote of my limited note',
+				renoteId: ownLimitedTarget.id,
+				renoteCount: 103,
+			});
+			const ownLimited = await endpoint.exec({ includeFollowers: true }, author, null);
+			expect(ownLimited.stats.mostRenoted).toMatchObject({ id: ownLimitedQuote.id });
+			expect(ownLimited.stats.mostRenoted.renote).toBeNull();
 		} finally {
 			vi.useRealTimers();
 		}

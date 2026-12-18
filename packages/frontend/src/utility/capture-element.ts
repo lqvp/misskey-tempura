@@ -39,8 +39,9 @@ async function inlineImages(root: HTMLElement): Promise<() => void> {
 		});
 
 		try {
-			const fetchUrl = /^https?:\/\//i.test(src) && !src.startsWith(window.location.origin)
-				? getProxiedImageUrl(src, undefined, true)
+			const url = new URL(src, window.location.href);
+			const fetchUrl = ['http:', 'https:'].includes(url.protocol) && url.origin !== window.location.origin
+				? getProxiedImageUrl(url.href, undefined, true)
 				: src;
 			image.removeAttribute('srcset');
 			image.src = await fetchAsDataUri(fetchUrl);

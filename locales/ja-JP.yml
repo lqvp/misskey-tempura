@@ -5242,3 +5242,5 @@ _annualRecap:
   bannerOpen: "作成する"
   shareText: "#年末振り返り{year}\n"
   imageCaption: "{year}年の年末振り返り"
+  textSummary: "画像の内容をテキストで確認"
+  noTextContent: "テキストのない投稿"

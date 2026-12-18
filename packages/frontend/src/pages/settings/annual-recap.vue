@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div><MkButton @click="generateImage()">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
 			</div>
 			<template v-else-if="imageUrl">
-				<img :class="$style.preview" :src="imageUrl" :alt="i18n.ts._annualRecap.title">
+				<img :class="$style.preview" :src="imageUrl" :alt="imageAlt">
 				<div :class="$style.actions">
 					<MkButton primary :disabled="sharing" @click="share">
 						<i class="ti ti-share"></i> {{ sharing ? i18n.ts.uploading : i18n.ts._annualRecap.share }}
@@ -46,6 +46,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</a>
 				</div>
 			</template>
+			<details v-if="stats" :class="$style.textSummary">
+				<summary>{{ i18n.ts._annualRecap.textSummary }}</summary>
+				<div :class="$style.textSummaryBody">
+					<div>{{ i18n.ts._annualRecap.posts }}: {{ stats.notesCount }}</div>
+					<div>{{ i18n.ts._annualRecap.activeDays }}: {{ stats.activeDays }}</div>
+					<div>{{ i18n.ts._annualRecap.longestStreak }}: {{ stats.longestStreak }}</div>
+					<div>{{ i18n.ts._annualRecap.monthlyPosts }}: {{ monthlyPostsText }}</div>
+					<div v-if="stats.tag">{{ i18n.ts._annualRecap.topTag }}: #{{ stats.tag.name }} ×{{ stats.tag.count }}</div>
+					<div v-if="stats.reactions.length > 0">{{ i18n.ts._annualRecap.reactionsGiven }}: {{ reactionsText }}</div>
+					<div v-if="stats.mostRenoted">{{ i18n.ts._annualRecap.mostRenoted }}: {{ noteAccessibleText(stats.mostRenoted) }} ×{{ stats.mostRenoted.renoteCount }}</div>
+					<div v-if="stats.mostReacted">{{ i18n.ts._annualRecap.mostReacted }}: {{ noteAccessibleText(stats.mostReacted) }} ×{{ stats.mostReacted.reactionCount }}</div>
+				</div>
+			</details>
 		</div>
 	</div>
 </SearchMarker>
@@ -136,10 +149,11 @@ import { miLocalStorage } from '@/local-storage.js';
 import { definePage } from '@/page.js';
 import * as os from '@/os.js';
 import { captureElementAsPng } from '@/utility/capture-element.js';
-import { uploadFile } from '@/utility/drive.js';
+import { UploadAbortedError, uploadFile } from '@/utility/drive.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-const includeFollowers = ref(miLocalStorage.getItem('annualRecapIncludeFollowers') === 'true');
+const includeFollowersKey = `annualRecapIncludeFollowers:${$i?.id ?? 'unknown'}` as const;
+const includeFollowers = ref(miLocalStorage.getItem(includeFollowersKey) === 'true');
 const loading = ref(true);
 const failed = ref(false);
 const generating = ref(false);
@@ -158,6 +172,25 @@ const year = computed(() => recap.value == null ? new Date().getUTCFullYear() : 
 const maxMonthCount = computed(() => Math.max(1, ...(stats.value?.months ?? [1])));
 const hasActivity = computed(() => stats.value != null && (stats.value.notesCount > 0 || stats.value.reactions.length > 0));
 const fileName = computed(() => `annual-recap-${year.value}.png`);
+
+type RecapStats = NonNullable<Misskey.entities.IAnnualRecapResponse['stats']>;
+type RecapNote = NonNullable<RecapStats['mostRenoted']>;
+
+const monthFormatter = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' });
+const monthlyPostsText = computed(() => stats.value?.months.map((count, index) => {
+	const month = monthFormatter.format(new Date(Date.UTC(year.value, index, 1)));
+	return `${month}: ${count}`;
+}).join(', ') ?? '');
+const reactionsText = computed(() => stats.value?.reactions.map(reaction => `${reaction.name} ×${reaction.count}`).join(', ') ?? '');
+const imageAlt = computed(() => {
+	if (stats.value == null) return i18n.ts._annualRecap.title;
+	return `${i18n.ts._annualRecap.title} ${year.value}: ${i18n.ts._annualRecap.posts} ${stats.value.notesCount}, ${i18n.ts._annualRecap.activeDays} ${stats.value.activeDays}, ${i18n.ts._annualRecap.longestStreak} ${stats.value.longestStreak}`;
+});
+
+function noteAccessibleText(note: RecapNote): string {
+	const text = (note.cw ?? note.text ?? '').replace(/\s+/g, ' ').trim();
+	return text === '' ? i18n.ts._annualRecap.noTextContent : text;
+}
 
 function clearImage() {
 	if (imageUrl.value != null) URL.revokeObjectURL(imageUrl.value);
@@ -187,6 +220,8 @@ async function generateImage(generation = loadGeneration) {
 
 async function load() {
 	const generation = ++loadGeneration;
+	abortUpload?.();
+	abortUpload = null;
 	loading.value = true;
 	failed.value = false;
 	generationFailed.value = false;
@@ -212,21 +247,25 @@ async function load() {
 
 async function share() {
 	if (imageBlob.value == null || sharing.value) return;
+	const shareGeneration = loadGeneration;
 	sharing.value = true;
 	try {
 		const caption = i18n.tsx._annualRecap.imageCaption({ year: year.value }).slice(0, 512);
 		const upload = uploadFile(imageBlob.value, {
 			name: fileName.value,
 			caption,
+			isSensitive: includeFollowers.value,
 		});
 		abortUpload = upload.abort;
 		const file = await upload.filePromise;
+		if (shareGeneration !== loadGeneration) return;
 		await os.post({
 			initialText: i18n.tsx._annualRecap.shareText({ year: year.value }),
 			initialFiles: [file],
 			instant: true,
 		});
-	} catch {
+	} catch (error) {
+		if (error instanceof UploadAbortedError) return;
 		await os.alert({
 			type: 'error',
 			text: i18n.ts._annualRecap.shareFailed,
@@ -238,7 +277,7 @@ async function share() {
 }
 
 watch(includeFollowers, value => {
-	miLocalStorage.setItem('annualRecapIncludeFollowers', value ? 'true' : 'false');
+	miLocalStorage.setItem(includeFollowersKey, value ? 'true' : 'false');
 	load();
 });
 
@@ -292,6 +331,21 @@ definePage(() => ({
 	&:hover {
 		background: var(--MI_THEME-buttonHoverBg);
 	}
+}
+
+.textSummary {
+	max-width: 540px;
+	padding: 10px 12px;
+	background: var(--MI_THEME-panel);
+	border-radius: var(--MI-radius);
+}
+
+.textSummaryBody {
+	display: grid;
+	gap: 6px;
+	margin-top: 8px;
+	overflow-wrap: anywhere;
+	font-size: 90%;
 }
 
 .stage {

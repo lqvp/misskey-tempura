@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { i18n } from '@/i18n.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -27,28 +27,109 @@ const props = defineProps<{
 	accountId: string;
 }>();
 
-const available = ref(false);
-const year = new Date().getUTCFullYear();
-const storageKey = `annualRecapHidden:${props.accountId}:${year}` as const;
-const dismissed = ref(miLocalStorage.getItem(storageKey) === 'true');
+type StatusCache = {
+	available: boolean;
+	asOf: string;
+	validUntil: number;
+};
 
-function isSharingPeriod(date: Date): boolean {
-	return date.getUTCMonth() === 11 && date.getUTCDate() >= 10;
+const statusCacheKey = `annualRecapStatus:${props.accountId}` as const;
+
+function hiddenStorageKeyFor(date: Date) {
+	return `annualRecapHidden:${props.accountId}:${date.getUTCFullYear()}` as const;
+}
+
+function nextBoundary(date: Date): number {
+	const year = date.getUTCFullYear();
+	const start = Date.UTC(year, 11, 10);
+	return date.getTime() < start ? start : Date.UTC(year + 1, 0, 1);
+}
+
+function readStatusCache(): StatusCache | null {
+	try {
+		const cache = miLocalStorage.getItemAsJson(statusCacheKey) as Partial<StatusCache> | undefined;
+		if (cache == null || typeof cache.available !== 'boolean' || typeof cache.asOf !== 'string' || typeof cache.validUntil !== 'number') return null;
+		if (!Number.isFinite(Date.parse(cache.asOf)) || !Number.isFinite(cache.validUntil)) return null;
+		return cache as StatusCache;
+	} catch {
+		return null;
+	}
+}
+
+function writeStatusCache(cache: StatusCache) {
+	miLocalStorage.setItemAsJson(statusCacheKey, cache);
+}
+
+const available = ref(false);
+let hiddenStorageKey = hiddenStorageKeyFor(new Date());
+const dismissed = ref(false);
+let timer: number | null = null;
+let fetching = false;
+
+function schedule(delay: number) {
+	if (timer != null) window.clearTimeout(timer);
+	timer = window.setTimeout(refresh, Math.min(86400000, Math.max(1, delay)));
+}
+
+function refresh() {
+	const now = Date.now();
+	let cache = readStatusCache();
+	if (cache == null) {
+		available.value = false;
+		miLocalStorage.removeItem(statusCacheKey);
+		void fetchStatus();
+		return;
+	}
+
+	let advanced = false;
+	while (now >= cache.validUntil) {
+		const boundary: Date = new Date(cache.validUntil);
+		cache = {
+			available: !cache.available,
+			asOf: boundary.toISOString(),
+			validUntil: nextBoundary(boundary),
+		};
+		advanced = true;
+	}
+	if (advanced) writeStatusCache(cache);
+
+	available.value = cache.available;
+	hiddenStorageKey = hiddenStorageKeyFor(new Date(cache.asOf));
+	dismissed.value = miLocalStorage.getItem(hiddenStorageKey) === 'true';
+	schedule(cache.validUntil - now);
+}
+
+async function fetchStatus() {
+	if (fetching) return;
+	fetching = true;
+	try {
+		const res = await misskeyApi('i/annual-recap', { statusOnly: true });
+		const asOf = new Date(res.asOf);
+		writeStatusCache({
+			available: res.available,
+			asOf: res.asOf,
+			validUntil: nextBoundary(asOf),
+		});
+		refresh();
+	} catch {
+		available.value = false;
+		schedule(3600000);
+	} finally {
+		fetching = false;
+	}
 }
 
 function dismiss() {
 	dismissed.value = true;
-	miLocalStorage.setItem(storageKey, 'true');
+	miLocalStorage.setItem(hiddenStorageKey, 'true');
 }
 
-onMounted(async () => {
-	if (dismissed.value || !isSharingPeriod(new Date())) return;
-	try {
-		const res = await misskeyApi('i/annual-recap', { statusOnly: true });
-		available.value = res.available;
-	} catch {
-		available.value = false;
-	}
+onMounted(() => {
+	refresh();
+});
+
+onBeforeUnmount(() => {
+	if (timer != null) window.clearTimeout(timer);
 });
 </script>
 

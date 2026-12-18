@@ -19511,5 +19511,13 @@ export interface Locale extends ILocale {
          * {year}年の年末振り返り
          */
         "imageCaption": ParameterizedString<"year">;
+        /**
+         * 画像の内容をテキストで確認
+         */
+        "textSummary": string;
+        /**
+         * テキストのない投稿
+         */
+        "noTextContent": string;
     };
 }
