@@ -16,15 +16,14 @@ import { i18n } from '@/i18n.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { llmActiveTasks } from '@/utility/tempura-script/llm/task-center.js';
 
-const roleManager = async () => {
-	try {
-		await os.popup(
-			defineAsyncComponent(() => import('@/pages/role-add-dialog.vue')),
-			{},
-		);
-	} catch (error) {
-		console.error(error);
-	}
+const roleManager = () => {
+	const { dispose } = os.popup(
+		defineAsyncComponent(() => import('@/pages/role-add-dialog.vue')),
+		{},
+		{
+			closed: () => dispose(),
+		},
+	);
 };
 
 export const navbarItemDef = reactive<{

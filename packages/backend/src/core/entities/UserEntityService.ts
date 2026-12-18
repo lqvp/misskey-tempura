@@ -528,6 +528,7 @@ export class UserEntityService implements OnModuleInit {
 			})) : null;
 
 		const notificationsInfo = isMe && isDetailed ? await this.getNotificationsInfo(user.id) : null;
+		const userRoles = isDetailed ? this.roleService.getUserRoles(user.id) : null;
 
 		// タイムラインではノートの投稿者ごとに呼ばれるので、DB ではなくミュートしている相手の一覧のキャッシュを引く
 		const isAvatarDecorationMuted = meId && !isMe
@@ -621,7 +622,7 @@ export class UserEntityService implements OnModuleInit {
 				followingVisibility: profile!.followingVisibility,
 				chatScope: user.chatScope,
 				canChat: this.roleService.getUserPolicies(user.id).then(r => r.chatAvailability === 'available'),
-				roles: this.roleService.getUserRoles(user.id).then(roles => roles.filter(role => role.isPublic && role.permissionGroup !== 'Community').sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
+				roles: userRoles!.then(roles => roles.filter(role => role.isPublic && role.permissionGroup !== 'Community').sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
 					id: role.id,
 					name: role.name,
 					color: role.color,
@@ -633,7 +634,7 @@ export class UserEntityService implements OnModuleInit {
 					displayOrder: role.displayOrder,
 					isRainbow: role.isRainbow,
 				}))),
-				communityRoles: this.roleService.getUserRoles(user.id).then(roles => roles.filter(role => role.isPublic && role.permissionGroup === 'Community').sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
+				communityRoles: userRoles!.then(roles => roles.filter(role => role.isPublic && role.permissionGroup === 'Community').sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
 					id: role.id,
 					name: role.name,
 					color: role.color,

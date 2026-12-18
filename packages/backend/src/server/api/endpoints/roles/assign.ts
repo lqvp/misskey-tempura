@@ -3,13 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { RolesRepository } from '@/models/_.js';
-import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
-import { RoleService } from '@/core/RoleService.js';
-import { getCommunityRoleJoinRejection } from '@/core/RoleAuthorizationPolicy.js';
+import { CommunityRoleError, CommunityRoleService } from '@/core/CommunityRoleService.js';
 
 export const meta = {
 	tags: ['role'],
@@ -34,6 +31,11 @@ export const meta = {
 			code: 'IS_PRIVATE_ROLE',
 			id: '7d8724ed-09f5-4082-a4b1-9dfab1bb3edc',
 		},
+		alreadyAssigned: {
+			message: 'The role is already assigned.',
+			code: 'ALREADY_ASSIGNED',
+			id: 'd31c234f-fb83-47b0-bbcb-919d38bd64ec',
+		},
 	},
 } as const;
 
@@ -50,27 +52,20 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
-		@Inject(DI.rolesRepository)
-		private rolesRepository: RolesRepository,
-
-		private roleService: RoleService,
+		private communityRoleService: CommunityRoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const role = await this.rolesRepository.findOneBy({ id: ps.roleId });
-			if (role == null) {
-				throw new ApiError(meta.errors.noSuchRole);
+			try {
+				await this.communityRoleService.join(me, ps.roleId);
+			} catch (err) {
+				if (err instanceof CommunityRoleError) {
+					if (err.reason === 'noSuchRole') throw new ApiError(meta.errors.noSuchRole);
+					if (err.reason === 'privateCommunityRole') throw new ApiError(meta.errors.isPrivateRole);
+					if (err.reason === 'alreadyAssigned') throw new ApiError(meta.errors.alreadyAssigned);
+					if (err.reason === 'notCommunityRole' || err.reason === 'rolePolicyDenied') throw new ApiError(meta.errors.accessDenied);
+				}
+				throw err;
 			}
-
-			const policies = await this.roleService.getUserPolicies(me ? me.id : null);
-			const rejection = getCommunityRoleJoinRejection(role, policies.canAddRoles);
-			if (rejection === 'notCommunityRole' || rejection === 'rolePolicyDenied') {
-				throw new ApiError(meta.errors.accessDenied);
-			}
-			if (rejection === 'privateCommunityRole') {
-				throw new ApiError(meta.errors.isPrivateRole);
-			}
-
-			await this.roleService.assign(me.id, role.id, null);
 		});
 	}
 }

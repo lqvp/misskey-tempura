@@ -68,6 +68,7 @@ import { ReactionStatsCacheService } from './ReactionStatsCacheService.js';
 import { ReactionsBufferingService } from './ReactionsBufferingService.js';
 import { RelayService } from './RelayService.js';
 import { RoleService } from './RoleService.js';
+import { CommunityRoleService } from './CommunityRoleService.js';
 import { SignupRoleAssignmentService } from './SignupRoleAssignmentService.js';
 import { S3Service } from './S3Service.js';
 import { SignupService } from './SignupService.js';
@@ -238,6 +239,7 @@ const $ReactionStatsCacheService: Provider = { provide: 'ReactionStatsCacheServi
 const $ReactionsBufferingService: Provider = { provide: 'ReactionsBufferingService', useExisting: ReactionsBufferingService };
 const $RelayService: Provider = { provide: 'RelayService', useExisting: RelayService };
 const $RoleService: Provider = { provide: 'RoleService', useExisting: RoleService };
+const $CommunityRoleService: Provider = { provide: 'CommunityRoleService', useExisting: CommunityRoleService };
 const $S3Service: Provider = { provide: 'S3Service', useExisting: S3Service };
 const $SignupService: Provider = { provide: 'SignupService', useExisting: SignupService };
 const $WebAuthnService: Provider = { provide: 'WebAuthnService', useExisting: WebAuthnService };
@@ -417,6 +419,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		CommunityRoleService,
 		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
@@ -592,6 +595,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ReactionsBufferingService,
 		$RelayService,
 		$RoleService,
+		$CommunityRoleService,
 		$S3Service,
 		$SignupService,
 		$WebAuthnService,
@@ -769,6 +773,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		CommunityRoleService,
 		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
@@ -943,6 +948,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ReactionsBufferingService,
 		$RelayService,
 		$RoleService,
+		$CommunityRoleService,
 		$S3Service,
 		$SignupService,
 		$WebAuthnService,
