@@ -118,8 +118,7 @@ export async function captureElementAsPng(element: HTMLElement, canvasWidth = 10
 	const restoreImages = await inlineImages(element);
 	try {
 		const render = () => toPng(element, {
-			canvasWidth,
-			pixelRatio: 1,
+			pixelRatio: canvasWidth / Math.max(1, element.offsetWidth),
 			cacheBust: false,
 		});
 
