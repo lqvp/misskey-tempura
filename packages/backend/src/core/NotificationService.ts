@@ -409,8 +409,13 @@ export class NotificationService implements OnApplicationShutdown {
 	@bindThis
 	public async flushAllNotifications(userId: MiUser['id']) {
 		// 先にウォーターマークを立てておき、削除と並行して走っている backfill や
-		// 通知作成が、削除済みの通知を DB に書き戻さないようにする
-		await this.redisClient.set(`notificationTimelineFlushedAt:${userId}`, Date.now().toString());
+		// 通知作成が、削除済みの通知を DB に書き戻さないようにする。
+		// 書き込みに失敗しても全削除自体は実行する (マーク無し = 従来通りの挙動に戻るだけ)
+		try {
+			await this.redisClient.set(`notificationTimelineFlushedAt:${userId}`, Date.now().toString());
+		} catch (err) {
+			console.error(err);
+		}
 		await Promise.all([
 			this.redisClient.del(`notificationTimeline:${userId}`),
 			this.redisClient.del(`latestReadNotification:${userId}`),
