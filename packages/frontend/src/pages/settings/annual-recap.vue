@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<MkResult v-else-if="!available" type="empty" :text="i18n.ts._annualRecap.unavailable"/>
-		<MkResult v-else-if="stats == null || stats.notesCount === 0" type="empty" :text="i18n.ts._annualRecap.empty"/>
+		<MkResult v-else-if="stats == null || !hasActivity" type="empty" :text="i18n.ts._annualRecap.empty"/>
 
 		<div v-else class="_gaps_m">
 			<div v-if="generating" :class="$style.state">
@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 </SearchMarker>
 
-<div v-if="stats && $i" :class="$style.stage" aria-hidden="true" :inert="true">
+<div v-if="stats && hasActivity && $i" :class="$style.stage" aria-hidden="true" :inert="true">
 	<div ref="captureTarget" :class="$style.card">
 		<header :class="$style.cardHeader">
 			<div :class="$style.cardTitleRow">
@@ -156,6 +156,7 @@ const stats = computed(() => recap.value?.stats ?? null);
 const available = computed(() => recap.value?.available ?? false);
 const year = computed(() => recap.value == null ? new Date().getUTCFullYear() : new Date(recap.value.asOf).getUTCFullYear());
 const maxMonthCount = computed(() => Math.max(1, ...(stats.value?.months ?? [1])));
+const hasActivity = computed(() => stats.value != null && (stats.value.notesCount > 0 || stats.value.reactions.length > 0));
 const fileName = computed(() => `annual-recap-${year.value}.png`);
 
 function clearImage() {
@@ -197,7 +198,7 @@ async function load() {
 		if (generation !== loadGeneration) return;
 		recap.value = res;
 		loading.value = false;
-		if (res.available && res.stats != null && res.stats.notesCount > 0) {
+		if (res.available && res.stats != null && (res.stats.notesCount > 0 || res.stats.reactions.length > 0)) {
 			await nextTick();
 			await generateImage(generation);
 		}
