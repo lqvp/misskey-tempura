@@ -276,14 +276,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			};
 
-			const packHighlight = async (candidate: MiNote | null, reactionOverride?: { count: number; reactions: Record<string, number> }) => {
+			const packHighlight = async (candidate: MiNote | null, reactionOverride?: { reactions: Record<string, number> }) => {
 				if (candidate == null) return null;
-				const packed = await this.noteEntityService.pack(candidate, me, { detail: true });
+				const source = reactionOverride == null ? candidate : {
+					...candidate,
+					reactions: reactionOverride.reactions,
+				} as MiNote;
+				const packed = await this.noteEntityService.pack(source, me, { detail: true });
 				if (packed.isHidden) return null;
-				if (reactionOverride != null) {
-					packed.reactionCount = reactionOverride.count;
-					packed.reactions = reactionOverride.reactions;
-				}
 				await sanitizePackedNote(packed);
 				return packed;
 			};
@@ -349,8 +349,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				.limit(5)
 				.getRawMany<{ name: string; count: number | string }>();
 			const reactions = reactionRows.map(row => ({ name: row.name, count: Number(row.count) }));
-			const mostReactedOverride = mostReactedCandidate == null || mostReactedReactions == null || reactionScoreRows[0] == null ? undefined : {
-				count: Number(reactionScoreRows[0].count),
+			const mostReactedOverride = mostReactedCandidate == null || mostReactedReactions == null ? undefined : {
 				reactions: Object.fromEntries(mostReactedReactions.map(row => [row.reaction, Number(row.count)])),
 			};
 

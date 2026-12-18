@@ -129,6 +129,7 @@ describe('Annual recap', () => {
 		await db.getRepository(MiNoteReaction).save([
 			{ id: idAt('2024-01-01T13:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '👍' },
 			{ id: idAt('2024-01-01T14:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '❤️' },
+			{ id: idAt('2024-01-01T14:30:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: ':testlocal:' },
 			{ id: idAt('2024-01-02T14:00:00Z'), userId: otherUser.id, noteId: outdatedReactionCountNote.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T00:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T01:00:00Z'), userId: author.id, noteId: reactionTargetB.id, reaction: '👍' },
@@ -149,7 +150,8 @@ describe('Annual recap', () => {
 				reactions: [{ name: '👍', count: 2 }, { name: '❤️', count: 1 }],
 			});
 			expect(res.stats.mostRenoted).toMatchObject({ id: homeNote.id, renoteCount: 4 });
-			expect(res.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 2 });
+			expect(res.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 3 });
+			expect(res.stats.mostReacted.reactions).toEqual({ '👍': 1, '❤️': 1, ':testlocal@.:': 1 });
 			expect(res.stats.mostRenoted.deliveryTargets).toBeUndefined();
 			expect(res.stats.mostReacted.myReaction).toBeUndefined();
 
