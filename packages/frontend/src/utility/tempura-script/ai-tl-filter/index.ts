@@ -60,6 +60,7 @@ interface TargetRecord {
 	matchedNoteTriggers: string[];
 	matchedBioTriggers: string[];
 	bio: string;
+	containerNoteIds: Set<string>;
 }
 
 interface BioCacheEntry {
@@ -370,7 +371,7 @@ function evaluateTargetRecord(record: TargetRecord): void {
 	enqueueTargetRecord(record);
 }
 
-function prepareTarget(target: AiTlFilterTarget): void {
+function prepareTarget(target: AiTlFilterTarget, containerNoteId: string): void {
 	const note = target.note;
 	if (!isAiTlFilterVisibilityAllowed(note)) return;
 	if ($i != null && note.userId === $i.id) return;
@@ -396,10 +397,16 @@ function prepareTarget(target: AiTlFilterTarget): void {
 			matchedNoteTriggers: [],
 			matchedBioTriggers: [],
 			bio: '',
+			containerNoteIds: new Set(),
 		};
 		targetRecords.set(key, record);
 		pruneTargetRecords();
 	}
+	if (!record.containerNoteIds.has(containerNoteId) && record.containerNoteIds.size >= 10) {
+		const oldest = record.containerNoteIds.values().next().value;
+		if (oldest != null) record.containerNoteIds.delete(oldest);
+	}
+	record.containerNoteIds.add(containerNoteId);
 	record.lastSeenAt = Date.now();
 	if (record.state === 'new' || record.state === 'waitingBio' || record.state === 'skipped') {
 		// skippedでもbio取得完了後に一度だけ再評価されることがある。queued/doneは触らない
@@ -414,7 +421,7 @@ export function observeAiTlFilterNote(note: Misskey.entities.Note): void {
 	void ensureVerdictsLoaded().then(() => {
 		if (!isAiTlFilterRuntimeEnabled()) return;
 		for (const target of extractAiTlFilterTargets(note)) {
-			prepareTarget(target);
+			prepareTarget(target, note.id);
 		}
 	});
 }
@@ -476,6 +483,24 @@ function clearLlmQueueAsSkipped(): void {
 	llmQueue.clear();
 }
 
+function isTargetRecordNearViewport(record: TargetRecord): boolean {
+	if (window.document.visibilityState !== 'visible') return false;
+	const verticalMargin = window.innerHeight * 0.5;
+	const horizontalMargin = window.innerWidth * 0.5;
+	for (const noteId of record.containerNoteIds) {
+		const els = window.document.querySelectorAll(`[data-scroll-anchor="${CSS.escape(noteId)}"]`);
+		for (const el of els) {
+			if (!(el instanceof HTMLElement)) continue;
+			const rect = el.getBoundingClientRect();
+			if (
+				rect.bottom >= -verticalMargin && rect.top <= window.innerHeight + verticalMargin &&
+				rect.right >= -horizontalMargin && rect.left <= window.innerWidth + horizontalMargin
+			) return true;
+		}
+	}
+	return false;
+}
+
 async function flushLlmQueue(): Promise<void> {
 	if (llmRunning) return;
 	if (llmQueue.size === 0) return;
@@ -492,6 +517,10 @@ async function flushLlmQueue(): Promise<void> {
 			llmQueue.delete(key);
 		} else if (isCurrentAccountVerdict(aiTlFilterVerdicts.value[record.key])) {
 			record.state = 'done';
+			llmQueue.delete(key);
+		} else if (!isTargetRecordNearViewport(record)) {
+			// 高速スクロールで通り過ぎた候補は課金対象にしない。再び画面に出たときに再登録される
+			record.state = 'skipped';
 			llmQueue.delete(key);
 		}
 	}
