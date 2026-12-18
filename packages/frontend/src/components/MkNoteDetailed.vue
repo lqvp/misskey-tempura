@@ -240,7 +240,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</template>
 </div>
 <div v-else-if="muted" class="_panel" :class="$style.muted" @click="muted = false">
-	<I18n :src="i18n.ts.userSaysSomething" tag="small">
+	<I18n v-if="aiTlFilterMuted != null" :src="i18n.ts.userSaysSomethingAiFiltered" tag="small">
+		<template #name>
+			<MkA v-user-preview="appearNote.userId" :to="userPage(appearNote.user)">
+				<MkUserName :user="appearNote.user"/>
+			</MkA>
+		</template>
+		<template #reason>
+			{{ aiTlFilterMuted?.reason }}
+		</template>
+	</I18n>
+	<I18n v-else :src="i18n.ts.userSaysSomething" tag="small">
 		<template #name>
 			<MkA v-user-preview="appearNote.userId" :to="userPage(appearNote.user)">
 				<MkUserName :user="appearNote.user"/>
@@ -321,6 +331,7 @@ const {
 	translating,
 	translation,
 	muted,
+	aiTlFilterMuted,
 	canRenote,
 	isMyRenote,
 	parsed,

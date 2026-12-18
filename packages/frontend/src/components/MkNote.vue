@@ -163,6 +163,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkA>
 		</template>
 	</I18n>
+	<I18n v-else-if="aiTlFilterMuted != null" :src="i18n.ts.userSaysSomethingAiFiltered" tag="small">
+		<template #name>
+			<MkA v-user-preview="appearNote.userId" :to="userPage(appearNote.user)">
+				<MkUserName :user="appearNote.user"/>
+			</MkA>
+		</template>
+		<template #reason>
+			{{ aiTlFilterMuted?.reason }}
+		</template>
+	</I18n>
 	<I18n v-else-if="showSoftWordMutedWord !== true" :src="i18n.ts.userSaysSomething" tag="small">
 		<template #name>
 			<MkA v-user-preview="appearNote.userId" :to="userPage(appearNote.user)">
@@ -264,6 +274,7 @@ const {
 	translation,
 	muted,
 	hardMuted,
+	aiTlFilterMuted,
 	collapsed,
 	renoteCollapsed,
 	parsed,

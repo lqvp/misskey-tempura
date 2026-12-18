@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'misskey-js';
@@ -34,6 +34,9 @@ import { getPluginHandlers } from '@/plugin.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
+import { getAiTlFilterVerdictForNote } from '@/utility/tempura-script/ai-tl-filter/index.js';
+import { isAiTlFilterVerdict } from '@/utility/tempura-script/ai-tl-filter/core.js';
+import type { AiTlFilterVerdict } from '@/utility/tempura-script/ai-tl-filter/core.js';
 import MkUsersTooltip from '@/components/MkUsersTooltip.vue';
 import MkReactionsViewerDetails from '@/components/MkReactionsViewer.details.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
@@ -159,8 +162,21 @@ export function useNote(
 
 	// ミュート判定
 	// mutedはミュート解除の操作で書き換わるのでrefだが、hardMutedは解除できないのでリアクティブにしない
-	const muted = ref($i ? checkNoteWordMute(appearNote, $i, $i.mutedWords) || checkBuiltinSoftMute(appearNote, inTimeline && !tl_withSensitive.value) : false);
+	const initialAiTlFilterMute = $i ? getAiTlFilterVerdictForNote(appearNote) : false;
+	const muted = ref<WordMuteResult | 'sensitiveMute' | AiTlFilterVerdict>(
+		$i ? checkNoteWordMute(appearNote, $i, $i.mutedWords) || checkBuiltinSoftMute(appearNote, inTimeline && !tl_withSensitive.value) || initialAiTlFilterMute : false,
+	);
 	const hardMuted = props.withHardMute && $i ? checkNoteWordMute(appearNote, $i, $i.hardMutedWords) : false;
+	const aiTlFilterMuted = computed(() => isAiTlFilterVerdict(muted.value) ? muted.value : null);
+
+	// LLM判定はノート表示後に届く。既にワードミュート等で畳まれていない場合だけ後から畳む
+	watch(() => getAiTlFilterVerdictForNote(appearNote), (verdict) => {
+		if (verdict && muted.value === false) {
+			muted.value = verdict;
+		} else if (!verdict && isAiTlFilterVerdict(muted.value)) {
+			muted.value = false;
+		}
+	});
 
 	// 導出値
 	// rawNote / appearNote / $i.id / prefer.s は変化しないので一度だけ計算する
@@ -547,6 +563,7 @@ export function useNote(
 		translation,
 		muted,
 		hardMuted,
+		aiTlFilterMuted,
 		collapsed,
 		renoteCollapsed,
 

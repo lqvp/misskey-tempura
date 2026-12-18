@@ -41,34 +41,35 @@ function getCleanedKeywords(filter: string[]): string[] {
 	return keywords;
 }
 
+export function checkWordMuteText(text: string, mutedWords: Array<string | string[]>): WordMuteResult {
+	if (mutedWords.length === 0) return false;
+
+	const normalizedText = text.trim();
+	if (normalizedText === '') return false;
+
+	const matched = mutedWords.filter(filter => {
+		if (Array.isArray(filter)) {
+			const keywords = getCleanedKeywords(filter);
+			if (keywords.length === 0) return false;
+
+			return keywords.every(keyword => normalizedText.includes(keyword));
+		} else {
+			// represents RegExp
+			const regex = getCompiledRegex(filter);
+			if (regex == null) return false;
+
+			// gフラグ等が付いているとtestでlastIndexが進み、共有インスタンスでは結果が変わってしまうためリセットする
+			regex.lastIndex = 0;
+			return regex.test(normalizedText);
+		}
+	});
+
+	return matched.length > 0 ? matched : false;
+}
+
 export function checkWordMute(note: Misskey.entities.Note, me: Misskey.entities.UserLite | null | undefined, mutedWords: Array<string | string[]>): WordMuteResult {
 	// 自分自身
 	if (me && (note.userId === me.id)) return false;
 
-	if (mutedWords.length === 0) return false;
-
-	const text = ((note.cw ?? '') + '\n' + (note.text ?? '')).trim();
-
-	if (text !== '') {
-		const matched = mutedWords.filter(filter => {
-			if (Array.isArray(filter)) {
-				const keywords = getCleanedKeywords(filter);
-				if (keywords.length === 0) return false;
-
-				return keywords.every(keyword => text.includes(keyword));
-			} else {
-				// represents RegExp
-				const regex = getCompiledRegex(filter);
-				if (regex == null) return false;
-
-				// gフラグ等が付いているとtestでlastIndexが進み、共有インスタンスでは結果が変わってしまうためリセットする
-				regex.lastIndex = 0;
-				return regex.test(text);
-			}
-		});
-
-		if (matched.length > 0) return matched;
-	}
-
-	return false;
+	return checkWordMuteText(((note.cw ?? '') + '\n' + (note.text ?? '')).trim(), mutedWords);
 }
