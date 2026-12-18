@@ -11,11 +11,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="$style.main">
 		<div :class="$style.title">{{ i18n.ts._pwaInstall.suggestionTitle }}</div>
 		<div :class="$style.text">{{ i18n.ts._pwaInstall.description }}</div>
-		<div class="_gaps_s">
+		<div class="_buttons" :class="$style.actions">
 			<MkPwaInstall @installresult="onInstallResult"/>
-			<div>
-				<MkButton small @click="close">{{ i18n.ts.later }}</MkButton>
-			</div>
+			<MkButton @click="close">{{ i18n.ts.later }}</MkButton>
 		</div>
 	</div>
 	<button class="_button" :class="$style.close" :aria-label="i18n.ts.close" @click="close"><i class="ti ti-x"></i></button>
@@ -100,5 +98,9 @@ function onInstallResult(result: string) {
 	font-size: 0.9em;
 	line-height: 1.5;
 	color: var(--MI_THEME-fg);
+}
+
+.actions {
+	align-items: center;
 }
 </style>
