@@ -248,6 +248,9 @@ function reevaluateWaitingBioRecordsWithCache(): void {
 async function flushBioFetch(): Promise<void> {
 	await ensureBiosLoaded();
 	reevaluateWaitingBioRecordsWithCache();
+	for (const userId of [...bioFetchQueued]) {
+		if (getCachedBio(userId) != null) bioFetchQueued.delete(userId);
+	}
 	const userIds = [...bioFetchQueued].filter(userId => getCachedBio(userId) == null && !bioFetching.has(userId)).slice(0, 100);
 	for (const userId of userIds) bioFetchQueued.delete(userId);
 	if (bioFetchQueued.size > 0) scheduleBioFetch([]);
