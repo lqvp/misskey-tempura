@@ -247,7 +247,7 @@ let scrollContainer: HTMLElement | null = null;
 
 function onScrollContainerScroll() {
 	if (isTop()) {
-		releaseQueue(false);
+		releaseQueue({ scroll: false });
 	}
 }
 
@@ -343,14 +343,19 @@ useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
 	}
 });
 
-function releaseQueue(scroll = true) {
+let skipTrimOnNextQueueRelease = false;
+
+function releaseQueue(options: { scroll?: boolean; trim?: boolean } = {}) {
+	const scroll = options.scroll ?? true;
+	const trim = skipTrimOnNextQueueRelease ? false : (options.trim ?? true);
+	skipTrimOnNextQueueRelease = false;
 	if (paginator.queuedAheadItemsDropped.value) {
 		void paginator.reload().then(() => {
 			if (scroll && rootEl.value) scrollToTop(rootEl.value);
 		});
 		return;
 	}
-	paginator.releaseQueue();
+	paginator.releaseQueue({ trim });
 	if (scroll) scrollToTop(rootEl.value!);
 }
 
@@ -525,11 +530,11 @@ function onStreamDisconnected() {
 	streamDirtyGeneration++;
 }
 
-function flushStreamDirtyNotes(onlyNewerThan?: string) {
-	// 連合ノートは配送遅延でIDだけが古いことがあるため、IDでは落とさない
-	const notes = streamDirtyNotes.filter(note => onlyNewerThan == null || note.id > onlyNewerThan || note.user.host != null);
+function flushStreamDirtyNotes() {
+	const notes = streamDirtyNotes;
 	streamDirtyNotes = [];
 	streamDirtyNotesDropped = false;
+	if (notes.length > 0) skipTrimOnNextQueueRelease = true;
 	for (const note of notes) {
 		insertNote(note, true);
 	}
@@ -558,8 +563,7 @@ function finishStreamResync(generation: number) {
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
-	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
-	flushStreamDirtyNotes(newestId);
+	flushStreamDirtyNotes();
 }
 
 function failStreamResync() {
@@ -577,8 +581,7 @@ async function reloadAfterStreamGap(generation: number) {
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
-	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
-	flushStreamDirtyNotes(newestId);
+	flushStreamDirtyNotes();
 }
 
 function resyncAfterStreamGap(): Promise<void> {

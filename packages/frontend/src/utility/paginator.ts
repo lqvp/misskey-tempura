@@ -67,7 +67,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	pushItems(oldItems: (_T)[]): void;
 	prepend(item: _T): void;
 	enqueue(item: _T): void;
-	releaseQueue(): void;
+	releaseQueue(options?: { trim?: boolean }): void;
 	removeItem(id: string): void;
 	updateItem(id: string, updater: (item: _T) => _T): void;
 }
@@ -453,9 +453,9 @@ export class Paginator<
 		this.queuedAheadItemsCount.value = this.aheadQueue.length;
 	}
 
-	public releaseQueue(): void {
+	public releaseQueue(options: { trim?: boolean } = {}): void {
 		if (this.aheadQueue.length === 0) return; // これやらないと余計なre-renderが走る
-		this.unshiftItems(this.aheadQueue);
+		this.unshiftItems(this.aheadQueue, options.trim ?? true);
 		this.aheadQueue = [];
 		this.queuedAheadItemsCount.value = 0;
 		this.queuedAheadItemsDropped.value = false;

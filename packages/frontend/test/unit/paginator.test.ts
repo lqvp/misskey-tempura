@@ -50,6 +50,16 @@ test('retained IDs track queue eviction and release even at a constant queue siz
 	expect(paginator.getRetainedIds().has('0101')).toBe(true);
 });
 
+test('queue release can skip trimming after a resync merge', () => {
+	const paginator = new Paginator('antennas/notes', {});
+	paginator.items.value = notes(1, 30).toReversed();
+	paginator.enqueue(notes(31, 1)[0]);
+
+	paginator.releaseQueue({ trim: false });
+	expect(paginator.items.value).toHaveLength(31);
+	expect(paginator.items.value[0].id).toBe('0031');
+});
+
 test('newer fetches return their fetched count', async () => {
 	const api = vi.mocked(misskeyApi);
 	api.mockReset();
