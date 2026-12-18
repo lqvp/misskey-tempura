@@ -83,19 +83,28 @@ function invalidateReactionVisibility(ctx: { reaction: string }): void {
 	reactionVisibilityResults.delete(normalizeVisibilityReaction(ctx.reaction));
 }
 
+function onFetchedDiff(): void {
+	reactionVisibilityResults.clear();
+	updateVisibility();
+}
+
 let reactionEventsNoteId = props.noteId;
 noteEvents.on(`reacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
 noteEvents.on(`unreacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+noteEvents.on(`diffFetched:${reactionEventsNoteId}`, onFetchedDiff);
 watch(() => props.noteId, (noteId, previousNoteId) => {
 	noteEvents.off(`reacted:${previousNoteId}`, invalidateReactionVisibility);
 	noteEvents.off(`unreacted:${previousNoteId}`, invalidateReactionVisibility);
+	noteEvents.off(`diffFetched:${previousNoteId}`, onFetchedDiff);
 	reactionEventsNoteId = noteId;
 	noteEvents.on(`reacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
 	noteEvents.on(`unreacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+	noteEvents.on(`diffFetched:${reactionEventsNoteId}`, onFetchedDiff);
 });
 onBeforeUnmount(() => {
 	noteEvents.off(`reacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
 	noteEvents.off(`unreacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+	noteEvents.off(`diffFetched:${reactionEventsNoteId}`, onFetchedDiff);
 });
 
 const filteredReactions = computed(() => {

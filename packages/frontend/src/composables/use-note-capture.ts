@@ -118,6 +118,7 @@ function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['re
 			reactionEmojis: item.reactionEmojis,
 			...(item.pollChoices ? { pollChoices: item.pollChoices } : {}),
 		});
+		noteEvents.emit(`diffFetched:${item.id}`);
 	}
 }
 
