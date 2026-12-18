@@ -261,10 +261,12 @@ async function share() {
 			instant: true,
 		});
 	} catch {
-		await os.alert({
-			type: 'error',
-			text: i18n.ts._annualRecap.shareFailed,
-		});
+		if (shareGeneration === loadGeneration) {
+			await os.alert({
+				type: 'error',
+				text: i18n.ts._annualRecap.shareFailed,
+			});
+		}
 	} finally {
 		sharing.value = false;
 	}
