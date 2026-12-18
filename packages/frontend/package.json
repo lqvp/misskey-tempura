@@ -43,6 +43,7 @@
 		"eventemitter3": "5.0.4",
 		"exifreader": "4.56.0",
 		"frontend-shared": "workspace:*",
+		"html-to-image": "1.11.13",
 		"i18n": "workspace:*",
 		"icons-subsetter": "workspace:*",
 		"idb-keyval": "6.3.0",

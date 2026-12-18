@@ -2780,6 +2780,16 @@ export type paths = {
          */
         post: operations['i___2fa___update-key'];
     };
+    '/i/annual-recap': {
+        /**
+         * i/annual-recap
+         * @description Get a shareable summary of the authenticated user's activity in the current calendar year.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['i___annual-recap'];
+    };
     '/i/apps': {
         /**
          * i/apps
@@ -29557,6 +29567,103 @@ export interface operations {
             };
         };
     };
+    'i___annual-recap': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default false */
+                    statusOnly?: boolean;
+                    /** @default false */
+                    includeFollowers?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        available: boolean;
+                        /** Format: date-time */
+                        asOf: string;
+                        stats: {
+                            notesCount: number;
+                            activeDays: number;
+                            longestStreak: number;
+                            months: number[];
+                            tag: {
+                                name: string;
+                                count: number;
+                            } | null;
+                            reactions: {
+                                name: string;
+                                count: number;
+                            }[];
+                            mostRenoted: components['schemas']['Note'] | null;
+                            mostReacted: components['schemas']['Note'] | null;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     i___apps: {
         requestBody: {
             content: {
@@ -40310,10 +40417,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK (without any results) */
-            204: {
+            /** @description OK (with results) */
+            200: {
                 headers: {
                     [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Role'];
                 };
             };
             /** @description Client error */

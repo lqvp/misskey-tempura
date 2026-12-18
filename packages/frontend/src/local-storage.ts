@@ -45,6 +45,9 @@ export type Keys = (
 	`channelLastReadedAt:${string}` |
 	`tlDigestState:${string}` |
 	`aiTlFilterUsage:${string}` |
+	`annualRecapIncludeFollowers:${string}` |
+	`annualRecapHidden:${string}` |
+	`annualRecapStatus:${string}` |
 	`idbfallback::${string}`
 );
 

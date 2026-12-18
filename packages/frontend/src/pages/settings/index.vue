@@ -89,6 +89,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		to: '/settings/profile',
 		active: currentPage.value?.route.name === 'profile',
 	}, {
+		icon: 'ti ti-gift',
+		text: i18n.ts._annualRecap.title,
+		to: '/settings/annual-recap',
+		active: currentPage.value?.route.name === 'annualRecap',
+	}, {
 		icon: 'ti ti-lock-open',
 		text: i18n.ts.privacy,
 		to: '/settings/privacy',

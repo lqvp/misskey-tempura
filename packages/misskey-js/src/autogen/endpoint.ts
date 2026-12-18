@@ -472,6 +472,8 @@ import type {
 	I2faRemoveKeyRequest,
 	I2faUnregisterRequest,
 	I2faUpdateKeyRequest,
+	IAnnualRecapRequest,
+	IAnnualRecapResponse,
 	IAppsRequest,
 	IAppsResponse,
 	IAuthorizedAppsRequest,
@@ -680,6 +682,7 @@ import type {
 	ReversiVerifyRequest,
 	ReversiVerifyResponse,
 	RolesAddRequest,
+	RolesAddResponse,
 	RolesAssignRequest,
 	RolesListRequest,
 	RolesListResponse,
@@ -1073,6 +1076,7 @@ export type Endpoints = {
 	'i/2fa/remove-key': { req: I2faRemoveKeyRequest; res: EmptyResponse };
 	'i/2fa/unregister': { req: I2faUnregisterRequest; res: EmptyResponse };
 	'i/2fa/update-key': { req: I2faUpdateKeyRequest; res: EmptyResponse };
+	'i/annual-recap': { req: IAnnualRecapRequest; res: IAnnualRecapResponse };
 	'i/apps': { req: IAppsRequest; res: IAppsResponse };
 	'i/authorized-apps': { req: IAuthorizedAppsRequest; res: IAuthorizedAppsResponse };
 	'i/change-password': { req: IChangePasswordRequest; res: EmptyResponse };
@@ -1218,7 +1222,7 @@ export type Endpoints = {
 	'reversi/show-game': { req: ReversiShowGameRequest; res: ReversiShowGameResponse };
 	'reversi/surrender': { req: ReversiSurrenderRequest; res: EmptyResponse };
 	'reversi/verify': { req: ReversiVerifyRequest; res: ReversiVerifyResponse };
-	'roles/add': { req: RolesAddRequest; res: EmptyResponse };
+	'roles/add': { req: RolesAddRequest; res: RolesAddResponse };
 	'roles/assign': { req: RolesAssignRequest; res: EmptyResponse };
 	'roles/list': { req: RolesListRequest; res: RolesListResponse };
 	'roles/notes': { req: RolesNotesRequest; res: RolesNotesResponse };

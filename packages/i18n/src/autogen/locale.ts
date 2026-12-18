@@ -19447,4 +19447,131 @@ export interface Locale extends ILocale {
          */
         "featureNotificationDescription": string;
     };
+    "_annualRecap": {
+        /**
+         * 年末振り返り
+         */
+        "title": string;
+        /**
+         * 1年間の活動を1枚の画像にまとめて共有できます。
+         */
+        "description": string;
+        /**
+         * フォロワー限定・連合なしの投稿を含める
+         */
+        "includeFollowers": string;
+        /**
+         * 限定公開の投稿内容が画像に含まれる場合があります。共有前に必ず内容を確認してください。
+         */
+        "includeFollowersWarning": string;
+        /**
+         * 集計しています…
+         */
+        "loading": string;
+        /**
+         * 集計に失敗しました。
+         */
+        "loadFailed": string;
+        /**
+         * 再試行
+         */
+        "retry": string;
+        /**
+         * 年末振り返りは12月10日から12月31日まで利用できます。
+         */
+        "unavailable": string;
+        /**
+         * 今年の集計対象となる投稿がまだありません。
+         */
+        "empty": string;
+        /**
+         * 画像を生成しています…
+         */
+        "generating": string;
+        /**
+         * 画像の生成に失敗しました。
+         */
+        "generateFailed": string;
+        /**
+         * 共有用画像のアップロードに失敗しました。
+         */
+        "shareFailed": string;
+        /**
+         * ノートで共有
+         */
+        "share": string;
+        /**
+         * 画像をダウンロード
+         */
+        "download": string;
+        /**
+         * 投稿
+         */
+        "posts": string;
+        /**
+         * 活動日数
+         */
+        "activeDays": string;
+        /**
+         * 最長連続
+         */
+        "longestStreak": string;
+        /**
+         * 月ごとの投稿数
+         */
+        "monthlyPosts": string;
+        /**
+         * よく使ったハッシュタグ
+         */
+        "topTag": string;
+        /**
+         * よく使ったリアクション
+         */
+        "reactionsGiven": string;
+        /**
+         * 最もリノートされた投稿
+         */
+        "mostRenoted": string;
+        /**
+         * 最もリアクションされた投稿
+         */
+        "mostReacted": string;
+        /**
+         * センシティブなメディア{count}件は表示していません
+         */
+        "sensitiveMediaHidden": ParameterizedString<"count">;
+        /**
+         * CWの内容は画像に含めていません
+         */
+        "cwContentHidden": string;
+        /**
+         * 今年の振り返りを作成しませんか？
+         */
+        "bannerTitle": string;
+        /**
+         * 投稿の記録を1枚の画像にまとめられます。
+         */
+        "bannerDescription": string;
+        /**
+         * 作成する
+         */
+        "bannerOpen": string;
+        /**
+         * #年末振り返り{year}
+         *
+         */
+        "shareText": ParameterizedString<"year">;
+        /**
+         * {year}年の年末振り返り
+         */
+        "imageCaption": ParameterizedString<"year">;
+        /**
+         * 画像の内容をテキストで確認
+         */
+        "textSummary": string;
+        /**
+         * テキストのない投稿
+         */
+        "noTextContent": string;
+    };
 }

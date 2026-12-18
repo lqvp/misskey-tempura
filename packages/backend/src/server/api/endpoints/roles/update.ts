@@ -3,14 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { RolesRepository } from '@/models/_.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
-import { RoleService } from '@/core/RoleService.js';
-import { getCommunityRoleEditRejection } from '@/core/RoleAuthorizationPolicy.js';
+import { CommunityRoleError, CommunityRoleService } from '@/core/CommunityRoleService.js';
 
 export const meta = {
 	tags: ['role'],
@@ -66,40 +62,20 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
-		@Inject(DI.rolesRepository)
-		private rolesRepository: RolesRepository,
-
-		private globalEventService: GlobalEventService,
-		private roleService: RoleService,
+		private communityRoleService: CommunityRoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (ps.name.trim().length === 0) throw new ApiError(meta.errors.emptyName);
-
-			const role = await this.rolesRepository.findOneBy({ id: ps.roleId });
-			if (role == null) {
-				throw new ApiError(meta.errors.noSuchRole);
+			try {
+				await this.communityRoleService.update(me, ps.roleId, ps);
+			} catch (err) {
+				if (err instanceof CommunityRoleError) {
+					if (err.reason === 'emptyName') throw new ApiError(meta.errors.emptyName);
+					if (err.reason === 'noSuchRole') throw new ApiError(meta.errors.noSuchRole);
+					if (err.reason === 'notCommunityRole') throw new ApiError(meta.errors.accessDenied);
+					if (err.reason === 'notOwnerOrAdministrator') throw new ApiError(meta.errors.notOwnerOrpermissionDenied);
+				}
+				throw err;
 			}
-
-			const rejection = getCommunityRoleEditRejection(role, me.id, await this.roleService.getModerationTier(me));
-			if (rejection === 'notCommunityRole') {
-				throw new ApiError(meta.errors.accessDenied);
-			}
-			if (rejection === 'notOwnerOrAdministrator') {
-				throw new ApiError(meta.errors.notOwnerOrpermissionDenied);
-			}
-
-			const date = new Date();
-			await this.rolesRepository.update(ps.roleId, {
-				updatedAt: date,
-				name: ps.name,
-				description: ps.description,
-				color: ps.color,
-				iconUrl: ps.iconUrl,
-				isPublic: ps.isPublic,
-				asBadge: ps.iconUrl != null,
-			});
-			const updated = await this.rolesRepository.findOneByOrFail({ id: ps.roleId });
-			this.globalEventService.publishInternalEvent('roleUpdated', updated);
 		});
 	}
 }
