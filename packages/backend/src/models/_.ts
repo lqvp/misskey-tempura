@@ -55,6 +55,7 @@ import { MiModerationLog } from '@/models/ModerationLog.js';
 import { MiMultipartUpload } from '@/models/MultipartUpload.js';
 import { MiMuting } from '@/models/Muting.js';
 import { MiNote } from '@/models/Note.js';
+import { MiNotificationRecord } from '@/models/NotificationRecord.js';
 import { MiNoteDraft } from '@/models/NoteDraft.js';
 import { MiNoteFavorite } from '@/models/NoteFavorite.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
@@ -174,6 +175,7 @@ export {
 	MiQuoteMuting,
 	MiAvatarDecorationMuting,
 	MiNote,
+	MiNotificationRecord,
 	MiNoteDraft,
 	MiNoteFavorite,
 	MiNoteReaction,
@@ -266,6 +268,7 @@ export type RenoteMutingsRepository = Repository<MiRenoteMuting> & MiRepository<
 export type QuoteMutingsRepository = Repository<MiQuoteMuting> & MiRepository<MiQuoteMuting>;
 export type AvatarDecorationMutingsRepository = Repository<MiAvatarDecorationMuting> & MiRepository<MiAvatarDecorationMuting>;
 export type NotesRepository = Repository<MiNote> & MiRepository<MiNote>;
+export type NotificationRecordsRepository = Repository<MiNotificationRecord> & MiRepository<MiNotificationRecord>;
 export type NoteDraftsRepository = Repository<MiNoteDraft> & MiRepository<MiNoteDraft>;
 export type NoteFavoritesRepository = Repository<MiNoteFavorite> & MiRepository<MiNoteFavorite>;
 export type NoteReactionsRepository = Repository<MiNoteReaction> & MiRepository<MiNoteReaction>;

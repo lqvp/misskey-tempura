@@ -651,6 +651,12 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	public enableServerMachineStats: boolean;
 
 	@Column('boolean', {
+		default: false,
+		comment: 'Whether to persist notifications to the database in addition to Redis streams.',
+	})
+	public persistNotificationsToDb: boolean;
+
+	@Column('boolean', {
 		default: true,
 	})
 	public enableIdenticonGeneration: boolean;

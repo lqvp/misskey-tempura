@@ -9,7 +9,7 @@ import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { In } from 'typeorm';
 import { ReplyError } from 'ioredis';
 import { DI } from '@/di-symbols.js';
-import type { UsersRepository } from '@/models/_.js';
+import type { NotificationRecordsRepository, UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNotification } from '@/models/Notification.js';
 import { bindThis } from '@/decorators.js';
@@ -20,6 +20,7 @@ import { IdService } from '@/core/IdService.js';
 import { CacheService } from '@/core/CacheService.js';
 import type { Config } from '@/config.js';
 import { UserListService } from '@/core/UserListService.js';
+import { MetaService } from '@/core/MetaService.js';
 import { FilterUnionByProperty, groupedNotificationTypes, obsoleteNotificationTypes } from '@/types.js';
 import { trackPromise } from '@/misc/promise-tracker.js';
 // import { escapeHtml } from '@/misc/escape-html.js';
@@ -38,13 +39,157 @@ export class NotificationService implements OnApplicationShutdown {
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
+		@Inject(DI.notificationRecordsRepository)
+		private notificationRecordsRepository: NotificationRecordsRepository,
+
 		private notificationEntityService: NotificationEntityService,
 		private idService: IdService,
 		private globalEventService: GlobalEventService,
 		private pushNotificationService: PushNotificationService,
 		private cacheService: CacheService,
 		private userListService: UserListService,
+		private metaService: MetaService,
 	) {
+	}
+
+	@bindThis
+	private async isPersistToDbEnabled(): Promise<boolean> {
+		if (this.config.notificationsPersistToDb != null) {
+			return this.config.notificationsPersistToDb;
+		}
+		const meta = await this.metaService.fetch();
+		return meta.persistNotificationsToDb;
+	}
+
+	/**
+	 * 通知の全削除が実行された時刻 (ms)。全削除との競合で、削除済みの通知を
+	 * DB に書き戻さないためのウォーターマーク。読めない場合は無しとして扱う
+	 */
+	@bindThis
+	private async getNotificationFlushedAt(userId: MiUser['id']): Promise<number | null> {
+		try {
+			const raw = await this.redisClient.get(`notificationTimelineFlushedAt:${userId}`);
+			if (raw == null) return null;
+			const parsed = Number(raw);
+			return Number.isFinite(parsed) ? parsed : null;
+		} catch {
+			return null;
+		}
+	}
+
+	@bindThis
+	private async persistNotificationRecord(notifieeId: MiUser['id'], notification: MiNotification): Promise<void> {
+		// 並行する backfill が同じ通知を先に取り込みうるため冪等にする。
+		// 全削除のウォーターマークより古い通知は削除済みとみなして書き戻さない
+		const insertRecord = async () => {
+			const createdAtMs = new Date(notification.createdAt).getTime();
+			const flushedAt = await this.getNotificationFlushedAt(notifieeId);
+			if (flushedAt != null && createdAtMs <= flushedAt) {
+				// 削除済みの通知。書き込まないだけでなく、競合で残った行があれば消し直す
+				// (消し直しをしないと、削除に失敗した場合の再試行でも早期 return になり残り続ける)
+				await this.notificationRecordsRepository.delete({ notifieeId, id: notification.id });
+				return;
+			}
+			await this.notificationRecordsRepository.createQueryBuilder()
+				.insert()
+				.values({
+					id: notification.id,
+					notifieeId,
+					type: notification.type,
+					createdAt: new Date(notification.createdAt),
+					data: notification,
+				})
+				.orIgnore()
+				.execute();
+			// ウォーターマーク確認後に全削除が走った場合、insert が DB 側の DELETE より後に
+			// 着地して削除済み通知が残りうる。挿入後に再確認して、マークより古ければ消し直す。
+			// (DELETE が insert より後に実行されるケースでは DB 側の DELETE が消すので問題ない)
+			const flushedAtAfter = await this.getNotificationFlushedAt(notifieeId);
+			if (flushedAtAfter != null && createdAtMs <= flushedAtAfter) {
+				await this.notificationRecordsRepository.delete({ notifieeId, id: notification.id });
+			}
+		};
+
+		try {
+			await insertRecord();
+		} catch (err) {
+			// 永続化の失敗で通知本体の作成を失敗させない。
+			// 一過性の障害なら数秒後の再挿入で回復し、それも駄目なら backfill をやり直せるようフラグを消す。
+			// 即時にフラグを消すと並行する backfill の完了フラグと競合し得るため、遅延させる
+			console.error(err);
+			setTimeout(5000, undefined, { signal: this.#shutdownController.signal }).then(async () => {
+				try {
+					await insertRecord();
+				} catch (retryErr) {
+					console.error(retryErr);
+					try {
+						await this.redisClient.del(`notificationTimelineBackfilled:${notifieeId}`);
+					} catch {
+						// Redis が落ちている場合は次回の読み書き時の backfill 判定に委ねる
+					}
+				}
+			}, () => { /* aborted, ignore it */ });
+		}
+	}
+
+	/**
+	 * 永続化が有効なとき、Redis Stream にだけ残っている通知 (有効化前や無効期間中のもの)
+	 * を DB へ一度だけコピーする。冪等なので Redis のデータ喪失でフラグが消えても安全。
+	 */
+	@bindThis
+	private async backfillPersistedNotifications(userId: MiUser['id']): Promise<void> {
+		const flagKey = `notificationTimelineBackfilled:${userId}`;
+		if ((await this.redisClient.get(flagKey)) === '1') return;
+
+		try {
+			const entries = await this.redisClient.xrevrange(
+				`notificationTimeline:${userId}`,
+				'+',
+				'-',
+			);
+
+			if (entries.length > 0) {
+				// 全削除と競合した場合、ウォーターマークより古い (≒ 削除済みの) 通知は書き戻さない
+				const flushedAt = await this.getNotificationFlushedAt(userId);
+				const allRows = entries.map(([, fields]) => {
+					const notification = JSON.parse(fields[1]) as MiNotification;
+					return {
+						id: notification.id,
+						notifieeId: userId,
+						type: notification.type,
+						createdAt: new Date(notification.createdAt),
+						data: notification,
+					};
+				});
+				const rows = allRows.filter(row => flushedAt == null || row.createdAt.getTime() > flushedAt);
+
+				// PostgreSQL のバインドパラメータ上限 (65535) を踏まないよう分割する
+				for (let i = 0; i < rows.length; i += 500) {
+					await this.notificationRecordsRepository.createQueryBuilder()
+						.insert()
+						.values(rows.slice(i, i + 500))
+						.orIgnore()
+						.execute();
+				}
+
+				// マークより古い通知は削除済み扱いなので、書き戻さないだけでなく
+				// 競合で残った行があれば消し直す。取り込み中に全削除が走った場合に備え、
+				// 挿入後の時点のマークで判定する (DELETE が insert より後なら DB 側の DELETE が消す)
+				const flushedAtAfter = await this.getNotificationFlushedAt(userId);
+				if (flushedAtAfter != null) {
+					const staleIds = allRows.filter(row => row.createdAt.getTime() <= flushedAtAfter).map(row => row.id);
+					if (staleIds.length > 0) {
+						await this.notificationRecordsRepository.delete({ notifieeId: userId, id: In(staleIds) });
+					}
+				}
+			}
+
+			// TTL 付きにして、万が一フラグの整合性が壊れても自己修復するようにする
+			await this.redisClient.set(flagKey, '1', 'EX', 60 * 60 * 24);
+		} catch (err) {
+			// backfill の失敗で通知の読み書きを失敗させない
+			console.error(err);
+		}
 	}
 
 	@bindThis
@@ -147,6 +292,13 @@ export class NotificationService implements OnApplicationShutdown {
 			}
 		}
 
+		// MAXLEN で古い通知が切り捨てられる前に、Redis にだけ残っている通知を DB へ取り込む。
+		// xadd より先に行わないと、有効化直後の書き込みで未取り込みの通知が失われる
+		const persistToDb = await this.isPersistToDbEnabled();
+		if (persistToDb) {
+			await this.backfillPersistedNotifications(notifieeId);
+		}
+
 		const createdAt = new Date();
 		let notification: FilterUnionByProperty<MiNotification, 'type', T>;
 		let redisId: string;
@@ -177,6 +329,13 @@ export class NotificationService implements OnApplicationShutdown {
 			break;
 			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 		} while (true);
+
+		if (persistToDb) {
+			await this.persistNotificationRecord(notifieeId, notification);
+		} else {
+			// 無効期間中の通知は DB に入らないので、再有効化時に backfill し直せるようフラグを消す
+			await this.redisClient.del(`notificationTimelineBackfilled:${notifieeId}`);
+		}
 
 		const packed = await this.notificationEntityService.pack(notification, notifieeId, {});
 
@@ -274,9 +433,18 @@ export class NotificationService implements OnApplicationShutdown {
 
 	@bindThis
 	public async flushAllNotifications(userId: MiUser['id']) {
+		// 先にウォーターマークを立てておき、削除と並行して走っている backfill や
+		// 通知作成が、削除済みの通知を DB に書き戻さないようにする。
+		// 書き込みに失敗しても全削除自体は実行する (マーク無し = 従来通りの挙動に戻るだけ)
+		try {
+			await this.redisClient.set(`notificationTimelineFlushedAt:${userId}`, Date.now().toString());
+		} catch (err) {
+			console.error(err);
+		}
 		await Promise.all([
 			this.redisClient.del(`notificationTimeline:${userId}`),
 			this.redisClient.del(`latestReadNotification:${userId}`),
+			this.notificationRecordsRepository.delete({ notifieeId: userId }),
 		]);
 		this.globalEventService.publishMainStream(userId, 'notificationFlushed');
 	}
@@ -306,6 +474,38 @@ export class NotificationService implements OnApplicationShutdown {
 			untilId?: string,
 			limit?: number,
 			// any extra types are allowed, those are no-op
+			includeTypes?: (MiNotification['type'] | string)[],
+			excludeTypes?: (MiNotification['type'] | string)[],
+		},
+	): Promise<MiNotification[]> {
+		if (!(await this.isPersistToDbEnabled())) {
+			return await this.getNotificationsFromRedis(userId, {
+				sinceId, untilId, limit, includeTypes, excludeTypes,
+			});
+		}
+
+		// 永続化が有効な場合は DB を正とする。
+		// Redis の部分喪失やスナップショット復旧で内容が食い違っても影響を受けない。
+		await this.backfillPersistedNotifications(userId);
+
+		return await this.getNotificationsFromDb(userId, {
+			sinceId, untilId, limit, includeTypes, excludeTypes,
+		});
+	}
+
+	@bindThis
+	private async getNotificationsFromRedis(
+		userId: MiUser['id'],
+		{
+			sinceId,
+			untilId,
+			limit = 20,
+			includeTypes,
+			excludeTypes,
+		}: {
+			sinceId?: string,
+			untilId?: string,
+			limit?: number,
 			includeTypes?: (MiNotification['type'] | string)[],
 			excludeTypes?: (MiNotification['type'] | string)[],
 		},
@@ -360,6 +560,70 @@ export class NotificationService implements OnApplicationShutdown {
 			} else {
 				untilTime = notificationsRes[notificationsRes.length - 1][0];
 			}
+		}
+	}
+
+	@bindThis
+	private async getNotificationsFromDb(
+		userId: MiUser['id'],
+		{
+			sinceId,
+			untilId,
+			limit = 20,
+			includeTypes,
+			excludeTypes,
+		}: {
+			sinceId?: string,
+			untilId?: string,
+			limit?: number,
+			includeTypes?: (MiNotification['type'] | string)[],
+			excludeTypes?: (MiNotification['type'] | string)[],
+		},
+	): Promise<MiNotification[]> {
+		// sinceidのみの場合は古い順(新しい方向)。 QueryService.makePaginationQueryも参照
+		const forward = sinceId != null && untilId == null;
+
+		const result: MiNotification[] = [];
+		let cursor: string | undefined = forward ? sinceId : untilId;
+
+		for (; ;) {
+			const query = this.notificationRecordsRepository.createQueryBuilder('record')
+				.where('record."notifieeId" = :userId', { userId })
+				.orderBy('record.id', forward ? 'ASC' : 'DESC')
+				.limit(limit);
+
+			if (forward) {
+				if (cursor) query.andWhere('record.id > :cursor', { cursor });
+			} else {
+				if (cursor) query.andWhere('record.id < :cursor', { cursor });
+				if (sinceId) query.andWhere('record.id > :sinceId', { sinceId });
+			}
+
+			if (includeTypes && includeTypes.length > 0) {
+				query.andWhere('record.type IN (:...includeTypes)', { includeTypes });
+			} else if (excludeTypes && excludeTypes.length > 0) {
+				query.andWhere('record.type NOT IN (:...excludeTypes)', { excludeTypes });
+			}
+
+			const records = await query.getMany();
+
+			if (records.length === 0) {
+				return result;
+			}
+
+			let notifications = records.map(record => record.data);
+
+			notifications = await this.notificationEntityService.filterValidNotifier(notifications, userId);
+			result.push(...notifications);
+
+			if (result.length >= limit) {
+				return result.slice(0, limit);
+			}
+			if (records.length < limit) {
+				return result;
+			}
+
+			cursor = records[records.length - 1].id;
 		}
 	}
 

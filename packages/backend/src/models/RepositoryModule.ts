@@ -47,6 +47,7 @@ import {
 	MiMultipartUpload,
 	MiMuting,
 	MiNote,
+	MiNotificationRecord,
 	MiNoteFavorite,
 	MiNoteReaction,
 	MiNoteThreadMuting,
@@ -157,6 +158,12 @@ const $noteThreadMutingsRepository: Provider = {
 const $noteReactionsRepository: Provider = {
 	provide: DI.noteReactionsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiNoteReaction).extend(miRepository as MiRepository<MiNoteReaction>),
+	inject: [DI.db],
+};
+
+const $notificationRecordsRepository: Provider = {
+	provide: DI.notificationRecordsRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiNotificationRecord).extend(miRepository as MiRepository<MiNotificationRecord>),
 	inject: [DI.db],
 };
 
@@ -633,6 +640,7 @@ const $contactFormsRepository: Provider = {
 	providers: [
 		$usersRepository,
 		$notesRepository,
+		$notificationRecordsRepository,
 		$announcementsRepository,
 		$announcementsRolesRepository,
 		$announcementReadsRepository,
@@ -723,6 +731,7 @@ const $contactFormsRepository: Provider = {
 	exports: [
 		$usersRepository,
 		$notesRepository,
+		$notificationRecordsRepository,
 		$announcementsRepository,
 		$announcementsRolesRepository,
 		$announcementReadsRepository,

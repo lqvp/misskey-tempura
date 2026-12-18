@@ -5087,6 +5087,18 @@ export interface Locale extends ILocale {
      */
     "enableServerMachineStats": string;
     /**
+     * 通知をデータベースに永続化する
+     */
+    "persistNotificationsToDb": string;
+    /**
+     * 通知をRedisに加えてPostgreSQLにも保存し、Redisのデータが失われた場合や直近500件より古い通知も参照できるようにします。有効にすると通知作成時の書き込み負荷が増えます。
+     */
+    "persistNotificationsToDbDescription": string;
+    /**
+     * configファイルで固定されているため変更できません
+     */
+    "overriddenByConfigFile": string;
+    /**
      * ユーザーごとのIdenticon生成を有効にする
      */
     "enableIdenticonGeneration": string;
