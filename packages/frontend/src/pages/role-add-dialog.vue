@@ -133,11 +133,15 @@ onMounted(() => {
 	if (props.role == null) void refreshRoles();
 });
 
+let refreshRolesVersion = 0;
+
 async function refreshRoles() {
+	const version = ++refreshRolesVersion;
 	const [assigned, publicRoles] = await Promise.all([
 		misskeyApi('roles/list', { assignedOnly: true }),
 		canAddRoles.value ? misskeyApi('roles/list', { communityPublicOnly: true }) : Promise.resolve([]),
 	]);
+	if (version !== refreshRolesVersion) return;
 	assignedRoles.value = assigned;
 	assignableRoles.value = publicRoles.filter(role => !assigned.some(assignedRole => assignedRole.id === role.id));
 }
