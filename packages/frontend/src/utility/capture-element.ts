@@ -45,10 +45,13 @@ async function inlineImages(root: HTMLElement): Promise<() => void> {
 				? getProxiedImageUrl(url.href, undefined, true)
 				: src;
 			image.removeAttribute('srcset');
-			image.src = await Promise.race([
-				fetchAsDataUri(fetchUrl),
-				new Promise<string>((_resolve, reject) => window.setTimeout(() => reject(new Error('Timed out while fetching an image')), imageFetchTimeoutMs)),
-			]);
+			const controller = new AbortController();
+			const timeout = window.setTimeout(() => controller.abort(), imageFetchTimeoutMs);
+			try {
+				image.src = await fetchAsDataUri(fetchUrl, controller.signal);
+			} finally {
+				window.clearTimeout(timeout);
+			}
 		} catch {
 			image.removeAttribute('srcset');
 			image.src = dummyImage;
