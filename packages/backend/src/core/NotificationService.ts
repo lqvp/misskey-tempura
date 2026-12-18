@@ -82,8 +82,9 @@ export class NotificationService implements OnApplicationShutdown {
 		// 並行する backfill が同じ通知を先に取り込みうるため冪等にする。
 		// 全削除のウォーターマークより古い通知は削除済みとみなして書き戻さない
 		const insertRecord = async () => {
+			const createdAtMs = new Date(notification.createdAt).getTime();
 			const flushedAt = await this.getNotificationFlushedAt(notifieeId);
-			if (flushedAt != null && new Date(notification.createdAt).getTime() <= flushedAt) return;
+			if (flushedAt != null && createdAtMs <= flushedAt) return;
 			await this.notificationRecordsRepository.createQueryBuilder()
 				.insert()
 				.values({
@@ -95,6 +96,13 @@ export class NotificationService implements OnApplicationShutdown {
 				})
 				.orIgnore()
 				.execute();
+			// ウォーターマーク確認後に全削除が走った場合、insert が DB 側の DELETE より後に
+			// 着地して削除済み通知が残りうる。挿入後に再確認して、マークより古ければ消し直す。
+			// (DELETE が insert より後に実行されるケースでは DB 側の DELETE が消すので問題ない)
+			const flushedAtAfter = await this.getNotificationFlushedAt(notifieeId);
+			if (flushedAtAfter != null && createdAtMs <= flushedAtAfter) {
+				await this.notificationRecordsRepository.delete({ notifieeId, id: notification.id });
+			}
 		};
 
 		try {
@@ -156,6 +164,16 @@ export class NotificationService implements OnApplicationShutdown {
 						.values(rows.slice(i, i + 500))
 						.orIgnore()
 						.execute();
+				}
+
+				// 取り込み中に全削除が走った場合、insert が DB 側の DELETE より後に着地して
+				// 削除済み通知が残りうる。挿入後に再確認して、新しいマークより古い行を消し直す
+				const flushedAtAfter = await this.getNotificationFlushedAt(userId);
+				if (flushedAtAfter != null) {
+					const staleIds = rows.filter(row => row.createdAt.getTime() <= flushedAtAfter).map(row => row.id);
+					if (staleIds.length > 0) {
+						await this.notificationRecordsRepository.delete({ notifieeId: userId, id: In(staleIds) });
+					}
 				}
 			}
 
