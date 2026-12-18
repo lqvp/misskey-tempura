@@ -641,6 +641,10 @@ function mergePreviousItemsAfterReload(previousItems: (Misskey.entities.Note & M
 }
 
 async function reloadAfterStreamGap(generation: number) {
+	const snapshotIds = new Set(streamGapPreviousItems.map(item => item.id));
+	for (const item of paginator.items.value) {
+		if (!snapshotIds.has(item.id)) streamGapPreviousItems.push(item);
+	}
 	const previousItems = streamGapPreviousItems;
 	const previousOldestId = getOldestItemId(previousItems);
 	await paginator.reload();
