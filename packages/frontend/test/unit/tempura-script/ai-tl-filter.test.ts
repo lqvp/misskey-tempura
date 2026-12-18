@@ -51,7 +51,15 @@ describe('AI TL filter note preparation', () => {
 			poll: { choices: [{ text: 'A' }, { text: 'B' }] },
 		} as Partial<Misskey.entities.Note> & { id: string });
 
-		expect(buildAiTlFilterNoteText(note)).toBe('[CW: 注意 喚起] 本文 です [poll: A / B]');
+		expect(buildAiTlFilterNoteText(note)).toBe('[CW: 注意\n喚起]\n本文\nです\n[poll: A / B]');
+	});
+
+	test('投稿の改行を保持して複数行正規表現を判定する', () => {
+		const note = makeNote({ id: 'multiline', text: '一行目\n政治の話' });
+		const content = buildAiTlFilterNoteText(note);
+		const filters = parseAiTlFilterTriggerWords('/^政治/m');
+
+		expect(matchAiTlFilterTriggerWords(content, filters)).toEqual(['/^政治/m']);
 	});
 
 	test('純リノートは元ノートだけを判定対象にする', () => {

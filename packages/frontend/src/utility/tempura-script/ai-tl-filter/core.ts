@@ -7,7 +7,7 @@ import * as Misskey from 'misskey-js';
 import { checkWordMuteText } from '@/utility/check-word-mute.js';
 import type { WordMuteResult } from '@/utility/check-word-mute.js';
 
-export const AI_TL_FILTER_CLASSIFIER_VERSION = 1;
+export const AI_TL_FILTER_CLASSIFIER_VERSION = 2;
 export const AI_TL_FILTER_NOTE_TEXT_LIMIT = 800;
 export const AI_TL_FILTER_BIO_TEXT_LIMIT = 300;
 export const AI_TL_FILTER_CONFIDENCE_THRESHOLD = 0.6;
@@ -79,19 +79,23 @@ function collapseWhitespace(text: string): string {
 	return text.replace(/\s+/g, ' ').trim();
 }
 
+function normalizeNotePart(text: string): string {
+	return text.replace(/\r\n?/g, '\n').trim();
+}
+
 /** 判定・送信に使うノート文字列。CWと投票選択肢も本文として扱う */
 export function buildAiTlFilterNoteText(note: Misskey.entities.Note): string {
 	const parts: string[] = [];
-	if (note.cw != null && note.cw.trim() !== '') parts.push(`[CW: ${collapseWhitespace(note.cw)}]`);
-	if (note.text != null && note.text.trim() !== '') parts.push(collapseWhitespace(note.text));
+	if (note.cw != null && normalizeNotePart(note.cw) !== '') parts.push(`[CW: ${normalizeNotePart(note.cw)}]`);
+	if (note.text != null && normalizeNotePart(note.text) !== '') parts.push(normalizeNotePart(note.text));
 	if (note.poll?.choices != null && note.poll.choices.length > 0) {
 		const choices = note.poll.choices
-			.map(choice => collapseWhitespace(choice.text))
+			.map(choice => normalizeNotePart(choice.text))
 			.filter(choice => choice !== '')
 			.join(' / ');
 		if (choices !== '') parts.push(`[poll: ${choices}]`);
 	}
-	return parts.join(' ').trim();
+	return parts.join('\n').trim();
 }
 
 export function truncateAiTlFilterText(text: string, maxChars: number): string {
