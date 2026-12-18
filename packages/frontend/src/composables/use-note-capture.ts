@@ -118,12 +118,6 @@ function fetchNoteDiffs(ids: string[], generation?: number): Promise<boolean> {
 		noteIds: ids,
 	}).then(items => {
 		emitNoteDiffs(items, generation);
-		if (generation != null && $i != null) {
-			const fetchedIds = new Set(items.map(item => item.id));
-			for (const id of ids.filter(id => !fetchedIds.has(id))) {
-				markNoteUnavailable(id);
-			}
-		}
 		return true;
 	}).catch(() => {
 		// 次回のポーリングまたは再接続で再同期する
