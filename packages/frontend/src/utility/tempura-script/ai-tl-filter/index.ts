@@ -422,6 +422,8 @@ export function observeAiTlFilterNote(note: Misskey.entities.Note): void {
 /** 現在の設定で有効なAIフィルタ判定があれば返す。遅延判定の購読にも使う */
 export function getAiTlFilterVerdictForNote(note: Misskey.entities.Note): AiTlFilterVerdict | false {
 	if (!prefer.r.aiTlFilterEnabled.value) return false;
+	// キャッシュ表示にはAPIトークンを必要としないため、分類候補にならない画面でも先に読み込む
+	void ensureVerdictsLoaded();
 	const fingerprint = settingsFingerprint();
 	for (const target of extractAiTlFilterTargets(note)) {
 		const key = createAiTlFilterCacheKey(target.note, fingerprint);
