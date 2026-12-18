@@ -472,6 +472,8 @@ import type {
 	I2faRemoveKeyRequest,
 	I2faUnregisterRequest,
 	I2faUpdateKeyRequest,
+	IAnnualRecapRequest,
+	IAnnualRecapResponse,
 	IAppsRequest,
 	IAppsResponse,
 	IAuthorizedAppsRequest,
@@ -1074,6 +1076,7 @@ export type Endpoints = {
 	'i/2fa/remove-key': { req: I2faRemoveKeyRequest; res: EmptyResponse };
 	'i/2fa/unregister': { req: I2faUnregisterRequest; res: EmptyResponse };
 	'i/2fa/update-key': { req: I2faUpdateKeyRequest; res: EmptyResponse };
+	'i/annual-recap': { req: IAnnualRecapRequest; res: IAnnualRecapResponse };
 	'i/apps': { req: IAppsRequest; res: IAppsResponse };
 	'i/authorized-apps': { req: IAuthorizedAppsRequest; res: IAuthorizedAppsResponse };
 	'i/change-password': { req: IChangePasswordRequest; res: EmptyResponse };

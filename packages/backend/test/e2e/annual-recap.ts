@@ -1,0 +1,272 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { GlobalModule } from '@/GlobalModule.js';
+import { CoreModule } from '@/core/CoreModule.js';
+import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
+import { DI } from '@/di-symbols.js';
+import { MiAccessToken, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
+import type { MiLocalUser } from '@/models/User.js';
+import { genAidx } from '@/misc/id/aidx.js';
+import AnnualRecapEndpoint from '@/server/api/endpoints/i/annual-recap.js';
+import { api, initTestDb, signup } from '../utils.js';
+
+describe('Annual recap', () => {
+	let moduleRef: TestingModule;
+	let db: Awaited<ReturnType<typeof initTestDb>>;
+	let endpoint: AnnualRecapEndpoint;
+	let author: MiLocalUser;
+	let otherUser: MiLocalUser;
+
+	const idAt = (date: string) => genAidx(Date.parse(date));
+
+	async function insertNote(date: string, data: Partial<MiNote> = {}, userId = author.id) {
+		return await db.getRepository(MiNote).save({
+			id: idAt(date),
+			userId,
+			text: 'activity',
+			visibility: 'public',
+			...data,
+		});
+	}
+
+	beforeAll(async () => {
+		const authorAccount = await signup({ username: 'recap_author' });
+		const otherAccount = await signup({ username: 'recap_other' });
+		db = await initTestDb(true);
+		moduleRef = await Test.createTestingModule({
+			imports: [GlobalModule, CoreModule],
+			providers: [AnnualRecapEndpoint],
+		}).overrideProvider(DI.db).useValue(db).compile();
+		await moduleRef.init();
+		endpoint = moduleRef.get(AnnualRecapEndpoint);
+		author = await db.getRepository(MiUser).findOneByOrFail({ id: authorAccount.id }) as MiLocalUser;
+		otherUser = await db.getRepository(MiUser).findOneByOrFail({ id: otherAccount.id }) as MiLocalUser;
+	});
+
+	afterAll(async () => {
+		await moduleRef?.close();
+		if (db?.isInitialized) await db.destroy();
+	});
+
+	test('allows only first-party signed-in use', async () => {
+		const anonymous = await api('i/annual-recap', {});
+		expect(anonymous.status).toBe(400);
+		expect((anonymous.body as any).error.code).toBe('ACCESS_DENIED');
+
+		const thirdPartyToken = 'recap-third-party-token';
+		await db.getRepository(MiAccessToken).save({
+			id: idAt('2024-01-01T00:00:00Z'),
+			token: thirdPartyToken,
+			hash: thirdPartyToken,
+			userId: author.id,
+			permission: ['read:account', 'read:reactions'],
+		});
+		const thirdParty = await api('i/annual-recap', {}, { token: thirdPartyToken });
+		expect(thirdParty.status).toBe(400);
+		expect((thirdParty.body as any).error.code).toBe('ACCESS_DENIED');
+
+		const firstParty = await api('i/annual-recap', { statusOnly: true }, { token: author.token! });
+		expect(firstParty.status).toBe(200);
+	});
+
+	test('opens only during the year-end sharing period in UTC', async () => {
+		try {
+			for (const [date, expected] of [
+				['2024-12-09T23:59:59.999Z', false],
+				['2024-12-10T00:00:00.000Z', true],
+				['2024-12-31T23:59:59.999Z', true],
+				['2025-01-01T00:00:00.000Z', false],
+			] as const) {
+				vi.setSystemTime(new Date(date));
+				const res = await endpoint.exec({ statusOnly: true }, author, null);
+				expect(res.available).toBe(expected);
+				expect(res.stats).toBeNull();
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('aggregates activity, highlights, and given reactions independently', async () => {
+		const oldNote = await insertNote('2023-12-31T12:00:00Z');
+		const reactedPublic = await insertNote('2024-01-01T12:00:00Z', {
+			tags: ['alpha', 'beta'],
+			reactions: { '👍': 2 },
+		});
+		const homeNote = await insertNote('2024-01-02T12:00:00Z', {
+			visibility: 'home',
+			tags: ['alpha'],
+			renoteCount: 4,
+		});
+		const outdatedReactionCountNote = await insertNote('2024-01-02T13:00:00Z', {
+			reactions: { '👍': 3 },
+		});
+		const followersNote = await insertNote('2024-01-03T12:00:00Z', {
+			visibility: 'followers',
+			tags: ['limited'],
+			renoteCount: 99,
+		});
+		await insertNote('2024-01-03T13:00:00Z', { visibility: 'specified', renoteCount: 100 });
+		await insertNote('2024-01-03T14:00:00Z', { localOnly: true, renoteCount: 98 });
+		await insertNote('2024-01-03T15:00:00Z', { deliveryTargets: { mode: 'include', hosts: ['example.test'] }, renoteCount: 100 });
+		const sensitiveChannel = await db.getRepository(MiChannel).save({
+			id: idAt('2024-01-01T00:00:00Z'),
+			name: 'sensitive channel',
+			isSensitive: true,
+			allowRenoteToExternal: true,
+		});
+		await insertNote('2024-01-03T16:00:00Z', { channelId: sensitiveChannel.id, renoteCount: 100 });
+		await insertNote('2024-01-03T17:00:00Z', { text: null, renoteId: oldNote.id });
+
+		const reactionTargetA = await insertNote('2024-01-04T12:00:00Z', {}, otherUser.id);
+		const reactionTargetB = await insertNote('2024-01-05T12:00:00Z', {}, otherUser.id);
+		const reactionTargetLimited = await insertNote('2024-01-06T12:00:00Z', { visibility: 'followers' }, otherUser.id);
+		await db.getRepository(MiNoteReaction).save([
+			{ id: idAt('2024-01-01T13:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '👍' },
+			{ id: idAt('2024-01-01T14:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '❤️' },
+			{ id: idAt('2024-01-01T14:30:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: ':testlocal:' },
+			{ id: idAt('2024-01-02T14:00:00Z'), userId: otherUser.id, noteId: outdatedReactionCountNote.id, reaction: '👍' },
+			{ id: idAt('2024-02-01T00:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '👍' },
+			{ id: idAt('2024-02-01T01:00:00Z'), userId: author.id, noteId: reactionTargetB.id, reaction: '👍' },
+			{ id: idAt('2024-02-01T02:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '❤️' },
+			{ id: idAt('2024-02-01T03:00:00Z'), userId: author.id, noteId: reactionTargetLimited.id, reaction: '🎉' },
+			{ id: idAt('2023-02-01T00:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '👀' },
+		]);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const res = await endpoint.exec({}, author, null);
+			expect(res.stats).toMatchObject({
+				notesCount: 5,
+				activeDays: 3,
+				longestStreak: 3,
+				months: [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+				tag: { name: 'alpha', count: 2 },
+				reactions: [{ name: '👍', count: 2 }, { name: '❤️', count: 1 }],
+			});
+			expect(res.stats.mostRenoted).toMatchObject({ id: homeNote.id, renoteCount: 4 });
+			expect(res.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 3 });
+			expect(res.stats.mostReacted.reactions).toEqual({ '👍': 1, '❤️': 1, ':testlocal@.:': 1 });
+			expect(res.stats.mostRenoted.deliveryTargets).toBeUndefined();
+			expect(res.stats.mostReacted.myReaction).toBeUndefined();
+
+			const meta = moduleRef.get(DI.meta) as { enableReactionsBuffering: boolean };
+			const originalEnableReactionsBuffering = meta.enableReactionsBuffering;
+			meta.enableReactionsBuffering = true;
+			try {
+				await db.getRepository(MiNoteReaction).save({
+					id: idAt('2024-01-01T14:45:00Z'),
+					userId: otherUser.id,
+					noteId: reactedPublic.id,
+					reaction: ':buffered:',
+				});
+				await moduleRef.get(ReactionsBufferingService).create(reactedPublic.id, otherUser.id, ':buffered:', []);
+				const buffered = await endpoint.exec({}, author, null);
+				expect(buffered.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 4 });
+				expect(buffered.stats.mostReacted.reactions).toEqual({ '👍': 1, '❤️': 1, ':testlocal@.:': 1, ':buffered@.:': 1 });
+			} finally {
+				meta.enableReactionsBuffering = originalEnableReactionsBuffering;
+			}
+
+			const inclusive = await endpoint.exec({ includeFollowers: true }, author, null);
+			expect(inclusive.stats.mostRenoted).toMatchObject({ id: followersNote.id, renoteCount: 99 });
+			expect(inclusive.stats.tag).toEqual({ name: 'alpha', count: 2 });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('honors time-based note hiding and follower conversion', async () => {
+		const originalFollowersOnlyBefore = author.makeNotesFollowersOnlyBefore;
+		const originalHiddenBefore = author.makeNotesHiddenBefore;
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			author.makeNotesFollowersOnlyBefore = Date.parse('2024-01-02T13:00:00Z') / 1000;
+			author.makeNotesHiddenBefore = null;
+			const followersLimited = await endpoint.exec({}, author, null);
+			expect(followersLimited.stats.notesCount).toBe(5);
+			expect(followersLimited.stats.mostRenoted).toBeNull();
+			const inclusive = await endpoint.exec({ includeFollowers: true }, author, null);
+			expect(inclusive.stats.mostRenoted).toMatchObject({ renoteCount: 99 });
+
+			author.makeNotesFollowersOnlyBefore = null;
+			author.makeNotesHiddenBefore = Date.parse('2024-06-01T00:00:00Z') / 1000;
+			const hidden = await endpoint.exec({}, author, null);
+			expect(hidden.stats.notesCount).toBe(0);
+		} finally {
+			author.makeNotesFollowersOnlyBefore = originalFollowersOnlyBefore;
+			author.makeNotesHiddenBefore = originalHiddenBefore;
+			vi.useRealTimers();
+		}
+	});
+
+	test('omits restricted embedded quotes while keeping public quotes', async () => {
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const directTarget = await insertNote('2024-01-07T12:00:00Z', {
+				text: 'restricted quote target',
+				visibility: 'specified',
+				visibleUserIds: [author.id],
+			}, otherUser.id);
+			const directQuote = await insertNote('2024-01-08T12:00:00Z', {
+				text: 'quote of a restricted note',
+				renoteId: directTarget.id,
+				renoteCount: 100,
+			});
+
+			const restricted = await endpoint.exec({}, author, null);
+			expect(restricted.stats.mostRenoted).toMatchObject({ id: directQuote.id });
+			expect(restricted.stats.mostRenoted.renote).toBeNull();
+
+			const publicTarget = await insertNote('2024-01-09T12:00:00Z', {
+				text: 'public quote target',
+			}, otherUser.id);
+			const publicQuote = await insertNote('2024-01-10T12:00:00Z', {
+				text: 'quote of a public note',
+				renoteId: publicTarget.id,
+				renoteCount: 101,
+			});
+
+			const publicRes = await endpoint.exec({}, author, null);
+			expect(publicRes.stats.mostRenoted).toMatchObject({ id: publicQuote.id });
+			expect(publicRes.stats.mostRenoted.renote).toMatchObject({
+				id: publicTarget.id,
+				text: 'public quote target',
+			});
+
+			const deliveryRestrictedTarget = await insertNote('2024-01-11T12:00:00Z', {
+				text: 'delivery restricted quote target',
+				deliveryTargets: { mode: 'include', hosts: ['example.test'] },
+			}, otherUser.id);
+			const deliveryRestrictedQuote = await insertNote('2024-01-12T12:00:00Z', {
+				text: 'quote of a delivery restricted note',
+				renoteId: deliveryRestrictedTarget.id,
+				renoteCount: 102,
+			});
+			const deliveryRestricted = await endpoint.exec({}, author, null);
+			expect(deliveryRestricted.stats.mostRenoted).toMatchObject({ id: deliveryRestrictedQuote.id });
+			expect(deliveryRestricted.stats.mostRenoted.renote).toBeNull();
+
+			const ownLimitedTarget = await insertNote('2024-01-13T12:00:00Z', {
+				text: 'own limited quote target',
+				visibility: 'followers',
+			});
+			const ownLimitedQuote = await insertNote('2024-01-14T12:00:00Z', {
+				text: 'quote of my limited note',
+				renoteId: ownLimitedTarget.id,
+				renoteCount: 103,
+			});
+			const ownLimited = await endpoint.exec({ includeFollowers: true }, author, null);
+			expect(ownLimited.stats.mostRenoted).toMatchObject({ id: ownLimitedQuote.id });
+			expect(ownLimited.stats.mostRenoted.renote).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
