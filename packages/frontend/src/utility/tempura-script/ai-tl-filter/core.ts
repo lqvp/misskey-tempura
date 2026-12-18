@@ -7,7 +7,7 @@ import * as Misskey from 'misskey-js';
 import { checkWordMuteText } from '@/utility/check-word-mute.js';
 import type { WordMuteResult } from '@/utility/check-word-mute.js';
 
-export const AI_TL_FILTER_CLASSIFIER_VERSION = 2;
+export const AI_TL_FILTER_CLASSIFIER_VERSION = 3;
 export const AI_TL_FILTER_NOTE_TEXT_LIMIT = 800;
 export const AI_TL_FILTER_BIO_TEXT_LIMIT = 300;
 export const AI_TL_FILTER_CONFIDENCE_THRESHOLD = 0.6;
@@ -248,9 +248,12 @@ export function parseAiTlFilterLlmResponse(text: string): AiTlFilterLlmResult[] 
 			? raw.confidence
 			: 0;
 		// 0-1指定にも関わらず百分率で返すモデルがあるため、1超100以下は百分率として正規化する
+		// 100を超える値は壊れた応答なので、最大確信度ではなく不明として扱う
 		const confidence = rawConfidence > 1 && rawConfidence <= 100
 			? rawConfidence / 100
-			: Math.min(1, Math.max(0, rawConfidence));
+			: rawConfidence >= 0 && rawConfidence <= 1
+				? rawConfidence
+				: 0;
 		const labels = Array.isArray(raw.labels)
 			? raw.labels.filter((label): label is string => typeof label === 'string')
 				.map(label => label.trim())

@@ -130,11 +130,17 @@ describe('AI TL filter LLM response parser', () => {
 	});
 
 	test('コードフェンス付き応答とhide/collapseを受け入れる', () => {
-		const parsed = parseAiTlFilterLlmResponse('```json\n{"results":[{"id":2,"action":"collapse","confidence":120,"reason":"宣伝"}]}\n```');
+		const parsed = parseAiTlFilterLlmResponse('```json\n{"results":[{"id":2,"action":"collapse","confidence":80,"reason":"宣伝"}]}\n```');
 
 		expect(parsed).toEqual([
-			{ ref: 'n2', action: 'filter', confidence: 1, reason: '宣伝', labels: [] },
+			{ ref: 'n2', action: 'filter', confidence: 0.8, reason: '宣伝', labels: [] },
 		]);
+	});
+
+	test('範囲外のconfidenceは最大確信度にしない', () => {
+		const parsed = parseAiTlFilterLlmResponse('{"results":[{"id":"n1","action":"filter","confidence":120,"reason":"宣伝"}]}');
+
+		expect(parsed?.[0]?.confidence).toBe(0);
 	});
 
 	test('百分率で返ったconfidenceを0-1へ正規化する', () => {
