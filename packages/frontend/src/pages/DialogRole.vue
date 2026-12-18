@@ -49,31 +49,33 @@ function roleAction(ev: PointerEvent) {
 		type: 'label',
 		text: props.role.name,
 	},
-	(props.isAssigned ? {
-		text: i18n.ts.unassign,
-		icon: 'ti ti-minus',
-		action: async () => {
-			const { canceled } = await os.confirm({
-				type: 'warning',
-				text: i18n.tsx.removeAreYouSure({ x: props.role.name }),
-			});
-			if (canceled) return;
+	...(props.role.target === 'manual' ? [
+		props.isAssigned ? {
+			text: i18n.ts.unassign,
+			icon: 'ti ti-minus',
+			action: async () => {
+				const { canceled } = await os.confirm({
+					type: 'warning',
+					text: i18n.tsx.removeAreYouSure({ x: props.role.name }),
+				});
+				if (canceled) return;
 
-			await os.apiWithDialog('roles/unassign', {
-				roleId: props.role.id,
-			});
-			emit('changed');
+				await os.apiWithDialog('roles/unassign', {
+					roleId: props.role.id,
+				});
+				emit('changed');
+			},
+		} : {
+			text: i18n.ts.assign,
+			icon: 'ti ti-plus',
+			action: async () => {
+				await os.apiWithDialog('roles/assign', {
+					roleId: props.role.id,
+				});
+				emit('changed');
+			},
 		},
-	} : {
-		text: i18n.ts.assign,
-		icon: 'ti ti-plus',
-		action: async () => {
-			await os.apiWithDialog('roles/assign', {
-				roleId: props.role.id,
-			});
-			emit('changed');
-		},
-	}),
+	] : []),
 	...(props.role.isOwner ? [{
 		text: i18n.ts.edit,
 		icon: 'ti ti-edit',

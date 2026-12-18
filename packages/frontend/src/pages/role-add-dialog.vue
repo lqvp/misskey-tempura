@@ -139,7 +139,7 @@ async function refreshRoles() {
 		canAddRoles.value ? misskeyApi('roles/list', { communityPublicOnly: true }) : Promise.resolve([]),
 	]);
 	assignedRoles.value = assigned;
-	assignableRoles.value = publicRoles.filter(role => !assigned.some(assignedRole => assignedRole.id === role.id));
+	assignableRoles.value = publicRoles.filter(role => role.target === 'manual' && !assigned.some(assignedRole => assignedRole.id === role.id));
 }
 
 async function changeImage(ev: PointerEvent) {
