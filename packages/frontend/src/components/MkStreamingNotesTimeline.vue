@@ -600,7 +600,22 @@ function failStreamResync(generation: number) {
 	scheduleStreamResyncRetry();
 }
 
+function mergePreviousItemsAfterReload(previousItems: (Misskey.entities.Note & MisskeyEntity)[]): void {
+	const fetchedItems = paginator.items.value;
+	if (previousItems.length === 0 || fetchedItems.length === 0) return;
+	const oldestFetchedId = fetchedItems.map(item => item.id).sort().at(0)!;
+	const newestPreviousId = previousItems.map(item => item.id).sort().at(-1)!;
+	if (oldestFetchedId > newestPreviousId) return;
+
+	const fetchedIds = new Set(fetchedItems.map(item => item.id));
+	const missingPreviousItems = previousItems.filter(item => !fetchedIds.has(item.id));
+	if (missingPreviousItems.length === 0) return;
+	paginator.pushItems(missingPreviousItems);
+	paginator.sortItemsNewestFirst();
+}
+
 async function reloadAfterStreamGap(generation: number) {
+	const previousItems = [...paginator.items.value];
 	await paginator.reload();
 	if (timelineDisposed) return;
 	if (paginator.error.value) {
@@ -608,6 +623,7 @@ async function reloadAfterStreamGap(generation: number) {
 		return;
 	}
 	if (generation !== streamDirtyGeneration) return;
+	mergePreviousItemsAfterReload(previousItems);
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
