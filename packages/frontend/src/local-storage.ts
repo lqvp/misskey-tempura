@@ -44,6 +44,7 @@ export type Keys = (
 	'emojis' | // DEPRECATED, stored in indexeddb (13.9.0~);
 	`channelLastReadedAt:${string}` |
 	`tlDigestState:${string}` |
+	`aiTlFilterUsage:${string}` |
 	`idbfallback::${string}`
 );
 

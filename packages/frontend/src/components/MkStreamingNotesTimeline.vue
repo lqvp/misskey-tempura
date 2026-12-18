@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tag="div"
 		>
 			<template v-for="(note, i) in paginator.items.value" :key="note.id">
-				<div v-if="i > 0 && isSeparatorNeeded(paginator.items.value[i -1].createdAt, note.createdAt)" :data-scroll-anchor="note.id">
+				<div v-if="i > 0 && isSeparatorNeeded(paginator.items.value[i -1].createdAt, note.createdAt)" v-appear="aiTlFilterAppearHandler(note)" :data-scroll-anchor="note.id">
 					<div :class="$style.date">
 						<span><i class="ti ti-chevron-up"></i> {{ getSeparatorInfo(paginator.items.value[i -1].createdAt, note.createdAt)?.prevText }}</span>
 						<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
@@ -39,14 +39,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
 					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
 				</div>
-				<div v-else-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
+				<div v-else-if="note._shouldInsertAd_" v-appear="aiTlFilterAppearHandler(note)" :data-scroll-anchor="note.id">
 					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
 					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<div v-else :data-scroll-anchor="note.id">
+				<div v-else v-appear="aiTlFilterAppearHandler(note)" :data-scroll-anchor="note.id">
 					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
 					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
 				</div>
@@ -87,6 +87,7 @@ import { DI } from '@/di.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
 import { Paginator, SECOND_FETCH_LIMIT } from '@/utility/paginator.js';
+import { observeAiTlFilterNote } from '@/utility/tempura-script/ai-tl-filter/index.js';
 
 const props = withDefaults(defineProps<{
 	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role' | 'custom';
@@ -223,6 +224,25 @@ if (props.src === 'custom') {
 
 let paginatorReady = false;
 let timelineDisposed = false;
+let aiTlFilterScanTimer: number | null = null;
+
+function aiTlFilterAppearHandler(note: Misskey.entities.Note): (() => void) | null {
+	return props.src === 'home' ? () => observeAiTlFilterNote(note) : null;
+}
+
+function isNoteInViewport(note: Misskey.entities.Note): boolean {
+	const el = rootEl.value?.querySelector(`[data-scroll-anchor="${CSS.escape(note.id)}"]`);
+	if (!(el instanceof HTMLElement)) return false;
+	const rect = el.getBoundingClientRect();
+	return rect.bottom >= 0 && rect.top <= window.innerHeight;
+}
+
+function scanVisibleAiTlFilterNotes(): void {
+	if (props.src !== 'home') return;
+	for (const note of paginator.items.value) {
+		if (isNoteInViewport(note)) observeAiTlFilterNote(note);
+	}
+}
 
 onMounted(() => {
 	void paginator.init().then(() => {
@@ -868,8 +888,24 @@ watch(() => [props.list, props.antenna, props.channel, props.role, props.withRen
 	}
 });
 watch(() => props.withSensitive, reloadTimeline);
+watch([
+	prefer.r.aiTlFilterEnabled,
+	prefer.r.openaiToken,
+	prefer.r.openaiModel,
+	prefer.r.openaiBaseUrl,
+	prefer.r.aiTlFilterPrompt,
+	prefer.r.aiTlFilterTriggerWords,
+	prefer.r.aiTlFilterUseBio,
+], () => {
+	if (aiTlFilterScanTimer != null) window.clearTimeout(aiTlFilterScanTimer);
+	aiTlFilterScanTimer = window.setTimeout(() => {
+		aiTlFilterScanTimer = null;
+		scanVisibleAiTlFilterNotes();
+	}, 700);
+});
 
 onUnmounted(() => {
+	if (aiTlFilterScanTimer != null) window.clearTimeout(aiTlFilterScanTimer);
 	disconnectChannel();
 });
 

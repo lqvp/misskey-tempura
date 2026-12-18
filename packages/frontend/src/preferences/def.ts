@@ -748,6 +748,22 @@ export const PREF_DEF = definePreferences({
 		// 対象にしたい相手はアカウントごとに異なる
 		accountDependent: true,
 	},
+	aiTlFilterEnabled: {
+		default: false,
+		accountDependent: true,
+	},
+	aiTlFilterPrompt: {
+		default: '政治、炎上、攻撃的な投稿、露骨な性的内容、宣伝やスパムを隠す。' as string | null,
+		accountDependent: true,
+	},
+	aiTlFilterTriggerWords: {
+		default: '政治\n選挙\n政府\n戦争\n死亡\n殺人\n事故\n炎上\nR18\nNSFW\n宣伝\nPR',
+		accountDependent: true,
+	},
+	aiTlFilterUseBio: {
+		default: true,
+		accountDependent: true,
+	},
 	enableEarthquakeWarning: {
 		default: false,
 	},

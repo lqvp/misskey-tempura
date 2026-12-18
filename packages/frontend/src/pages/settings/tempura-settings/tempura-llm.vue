@@ -152,6 +152,52 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</FormSection>
 			</SearchMarker>
 
+			<SearchMarker markerId="tempura-settings-llm-ai-tl-filter" :inlining="['tempura-settings-llm']" :keywords="['llm', 'ai', 'timeline', 'filter', 'mute', 'bio']">
+				<FormSection>
+					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.llmAiTlFilter }}</SearchLabel></template>
+					<div class="_gaps_m">
+						<MkInfo v-if="!openaiToken" warn>{{ i18n.ts._aiTlFilter.tokenRequired }}</MkInfo>
+						<MkInfo>{{ i18n.ts._aiTlFilter.privacyNote }}</MkInfo>
+
+						<SearchMarker :keywords="['llm', 'ai', 'timeline', 'filter', 'enable']">
+							<MkPreferenceContainer k="aiTlFilterEnabled">
+								<MkSwitch v-model="aiTlFilterEnabled">
+									<SearchLabel>{{ i18n.ts._aiTlFilter.enableLabel }}</SearchLabel>
+									<template #caption>{{ i18n.ts._aiTlFilter.enableCaption }}</template>
+								</MkSwitch>
+							</MkPreferenceContainer>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['llm', 'ai', 'timeline', 'filter', 'prompt', 'instruction']">
+							<MkPreferenceContainer k="aiTlFilterPrompt">
+								<MkTextarea v-model="aiTlFilterPrompt" tall debounce>
+									<template #label><SearchLabel>{{ i18n.ts._aiTlFilter.promptLabel }}</SearchLabel></template>
+									<template #caption>{{ i18n.ts._aiTlFilter.promptCaption }}</template>
+								</MkTextarea>
+							</MkPreferenceContainer>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['llm', 'ai', 'timeline', 'filter', 'trigger', 'word', 'mute']">
+							<MkPreferenceContainer k="aiTlFilterTriggerWords">
+								<MkTextarea v-model="aiTlFilterTriggerWords" tall code debounce>
+									<template #label><SearchLabel>{{ i18n.ts._aiTlFilter.triggerWordsLabel }}</SearchLabel></template>
+									<template #caption>{{ i18n.ts._aiTlFilter.triggerWordsCaption }}</template>
+								</MkTextarea>
+							</MkPreferenceContainer>
+						</SearchMarker>
+
+						<SearchMarker :keywords="['llm', 'ai', 'timeline', 'filter', 'bio', 'profile']">
+							<MkPreferenceContainer k="aiTlFilterUseBio">
+								<MkSwitch v-model="aiTlFilterUseBio">
+									<SearchLabel>{{ i18n.ts._aiTlFilter.useBioLabel }}</SearchLabel>
+									<template #caption>{{ i18n.ts._aiTlFilter.useBioCaption }}</template>
+								</MkSwitch>
+							</MkPreferenceContainer>
+						</SearchMarker>
+					</div>
+				</FormSection>
+			</SearchMarker>
+
 			<SearchMarker markerId="tempura-settings-llm-prompt" :inlining="['tempura-settings-llm']" :keywords="['llm', 'prompt', 'system', 'summary']">
 				<FormSection>
 					<template #label><SearchLabel>{{ i18n.ts._tempuraSettings.llmPrompt }}</SearchLabel></template>
@@ -369,6 +415,7 @@ import type * as Misskey from 'misskey-js';
 import { i18n } from '@/i18n.js';
 import { fetchInstance } from '@/instance.js';
 import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import { computeLLMDestination, fetchAvailableModels, detectImageInputSupport, resolveLLMDestination } from '@/utility/tempura-script/llm.js';
 import type { LLMDestination, LLMModelInfo } from '@/utility/tempura-script/llm.js';
 import { openaiModels } from '@/utility/tempura-script/models.js';
@@ -416,6 +463,10 @@ const tlDigestCwMode = prefer.model('tlDigestCwMode');
 const tlDigestPrompt = prefer.model('tlDigestPrompt');
 const tlDigestUserFilterMode = prefer.model('tlDigestUserFilterMode');
 const tlDigestUserFilterUserIds = prefer.model('tlDigestUserFilterUserIds');
+const aiTlFilterEnabled = prefer.model('aiTlFilterEnabled');
+const aiTlFilterPrompt = prefer.model('aiTlFilterPrompt');
+const aiTlFilterTriggerWords = prefer.model('aiTlFilterTriggerWords');
+const aiTlFilterUseBio = prefer.model('aiTlFilterUseBio');
 
 const visibilityLabels = i18n.ts._visibility as Record<string, string>;
 const tlDigestVisibilityOptions = SELECTABLE_TL_DIGEST_VISIBILITIES.map((value) => ({

@@ -1,0 +1,139 @@
+/*
+ * SPDX-FileCopyrightText: lqvp
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { describe, expect, test } from 'vitest';
+import type * as Misskey from 'misskey-js';
+import {
+	buildAiTlFilterNoteText,
+	createAiTlFilterCacheKey,
+	extractAiTlFilterTargets,
+	isAiTlFilterVisibilityAllowed,
+	matchAiTlFilterTriggerWords,
+	parseAiTlFilterLlmResponse,
+	parseAiTlFilterTriggerWords,
+} from '@/utility/tempura-script/ai-tl-filter/core.js';
+
+function makeNote(partial: Partial<Misskey.entities.Note> & { id: string }): Misskey.entities.Note {
+	return {
+		userId: `user-${partial.id}`,
+		visibility: 'public',
+		localOnly: false,
+		text: '本文',
+		...partial,
+	} as Misskey.entities.Note;
+}
+
+describe('AI TL filter trigger words', () => {
+	test('ミュートワードと同じ記法で解析する', () => {
+		expect(parseAiTlFilterTriggerWords('政治 選挙\n/炎上|揉め事/g\n\nR18')).toEqual([
+			['政治', '選挙'],
+			'/炎上|揉め事/g',
+			['R18'],
+		]);
+	});
+
+	test('AND条件と正規表現を判定する', () => {
+		const filters = parseAiTlFilterTriggerWords('政治 選挙\n/炎上|揉め事/g');
+		expect(matchAiTlFilterTriggerWords('政治と選挙の話', filters)).toEqual([['政治', '選挙']]);
+		expect(matchAiTlFilterTriggerWords('炎上している', filters)).toEqual(['/炎上|揉め事/g']);
+		expect(matchAiTlFilterTriggerWords('政治だけ', filters)).toBe(false);
+	});
+});
+
+describe('AI TL filter note preparation', () => {
+	test('CW本文と投票選択肢を判定テキストに含める', () => {
+		const note = makeNote({
+			id: 'note1',
+			cw: ' 注意\n喚起 ',
+			text: '本文\nです',
+			poll: { choices: [{ text: 'A' }, { text: 'B' }] },
+		} as Partial<Misskey.entities.Note> & { id: string });
+
+		expect(buildAiTlFilterNoteText(note)).toBe('[CW: 注意 喚起] 本文 です [poll: A / B]');
+	});
+
+	test('純リノートは元ノートだけを判定対象にする', () => {
+		const target = makeNote({ id: 'target', text: '元ノート' });
+		const renote = makeNote({ id: 'renote', text: null, renoteId: target.id, renote: target } as Partial<Misskey.entities.Note> & { id: string });
+		const targets = extractAiTlFilterTargets(renote);
+
+		expect(targets).toHaveLength(1);
+		expect(targets[0].note.id).toBe('target');
+		expect(targets[0].relation).toBe('renote');
+	});
+
+	test('引用の純リノートは引用側と引用元の両方を判定対象にする', () => {
+		const quoted = makeNote({ id: 'quoted', text: '引用元' });
+		const quote = makeNote({ id: 'quote', text: '引用コメント', renoteId: quoted.id, renote: quoted } as Partial<Misskey.entities.Note> & { id: string });
+		const renote = makeNote({ id: 'renote', text: null, renoteId: quote.id, renote: quote } as Partial<Misskey.entities.Note> & { id: string });
+		const targets = extractAiTlFilterTargets(renote);
+
+		expect(targets.map(x => [x.note.id, x.relation])).toEqual([
+			['quote', 'renote'],
+			['quoted', 'quoteTarget'],
+		]);
+	});
+
+	test('引用ノートは引用側と引用元の両方を判定対象にする', () => {
+		const target = makeNote({ id: 'target', text: '引用元' });
+		const quote = makeNote({ id: 'quote', text: '引用コメント', renoteId: target.id, renote: target } as Partial<Misskey.entities.Note> & { id: string });
+		const targets = extractAiTlFilterTargets(quote);
+
+		expect(targets.map(x => [x.note.id, x.relation])).toEqual([
+			['quote', 'self'],
+			['target', 'quoteTarget'],
+		]);
+	});
+
+	test('public/home以外とローカル限定を除外する', () => {
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'public', visibility: 'public' }))).toBe(true);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'home', visibility: 'home' }))).toBe(true);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'followers', visibility: 'followers' }))).toBe(false);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'local', localOnly: true }))).toBe(false);
+	});
+
+	test('キャッシュキーは本文と設定で変わる', () => {
+		const note = makeNote({ id: 'note1', text: '同じ本文' });
+		const base = createAiTlFilterCacheKey(note, 'settings-a');
+
+		expect(createAiTlFilterCacheKey(note, 'settings-a')).toBe(base);
+		expect(createAiTlFilterCacheKey(note, 'settings-b')).not.toBe(base);
+		expect(createAiTlFilterCacheKey(makeNote({ id: 'note1', text: '違う本文' }), 'settings-a')).not.toBe(base);
+	});
+});
+
+describe('AI TL filter LLM response parser', () => {
+	test('JSON応答を件別判定へ変換する', () => {
+		expect(parseAiTlFilterLlmResponse('{"results":[{"id":"n1","action":"filter","confidence":0.8,"reason":"政治の話題","labels":["政治"]}]}')).toEqual([
+			{ ref: 'n1', action: 'filter', confidence: 0.8, reason: '政治の話題', labels: ['政治'] },
+		]);
+	});
+
+	test('コードフェンス付き応答とhide/collapseを受け入れる', () => {
+		const parsed = parseAiTlFilterLlmResponse('```json\n{"results":[{"id":2,"action":"collapse","confidence":120,"reason":"宣伝"}]}\n```');
+
+		expect(parsed).toEqual([
+			{ ref: 'n2', action: 'filter', confidence: 1, reason: '宣伝', labels: [] },
+		]);
+	});
+
+	test('百分率で返ったconfidenceを0-1へ正規化する', () => {
+		const parsed = parseAiTlFilterLlmResponse('{"results":[{"id":"n1","action":"filter","confidence":80,"reason":"政治"}]}');
+
+		expect(parsed?.[0]?.confidence).toBe(0.8);
+	});
+
+	test('配列応答と前後の説明文を許容する', () => {
+		const parsed = parseAiTlFilterLlmResponse('結果です。\n[{"id":"n1","action":"show","confidence":0.1,"reason":""}]\n以上');
+
+		expect(parsed?.[0]?.ref).toBe('n1');
+		expect(parsed?.[0]?.action).toBe('show');
+	});
+
+	test('壊れた応答はnullにする', () => {
+		expect(parseAiTlFilterLlmResponse('JSONではありません')).toBeNull();
+		expect(parseAiTlFilterLlmResponse('{"unexpected":true}')).toBeNull();
+	});
+});
