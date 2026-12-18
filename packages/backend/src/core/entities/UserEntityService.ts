@@ -528,12 +528,12 @@ export class UserEntityService implements OnModuleInit {
 			})) : null;
 
 		const notificationsInfo = isMe && isDetailed ? await this.getNotificationsInfo(user.id) : null;
-		const userRoles = isDetailed ? this.roleService.getUserRoles(user.id) : null;
 
 		// タイムラインではノートの投稿者ごとに呼ばれるので、DB ではなくミュートしている相手の一覧のキャッシュを引く
 		const isAvatarDecorationMuted = meId && !isMe
 			? (relation?.isAvatarDecorationMuted ?? (await this.cacheService.avatarDecorationMutingsCache.fetch(meId)).has(user.id))
 			: false;
+		const userRoles = isDetailed ? this.roleService.getUserRoles(user.id) : null;
 
 		// TODO: 例えば avatarUrl: true など間違った型を設定しても型エラーにならないのをどうにかする(ジェネリクス使わない方法で実装するしかなさそう？)
 		const packed = {
