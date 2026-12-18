@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { comment } from '@/server/web/views/_.js';
 import type { CommonProps } from '@/server/web/views/_.js';
 import { Splash } from '@/server/web/views/_splash.js';
@@ -28,6 +29,11 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 
 	// 変数名をsafeで始めることでエラーをスキップ
 	const safeMetaJson = props.metaJson;
+	const safeBootConfigJson = htmlSafeJsonStringify({
+		version: props.version,
+		clientEntry: props.frontendEmbedViteFiles?.entryJs ?? null,
+		langs: props.langs,
+	});
 	const safeEmbedCtxJson = props.embedCtxJson;
 
 	return (
@@ -62,16 +68,12 @@ export function BaseEmbed(props: PropsWithChildren<CommonProps<{
 
 					{props.frontendEmbedBootloaderCss != null ? <style safe>{props.frontendEmbedBootloaderCss}</style> : <link rel="stylesheet" href="/embed_vite/loader/style.css" />}
 
-					<script>
-						const VERSION = '{props.version}';
-						const CLIENT_ENTRY = {JSON.stringify(props.frontendEmbedViteFiles?.entryJs ?? null)};
-						const LANGS = {JSON.stringify(props.langs)};
-					</script>
+					<script type="application/json" id="misskey_boot_config">{safeBootConfigJson}</script>
 
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}
 					{safeEmbedCtxJson != null ? <script type="application/json" id="misskey_embedCtx" data-generated-at={now}>{safeEmbedCtxJson}</script> : null}
 
-					{props.frontendEmbedBootloaderJs != null ? <script>{props.frontendEmbedBootloaderJs}</script> : <script src="/embed_vite/loader/boot.js"></script>}
+					<script src={`/embed_vite/loader/boot.js?v=${props.frontendEmbedBootloaderHash ?? props.version}`}></script>
 				</head>
 				<body>
 					<noscript>
