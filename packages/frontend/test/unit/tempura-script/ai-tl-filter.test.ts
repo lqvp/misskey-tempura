@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import type * as Misskey from 'misskey-js';
 import {
 	buildAiTlFilterNoteText,
+	buildAiTlFilterTextAroundTriggers,
 	createAiTlFilterCacheKey,
 	extractAiTlFilterTargets,
 	isAiTlFilterVisibilityAllowed,
@@ -60,6 +61,15 @@ describe('AI TL filter note preparation', () => {
 		const filters = parseAiTlFilterTriggerWords('/^政治/m');
 
 		expect(matchAiTlFilterTriggerWords(content, filters)).toEqual(['/^政治/m']);
+	});
+
+	test('長文では後方のトリガー周辺を送信テキストへ残す', () => {
+		const text = `${'あ'.repeat(900)}政治の文脈`;
+		const excerpt = buildAiTlFilterTextAroundTriggers(text, ['政治'], 800);
+
+		expect(excerpt).toContain('政治の文脈');
+		expect(excerpt.startsWith('…')).toBe(true);
+		expect(excerpt.length).toBeLessThanOrEqual(802);
 	});
 
 	test('純リノートは元ノートだけを判定対象にする', () => {

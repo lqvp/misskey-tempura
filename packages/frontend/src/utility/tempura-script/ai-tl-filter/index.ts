@@ -20,6 +20,7 @@ import {
 	AI_TL_FILTER_CONFIDENCE_THRESHOLD,
 	AI_TL_FILTER_NOTE_TEXT_LIMIT,
 	buildAiTlFilterNoteText,
+	buildAiTlFilterTextAroundTriggers,
 	createAiTlFilterCacheKey,
 	extractAiTlFilterTargets,
 	formatAiTlFilterWordFilter,
@@ -28,7 +29,6 @@ import {
 	matchAiTlFilterTriggerWords,
 	parseAiTlFilterLlmResponse,
 	parseAiTlFilterTriggerWords,
-	truncateAiTlFilterText,
 } from './core.js';
 import type {
 	AiTlFilterTarget,
@@ -362,7 +362,7 @@ function evaluateTargetRecord(record: TargetRecord): void {
 			scheduleBioFetch([record.authorId]);
 			return;
 		}
-		record.bio = truncateAiTlFilterText(bioEntry.text, AI_TL_FILTER_BIO_TEXT_LIMIT);
+		record.bio = bioEntry.text;
 		bioMatches = bioEntry.text === '' ? false : matchAiTlFilterTriggerWords(bioEntry.text, triggers);
 		record.matchedBioTriggers = Array.isArray(bioMatches) ? bioMatches.map(formatAiTlFilterWordFilter) : [];
 	}
@@ -571,10 +571,12 @@ async function classifyBatch(batch: TargetRecord[]): Promise<void> {
 		return {
 			id: ref,
 			relation: record.target.relation,
-			text: truncateAiTlFilterText(record.content, AI_TL_FILTER_NOTE_TEXT_LIMIT),
+			text: buildAiTlFilterTextAroundTriggers(record.content, record.matchedNoteTriggers, AI_TL_FILTER_NOTE_TEXT_LIMIT),
 			matchedTriggers: record.matchedNoteTriggers,
 			bioMatchedTriggers: record.matchedBioTriggers,
-			authorBio: prefer.r.aiTlFilterUseBio.value && record.bio !== '' ? record.bio : undefined,
+			authorBio: prefer.r.aiTlFilterUseBio.value && record.bio !== ''
+				? buildAiTlFilterTextAroundTriggers(record.bio, record.matchedBioTriggers, AI_TL_FILTER_BIO_TEXT_LIMIT)
+				: undefined,
 		};
 	});
 

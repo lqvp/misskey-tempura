@@ -102,6 +102,44 @@ export function truncateAiTlFilterText(text: string, maxChars: number): string {
 	return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`;
 }
 
+function findTriggerIndexes(text: string, trigger: string): number[] {
+	const regexParts = trigger.match(/^\/(.+)\/(.*)$/);
+	if (regexParts != null) {
+		try {
+			const regex = new RegExp(regexParts[1], regexParts[2]);
+			const match = regex.exec(text);
+			if (match == null) return [];
+			if (match[0].length === 0) return [match.index];
+			return [match.index, match.index + match[0].length - 1];
+		} catch {
+			return [];
+		}
+	}
+
+	return trigger.split(/\s+/)
+		.filter(keyword => keyword !== '')
+		.map(keyword => text.indexOf(keyword))
+		.filter(index => index >= 0);
+}
+
+/**
+ * 長文を送るときに、少なくとも1つのトリガー一致箇所が抜粋へ入るようにする。
+ * 全文が既に上限内ならそのまま返す。
+ */
+export function buildAiTlFilterTextAroundTriggers(text: string, matchedTriggers: string[], maxChars: number): string {
+	if (text.length <= maxChars) return text;
+
+	const positions = matchedTriggers.flatMap(trigger => findTriggerIndexes(text, trigger));
+	const overflowPositions = positions.filter(index => index >= maxChars);
+	if (overflowPositions.length === 0) return truncateAiTlFilterText(text, maxChars);
+
+	const focus = Math.min(...overflowPositions);
+	let start = Math.max(0, focus - Math.floor(maxChars / 2));
+	const end = Math.min(text.length, start + maxChars);
+	start = Math.max(0, end - maxChars);
+	return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`;
+}
+
 /** 内容と設定の一致確認用の軽量ハッシュ。セキュリティ用途では使わない */
 export function hashAiTlFilterString(text: string): string {
 	let hash = 0x811c9dc5;
