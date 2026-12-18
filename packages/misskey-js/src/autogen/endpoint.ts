@@ -680,6 +680,7 @@ import type {
 	ReversiVerifyRequest,
 	ReversiVerifyResponse,
 	RolesAddRequest,
+	RolesAddResponse,
 	RolesAssignRequest,
 	RolesListRequest,
 	RolesListResponse,
@@ -1218,7 +1219,7 @@ export type Endpoints = {
 	'reversi/show-game': { req: ReversiShowGameRequest; res: ReversiShowGameResponse };
 	'reversi/surrender': { req: ReversiSurrenderRequest; res: EmptyResponse };
 	'reversi/verify': { req: ReversiVerifyRequest; res: ReversiVerifyResponse };
-	'roles/add': { req: RolesAddRequest; res: EmptyResponse };
+	'roles/add': { req: RolesAddRequest; res: RolesAddResponse };
 	'roles/assign': { req: RolesAssignRequest; res: EmptyResponse };
 	'roles/list': { req: RolesListRequest; res: RolesListResponse };
 	'roles/notes': { req: RolesNotesRequest; res: RolesNotesResponse };

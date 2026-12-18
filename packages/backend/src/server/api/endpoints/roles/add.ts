@@ -3,15 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import ms from 'ms';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { RolesRepository } from '@/models/_.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { DI } from '@/di-symbols.js';
-import { IdService } from '@/core/IdService.js';
+import { CommunityRoleError, CommunityRoleService } from '@/core/CommunityRoleService.js';
 import { RoleEntityService } from '@/core/entities/RoleEntityService.js';
-import { RoleService } from '@/core/RoleService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -27,6 +23,12 @@ export const meta = {
 		duration: ms('1day'),
 		max: 10,
 		minInterval: ms('1hour'),
+	},
+
+	res: {
+		type: 'object',
+		optional: false, nullable: false,
+		ref: 'Role',
 	},
 
 	errors: {
@@ -64,50 +66,20 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
-		@Inject(DI.rolesRepository)
-		private rolesRepository: RolesRepository,
-
-		private globalEventService: GlobalEventService,
-		private idService: IdService,
+		private communityRoleService: CommunityRoleService,
 		private roleEntityService: RoleEntityService,
-		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (ps.name.trim().length === 0) throw new ApiError(meta.errors.emptyName);
-
-			const policies = await this.roleService.getUserPolicies(me ? me.id : null);
-			if (!policies.canCreateRole) {
-				throw new ApiError(meta.errors.notAllowed);
+			try {
+				const created = await this.communityRoleService.create(me, ps);
+				return await this.roleEntityService.pack(created, me);
+			} catch (err) {
+				if (err instanceof CommunityRoleError) {
+					if (err.reason === 'emptyName') throw new ApiError(meta.errors.emptyName);
+					if (err.reason === 'notAllowed') throw new ApiError(meta.errors.notAllowed);
+				}
+				throw err;
 			}
-
-			const date = new Date();
-			const created = await this.rolesRepository.insert({
-				id: this.idService.gen(),
-				updatedAt: date,
-				lastUsedAt: date,
-				name: ps.name,
-				description: ps.description,
-				color: ps.color,
-				iconUrl: ps.iconUrl,
-				target: 'manual',
-				condFormula: {},
-				isPublic: ps.isPublic,
-				permissionGroup: 'Community',
-				isExplorable: true,
-				isRainbow: false,
-				asBadge: ps.iconUrl != null,
-				canEditMembersByModerator: true,
-				displayOrder: 0,
-				policies: {},
-				userId: me.id,
-			}).then(x => this.rolesRepository.findOneByOrFail(x.identifiers[0]));
-
-			this.globalEventService.publishInternalEvent('roleCreated', created);
-
-			// 自動アサイン
-			await this.roleService.assign(me.id, created.id, null);
-
-			return await this.roleEntityService.pack(created, me);
 		});
 	}
 }

@@ -3,15 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
-import { Brackets } from 'typeorm';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { RoleAssignmentsRepository, RolesRepository } from '@/models/_.js';
-import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
-import { RoleService } from '@/core/RoleService.js';
-import { getCommunityRoleLeaveRejection } from '@/core/RoleAuthorizationPolicy.js';
-import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { CommunityRoleError, CommunityRoleService } from '@/core/CommunityRoleService.js';
 
 export const meta = {
 	tags: ['role'],
@@ -49,58 +44,17 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
-		@Inject(DI.roleAssignmentsRepository)
-		private roleAssignmentsRepository: RoleAssignmentsRepository,
-
-		@Inject(DI.rolesRepository)
-		private rolesRepository: RolesRepository,
-
-		private globalEventService: GlobalEventService,
-		private roleService: RoleService,
+		private communityRoleService: CommunityRoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const role = await this.rolesRepository.findOneBy({ id: ps.roleId });
-			if (role == null) {
-				throw new ApiError(meta.errors.noSuchRole);
-			}
-
-			// キャラーがこのロールに実際にアサインされているかを確認する
-			// （これがないと、唯一のメンバーを持つロールに第三者がjoin→unassign→join済み扱いで
-			//  自動削除分岐に入り、他人のロールを削除できてしまう）
-			const myAssign = await this.roleAssignmentsRepository.findOneBy({
-				roleId: role.id,
-				userId: me.id,
-			});
-			if (myAssign == null || getCommunityRoleLeaveRejection(role, myAssign != null) != null) {
-				throw new ApiError(meta.errors.accessDenied);
-			}
-
-			const assignedCount = await this.roleAssignmentsRepository.createQueryBuilder('assign')
-				.where('assign.roleId = :roleId', { roleId: role.id })
-				.andWhere(new Brackets(qb => {
-					qb
-						.where('assign.expiresAt IS NULL')
-						.orWhere('assign.expiresAt > :now', { now: new Date() });
-				}))
-				.getCount();
-
-			// キャラー自身のアサインが有効期限内かも確認する。
-			// creators のアサインが期限切れで assignedCount が 1 でも、
-			// それは別ユーザーの有効なアサインである可能性があり、その場合は削除しない。
-			const myAssignValid = myAssign.expiresAt == null || myAssign.expiresAt > new Date();
-
-			if (assignedCount === 1) {
-				// 自動削除（ロール作成者本人が、有効なアサインを持ったまま抜ける場合のみ削除する）
-				if (role.userId === me.id && myAssignValid) {
-					await this.rolesRepository.delete({
-						id: ps.roleId,
-					});
-					this.globalEventService.publishInternalEvent('roleDeleted', role);
-				} else {
-					await this.roleService.unassign(me.id, role.id);
+			try {
+				await this.communityRoleService.leave(me, ps.roleId);
+			} catch (err) {
+				if (err instanceof CommunityRoleError) {
+					if (err.reason === 'noSuchRole') throw new ApiError(meta.errors.noSuchRole);
+					if (err.reason === 'notCommunityRole' || err.reason === 'notAssigned') throw new ApiError(meta.errors.accessDenied);
 				}
-			} else {
-				await this.roleService.unassign(me.id, role.id);
+				throw err;
 			}
 		});
 	}

@@ -2458,6 +2458,7 @@ declare namespace entities {
         ReversiVerifyRequest,
         ReversiVerifyResponse,
         RolesAddRequest,
+        RolesAddResponse,
         RolesAssignRequest,
         RolesListRequest,
         RolesListResponse,
@@ -3843,6 +3844,9 @@ export const rolePolicies: readonly ["gtlAvailable", "ltlAvailable", "canCreateN
 
 // @public (undocumented)
 type RolesAddRequest = operations['roles___add']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type RolesAddResponse = operations['roles___add']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type RolesAssignRequest = operations['roles___assign']['requestBody']['content']['application/json'];

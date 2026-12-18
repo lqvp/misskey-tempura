@@ -683,6 +683,7 @@ export type ReversiSurrenderRequest = operations['reversi___surrender']['request
 export type ReversiVerifyRequest = operations['reversi___verify']['requestBody']['content']['application/json'];
 export type ReversiVerifyResponse = operations['reversi___verify']['responses']['200']['content']['application/json'];
 export type RolesAddRequest = operations['roles___add']['requestBody']['content']['application/json'];
+export type RolesAddResponse = operations['roles___add']['responses']['200']['content']['application/json'];
 export type RolesAssignRequest = operations['roles___assign']['requestBody']['content']['application/json'];
 export type RolesListRequest = operations['roles___list']['requestBody']['content']['application/json'];
 export type RolesListResponse = operations['roles___list']['responses']['200']['content']['application/json'];
