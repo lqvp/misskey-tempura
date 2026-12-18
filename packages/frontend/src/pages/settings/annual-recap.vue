@@ -258,7 +258,10 @@ async function share() {
 		});
 		abortUpload = upload.abort;
 		const file = await upload.filePromise;
-		if (shareGeneration !== loadGeneration) return;
+		if (shareGeneration !== loadGeneration) {
+			await misskeyApi('drive/files/delete', { fileId: file.id }).catch(() => undefined);
+			return;
+		}
 		await os.post({
 			initialText: i18n.tsx._annualRecap.shareText({ year: year.value }),
 			initialFiles: [file],
@@ -277,7 +280,11 @@ async function share() {
 }
 
 watch(includeFollowers, value => {
-	miLocalStorage.setItem(includeFollowersKey, value ? 'true' : 'false');
+	try {
+		miLocalStorage.setItem(includeFollowersKey, value ? 'true' : 'false');
+	} catch {
+		// 保存に失敗しても、現在の画面に残る限定公開画像は必ず破棄する
+	}
 	load();
 });
 
