@@ -174,6 +174,25 @@ describe('NotificationService', () => {
 		expect(service.redisClient.set).toHaveBeenCalledWith('notificationTimelineBackfilled:me', '1', 'EX', 86400);
 	});
 
+	test('backfill skips notifications older than the flush watermark', async () => {
+		const old = { ...notification('n1', 'allowed'), createdAt: new Date(500).toISOString() };
+		const fresh = { ...notification('n2', 'allowed'), createdAt: new Date(2000).toISOString() };
+		const { service, insertBuilder, redisClient } = makeService({
+			stream: [
+				['20-0', fresh],
+				['10-0', old],
+			],
+			rows: [],
+			persist: true,
+		});
+		redisClient._store.set('notificationTimelineFlushedAt:me', '1000');
+
+		await service.getNotifications('me', { limit: 3 });
+
+		// ウォーターマーク (1000) より古い n1 は書き戻されない
+		expect(insertBuilder.insertedRows.map((r: any) => r.id)).toEqual(['n2']);
+	});
+
 	test('getNotifications paginates forward from db when persist enabled', async () => {
 		const { service } = makeService({
 			rows: [rowOf(notification('n1', 'allowed')), rowOf(notification('n2', 'allowed'))],

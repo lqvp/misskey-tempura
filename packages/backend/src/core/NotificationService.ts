@@ -61,20 +61,41 @@ export class NotificationService implements OnApplicationShutdown {
 		return meta.persistNotificationsToDb;
 	}
 
+	/**
+	 * 通知の全削除が実行された時刻 (ms)。全削除との競合で、削除済みの通知を
+	 * DB に書き戻さないためのウォーターマーク。読めない場合は無しとして扱う
+	 */
+	@bindThis
+	private async getNotificationFlushedAt(userId: MiUser['id']): Promise<number | null> {
+		try {
+			const raw = await this.redisClient.get(`notificationTimelineFlushedAt:${userId}`);
+			if (raw == null) return null;
+			const parsed = Number(raw);
+			return Number.isFinite(parsed) ? parsed : null;
+		} catch {
+			return null;
+		}
+	}
+
 	@bindThis
 	private async persistNotificationRecord(notifieeId: MiUser['id'], notification: MiNotification): Promise<void> {
-		// 並行する backfill が同じ通知を先に取り込みうるため冪等にする
-		const insertRecord = () => this.notificationRecordsRepository.createQueryBuilder()
-			.insert()
-			.values({
-				id: notification.id,
-				notifieeId,
-				type: notification.type,
-				createdAt: new Date(notification.createdAt),
-				data: notification,
-			})
-			.orIgnore()
-			.execute();
+		// 並行する backfill が同じ通知を先に取り込みうるため冪等にする。
+		// 全削除のウォーターマークより古い通知は削除済みとみなして書き戻さない
+		const insertRecord = async () => {
+			const flushedAt = await this.getNotificationFlushedAt(notifieeId);
+			if (flushedAt != null && new Date(notification.createdAt).getTime() <= flushedAt) return;
+			await this.notificationRecordsRepository.createQueryBuilder()
+				.insert()
+				.values({
+					id: notification.id,
+					notifieeId,
+					type: notification.type,
+					createdAt: new Date(notification.createdAt),
+					data: notification,
+				})
+				.orIgnore()
+				.execute();
+		};
 
 		try {
 			await insertRecord();
@@ -115,6 +136,8 @@ export class NotificationService implements OnApplicationShutdown {
 			);
 
 			if (entries.length > 0) {
+				// 全削除と競合した場合、ウォーターマークより古い (≒ 削除済みの) 通知は書き戻さない
+				const flushedAt = await this.getNotificationFlushedAt(userId);
 				const rows = entries.map(([, fields]) => {
 					const notification = JSON.parse(fields[1]) as MiNotification;
 					return {
@@ -124,7 +147,7 @@ export class NotificationService implements OnApplicationShutdown {
 						createdAt: new Date(notification.createdAt),
 						data: notification,
 					};
-				});
+				}).filter(row => flushedAt == null || row.createdAt.getTime() > flushedAt);
 
 				// PostgreSQL のバインドパラメータ上限 (65535) を踏まないよう分割する
 				for (let i = 0; i < rows.length; i += 500) {
@@ -385,6 +408,9 @@ export class NotificationService implements OnApplicationShutdown {
 
 	@bindThis
 	public async flushAllNotifications(userId: MiUser['id']) {
+		// 先にウォーターマークを立てておき、削除と並行して走っている backfill や
+		// 通知作成が、削除済みの通知を DB に書き戻さないようにする
+		await this.redisClient.set(`notificationTimelineFlushedAt:${userId}`, Date.now().toString());
 		await Promise.all([
 			this.redisClient.del(`notificationTimeline:${userId}`),
 			this.redisClient.del(`latestReadNotification:${userId}`),
