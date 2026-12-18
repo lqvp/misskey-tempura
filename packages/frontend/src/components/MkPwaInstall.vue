@@ -45,22 +45,25 @@ function onPromptAction() {
 	font-family: inherit;
 	font-size: max(13px, 0.95em);
 	font-weight: normal;
-	// <install> はコントラスト比 3:1 以上かつ不透明背景が必要なため、明度をクランプしつつ不透明色を使う
-	color: hsl(from var(--MI_THEME-fg) h s min(l, 42));
-	background-color: color-mix(in srgb, var(--MI_THEME-panel) 93%, var(--MI_THEME-fg));
+	// <install> はコントラスト比 3:1 以上かつ文字・背景とも不透明 (alpha=1) が必要なため、
+	// 半透明テーマでも alpha を 1 に固定し、明度をクランプして視認性を確保する
+	--pwa-install-panel: rgb(from var(--MI_THEME-panel) r g b / 1);
+	--pwa-install-fg: rgb(from var(--MI_THEME-fg) r g b / 1);
+	color: hsl(from var(--pwa-install-fg) h s min(l, 42) / 1);
+	background-color: color-mix(in srgb, var(--pwa-install-panel) 93%, var(--pwa-install-fg));
 	cursor: pointer;
 
 	&:hover {
-		background-color: color-mix(in srgb, var(--MI_THEME-panel) 88%, var(--MI_THEME-fg));
+		background-color: color-mix(in srgb, var(--pwa-install-panel) 88%, var(--pwa-install-fg));
 	}
 
 	&:active {
-		background-color: color-mix(in srgb, var(--MI_THEME-panel) 85%, var(--MI_THEME-fg));
+		background-color: color-mix(in srgb, var(--pwa-install-panel) 85%, var(--pwa-install-fg));
 	}
 }
 
 :global(html[data-color-scheme="dark"]) .install {
-	color: hsl(from var(--MI_THEME-fg) h s max(l, 75));
+	color: hsl(from var(--pwa-install-fg) h s max(l, 75) / 1);
 }
 
 .fallback {
