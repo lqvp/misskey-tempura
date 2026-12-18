@@ -531,9 +531,10 @@ async function flushLlmQueue(): Promise<void> {
 	}
 	if (llmQueue.size === 0) return;
 
+	const remainingDailyCount = DAILY_LLM_NOTE_LIMIT - getDailyUsageCount();
 	const batch = [...llmQueue.values()]
 		.sort((a, b) => queueScore(b) - queueScore(a))
-		.slice(0, LLM_BATCH_SIZE);
+		.slice(0, Math.min(LLM_BATCH_SIZE, remainingDailyCount));
 	for (const record of batch) {
 		llmQueue.delete(record.key);
 		record.state = 'running';
