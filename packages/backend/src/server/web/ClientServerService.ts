@@ -203,7 +203,11 @@ export class ClientServerService {
 		};
 
 		reply.header('Cache-Control', 'max-age=300');
-		return (manifest);
+		return ({
+			// start_url 上書き利用時も既存PWAのIDを維持するため、override適用後の値を使う
+			'id': manifest.start_url,
+			...manifest,
+		});
 	}
 
 	@bindThis

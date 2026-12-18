@@ -156,6 +156,10 @@ export const store = markRaw(
 			where: 'device',
 			default: true,
 		},
+		showPwaInstallSuggestion: {
+			where: 'device',
+			default: true,
+		},
 
 		// tempura 独自のキー (upstream の prefer 移行に伴い store.ts から消えたものを復元)
 		rememberNoteVisibility: {

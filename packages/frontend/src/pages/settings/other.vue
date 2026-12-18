@@ -17,6 +17,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 		-->
 
 		<div class="_gaps_s">
+			<SearchMarker :keywords="['pwa', 'install', 'app']">
+				<MkFolder>
+					<template #icon><SearchIcon><i class="ti ti-download"></i></SearchIcon></template>
+					<template #label><SearchLabel>{{ i18n.ts._pwaInstall.title }}</SearchLabel></template>
+
+					<div class="_gaps_m">
+						<div><SearchText>{{ i18n.ts._pwaInstall.description }}</SearchText></div>
+						<MkPwaInstall/>
+					</div>
+				</MkFolder>
+			</SearchMarker>
+
 			<SearchMarker :keywords="['account', 'info']">
 				<MkFolder>
 					<template #icon><SearchIcon><i class="ti ti-info-circle"></i></SearchIcon></template>
@@ -176,6 +188,7 @@ import { definePage } from '@/page.js';
 import FormSection from '@/components/form/section.vue';
 import { prefer } from '@/preferences.js';
 import MkRolePreview from '@/components/MkRolePreview.vue';
+import MkPwaInstall from '@/components/MkPwaInstall.vue';
 import { signout } from '@/signout.js';
 import { hideAllTips as _hideAllTips, resetAllTips as _resetAllTips } from '@/tips.js';
 import { suggestReload } from '@/utility/reload-suggest.js';

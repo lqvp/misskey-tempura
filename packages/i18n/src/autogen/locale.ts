@@ -6577,6 +6577,28 @@ export interface Locale extends ILocale {
          */
         "paletteForReaction": string;
     };
+    "_pwaInstall": {
+        /**
+         * アプリとしてインストール
+         */
+        "title": string;
+        /**
+         * アプリとしてインストールできます
+         */
+        "suggestionTitle": string;
+        /**
+         * このサーバーをホーム画面やアプリ一覧から開けるようにします。対応ブラウザでは、ブラウザ標準のインストールボタンからPWAとしてインストールできます。
+         */
+        "description": string;
+        /**
+         * このブラウザではインストールボタンを利用できません。ブラウザのメニューからインストールできる場合があります。
+         */
+        "unsupported": string;
+        /**
+         * インストールしました
+         */
+        "installed": string;
+    };
     "_settings": {
         /**
          * ドライブの管理と設定、使用量の確認、ファイルをアップロードする際の設定を行えます。
