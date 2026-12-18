@@ -423,6 +423,7 @@ function prepareTarget(target: AiTlFilterTarget, containerNoteId: string): void 
 /** 画面に現れたHTLノートをAIフィルタ候補として登録する */
 export function observeAiTlFilterNote(note: Misskey.entities.Note): void {
 	if (!isAiTlFilterRuntimeEnabled()) return;
+	if (isAlreadyWordMuted(note)) return;
 	void ensureVerdictsLoaded().then(() => {
 		if (!isAiTlFilterRuntimeEnabled()) return;
 		for (const target of extractAiTlFilterTargets(note)) {
