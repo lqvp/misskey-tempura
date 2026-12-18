@@ -525,8 +525,8 @@ function onStreamDisconnected() {
 	streamDirtyGeneration++;
 }
 
-function flushStreamDirtyNotes(onlyNewerThan?: string) {
-	const notes = streamDirtyNotes.filter(note => onlyNewerThan == null || note.id > onlyNewerThan);
+function flushStreamDirtyNotes() {
+	const notes = streamDirtyNotes;
 	streamDirtyNotes = [];
 	streamDirtyNotesDropped = false;
 	for (const note of notes) {
@@ -557,8 +557,7 @@ function finishStreamResync(generation: number) {
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
-	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
-	flushStreamDirtyNotes(newestId);
+	flushStreamDirtyNotes();
 }
 
 function failStreamResync() {
@@ -576,8 +575,7 @@ async function reloadAfterStreamGap(generation: number) {
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
-	const newestId = paginator.items.value.map(note => note.id).sort().at(-1);
-	flushStreamDirtyNotes(newestId);
+	flushStreamDirtyNotes();
 }
 
 function resyncAfterStreamGap(): Promise<void> {
