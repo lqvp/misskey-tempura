@@ -12,6 +12,7 @@ import { MiNoteReaction } from '@/models/NoteReaction.js';
 import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
 import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
@@ -107,6 +108,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private idService: IdService,
 		private queryService: QueryService,
 		private noteEntityService: NoteEntityService,
+		private reactionsBufferingService: ReactionsBufferingService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const now = new Date();
@@ -278,11 +280,26 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const packHighlight = async (candidate: MiNote | null, reactionOverride?: { reactions: Record<string, number> }) => {
 				if (candidate == null) return null;
-				const source = reactionOverride == null ? candidate : {
+				if (reactionOverride == null) {
+					const packed = await this.noteEntityService.pack(candidate, me, { detail: true });
+					if (packed.isHidden) return null;
+					await sanitizePackedNote(packed);
+					return packed;
+				}
+
+				const source = {
 					...candidate,
 					reactions: reactionOverride.reactions,
 				} as MiNote;
-				const packed = await this.noteEntityService.pack(source, me, { detail: true });
+				const bufferedReactions = new Map<MiNote['id'], { deltas: Record<string, number>; pairs: ([string, string])[] }>();
+				bufferedReactions.set(candidate.id, { deltas: {}, pairs: [] });
+				for (const noteId of new Set([candidate.replyId, candidate.renoteId].filter((id): id is string => id != null))) {
+					bufferedReactions.set(noteId, await this.reactionsBufferingService.get(noteId));
+				}
+				const packed = await this.noteEntityService.pack(source, me, {
+					detail: true,
+					_hint_: { bufferedReactions },
+				});
 				if (packed.isHidden) return null;
 				await sanitizePackedNote(packed);
 				return packed;

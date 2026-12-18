@@ -8,6 +8,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
 import { MiAccessToken, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
@@ -154,6 +155,24 @@ describe('Annual recap', () => {
 			expect(res.stats.mostReacted.reactions).toEqual({ '👍': 1, '❤️': 1, ':testlocal@.:': 1 });
 			expect(res.stats.mostRenoted.deliveryTargets).toBeUndefined();
 			expect(res.stats.mostReacted.myReaction).toBeUndefined();
+
+			const meta = moduleRef.get(DI.meta) as { enableReactionsBuffering: boolean };
+			const originalEnableReactionsBuffering = meta.enableReactionsBuffering;
+			meta.enableReactionsBuffering = true;
+			try {
+				await db.getRepository(MiNoteReaction).save({
+					id: idAt('2024-01-01T14:45:00Z'),
+					userId: otherUser.id,
+					noteId: reactedPublic.id,
+					reaction: ':buffered:',
+				});
+				await moduleRef.get(ReactionsBufferingService).create(reactedPublic.id, otherUser.id, ':buffered:', []);
+				const buffered = await endpoint.exec({}, author, null);
+				expect(buffered.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 4 });
+				expect(buffered.stats.mostReacted.reactions).toEqual({ '👍': 1, '❤️': 1, ':testlocal@.:': 1, ':buffered@.:': 1 });
+			} finally {
+				meta.enableReactionsBuffering = originalEnableReactionsBuffering;
+			}
 
 			const inclusive = await endpoint.exec({ includeFollowers: true }, author, null);
 			expect(inclusive.stats.mostRenoted).toMatchObject({ id: followersNote.id, renoteCount: 99 });
