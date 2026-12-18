@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
-import { inject, watch, ref, computed } from 'vue';
+import { inject, watch, ref, computed, onBeforeUnmount } from 'vue';
 import { TransitionGroup } from 'vue';
 import { isSupportedEmoji } from '@@/js/emojilist.js';
 import { getEmojiNameFromReaction, isLocalCustomEmojiReaction } from '@@/js/emoji-name.js';
@@ -43,6 +43,7 @@ import { customEmojisMap } from '@/custom-emojis.js';
 import { DI } from '@/di.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { useGlobalEvent } from '@/events.js';
+import { noteEvents } from '@/utility/note-events.js';
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
@@ -68,6 +69,34 @@ const _reactions = ref<[string, number][]>([]);
 const hasMoreReactions = ref(false);
 const visibleReactions = ref<Set<string> | null>(null);
 let visibilityRevision = 0;
+let visibilityResultsNoteId: string | null = null;
+const reactionVisibilityResults = new Map<string, { count: number; visible: boolean }>();
+
+function normalizeVisibilityReaction(reaction: string): string {
+	let normalizedName = reaction.replace(/^:(\w+):$/, ':$1@.:');
+	normalizedName = normalizedName.match('\u200d') ? normalizedName : normalizedName.replace(/\ufe0f/g, '');
+	return normalizedName;
+}
+
+function invalidateReactionVisibility(ctx: { reaction: string }): void {
+	reactionVisibilityResults.delete(ctx.reaction);
+	reactionVisibilityResults.delete(normalizeVisibilityReaction(ctx.reaction));
+}
+
+let reactionEventsNoteId = props.noteId;
+noteEvents.on(`reacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+noteEvents.on(`unreacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+watch(() => props.noteId, (noteId, previousNoteId) => {
+	noteEvents.off(`reacted:${previousNoteId}`, invalidateReactionVisibility);
+	noteEvents.off(`unreacted:${previousNoteId}`, invalidateReactionVisibility);
+	reactionEventsNoteId = noteId;
+	noteEvents.on(`reacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+	noteEvents.on(`unreacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+});
+onBeforeUnmount(() => {
+	noteEvents.off(`reacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+	noteEvents.off(`unreacted:${reactionEventsNoteId}`, invalidateReactionVisibility);
+});
 
 const filteredReactions = computed(() => {
 	if (visibleReactions.value == null) {
@@ -84,20 +113,35 @@ async function updateVisibility() {
 		return;
 	}
 
-	try {
-		const reactionTypes = Object.keys(props.reactions).filter(type => props.reactions[type] > 0);
-		const results = await Promise.all(reactionTypes.map(type => misskeyApi('notes/reactions', {
-			noteId: props.noteId,
-			type,
-			limit: 1,
-		})));
-		const visible = new Set(reactionTypes.filter((_, i) => results[i].length > 0));
-		if (revision === visibilityRevision) visibleReactions.value = visible;
-	} catch (error) {
-		console.error(error);
-		// フォールバックとして全て表示
-		if (revision === visibilityRevision) visibleReactions.value = new Set(Object.keys(props.reactions));
+	if (visibilityResultsNoteId !== props.noteId) {
+		visibilityResultsNoteId = props.noteId;
+		reactionVisibilityResults.clear();
 	}
+
+	const reactionTypes = Object.keys(props.reactions).filter(type => props.reactions[type] > 0);
+	for (const type of [...reactionVisibilityResults.keys()]) {
+		if (!reactionTypes.includes(type)) reactionVisibilityResults.delete(type);
+	}
+	const results = await Promise.all(reactionTypes.map(async type => {
+		const count = props.reactions[type];
+		const cached = reactionVisibilityResults.get(type);
+		if (cached?.count === count) return cached.visible;
+		try {
+			const reactions = await misskeyApi('notes/reactions', {
+				noteId: props.noteId,
+				type,
+				limit: 1,
+			});
+			const visible = reactions.length > 0;
+			reactionVisibilityResults.set(type, { count, visible });
+			return visible;
+		} catch (error) {
+			console.error(error);
+			// 取得失敗で確認済みの非表示状態まで戻さない。未確認の種類だけ従来どおり表示側に倒す。
+			return cached?.visible ?? true;
+		}
+	}));
+	if (revision === visibilityRevision) visibleReactions.value = new Set(reactionTypes.filter((_, i) => results[i]));
 }
 
 watch([() => props.noteId, () => prefer.s.reactionChecksMuting], () => {
@@ -105,6 +149,7 @@ watch([() => props.noteId, () => prefer.s.reactionChecksMuting], () => {
 });
 
 useGlobalEvent('userRelationsChanged', () => {
+	reactionVisibilityResults.clear();
 	updateVisibility();
 });
 
