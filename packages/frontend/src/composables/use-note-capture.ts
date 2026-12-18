@@ -15,12 +15,9 @@ import { store } from '@/store.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
+import { noteEvents } from '@/utility/note-events.js';
 
-export const noteEvents = new EventEmitter<{
-	[ev: `reacted:${string}`]: (ctx: { userId: Misskey.entities.User['id']; reaction: string; emoji?: { name: string; url: string; } | null; }) => void;
-	[ev: `unreacted:${string}`]: (ctx: { userId: Misskey.entities.User['id']; reaction: string; emoji?: { name: string; url: string; } | null; }) => void;
-	[ev: `pollVoted:${string}`]: (ctx: { userId: Misskey.entities.User['id']; choice: number; }) => void;
-}>();
+export { noteEvents };
 
 type NoteDiff = Pick<Misskey.entities.Note, 'reactions' | 'reactionEmojis'> & {
 	pollChoices?: NonNullable<Misskey.entities.Note['poll']>['choices'];
@@ -84,6 +81,7 @@ function realtimeCaptureDequeue(note: Pick<Misskey.entities.Note, 'id'>) {
 
 	if (data.referenceCount === 1) {
 		realtimeCaptureQueue.delete(note.id);
+		realtimeNoteUpdateRevisions.delete(note.id);
 	} else {
 		realtimeCaptureQueue.set(note.id, {
 			...data,
@@ -99,6 +97,17 @@ function isNoSuchNoteError(error: unknown): boolean {
 function markNoteUnavailable(noteId: string): void {
 	globalEvents.emit('noteDeleted', noteId);
 	realtimeCaptureQueue.delete(noteId);
+	realtimeNoteUpdateRevisions.delete(noteId);
+}
+
+const realtimeNoteUpdateRevisions = new Map<string, number>();
+
+function getRealtimeNoteUpdateRevision(noteId: string): number {
+	return realtimeNoteUpdateRevisions.get(noteId) ?? 0;
+}
+
+function bumpRealtimeNoteUpdateRevision(noteId: string): void {
+	realtimeNoteUpdateRevisions.set(noteId, getRealtimeNoteUpdateRevision(noteId) + 1);
 }
 
 function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['reactions']; reactionEmojis: Misskey.entities.Note['reactionEmojis']; pollChoices?: NoteDiff['pollChoices'] }[], generation?: number): void {
@@ -114,43 +123,57 @@ function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['re
 
 function fetchNoteDiffs(ids: string[], generation?: number): Promise<boolean> {
 	if (ids.length === 0) return Promise.resolve(true);
+	const startRevisions = generation == null ? null : new Map(ids.map(id => [id, getRealtimeNoteUpdateRevision(id)]));
 	return misskeyApi('notes/show-partial-bulk', {
 		noteIds: ids,
 	}).then(items => {
-		emitNoteDiffs(items, generation);
-		return true;
+		const freshItems = startRevisions == null ? items : items.filter(item => getRealtimeNoteUpdateRevision(item.id) === startRevisions.get(item.id));
+		emitNoteDiffs(freshItems, generation);
+		return freshItems.length === items.length;
 	}).catch(() => {
 		// 次回のポーリングまたは再接続で再同期する
 		return false;
 	});
 }
 
-function resyncRealtimeCaptures(generation?: number): Promise<boolean> {
-	const entries = [...realtimeCaptureQueue.entries()]
-		.sort(([a], [b]) => (a > b ? -1 : 1))
-		.slice(0, 100);
-	const requests = [fetchNoteDiffs(entries.map(([id]) => id), generation)];
-
-	for (const [id, data] of entries.filter(([, data]) => data.hasPoll).slice(0, 30)) {
-		requests.push(misskeyApi('notes/show', { noteId: id }).then(item => {
-			emitNoteDiffs([{
-				id: item.id,
-				reactions: item.reactions,
-				reactionEmojis: item.reactionEmojis,
-				pollChoices: item.poll?.choices,
-			}], generation);
+function fetchPollNoteDiff(id: string, generation?: number): Promise<boolean> {
+	const startRevision = generation == null ? null : getRealtimeNoteUpdateRevision(id);
+	return misskeyApi('notes/show', { noteId: id }).then(item => {
+		if (startRevision != null && getRealtimeNoteUpdateRevision(id) !== startRevision) return false;
+		emitNoteDiffs([{
+			id: item.id,
+			reactions: item.reactions,
+			reactionEmojis: item.reactionEmojis,
+			pollChoices: item.poll?.choices,
+		}], generation);
+		return true;
+	}).catch(error => {
+		if (isNoSuchNoteError(error)) {
+			markNoteUnavailable(id);
 			return true;
-		}).catch(error => {
-			if (isNoSuchNoteError(error)) {
-				markNoteUnavailable(id);
-				return true;
-			}
-			// 次回の再接続で再同期する
-			return false;
-		}));
+		}
+		// 次回の再接続で再同期する
+		return false;
+	});
+}
+
+async function resyncRealtimeCaptures(generation?: number): Promise<boolean> {
+	const entries = [...realtimeCaptureQueue.entries()]
+		.sort(([a], [b]) => (a > b ? -1 : 1));
+	let succeeded = true;
+
+	for (let i = 0; i < entries.length; i += 100) {
+		const chunk = entries.slice(i, i + 100);
+		succeeded = await fetchNoteDiffs(chunk.map(([id]) => id), generation) && succeeded;
+
+		const pollIds = chunk.filter(([, data]) => data.hasPoll).map(([id]) => id);
+		for (let j = 0; j < pollIds.length; j += 5) {
+			const results = await Promise.all(pollIds.slice(j, j + 5).map(id => fetchPollNoteDiff(id, generation)));
+			succeeded = results.every(Boolean) && succeeded;
+		}
 	}
 
-	return Promise.all(requests).then(results => results.every(Boolean));
+	return succeeded;
 }
 
 let realtimeResyncConnection: Misskey.IStream | null = null;
@@ -230,10 +253,10 @@ createVisibilityAwareInterval(() => {
 
 function subscribeFetchedDiff(noteId: string, $note: ReactiveNoteData, afterApply?: () => void): void {
 	function onFetched(data: NoteDiff): void {
-		$note.reactions = data.reactions;
+		$note.reactions = { ...data.reactions };
 		$note.reactionCount = Object.values(data.reactions).reduce((a, b) => a + b, 0);
-		$note.reactionEmojis = data.reactionEmojis;
-		if (data.pollChoices) $note.pollChoices = data.pollChoices;
+		$note.reactionEmojis = { ...data.reactionEmojis };
+		if (data.pollChoices) $note.pollChoices = data.pollChoices.map(choice => ({ ...choice }));
 		afterApply?.();
 	}
 
@@ -274,6 +297,9 @@ function realtimeSubscribe(props: {
 		const { type, id, body } = noteData;
 
 		if (id !== note.id) return;
+		if (type === 'reacted' || type === 'unreacted' || type === 'pollVoted') {
+			bumpRealtimeNoteUpdateRevision(id);
+		}
 
 		switch (type) {
 			case 'reacted': {
