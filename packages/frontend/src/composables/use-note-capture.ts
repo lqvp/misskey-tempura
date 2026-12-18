@@ -92,7 +92,8 @@ function realtimeCaptureDequeue(note: Pick<Misskey.entities.Note, 'id'>) {
 	}
 }
 
-function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['reactions']; reactionEmojis: Misskey.entities.Note['reactionEmojis']; pollChoices?: NoteDiff['pollChoices'] }[]): void {
+function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['reactions']; reactionEmojis: Misskey.entities.Note['reactionEmojis']; pollChoices?: NoteDiff['pollChoices'] }[], generation?: number): void {
+	if (generation != null && generation !== realtimeCaptureDirtyGeneration) return;
 	for (const item of items) {
 		fetchEvent.emit(item.id, {
 			reactions: item.reactions,
@@ -102,12 +103,12 @@ function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['re
 	}
 }
 
-function fetchNoteDiffs(ids: string[]): Promise<boolean> {
+function fetchNoteDiffs(ids: string[], generation?: number): Promise<boolean> {
 	if (ids.length === 0) return Promise.resolve(true);
 	return misskeyApi('notes/show-partial-bulk', {
 		noteIds: ids,
 	}).then(items => {
-		emitNoteDiffs(items);
+		emitNoteDiffs(items, generation);
 		return true;
 	}).catch(() => {
 		// 次回のポーリングまたは再接続で再同期する
@@ -115,11 +116,11 @@ function fetchNoteDiffs(ids: string[]): Promise<boolean> {
 	});
 }
 
-function resyncRealtimeCaptures(): Promise<boolean> {
+function resyncRealtimeCaptures(generation?: number): Promise<boolean> {
 	const entries = [...realtimeCaptureQueue.entries()]
 		.sort(([a], [b]) => (a > b ? -1 : 1))
 		.slice(0, 100);
-	const requests = [fetchNoteDiffs(entries.map(([id]) => id))];
+	const requests = [fetchNoteDiffs(entries.map(([id]) => id), generation)];
 
 	for (const [id, data] of entries.filter(([, data]) => data.hasPoll).slice(0, 30)) {
 		requests.push(misskeyApi('notes/show', { noteId: id }).then(item => {
@@ -128,7 +129,7 @@ function resyncRealtimeCaptures(): Promise<boolean> {
 				reactions: item.reactions,
 				reactionEmojis: item.reactionEmojis,
 				pollChoices: item.poll?.choices,
-			}]);
+			}], generation);
 			return true;
 		}).catch(() => {
 			// 次回の再接続で再同期する
@@ -142,20 +143,54 @@ function resyncRealtimeCaptures(): Promise<boolean> {
 let realtimeResyncConnection: Misskey.IStream | null = null;
 let realtimeCaptureDirty = false;
 let realtimeCaptureDirtyGeneration = 0;
+let realtimeCaptureResyncInFlight = false;
+let realtimeCaptureResyncRetryTimer: number | null = null;
+let realtimeCaptureResyncFailureCount = 0;
+const REALTIME_RESYNC_RETRY_DELAYS = [1000, 3000, 10000];
+
+function scheduleRealtimeCaptureResyncRetry(connection: Misskey.IStream): void {
+	if (realtimeCaptureResyncRetryTimer != null) return;
+	const delay = REALTIME_RESYNC_RETRY_DELAYS[Math.min(realtimeCaptureResyncFailureCount - 1, REALTIME_RESYNC_RETRY_DELAYS.length - 1)];
+	realtimeCaptureResyncRetryTimer = window.setTimeout(() => {
+		realtimeCaptureResyncRetryTimer = null;
+		runRealtimeCaptureResync(connection);
+	}, delay);
+}
+
+function runRealtimeCaptureResync(connection: Misskey.IStream): void {
+	if (!realtimeCaptureDirty || realtimeCaptureResyncInFlight || connection.state !== 'connected') return;
+	realtimeCaptureResyncInFlight = true;
+	const generation = realtimeCaptureDirtyGeneration;
+	void resyncRealtimeCaptures(generation).then(succeeded => {
+		if (generation !== realtimeCaptureDirtyGeneration) return;
+		realtimeCaptureDirty = !succeeded;
+		if (succeeded) {
+			realtimeCaptureResyncFailureCount = 0;
+		} else {
+			realtimeCaptureResyncFailureCount++;
+			scheduleRealtimeCaptureResyncRetry(connection);
+		}
+	}).finally(() => {
+		realtimeCaptureResyncInFlight = false;
+		if (generation !== realtimeCaptureDirtyGeneration && realtimeCaptureDirty) {
+			runRealtimeCaptureResync(connection);
+		}
+	});
+}
 
 function ensureRealtimeResync(connection: Misskey.IStream): void {
 	if (realtimeResyncConnection === connection) return;
+	if (connection.state === 'reconnecting') {
+		realtimeCaptureDirty = true;
+		realtimeCaptureDirtyGeneration++;
+	}
 	realtimeResyncConnection = connection;
 	connection.on('_disconnected_', () => {
 		realtimeCaptureDirty = true;
 		realtimeCaptureDirtyGeneration++;
 	});
 	connection.on('_connected_', () => {
-		if (!realtimeCaptureDirty) return;
-		const generation = realtimeCaptureDirtyGeneration;
-		void resyncRealtimeCaptures().then(succeeded => {
-			if (generation === realtimeCaptureDirtyGeneration) realtimeCaptureDirty = !succeeded;
-		});
+		runRealtimeCaptureResync(connection);
 	});
 }
 
