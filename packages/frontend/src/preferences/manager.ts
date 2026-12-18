@@ -319,13 +319,14 @@ export class PreferencesManager extends EventEmitter<PreferencesManagerEvents> {
 	public commit<K extends keyof PREF>(key: K, value: ValueOf<K>) {
 		const currentAccount = this.currentAccount; // TSを黙らせるため
 		const v = JSON.parse(JSON.stringify(value)); // deep copy 兼 vueのプロキシ解除
+		const debugValue = /token|secret|password|apikey/i.test(String(key)) ? '<redacted>' : v;
 
 		if (deepEqual(this.s[key], v)) {
-			if (_DEV_) console.log('(skip) prefer:commit', key, v);
+			if (_DEV_) console.log('(skip) prefer:commit', key, debugValue);
 			return;
 		}
 
-		if (_DEV_) console.log('prefer:commit', key, v);
+		if (_DEV_) console.log('prefer:commit', key, debugValue);
 
 		this.rewriteRawState(key, v);
 

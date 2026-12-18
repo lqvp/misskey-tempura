@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<SearchMarker :keywords="['llm', 'openai', 'token', 'api key']">
 							<MkPreferenceContainer k="openaiToken">
-								<MkInput v-model="openaiToken" type="text" :disabled="useServerLLMAPI">
+								<MkInput v-model="openaiToken" type="password" autocomplete="off" :disabled="useServerLLMAPI">
 									<template #label><SearchLabel>{{ i18n.ts._llm.openaiTokenLabel }}</SearchLabel></template>
 									<template #caption>{{ i18n.ts._llm.openaiTokenCaption }}</template>
 								</MkInput>
