@@ -176,11 +176,7 @@ const fileName = computed(() => `annual-recap-${year.value}.png`);
 type RecapStats = NonNullable<Misskey.entities.IAnnualRecapResponse['stats']>;
 type RecapNote = NonNullable<RecapStats['mostRenoted']>;
 
-const monthFormatter = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' });
-const monthlyPostsText = computed(() => stats.value?.months.map((count, index) => {
-	const month = monthFormatter.format(new Date(Date.UTC(year.value, index, 1)));
-	return `${month}: ${count}`;
-}).join(', ') ?? '');
+const monthlyPostsText = computed(() => stats.value?.months.map((count, index) => `${index + 1}: ${count}`).join(', ') ?? '');
 const reactionsText = computed(() => stats.value?.reactions.map(reaction => `${reaction.name} ×${reaction.count}`).join(', ') ?? '');
 const imageAlt = computed(() => {
 	if (stats.value == null) return i18n.ts._annualRecap.title;
@@ -188,7 +184,11 @@ const imageAlt = computed(() => {
 });
 
 function noteAccessibleText(note: RecapNote): string {
-	const text = (note.cw ?? note.text ?? '').replace(/\s+/g, ' ').trim();
+	const text = [note.cw, note.text]
+		.filter((part): part is string => part != null)
+		.join(' ')
+		.replace(/\s+/g, ' ')
+		.trim();
 	return text === '' ? i18n.ts._annualRecap.noTextContent : text;
 }
 
