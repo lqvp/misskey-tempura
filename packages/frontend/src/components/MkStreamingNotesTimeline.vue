@@ -631,7 +631,7 @@ async function reloadAfterStreamGap(generation: number) {
 }
 
 function resyncAfterStreamGap(): Promise<void> {
-	if (timelineDisposed || !streamDirty || !paginatorReady) return Promise.resolve();
+	if (timelineDisposed || !streamDirty || !paginatorReady || stream?.state !== 'connected') return Promise.resolve();
 	if (streamResyncPromise != null) return streamResyncPromise;
 
 	const generation = streamDirtyGeneration;
