@@ -310,6 +310,7 @@ function scheduleVisibilityRelease() {
 				if (streamDirty) await resyncAfterStreamGap();
 				if (timelineDisposed || visibility.value !== 'visible') return;
 				isPausingUpdate = false;
+				scanVisibleAiTlFilterNotes();
 				if (isTop()) {
 					releaseQueue();
 				}
