@@ -341,6 +341,7 @@ if (!store.s.realtimeMode) {
 useGlobalEvent('noteDeleted', (noteId) => {
 	paginator.removeItem(noteId);
 	streamDirtyNotes = streamDirtyNotes.filter(note => note.id !== noteId);
+	if (streamDirty) streamGapDeletedNoteIds.add(noteId);
 });
 
 useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
@@ -532,9 +533,13 @@ let streamResyncPromise: Promise<void> | null = null;
 let streamResyncRetryTimer: number | null = null;
 let streamResyncFailureCount = 0;
 let streamDirtyGeneration = 0;
+let streamGapPreviousItems: (Misskey.entities.Note & MisskeyEntity)[] = [];
+let streamGapDeletedNoteIds = new Set<string>();
 
 function onStreamDisconnected() {
 	if (timelineDisposed) return;
+	streamGapPreviousItems = [...paginator.items.value];
+	streamGapDeletedNoteIds.clear();
 	streamDirty = true;
 	streamDirtyGeneration++;
 }
@@ -567,7 +572,13 @@ function scheduleStreamResyncRetry() {
 	}, delay);
 }
 
+function clearStreamGapSnapshot() {
+	streamGapPreviousItems = [];
+	streamGapDeletedNoteIds.clear();
+}
+
 function resetStreamSyncState() {
+	clearStreamGapSnapshot();
 	streamDirty = streamDirty || stream?.state === 'reconnecting';
 	streamDirtyGeneration++;
 	streamDirtyNotes = [];
@@ -588,6 +599,7 @@ function reloadCurrentTimeline(): Promise<void> {
 
 function finishStreamResync(generation: number) {
 	if (timelineDisposed || generation !== streamDirtyGeneration) return;
+	clearStreamGapSnapshot();
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
@@ -616,20 +628,20 @@ async function fetchReloadedHistoryCoverage(previousOldestId: string, generation
 	return true;
 }
 
-function mergePreviousItemsAfterReload(previousItems: (Misskey.entities.Note & MisskeyEntity)[]): void {
+function mergePreviousItemsAfterReload(previousItems: (Misskey.entities.Note & MisskeyEntity)[], deletedNoteIds: Set<string>): void {
 	const fetchedItems = paginator.items.value;
 	if (previousItems.length === 0 || fetchedItems.length === 0) return;
 	const oldestFetchedId = getOldestItemId(fetchedItems)!;
 
 	const fetchedIds = new Set(fetchedItems.map(item => item.id));
-	const missingPreviousItems = previousItems.filter(item => item.id < oldestFetchedId && !fetchedIds.has(item.id));
+	const missingPreviousItems = previousItems.filter(item => item.id < oldestFetchedId && !fetchedIds.has(item.id) && !deletedNoteIds.has(item.id));
 	if (missingPreviousItems.length === 0) return;
 	paginator.pushItems(missingPreviousItems);
 	paginator.sortItemsNewestFirst();
 }
 
 async function reloadAfterStreamGap(generation: number) {
-	const previousItems = [...paginator.items.value];
+	const previousItems = streamGapPreviousItems;
 	const previousOldestId = getOldestItemId(previousItems);
 	await paginator.reload();
 	if (timelineDisposed) return;
@@ -643,7 +655,8 @@ async function reloadAfterStreamGap(generation: number) {
 		failStreamResync(generation);
 		return;
 	}
-	mergePreviousItemsAfterReload(previousItems);
+	mergePreviousItemsAfterReload(previousItems, streamGapDeletedNoteIds);
+	clearStreamGapSnapshot();
 	streamDirty = false;
 	streamResyncFailureCount = 0;
 	clearStreamResyncRetry();
