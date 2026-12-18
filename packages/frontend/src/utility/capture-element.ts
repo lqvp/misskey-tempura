@@ -8,6 +8,7 @@ import { fetchAsDataUri } from '@/utility/fetch-as-data-uri.js';
 import { getProxiedImageUrl } from '@/utility/media-proxy.js';
 
 const dummyImage = '/client-assets/dummy.png';
+const imageFetchTimeoutMs = 5000;
 
 function nextFrame(): Promise<void> {
 	return new Promise(resolve => window.requestAnimationFrame(() => resolve()));
@@ -44,7 +45,10 @@ async function inlineImages(root: HTMLElement): Promise<() => void> {
 				? getProxiedImageUrl(url.href, undefined, true)
 				: src;
 			image.removeAttribute('srcset');
-			image.src = await fetchAsDataUri(fetchUrl);
+			image.src = await Promise.race([
+				fetchAsDataUri(fetchUrl),
+				new Promise<string>((_resolve, reject) => window.setTimeout(() => reject(new Error('Timed out while fetching an image')), imageFetchTimeoutMs)),
+			]);
 		} catch {
 			image.removeAttribute('srcset');
 			image.src = dummyImage;
