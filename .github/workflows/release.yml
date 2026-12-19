@@ -9,6 +9,10 @@ on:
     paths:
       - 'package.json'
       - 'packages/misskey-js/package.json'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - master
 
 permissions:
   contents: write
@@ -21,19 +25,25 @@ permissions:
 
 jobs:
   release:
+    # develop→masterのrelease PRだけを対象にする。他のmaster向けPRでは起動しない
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.ref == 'develop' &&
+       github.event.pull_request.base.ref == 'master' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     # CI待ちの上限(60分)に、PR作成などの前後処理の余裕を加えた値
     timeout-minutes: 90
-    # 同じブランチの実行を直列化する。待機中の実行は打ち切らない
-    # (masterとdevelopを同一グループにすると、develop待機中に後続のdevelop pushで待機中のmaster公開がキャンセルされうるためブランチ単位を維持する)
+    # 同じブランチの実行を直列化する。release PRのhead更新では古いCI待ちだけを打ち切る
+    # (master公開をdevelopの待機と分けるため、pull_request時もdevelop側と同じgroup名に揃える)
     concurrency:
-      group: release-${{ github.ref }}
-      cancel-in-progress: false
-      queue: max
+      group: release-${{ github.event_name == 'pull_request' && 'refs/heads/develop' || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           # BEFORE_SHAとのバージョン比較およびdevelopブランチ更新に必要
           fetch-depth: 0
           # developブランチへのバージョン更新のpushに必要
@@ -48,9 +58,15 @@ jobs:
           set -euo pipefail
 
           # master / develop 以外のブランチ（featureブランチからのworkflow_dispatch等）は拒否する
-          if [ "$GITHUB_REF" != "refs/heads/master" ] && [ "$GITHUB_REF" != "refs/heads/develop" ]; then
+          # pull_request時はjob ifでdevelop→masterへ限定済みなので、release PR監視としてdevelop相当に扱う
+          if [ "$EVENT_NAME" != "pull_request" ] && [ "$GITHUB_REF" != "refs/heads/master" ] && [ "$GITHUB_REF" != "refs/heads/develop" ]; then
             echo "::error::Unsupported ref '${GITHUB_REF}'. This workflow only supports refs/heads/master and refs/heads/develop."
             exit 1
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            CURRENT_BRANCH=develop
+          else
+            CURRENT_BRANCH="$GITHUB_REF_NAME"
           fi
 
           # package.jsonからバージョンを取得
@@ -109,7 +125,7 @@ jobs:
           fi
 
           # masterブランチからはbeta/プレリリースを公開しない
-          if [ "$GITHUB_REF_NAME" = "master" ] && [ "$IS_STABLE" = "false" ]; then
+          if [ "$CURRENT_BRANCH" = "master" ] && [ "$IS_STABLE" = "false" ]; then
             echo "::notice::Non-stable version ($TEMPURA_PART) on master branch cannot be released, skipping"
             echo "skip_release=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -130,7 +146,7 @@ jobs:
             echo "is_stable=$IS_STABLE"
             echo "release_name=$RELEASE_NAME"
             echo "skip_release=false"
-            echo "current_branch=$GITHUB_REF_NAME"
+            echo "current_branch=$CURRENT_BRANCH"
           } >> "$GITHUB_OUTPUT"
 
       - name: Check if tag already exists
@@ -172,6 +188,8 @@ jobs:
           EXPECTED_VERSION: ${{ steps.parse_version.outputs.full_version }}
           TAG_NAME: ${{ steps.parse_version.outputs.tag_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
 
@@ -180,8 +198,17 @@ jobs:
           # - -devへの取り消しや別バージョンへの変更・misskey-js不一致があれば、PRを変更せず中止する
           git fetch origin develop
           REMOTE_HEAD=$(git rev-parse FETCH_HEAD)
-          TARGET_HEAD="$GITHUB_SHA"
-          if [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            EVENT_HEAD_SHA="$PR_HEAD_SHA"
+          else
+            EVENT_HEAD_SHA="$GITHUB_SHA"
+          fi
+          if [ -z "$EVENT_HEAD_SHA" ]; then
+            echo "::error::Failed to determine event head commit"
+            exit 1
+          fi
+          TARGET_HEAD="$EVENT_HEAD_SHA"
+          if [ "$REMOTE_HEAD" != "$EVENT_HEAD_SHA" ]; then
             REMOTE_VERSION=$(git show "${REMOTE_HEAD}:package.json" 2>/dev/null | jq -r '.version // ""' || true)
             if [ "$REMOTE_VERSION" != "$EXPECTED_VERSION" ]; then
               echo "::error::origin/develop (${REMOTE_HEAD}) version is '${REMOTE_VERSION}' (expected '${EXPECTED_VERSION}'); refusing to create or update release PR for a superseded commit."
@@ -194,7 +221,7 @@ jobs:
                 exit 1
               fi
             fi
-            echo "::notice::origin/develop advanced from ${GITHUB_SHA} to ${REMOTE_HEAD} with the same version (${EXPECTED_VERSION}); targeting ${REMOTE_HEAD}"
+            echo "::notice::origin/develop advanced from ${EVENT_HEAD_SHA} to ${REMOTE_HEAD} with the same version (${EXPECTED_VERSION}); targeting ${REMOTE_HEAD}"
             TARGET_HEAD="$REMOTE_HEAD"
           fi
 
@@ -210,7 +237,7 @@ jobs:
             "$MARKER_START" \
             "Release PR for ${TAG_NAME}, created by the Auto Release workflow (${RUN_URL})." \
             "" \
-            "The workflow waits for CI on the head commit and leaves this PR open. Merge it manually once CI is green; the push to master then publishes the release." \
+            "The workflow waits for CI on the head commit and leaves this PR open. It rechecks when the develop head moves. Merge it manually once CI is green; the push to master then publishes the release." \
             "" \
             "Note: the workflow waits for GitHub Actions checks and commit statuses on the head commit, while ignoring Chromatic's manual/plan-limited \`UI Review\` and \`UI Tests\` commit statuses." \
             "$MARKER_END")
@@ -700,7 +727,8 @@ jobs:
               exit 0
             fi
 
-            git commit -m "chore: bump version to ${NEW_VERSION} [skip ci]"
+            # GITHUB_TOKENによるpushはworkflowを起動しない。skip-ciをcommit messageへ残すとrelease PR merge時にmaster側workflowまで抑制されうるため付けない
+            git commit -m "chore: bump version to ${NEW_VERSION}"
 
             # developブランチにプッシュ（非fast-forward競合時は最新を取り直してリトライ）
             if git push origin develop; then
@@ -724,10 +752,10 @@ jobs:
       # GITHUB_TOKEN起点のpush/releaseイベントでは後続workflowが起動しないため、
       # GHCR公開を明示的にdispatchする（masterへの直接push時はpushトリガーが既に発火するので除く）
       # GHCR公開はmasterのみ。beta(-dev)リリースからは起動しない
+      # tag既存時もdispatchしてよいのは、release作成後にGHCR起動だけ失敗した場合の復旧経路にするため
       - name: Trigger GHCR image publish
         if: |
           steps.parse_version.outputs.skip_release != 'true' &&
-          steps.check_tag.outputs.tag_exists != 'true' &&
           steps.parse_version.outputs.is_stable == 'true' &&
           steps.parse_version.outputs.current_branch == 'master' &&
           steps.release_pr.outputs.created != 'true' &&

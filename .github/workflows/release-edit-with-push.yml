@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   edit:
+    # upstreamのrelease manager専用。tempuraではrelease.ymlがPR本文を管理する
+    if: github.repository == 'misskey-dev/misskey'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -9,6 +9,8 @@ on:
 jobs:
   publish-misskey-js:
     name: Publish misskey-js
+    # upstreamのnpm公開専用。tempuraでは同名packageを公開しない
+    if: github.repository == 'misskey-dev/misskey'
     runs-on: ubuntu-latest
 
     permissions:
