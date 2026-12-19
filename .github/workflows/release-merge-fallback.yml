@@ -56,5 +56,5 @@ jobs:
           done
 
           echo "::warning::No push-triggered release.yml run was found for ${MERGE_COMMIT_SHA}; dispatching release.yml manually"
-          gh workflow run release.yml --ref master
+          gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --ref master
           echo "::notice::Dispatched release.yml for master as a fallback"
