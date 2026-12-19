@@ -16859,6 +16859,10 @@ export interface Locale extends ILocale {
          * 見た目・エントランス
          */
         "groupAppearance": string;
+        /**
+         * ユーザー体験
+         */
+        "groupUserExperience": string;
     };
     "_earthquakeWarning": {
         /**

@@ -4501,6 +4501,7 @@ _tempuraAdmin:
   groupModeration: "モデレーション・セキュリティ"
   groupIntegrations: "LLM・外部連携"
   groupAppearance: "見た目・エントランス"
+  groupUserExperience: "ユーザー体験"
 
 _earthquakeWarning:
   settings: "地震速報"
