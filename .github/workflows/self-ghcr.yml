@@ -11,6 +11,8 @@ env:
 jobs:
   build:
     name: Build
+    # multiarch公開はghcr.ymlに統一する。releaseトリガーではamd64単体manifestでtagを上書きしうるためmanual専用にする
+    if: github.event_name == 'workflow_dispatch'
     runs-on: self-hosted
     strategy:
       fail-fast: false
