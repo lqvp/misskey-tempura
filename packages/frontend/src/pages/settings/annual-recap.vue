@@ -124,11 +124,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<section v-if="stats.mostRenoted" :class="$style.cardSection">
-			<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.mostRenoted }}</h2>
+			<h2 :class="$style.sectionTitle">
+				{{ i18n.ts._annualRecap.mostRenoted }}
+				<span :class="$style.sectionCount">×{{ stats.mostRenoted.renoteCount }}</span>
+			</h2>
 			<AnnualRecapNote :note="stats.mostRenoted"/>
 		</section>
 		<section v-if="stats.mostReacted" :class="$style.cardSection">
-			<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.mostReacted }}</h2>
+			<h2 :class="$style.sectionTitle">
+				{{ i18n.ts._annualRecap.mostReacted }}
+				<span :class="$style.sectionCount">×{{ stats.mostReacted.reactionCount }}</span>
+			</h2>
 			<AnnualRecapNote :note="stats.mostReacted"/>
 		</section>
 	</div>
@@ -455,6 +461,17 @@ definePage(() => ({
 .sectionTitle {
 	margin: 0 0 8px;
 	font-size: 90%;
+}
+
+.sectionCount {
+	margin-left: 6px;
+	padding: 2px 7px;
+	color: var(--MI_THEME-accent);
+	font-size: 82%;
+	font-weight: bold;
+	background: var(--MI_THEME-accentedBg);
+	border-radius: 999px;
+	vertical-align: 1px;
 }
 
 .chart {
