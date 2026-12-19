@@ -231,6 +231,9 @@ export class NoteEntityService implements OnModuleInit {
 		packedNote.text = null;
 		packedNote.poll = undefined;
 		packedNote.cw = null;
+		packedNote.deleteAt = undefined;
+		packedNote.deliveryTargets = undefined;
+		packedNote.hasDeliveryTargets = undefined;
 		packedNote.isHidden = true;
 		// TODO: hiddenReason みたいなのを提供しても良さそう
 	}
@@ -438,6 +441,8 @@ export class NoteEntityService implements OnModuleInit {
 			detail?: boolean;
 			skipHide?: boolean;
 			withReactionAndUserPairCache?: boolean;
+			/** ストリーミング内部配送用に配送先制御の有無だけを保持する。配信時に閲覧者ごとへ再分別する前提でのみ使う */
+			preserveDeliveryTargetRestriction?: boolean;
 			_hint_?: {
 				bufferedReactions?: Map<MiNote['id'], { deltas: Record<string, number>; pairs: ([MiUser['id'], string])[] }> | null;
 				myReactions?: Map<MiNote['id'], string[]>;
@@ -454,6 +459,7 @@ export class NoteEntityService implements OnModuleInit {
 			detail: true,
 			skipHide: false,
 			withReactionAndUserPairCache: false,
+			preserveDeliveryTargetRestriction: false,
 		}, options);
 
 		const meId = me ? me.id : null;
@@ -496,6 +502,8 @@ export class NoteEntityService implements OnModuleInit {
 			}, meId, options?._hint_)
 			: null;
 
+		const normalizedDeliveryTargets = normalizeDeliveryTargets(note.deliveryTargets);
+
 		const packed: Packed<'Note'> = await awaitAll({
 			id: note.id,
 			createdAt: this.idService.parse(note.id).date.toISOString(),
@@ -530,7 +538,10 @@ export class NoteEntityService implements OnModuleInit {
 			} : undefined,
 			mentions: note.mentions.length > 0 ? note.mentions : undefined,
 			hasPoll: note.hasPoll || undefined,
-			deliveryTargets: normalizeDeliveryTargets(note.deliveryTargets) ?? undefined,
+			deliveryTargets: normalizedDeliveryTargets ?? undefined,
+			hasDeliveryTargets: normalizedDeliveryTargets != null && (
+				normalizedDeliveryTargets.mode === 'include' || normalizedDeliveryTargets.hosts.length > 0
+			),
 			uri: note.uri ?? undefined,
 			url: note.url ?? undefined,
 			dontShowOnLtl: note.visibility === 'public_non_ltl',
@@ -543,6 +554,7 @@ export class NoteEntityService implements OnModuleInit {
 					detail: false,
 					skipHide: opts.skipHide,
 					withReactionAndUserPairCache: opts.withReactionAndUserPairCache,
+					preserveDeliveryTargetRestriction: opts.preserveDeliveryTargetRestriction,
 					_hint_: { ...options?._hint_, isAdmin },
 				})) : undefined,
 
@@ -551,6 +563,7 @@ export class NoteEntityService implements OnModuleInit {
 					detail: true,
 					skipHide: opts.skipHide,
 					withReactionAndUserPairCache: opts.withReactionAndUserPairCache,
+					preserveDeliveryTargetRestriction: opts.preserveDeliveryTargetRestriction,
 					_hint_: { ...options?._hint_, isAdmin },
 				})) : undefined,
 
@@ -573,11 +586,14 @@ export class NoteEntityService implements OnModuleInit {
 			this.hideNote(packed);
 		}
 
-		// deliveryTargets/deleteAt は配送ポリシーの内部情報なので、匿名および隠匿対象のノートには
-		// どの経路でも開示しない(従来 notes/show と notes/renotes のみで行っていたものを全経路に統一)
+		// deliveryTargets/deleteAt は配送ポリシーの内部情報なので、匿名および隠匿対象のノートには開示しない。
+		// hasDeliveryTargets も同様に扱い、ストリーミング内部配送では配信直前に閲覧者ごとへ落とす。
 		if (meId == null || packed.isHidden) {
 			packed.deleteAt = undefined;
 			packed.deliveryTargets = undefined;
+		}
+		if ((meId == null && !opts.preserveDeliveryTargetRestriction) || packed.isHidden) {
+			packed.hasDeliveryTargets = undefined;
 		}
 
 		return packed;

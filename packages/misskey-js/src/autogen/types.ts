@@ -5213,6 +5213,7 @@ export type components = {
             myReaction?: string | null;
             myReactions?: string[];
             dontShowOnLtl: boolean;
+            hasDeliveryTargets?: boolean;
             deliveryTargets?: {
                 /** @enum {string} */
                 mode: 'include' | 'exclude';

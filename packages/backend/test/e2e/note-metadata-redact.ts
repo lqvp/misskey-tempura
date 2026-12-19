@@ -35,6 +35,7 @@ describe('note metadata redaction', () => {
 		assert.strictEqual(res.status, 200);
 		assert.ok(res.body.deleteAt, 'deleteAt should be visible to logged-in users');
 		assert.ok(res.body.deliveryTargets, 'deliveryTargets should be visible to logged-in users');
+		assert.strictEqual(res.body.hasDeliveryTargets, true);
 	});
 
 	test('匿名の notes/show では deleteAt と deliveryTargets を返さない', async () => {
@@ -42,6 +43,7 @@ describe('note metadata redaction', () => {
 		assert.strictEqual(res.status, 200);
 		assert.strictEqual(res.body.deleteAt, undefined);
 		assert.strictEqual(res.body.deliveryTargets, undefined);
+		assert.strictEqual(res.body.hasDeliveryTargets, undefined);
 	});
 
 	test('匿名のタイムライン経路(global-timeline)でも deleteAt と deliveryTargets を返さない', async () => {
@@ -51,6 +53,7 @@ describe('note metadata redaction', () => {
 		assert.ok(found, 'note should appear on GTL for anonymous');
 		assert.strictEqual(found.deleteAt, undefined);
 		assert.strictEqual(found.deliveryTargets, undefined);
+		assert.strictEqual(found.hasDeliveryTargets, undefined);
 	});
 
 	test('ログイン済みのタイムライン経路では従来通り返す', async () => {
@@ -60,5 +63,6 @@ describe('note metadata redaction', () => {
 		assert.ok(found, 'note should appear on GTL');
 		assert.ok(found.deleteAt, 'deleteAt should be visible to logged-in users on GTL');
 		assert.ok(found.deliveryTargets, 'deliveryTargets should be visible to logged-in users on GTL');
+		assert.strictEqual(found.hasDeliveryTargets, true);
 	});
 });

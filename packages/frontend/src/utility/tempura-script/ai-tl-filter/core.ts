@@ -72,9 +72,9 @@ export function extractAiTlFilterTargets(note: Misskey.entities.Note): AiTlFilte
 }
 
 export function isAiTlFilterVisibilityAllowed(note: Misskey.entities.Note): boolean {
-	const hasDeliveryTargets = note.deliveryTargets != null && (
+	const hasDeliveryTargets = note.hasDeliveryTargets === true || (note.deliveryTargets != null && (
 		note.deliveryTargets.mode === 'include' || (note.deliveryTargets.hosts?.length ?? 0) > 0
-	);
+	));
 	return (note.visibility === 'public' || note.visibility === 'home') && note.localOnly !== true && !hasDeliveryTargets;
 }
 
@@ -157,6 +157,21 @@ export function hashAiTlFilterString(text: string): string {
 
 export function createAiTlFilterCacheKey(note: Misskey.entities.Note, settingsFingerprint: string): string {
 	return `${note.id}:${hashAiTlFilterString(buildAiTlFilterNoteText(note))}:${hashAiTlFilterString(settingsFingerprint)}`;
+}
+
+/** 表示中ノートに適用できるフィルタ判定を返す。配送先制御などで送信対象外のノートには cached verdict を適用しない */
+export function findAiTlFilterVerdictForNote(
+	note: Misskey.entities.Note,
+	settingsFingerprint: string,
+	verdicts: Record<string, AiTlFilterVerdict>,
+	accountId: string,
+): AiTlFilterVerdict | false {
+	for (const target of extractAiTlFilterTargets(note)) {
+		if (!isAiTlFilterVisibilityAllowed(target.note)) continue;
+		const verdict = verdicts[createAiTlFilterCacheKey(target.note, settingsFingerprint)];
+		if (verdict?.action === 'filter' && verdict.accountId === accountId) return verdict;
+	}
+	return false;
 }
 
 /**

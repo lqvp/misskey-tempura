@@ -10,6 +10,7 @@ import {
 	buildAiTlFilterTextAroundTriggers,
 	createAiTlFilterCacheKey,
 	extractAiTlFilterTargets,
+	findAiTlFilterVerdictForNote,
 	isAiTlFilterVisibilityAllowed,
 	matchAiTlFilterTriggerWords,
 	parseAiTlFilterLlmResponse,
@@ -121,6 +122,8 @@ describe('AI TL filter note preparation', () => {
 		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'include-host', deliveryTargets: { mode: 'include', hosts: ['example.com'] } }))).toBe(false);
 		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'exclude-host', deliveryTargets: { mode: 'exclude', hosts: ['example.com'] } }))).toBe(false);
 		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'exclude-empty', deliveryTargets: { mode: 'exclude', hosts: [] } }))).toBe(true);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'marker-only', hasDeliveryTargets: true } as Partial<Misskey.entities.Note> & { id: string }))).toBe(false);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'marker-false', hasDeliveryTargets: false } as Partial<Misskey.entities.Note> & { id: string }))).toBe(true);
 	});
 
 	test('キャッシュキーは本文と設定で変わる', () => {
@@ -130,6 +133,32 @@ describe('AI TL filter note preparation', () => {
 		expect(createAiTlFilterCacheKey(note, 'settings-a')).toBe(base);
 		expect(createAiTlFilterCacheKey(note, 'settings-b')).not.toBe(base);
 		expect(createAiTlFilterCacheKey(makeNote({ id: 'note1', text: '違う本文' }), 'settings-a')).not.toBe(base);
+	});
+
+	test('cached verdictは送信対象外の配送先制御ノートへ適用しない', () => {
+		const restricted = makeNote({
+			id: 'restricted',
+			text: '政治の話',
+			hasDeliveryTargets: true,
+		} as Partial<Misskey.entities.Note> & { id: string });
+		const unrestricted = makeNote({ id: 'unrestricted', text: '政治の話' });
+		const makeVerdict = () => ({
+			kind: 'aiTlFilter' as const,
+			accountId: 'me',
+			action: 'filter' as const,
+			confidence: 0.9,
+			reason: '政治',
+			labels: ['政治'],
+			createdAt: 1,
+		});
+		const verdicts = {
+			[createAiTlFilterCacheKey(restricted, 'settings')]: makeVerdict(),
+			[createAiTlFilterCacheKey(unrestricted, 'settings')]: makeVerdict(),
+		};
+
+		expect(findAiTlFilterVerdictForNote(restricted, 'settings', verdicts, 'me')).toBe(false);
+		expect(findAiTlFilterVerdictForNote(unrestricted, 'settings', verdicts, 'me')).not.toBe(false);
+		expect(findAiTlFilterVerdictForNote(unrestricted, 'settings', verdicts, 'other')).toBe(false);
 	});
 });
 

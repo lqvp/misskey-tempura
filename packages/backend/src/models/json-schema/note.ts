@@ -283,6 +283,10 @@ export const packedNoteSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		hasDeliveryTargets: {
+			type: 'boolean',
+			optional: true, nullable: false,
+		},
 		deliveryTargets: {
 			type: 'object',
 			optional: true, nullable: true,

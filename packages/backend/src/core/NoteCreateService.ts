@@ -943,7 +943,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 			if (this.userEntityService.isLocalUser(user)) this.activeUsersChart.write(user);
 
 			// Pack the note
-			const noteObj = await this.noteEntityService.pack(note, null, { skipHide: true, withReactionAndUserPairCache: true });
+			const noteObj = await this.noteEntityService.pack(note, null, { skipHide: true, withReactionAndUserPairCache: true, preserveDeliveryTargetRestriction: true });
 
 			this.globalEventService.publishNotesStream(noteObj);
 

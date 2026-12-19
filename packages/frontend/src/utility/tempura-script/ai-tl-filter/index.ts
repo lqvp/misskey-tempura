@@ -23,6 +23,7 @@ import {
 	buildAiTlFilterTextAroundTriggers,
 	createAiTlFilterCacheKey,
 	extractAiTlFilterTargets,
+	findAiTlFilterVerdictForNote,
 	formatAiTlFilterWordFilter,
 	isAiTlFilterVerdict,
 	isAiTlFilterVisibilityAllowed,
@@ -442,12 +443,7 @@ export function getAiTlFilterVerdictForNote(note: Misskey.entities.Note): AiTlFi
 	// キャッシュ表示にはAPIトークンを必要としないため、分類候補にならない画面でも先に読み込む
 	void ensureVerdictsLoaded();
 	const fingerprint = settingsFingerprint();
-	for (const target of extractAiTlFilterTargets(note)) {
-		const key = createAiTlFilterCacheKey(target.note, fingerprint);
-		const verdict = aiTlFilterVerdicts.value[key];
-		if (verdict?.action === 'filter' && isCurrentAccountVerdict(verdict)) return verdict;
-	}
-	return false;
+	return findAiTlFilterVerdictForNote(note, fingerprint, aiTlFilterVerdicts.value, $i?.id ?? 'anonymous');
 }
 
 function dailyUsageKey(): `aiTlFilterUsage:${string}` {
