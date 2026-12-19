@@ -112,11 +112,15 @@ describe('AI TL filter note preparation', () => {
 		]);
 	});
 
-	test('public/home以外とローカル限定を除外する', () => {
+	test('public/home以外とローカル限定・配送先制御を除外する', () => {
 		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'public', visibility: 'public' }))).toBe(true);
 		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'home', visibility: 'home' }))).toBe(true);
 		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'followers', visibility: 'followers' }))).toBe(false);
 		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'local', localOnly: true }))).toBe(false);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'include-empty', deliveryTargets: { mode: 'include', hosts: [] } }))).toBe(false);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'include-host', deliveryTargets: { mode: 'include', hosts: ['example.com'] } }))).toBe(false);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'exclude-host', deliveryTargets: { mode: 'exclude', hosts: ['example.com'] } }))).toBe(false);
+		expect(isAiTlFilterVisibilityAllowed(makeNote({ id: 'exclude-empty', deliveryTargets: { mode: 'exclude', hosts: [] } }))).toBe(true);
 	});
 
 	test('キャッシュキーは本文と設定で変わる', () => {
