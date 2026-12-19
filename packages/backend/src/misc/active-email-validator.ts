@@ -537,6 +537,14 @@ export function isDefinitiveSmtpRecipientRejection(code: number, line: string): 
 }
 
 /**
+ * SMTP バナー段階の 421 は宛先照会前のサービス停止なので代替 MX を試せる。
+ * それ以外のバナー応答は SMTP 応答済みの判定不能として扱う
+ */
+export function smtpBannerInconclusiveCause(code: number): 'transport' | 'response' {
+	return code === 421 ? 'transport' : 'response';
+}
+
+/**
  * 25 番ポートへの軽量・安全な SMTP RCPT TO プローブ
  * Greylisting (4xx) や接続遮断 (OP25B) は inconclusive として返し、誤検知を防ぐ
  */
@@ -602,7 +610,7 @@ export async function defaultSmtpProbe(
 					step = 'ehlo';
 					sendCmd(`EHLO ${opts.heloHost}`);
 				} else {
-					finish({ status: 'inconclusive', detail: `SMTP banner ${code}: ${line}`, inconclusiveCause: 'response' });
+					finish({ status: 'inconclusive', detail: `SMTP banner ${code}: ${line}`, inconclusiveCause: smtpBannerInconclusiveCause(code) });
 				}
 				return;
 			}

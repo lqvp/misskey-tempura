@@ -445,10 +445,11 @@ export class NotificationService implements OnApplicationShutdown {
 		const flushedAt = new Date();
 		const flushDb = this.notificationRecordsRepository.manager.transaction(async manager => {
 			await this.lockNotificationPersistence(manager, userId);
-			await manager.getRepository(MiNotificationFlush).upsert({
-				userId,
-				flushedAt,
-			}, ['userId']);
+			// 同時実行された全削除のコミット順が開始順と逆でも境界を後戻りさせない
+			await manager.query(
+				'INSERT INTO "notification_flush" ("userId", "flushedAt") VALUES ($1, $2) ON CONFLICT ("userId") DO UPDATE SET "flushedAt" = GREATEST("notification_flush"."flushedAt", EXCLUDED."flushedAt")',
+				[userId, flushedAt],
+			);
 			await manager.getRepository(MiNotificationRecord).delete({ notifieeId: userId });
 		});
 

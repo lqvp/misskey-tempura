@@ -220,7 +220,7 @@ describe('NotificationService', () => {
 		try {
 			const initialTime = new Date('2026-01-01T00:00:00.000Z');
 			vi.setSystemTime(initialTime);
-			const { service, notificationFlushRepository, manager } = makeService({ persist: true });
+			const { service, manager } = makeService({ persist: true });
 			let runTransaction: (() => Promise<void>) | undefined;
 			manager.transaction = vi.fn((callback: (transactionManager: typeof manager) => Promise<unknown>) => new Promise<void>((resolve, reject) => {
 				runTransaction = async () => {
@@ -241,9 +241,11 @@ describe('NotificationService', () => {
 			await runTransaction!();
 			await flushPromise;
 
-			const upsertedFlush = notificationFlushRepository.upsert.mock.calls[0][0] as { flushedAt: Date };
-			expect(upsertedFlush.flushedAt.getTime()).toBe(initialTime.getTime());
-			expect(concurrentNotificationCreatedAt.getTime()).toBeGreaterThan(upsertedFlush.flushedAt.getTime());
+			const boundaryQuery = (manager.query.mock.calls as [string, unknown[]][]).find(([sql]) => sql.includes('GREATEST'));
+			expect(boundaryQuery).toBeDefined();
+			expect(boundaryQuery![0]).toContain('ON CONFLICT');
+			expect((boundaryQuery![1] as [string, Date])[1].getTime()).toBe(initialTime.getTime());
+			expect(concurrentNotificationCreatedAt.getTime()).toBeGreaterThan((boundaryQuery![1] as [string, Date])[1].getTime());
 		} finally {
 			vi.useRealTimers();
 		}

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { ActiveEmailValidator, type DnsClient, isDefinitiveSmtpRecipientRejection, matchesDomainSet } from '@/misc/active-email-validator.js';
+import { ActiveEmailValidator, type DnsClient, isDefinitiveSmtpRecipientRejection, matchesDomainSet, smtpBannerInconclusiveCause } from '@/misc/active-email-validator.js';
 
 function createMockDns(overrides: Partial<DnsClient> = {}): DnsClient {
 	return {
@@ -54,6 +54,14 @@ describe('isDefinitiveSmtpRecipientRejection', () => {
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 mailbox unavailable: sender blocked')).toBe(false);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 user unknown: user@sender.example.jp')).toBe(true);
 		expect(isDefinitiveSmtpRecipientRejection(550, '550 user unknown: @sender.example.jp')).toBe(true);
+	});
+});
+
+describe('smtpBannerInconclusiveCause', () => {
+	test('treats only a connection-time 421 banner as transport failure', () => {
+		expect(smtpBannerInconclusiveCause(421)).toBe('transport');
+		expect(smtpBannerInconclusiveCause(451)).toBe('response');
+		expect(smtpBannerInconclusiveCause(554)).toBe('response');
 	});
 });
 
