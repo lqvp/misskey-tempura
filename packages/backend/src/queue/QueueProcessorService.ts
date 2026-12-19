@@ -61,6 +61,7 @@ import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntel
 import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
 import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
 import { BackfillRemoteAvatarDecorationMetadataProcessorService } from './processors/BackfillRemoteAvatarDecorationMetadataProcessorService.js';
+import { CheckTempuraReleaseProcessorService } from './processors/CheckTempuraReleaseProcessorService.js';
 
 // ref. https://github.com/misskey-dev/misskey/pull/7635#issue-971097019
 function httpRelatedBackoff(attemptsMade: number) {
@@ -159,6 +160,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 		private backfillRemoteRegisteredAtProcessorService: BackfillRemoteRegisteredAtProcessorService,
 		private llmJobProcessorService: LlmJobProcessorService,
 		private backfillRemoteAvatarDecorationMetadataProcessorService: BackfillRemoteAvatarDecorationMetadataProcessorService,
+		private checkTempuraReleaseProcessorService: CheckTempuraReleaseProcessorService,
 	) {
 		this.logger = this.queueLoggerService.logger;
 
@@ -206,6 +208,7 @@ export class QueueProcessorService implements OnApplicationShutdown {
 					case 'CleanExpiredRemoteFiles': return this.cleanExpiredRemoteFilesProcessorService.process();
 					case 'cleanExpiredMultipartUploads': return this.cleanExpiredMultipartUploadsProcessorService.process();
 					case 'updateIpIntelligence': return this.updateIpIntelligenceProcessorService.process();
+					case 'checkTempuraRelease': return this.checkTempuraReleaseProcessorService.process();
 					case 'cleanFollowHistory': return this.cleanFollowHistoryProcessorService.process();
 					case 'cleanLlmJobs': return this.llmJobProcessorService.processCleanup();
 					default: throw new Error(`unrecognized job type ${job.name} for system`);

@@ -27,7 +27,13 @@ const meta = (ugcVisibilityForVisitor: 'all' | 'local' | 'none', allowAnonymousL
 
 const entity = (shouldHide = false) => ({
 	shouldHideNote: async (n: any, meId: string | null) => shouldHide || (n.localOnly && meId == null),
-	hideNote: (n: any) => { n.text = null; n.isHidden = true; },
+	hideNote: (n: any) => {
+		n.text = null;
+		n.isHidden = true;
+		n.deleteAt = undefined;
+		n.deliveryTargets = undefined;
+		n.hasDeliveryTargets = undefined;
+	},
 });
 
 describe('NoteStreamingHidingService reaction cache gating', () => {
@@ -50,6 +56,44 @@ describe('NoteStreamingHidingService reaction cache gating', () => {
 		const svc = new NoteStreamingHidingService(entity() as any, meta('all') as any);
 		const out = await svc.filter(mkNote('a') as any, 'me');
 		expect(out!.reactionAndUserPairCache).toEqual(['u9/❤', 'u10/❤']);
+	});
+
+	test('anonymous: delivery metadata is stripped across renotes and replies', async () => {
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all') as any);
+		const note = mkNote('quote', {
+			deleteAt: '2026-01-01T00:00:00.000Z',
+			deliveryTargets: { mode: 'include', hosts: ['allowed.example.com'] },
+			hasDeliveryTargets: true,
+			reply: mkNote('reply-target', {
+				deleteAt: '2026-01-01T00:00:00.000Z',
+				deliveryTargets: { mode: 'include', hosts: ['allowed.example.com'] },
+				hasDeliveryTargets: true,
+			}),
+			renote: mkNote('renote-target', {
+				deleteAt: '2026-01-01T00:00:00.000Z',
+				deliveryTargets: { mode: 'include', hosts: ['allowed.example.com'] },
+				hasDeliveryTargets: true,
+			}),
+		});
+
+		const out = await svc.filter(note as any, null);
+
+		expect(out!.deliveryTargets).toBeUndefined();
+		expect(out!.deleteAt).toBeUndefined();
+		expect(out!.reply!.deliveryTargets).toBeUndefined();
+		expect(out!.reply!.deleteAt).toBeUndefined();
+		expect(out!.renote!.deliveryTargets).toBeUndefined();
+		expect(out!.renote!.deleteAt).toBeUndefined();
+		expect(out!.hasDeliveryTargets).toBeUndefined();
+		expect(out!.reply!.hasDeliveryTargets).toBeUndefined();
+		expect(out!.renote!.hasDeliveryTargets).toBeUndefined();
+	});
+
+	test('authenticated: delivery restriction marker is preserved', async () => {
+		const svc = new NoteStreamingHidingService(entity() as any, meta('all') as any);
+		const out = await svc.filter(mkNote('a', { hasDeliveryTargets: true }) as any, 'me');
+
+		expect(out!.hasDeliveryTargets).toBe(true);
 	});
 
 	test('anonymous + ugcVisibilityForVisitor=none: note suppressed entirely', async () => {

@@ -23,32 +23,91 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@update:modelValue="onOriginChange"
 			/>
 
+			<MkSelect v-model="sort" :items="sortOptions">
+				<template #label>{{ i18n.ts.sort }}</template>
+			</MkSelect>
+
 			<MkLoading v-if="isSearching && avatarDecorations.length === 0"/>
 
 			<template v-else>
 				<div v-if="avatarDecorations.length === 0" class="_gaps_s">
 					<template v-if="searchError">
 						<MkInfo warn>{{ i18n.ts.searchFailed }}</MkInfo>
-						<MkButton inline rounded style="margin: 0 auto;" @click="fetchDecorations(0)"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+						<MkButton inline rounded style="margin: 0 auto;" @click="reload"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
 					</template>
 					<MkInfo v-else>{{ i18n.ts.noResults }}</MkInfo>
 				</div>
 
-				<div :class="$style.decorations">
-					<div
-						v-for="avatarDecoration in avatarDecorations"
-						:key="avatarDecoration.id"
-						v-panel
-						:class="$style.decoration"
-						@click="edit(avatarDecoration)"
+				<template v-if="sort === 'default'">
+					<MkFolder
+						v-for="[category, decorations, isRemoteOnly, remoteHost] in groupedDecorations"
+						:key="category"
+						:defaultOpen="category === defaultCategory"
+						:canPage="false"
 					>
-						<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ i18n.ts.remote }}</div>
-						<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
-						<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+						<template #label>{{ category || i18n.ts._avatarDecoration.uncategorized }}</template>
+						<template #caption><span v-if="isRemoteOnly">{{ remoteHost ? i18n.ts.remote + ': ' + remoteHost : i18n.ts.remote }}</span></template>
+						<template #suffix>{{ decorations.length }}</template>
+						<div :class="$style.decorations">
+							<div
+								v-for="avatarDecoration in decorations"
+								:key="avatarDecoration.id"
+								v-panel
+								:class="$style.decoration"
+								@click="edit(avatarDecoration)"
+							>
+								<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
+								<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
+								<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+							</div>
+						</div>
+					</MkFolder>
+				</template>
+				<template v-else>
+					<div v-if="categorizedItems.length > 0" :class="$style.decorations">
+						<div
+							v-for="avatarDecoration in categorizedItems"
+							:key="avatarDecoration.id"
+							v-panel
+							:class="$style.decoration"
+							@click="edit(avatarDecoration)"
+						>
+							<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
+							<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
+							<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+						</div>
 					</div>
-				</div>
+					<MkFolder
+						v-if="uncategorizedItems.length > 0"
+						:defaultOpen="categorizedItems.length === 0"
+						:canPage="false"
+					>
+						<template #label>{{ i18n.ts._avatarDecoration.uncategorized }}</template>
+						<template #caption><span v-if="uncategorizedRemoteStatus.isRemoteOnly">{{ uncategorizedRemoteStatus.remoteHost ? i18n.ts.remote + ': ' + uncategorizedRemoteStatus.remoteHost : i18n.ts.remote }}</span></template>
+						<template #suffix>{{ uncategorizedItems.length }}</template>
+						<div :class="$style.decorations">
+							<div
+								v-for="avatarDecoration in uncategorizedItems"
+								:key="avatarDecoration.id"
+								v-panel
+								:class="$style.decoration"
+								@click="edit(avatarDecoration)"
+							>
+								<div v-if="avatarDecoration.isRemote" v-tooltip="avatarDecoration.host ?? i18n.ts.remote" :class="$style.remoteLabel">{{ avatarDecoration.host ?? i18n.ts.remote }}</div>
+								<div :class="$style.decorationName"><MkCondensedLine :minScale="0.5">{{ avatarDecoration.name }}</MkCondensedLine></div>
+								<MkAvatar style="width: 60px; height: 60px;" :user="$i" :decorations="[{ url: avatarDecoration.url }]" forceShowDecoration/>
+							</div>
+						</div>
+					</MkFolder>
+				</template>
 
-				<MkButton v-if="canLoadMore" :disabled="isSearching" style="margin: 0 auto;" @click="loadMore">{{ i18n.ts.loadMore }}</MkButton>
+				<div v-if="canLoadMore">
+					<div v-if="enableInfiniteScroll" :key="loadMoreKey" v-appear="loadMore" :class="$style.loadingMore">
+						<MkButton v-if="loadMoreError" inline rounded style="margin: 0 auto;" @click="retryLoadMore"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+						<MkLoading v-else-if="isSearching"/>
+					</div>
+					<MkButton v-else :disabled="isSearching" style="margin: 0 auto;" @click="retryLoadMore">{{ i18n.ts.loadMore }}</MkButton>
+				</div>
 			</template>
 		</div>
 	</div>
@@ -56,37 +115,53 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, onUnmounted } from 'vue';
+import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
 import MkRadios from '@/components/MkRadios.vue';
+import MkSelect from '@/components/MkSelect.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkFolder from '@/components/MkFolder.vue';
 import { ensureSignin } from '@/i.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { groupAvatarDecorations } from '@/utility/group-avatar-decorations.js';
+import type { AvatarDecorationOrigin } from '@/composables/use-avatar-decoration-search.js';
+import { useAvatarDecorationSearch } from '@/composables/use-avatar-decoration-search.js';
 
 const $i = ensureSignin();
 
-// 一度に大量のデコレーションを描画するとクライアントが重くなるため、
-// ユーザー側の設定画面と同じく limit/offset で少しずつ読み込む
-const PAGE_SIZE = 50;
-let searchRequestId = 0;
-let searchTimeout: number | null = null;
-// サーバーから受け取った件数。表示件数は重複除外や削除で変わるので offset にはこちらを使う
-let fetchedCount = 0;
-
-type Origin = 'local' | 'remote' | 'combined';
-
-const searchQuery = ref('');
-const searchOrigin = ref<Origin>('combined');
-const avatarDecorations = ref<Misskey.entities.AdminAvatarDecorationsSearchResponse>([]);
-const isSearching = ref(false);
-const searchError = ref(false);
-const canLoadMore = ref(false);
+const {
+	searchQuery,
+	searchOrigin,
+	sort,
+	sortOptions,
+	items: avatarDecorations,
+	isSearching,
+	searchError,
+	loadMoreError,
+	canLoadMore,
+	loadMoreKey,
+	groupedDecorations,
+	defaultCategory,
+	categorizedItems,
+	uncategorizedItems,
+	uncategorizedRemoteStatus,
+	enableInfiniteScroll,
+	onSearchInput,
+	onOriginChange,
+	loadMore,
+	retryLoadMore,
+	reload,
+	removeItem,
+} = useAvatarDecorationSearch<Misskey.entities.AdminAvatarDecorationsSearchResponse[number]>({
+	initialOrigin: 'combined',
+	fetchPage: params => misskeyApi('admin/avatar-decorations/search', params),
+	onLoadMoreError: () => { os.toast(i18n.ts.searchFailed); },
+});
 
 // ダイアログのカテゴリ候補は、検索結果ではなく全件から作る (開いたときに一度だけ取得する)
 let categoriesCache: string[] | null = null;
@@ -104,81 +179,11 @@ async function fetchCategories(): Promise<string[]> {
 	}
 }
 
-const originOptions = computed<{ value: Origin; label: string }[]>(() => [
+const originOptions = computed<{ value: AvatarDecorationOrigin; label: string }[]>(() => [
 	{ value: 'combined', label: i18n.ts.all },
 	{ value: 'local', label: i18n.ts.local },
 	{ value: 'remote', label: i18n.ts.remote },
 ]);
-
-async function fetchDecorations(offset = fetchedCount): Promise<void> {
-	const id = ++searchRequestId;
-	isSearching.value = true;
-	if (offset === 0) searchError.value = false;
-	try {
-		const results = await misskeyApi('admin/avatar-decorations/search', {
-			query: searchQuery.value,
-			origin: searchOrigin.value,
-			limit: PAGE_SIZE,
-			offset,
-		});
-		if (id !== searchRequestId) return; // 途中で検索条件が変わった場合は破棄
-		fetchedCount = offset + results.length;
-		if (offset === 0) {
-			avatarDecorations.value = results;
-		} else {
-			// 編集で並び順が変わった場合などにページ境界で重複しうるので id で除外する
-			const loadedIds = new Set(avatarDecorations.value.map(d => d.id));
-			avatarDecorations.value = [...avatarDecorations.value, ...results.filter(d => !loadedIds.has(d.id))];
-		}
-		canLoadMore.value = results.length === PAGE_SIZE;
-	} catch (err) {
-		if (id === searchRequestId) {
-			// 最初のページの失敗は「結果なし」と区別できるようエラー状態を保持する
-			if (offset === 0) {
-				searchError.value = true;
-			} else {
-				os.toast(i18n.ts.searchFailed);
-			}
-			console.error(err);
-		}
-	} finally {
-		if (id === searchRequestId) isSearching.value = false;
-	}
-}
-
-function resetResults() {
-	searchRequestId++;
-	if (searchTimeout != null) {
-		window.clearTimeout(searchTimeout);
-		searchTimeout = null;
-	}
-	avatarDecorations.value = [];
-	fetchedCount = 0;
-	canLoadMore.value = false;
-}
-
-function onSearchInput() {
-	resetResults();
-	isSearching.value = true;
-	searchTimeout = window.setTimeout(() => { void fetchDecorations(0); }, 300);
-}
-
-function onOriginChange() {
-	resetResults();
-	void fetchDecorations(0);
-}
-
-function loadMore() {
-	if (isSearching.value) return;
-	void fetchDecorations();
-}
-
-void fetchDecorations(0);
-
-onUnmounted(() => {
-	if (searchTimeout != null) window.clearTimeout(searchTimeout);
-	searchRequestId++;
-});
 
 async function add(ev: PointerEvent) {
 	const { dispose } = await os.popupAsyncWithDialog(import('./avatar-decoration-edit-dialog.vue').then(x => x.default), {
@@ -188,8 +193,7 @@ async function add(ev: PointerEvent) {
 			if (result.created) {
 				// 検索条件・並び順・ページ位置に合わせるため先頭から取り直す
 				categoriesCache = null;
-				resetResults();
-				void fetchDecorations(0);
+				reload();
 			}
 		},
 		closed: () => dispose(),
@@ -210,21 +214,12 @@ async function edit(decoration: AvatarDecorationEditable) {
 	}, {
 		done: result => {
 			if (result.updated) {
+				// 更新でソートキーが変わることがあるため、並び順とページ位置をサーバー側へ合わせ直す
 				categoriesCache = null;
-				const index = avatarDecorations.value.findIndex(x => x.id === decoration.id);
-				if (index === -1) {
-					console.warn('avatar decoration not found', decoration.id);
-					return;
-				}
-				avatarDecorations.value[index] = {
-					...avatarDecorations.value[index],
-					...result.updated,
-				};
+				reload();
 			} else if (result.deleted) {
-				// サーバー側の一覧も 1 件詰まるので、次ページの offset も 1 つ戻す
 				categoriesCache = null;
-				fetchedCount = Math.max(0, fetchedCount - 1);
-				avatarDecorations.value = avatarDecorations.value.filter(x => x.id !== decoration.id);
+				removeItem(decoration.id);
 			}
 		},
 		closed: () => dispose(),
@@ -277,6 +272,9 @@ definePage(() => ({
 	font-size: 75%;
 	font-weight: bold;
 	transform: rotate(-45deg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .decorationName {
@@ -284,5 +282,9 @@ definePage(() => ({
 	z-index: 10;
 	font-weight: bold;
 	margin-bottom: 20px;
+}
+
+.loadingMore {
+	min-height: 1px;
 }
 </style>

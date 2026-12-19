@@ -25,7 +25,7 @@ import type { MiLocalUser } from '@/models/User.js';
 import type { TestingModule } from '@nestjs/testing';
 
 function fakeLookup(ip: string): IpIntel {
-	const intel: IpIntel = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false };
+	const intel: IpIntel = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false, icloudPrivateRelay: false };
 	if (ip.startsWith('203.0.113.')) return { ...intel, country: 'JP', asn: 64500 };
 	if (ip.startsWith('198.51.100.')) return { ...intel, country: 'US', asn: 64501 };
 	return intel;

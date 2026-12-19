@@ -32,11 +32,11 @@ export class UpdateIpIntelligenceProcessorService implements OnApplicationBootst
 		this.logger = this.queueLoggerService.logger.createSubLogger('update-ip-intelligence');
 	}
 
-	/** 機能が有効なのにデータが一つも無い場合は、03:30 を待たずに取得する */
+	/** 機能が有効なのに必要なデータが欠けている場合は、03:30 を待たずに取得する */
 	@bindThis
 	public async onApplicationBootstrap(): Promise<void> {
-		if (!this.meta.enableLoginRiskDetection || !this.config.loginRisk.autoUpdate) return;
-		if (this.ipIntelligenceService.getStatus().some(s => s.loaded)) return;
+		if (!this.ipIntelligenceService.isEnabled() || !this.config.loginRisk.autoUpdate) return;
+		if (this.ipIntelligenceService.getStatus().every(s => s.loaded)) return;
 
 		try {
 			// jobId を固定しているので、複数プロセスから呼ばれても重複しない
@@ -52,8 +52,8 @@ export class UpdateIpIntelligenceProcessorService implements OnApplicationBootst
 
 	@bindThis
 	public async process(): Promise<void> {
-		if (!this.meta.enableLoginRiskDetection) {
-			this.logger.info('Login risk detection is disabled, skipping IP intelligence update.');
+		if (!this.ipIntelligenceService.isEnabled()) {
+			this.logger.info('IP intelligence features are disabled, skipping IP intelligence update.');
 			return;
 		}
 

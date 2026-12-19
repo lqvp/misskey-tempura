@@ -88,6 +88,10 @@ export const ROUTE_DEF = [{
 		name: 'profile',
 		component: page(() => import('@/pages/settings/profile.vue')),
 	}, {
+		path: '/annual-recap',
+		name: 'annualRecap',
+		component: page(() => import('@/pages/settings/annual-recap.vue')),
+	}, {
 		path: '/avatar-decoration',
 		name: 'avatarDecoration',
 		component: page(() => import('@/pages/settings/avatar-decoration.vue')),
@@ -683,10 +687,6 @@ export const ROUTE_DEF = [{
 }, {
 	path: '/reversi',
 	component: page(() => import('@/pages/reversi/index.vue')),
-	loginRequired: false,
-}, {
-	path: '/taiko',
-	component: page(() => import('@/pages/taiko/index.vue')),
 	loginRequired: false,
 }, {
 	path: '/reversi/g/:gameId',

@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Entity, Column, PrimaryColumn, ManyToOne } from 'typeorm';
+import { Entity, Column, PrimaryColumn, ManyToOne, Check } from 'typeorm';
+import type { SignupIpAction, SignupIpCountryMode, SignupIpDataFailureMode, SignupIpInviteBypassMode, SignupIpInviteBypassTarget } from '@/misc/signup-ip-policy.js';
+import type { EmailValidationAction } from '@/misc/email-validation-policy.js';
 import { anonymousAccessSettingsRegistry, type AnonymousAccessFlagKey } from '@/misc/anonymous-access-settings.js';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
@@ -18,6 +20,10 @@ export type RecommendedClientPreference = {
 };
 
 @Entity('meta')
+@Check(
+	'chk_signup_ip_country_allowlist_not_empty',
+	`((NOT "enableSignupIpRestriction") OR (("signupIpCountryMode")::text <> 'allowlist'::text) OR (cardinality("signupIpCountries") > 0))`,
+)
 export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@PrimaryColumn({
 		type: 'varchar',
@@ -572,6 +578,58 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	})
 	public truemailAuthKey: string | null;
 
+	@Column('varchar', {
+		length: 16,
+		default: 'allow',
+	})
+	public emailValidationPrivacyRelayAction: EmailValidationAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'logOnly',
+	})
+	public emailValidationRoleAccountAction: EmailValidationAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public emailValidationDnsFailureAction: EmailValidationAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public emailValidationSmtpCatchAllAction: EmailValidationAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'allow',
+	})
+	public emailValidationSmtpInconclusiveAction: EmailValidationAction;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public emailValidationAllowImplicitMx: boolean;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public emailValidationRequireSpfOrDmarc: boolean;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public emailValidationEnableSmtpProbe: boolean;
+
+	@Column('varchar', {
+		length: 253,
+		array: true,
+		default: '{}',
+	})
+	public emailValidationAllowlistDomains: string[];
+
 	@Column('boolean', {
 		default: true,
 	})
@@ -591,6 +649,12 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		default: false,
 	})
 	public enableServerMachineStats: boolean;
+
+	@Column('boolean', {
+		default: false,
+		comment: 'Whether to persist notifications to the database in addition to Redis streams.',
+	})
+	public persistNotificationsToDb: boolean;
 
 	@Column('boolean', {
 		default: true,
@@ -913,6 +977,113 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		nullable: true,
 	})
 	public loginRiskSecret: string | null;
+
+	@Column('boolean', {
+		default: false,
+	})
+	public enableSignupIpRestriction: boolean;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'disabled',
+	})
+	public signupIpCountryMode: SignupIpCountryMode;
+
+	@Column('varchar', {
+		length: 2,
+		array: true,
+		default: '{}',
+	})
+	public signupIpCountries: string[];
+
+	@Column('varchar', {
+		length: 16,
+		default: 'block',
+	})
+	public signupIpCountryAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public signupIpUnknownCountryAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'logOnly',
+	})
+	public signupIpUntrustedIpAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'open',
+	})
+	public signupIpDataFailureMode: SignupIpDataFailureMode;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'block',
+	})
+	public signupIpTorAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'block',
+	})
+	public signupIpSpamhausDropAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public signupIpVpnAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'requireApproval',
+	})
+	public signupIpDatacenterAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 16,
+		default: 'allow',
+	})
+	public signupIpIcloudRelayAction: SignupIpAction;
+
+	@Column('varchar', {
+		length: 32,
+		default: 'bypassGeoAndVpn',
+	})
+	public signupIpInviteBypassMode: SignupIpInviteBypassMode;
+
+	@Column('varchar', {
+		length: 32,
+		array: true,
+		default: '{ticket}',
+	})
+	public signupIpInviteBypassTargets: SignupIpInviteBypassTarget[];
+
+	@Column('varchar', {
+		length: 64,
+		array: true,
+		default: '{}',
+	})
+	public signupIpAllowlistCidrs: string[];
+
+	@Column('bigint', {
+		array: true,
+		default: '{}',
+		transformer: {
+			to: (value: number[]) => value,
+			from: (value: Array<string | number>) => value.map(v => Number(v)),
+		},
+	})
+	public signupIpAllowlistAsns: number[];
+
+	@Column('integer', {
+		default: 30,
+	})
+	public signupIpLogRetentionDays: number;
 
 	@Column('boolean', {
 		default: false,

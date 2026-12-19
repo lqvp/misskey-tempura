@@ -23,8 +23,9 @@ import type { Config } from '@/config.js';
 const baseConfig = loadConfig();
 
 const VERSIONS_KEY = 'loginRisk:ipdata:versions';
+const VALIDATORS_KEY = 'loginRisk:ipdata:validators';
 
-const EMPTY_INTEL = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false };
+const EMPTY_INTEL = { country: null, asn: null, asnOrg: null, tor: false, spamhausDrop: false, datacenter: false, vpn: false, icloudPrivateRelay: false };
 // node_count=0 の最小MMDB。形式検証だけ必要なテストで使う
 const MINIMAL_EMPTY_MMDB = Buffer.from('AAAAAAAAAAAAAAAAAAAAAKvN701heE1pbmQuY29t6VtiaW5hcnlfZm9ybWF0X21ham9yX3ZlcnNpb26hAltiaW5hcnlfZm9ybWF0X21pbm9yX3ZlcnNpb26gS2J1aWxkX2Vwb2NowE1kYXRhYmFzZV90eXBlRHRlc3RLZGVzY3JpcHRpb27gSmlwX3ZlcnNpb26hBElsYW5ndWFnZXMABEpub2RlX2NvdW50wEtyZWNvcmRfc2l6ZaEY', 'base64');
 const MINIMAL_EMPTY_MMDB_VARIANT = Buffer.from('AAAAAAAAAAAAAAAAAAAAAKvN701heE1pbmQuY29t6VtiaW5hcnlfZm9ybWF0X21ham9yX3ZlcnNpb26hAltiaW5hcnlfZm9ybWF0X21pbm9yX3ZlcnNpb26gS2J1aWxkX2Vwb2NowE1kYXRhYmFzZV90eXBlRXRlc3QyS2Rlc2NyaXB0aW9u4EppcF92ZXJzaW9uoQRJbGFuZ3VhZ2VzAARKbm9kZV9jb3VudMBLcmVjb3JkX3NpemWhGA==', 'base64');
@@ -91,6 +92,9 @@ describe('IpIntelligenceService', () => {
 			expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
 			expect(svc.lookup('1.10.20.1', {}).spamhausDrop).toBe(true);
 			expect(svc.lookup('198.51.100.9', {}).datacenter).toBe(true);
+			svc.loadFromBuffers({ vpnV6: Buffer.from('2001:db8:aa::/48\n'), datacenterV6: Buffer.from('2001:db8:dc::/48\n') });
+			expect(svc.lookup('2001:db8:aa::1', {}).vpn).toBe(true);
+			expect(svc.lookup('2001:db8:dc::1', {}).datacenter).toBe(true);
 			expect(svc.lookup('::ffff:171.25.193.25', {}).tor).toBe(true);
 		});
 
@@ -241,7 +245,10 @@ describe('IpIntelligenceService', () => {
 			'https://www.spamhaus.org/drop/drop_v6.json': '{"cidr":"2001:db8::/32"}\n',
 			'https://www.spamhaus.org/drop/asndrop.json': '{"asn":64500}\n',
 			'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt': '198.51.100.0/24\n',
+			'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv6.txt': '2001:db8:dc::/48\n',
 			'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt': '192.0.2.0/24\n',
+			'https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv6.txt': '2001:db8:aa::/48\n',
+			'https://mask-api.icloud.com/egress-ip-ranges.csv': '172.224.224.0/24,US,,\n',
 		};
 
 		beforeAll(async () => {
@@ -255,6 +262,7 @@ describe('IpIntelligenceService', () => {
 
 		beforeEach(async () => {
 			await redis.del(VERSIONS_KEY);
+			await redis.del(VALIDATORS_KEY);
 			http.send.mockReset();
 			http.send.mockImplementation(async (url: string) => {
 				if (url.endsWith('.sha256')) {
@@ -269,6 +277,7 @@ describe('IpIntelligenceService', () => {
 
 		afterAll(async () => {
 			await redis.del(VERSIONS_KEY);
+			await redis.del(VALIDATORS_KEY);
 			await app.close();
 		});
 
@@ -292,10 +301,75 @@ describe('IpIntelligenceService', () => {
 			expect(versions.country.split('|')[0]).toBe(mmdbSha);
 			expect(versions.asn.split('|')[0]).toBe(mmdbSha);
 			expect(versions.spamhausDropV4).toBeDefined();
+			const validators = await redis.hgetall(VALIDATORS_KEY);
+			expect(JSON.parse(validators.tor).lastModified).toBe('Sun, 06 Dec 2026 02:25:17 GMT');
+			expect(JSON.parse(validators.tor).version).toBe(torSha);
 			expect(fs.existsSync(join(dataDir, 'user-country.mmdb'))).toBe(true);
 			expect(svc.getStatus().find(s => s.name === 'country')!.loaded).toBe(true);
 
 			expect(events.publishInternalEvent).toHaveBeenCalledWith('ipIntelligenceUpdated', {});
+		});
+
+		test('uses conditional requests and reuses current data on 304', async () => {
+			const torBody = '171.25.193.25\n';
+			svc.loadFromBuffers({ tor: Buffer.from(torBody) });
+			await redis.hset(VALIDATORS_KEY, 'tor', JSON.stringify({
+				etag: 'tor-etag',
+				version: createHash('sha256').update(torBody).digest('hex'),
+			}));
+
+			const defaultImplementation = http.send.getMockImplementation()!;
+			http.send.mockImplementation(async (url: string) => {
+				if (url === 'https://check.torproject.org/torbulkexitlist') {
+					return {
+						status: 304,
+						ok: false,
+						statusText: 'Not Modified',
+						arrayBuffer: async () => new ArrayBuffer(0),
+						headers: { get: () => null },
+					} as any;
+				}
+				return defaultImplementation(url);
+			});
+
+			await expect(svc.updateAll()).resolves.toBeUndefined();
+
+			const torCall = http.send.mock.calls.find(([url]) => url === 'https://check.torproject.org/torbulkexitlist');
+			expect((torCall?.[1] as { headers?: Record<string, string> } | undefined)?.headers?.['if-none-match']).toBe('tor-etag');
+			expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+			const versions = await redis.hgetall(VERSIONS_KEY);
+			expect(versions.tor).toBeDefined();
+		});
+
+		test('redownloads when a 304 validator belongs to a different data version', async () => {
+			const localTorBody = '192.0.2.1\n';
+			const remoteTorBody = '171.25.193.25\n';
+			svc.loadFromBuffers({ tor: Buffer.from(localTorBody) });
+			await redis.hset(VALIDATORS_KEY, 'tor', JSON.stringify({
+				etag: 'remote-tor-etag',
+				version: createHash('sha256').update(remoteTorBody).digest('hex'),
+			}));
+
+			const defaultImplementation = http.send.getMockImplementation()!;
+			http.send.mockImplementation(async (url: string, options?: { headers?: Record<string, string> }) => {
+				if (url === 'https://check.torproject.org/torbulkexitlist' && options?.headers?.['if-none-match'] != null) {
+					return {
+						status: 304,
+						ok: false,
+						statusText: 'Not Modified',
+						arrayBuffer: async () => new ArrayBuffer(0),
+						headers: { get: () => null },
+					} as any;
+				}
+				return defaultImplementation(url);
+			});
+
+			await expect(svc.updateAll()).resolves.toBeUndefined();
+
+			const torCalls = http.send.mock.calls.filter(([url]) => url === 'https://check.torproject.org/torbulkexitlist');
+			expect(torCalls).toHaveLength(2);
+			expect((torCalls[1][1] as { headers?: Record<string, string> }).headers?.['if-none-match']).toBeUndefined();
+			expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
 		});
 
 		test('rejects mmdb when the checksum mismatch is not stale', async () => {
@@ -379,7 +453,7 @@ describe('IpIntelligenceService', () => {
 				const svc3 = app3.get(IpIntelligenceService);
 				await svc3.syncWithRemoteVersions();
 
-				expect(http3.send).toHaveBeenCalledWith('https://check.torproject.org/torbulkexitlist', expect.anything());
+				expect(http3.send).toHaveBeenCalledWith('https://check.torproject.org/torbulkexitlist', expect.anything(), expect.anything());
 				expect(svc3.lookup('171.25.193.25', {}).tor).toBe(true);
 				expect(fs.readFileSync(join(brokenDir, 'torbulkexitlist'), 'utf-8')).toBe(good);
 			} finally {

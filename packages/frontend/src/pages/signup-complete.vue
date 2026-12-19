@@ -44,11 +44,31 @@ function submit() {
 
 	misskeyApi('signup-pending', {
 		code: props.code,
-	}).then(res => {
+	}).then(async (res) => {
+		if ('pendingApproval' in res && res.pendingApproval) {
+			submitting.value = false;
+			await os.alert({
+				type: 'success',
+				title: i18n.ts._signup.almostThere,
+				text: i18n.ts._signup.approvalPending,
+			});
+			window.location.href = '/';
+			return;
+		}
+		if (!('i' in res)) throw new Error('unexpected signup-pending response');
 		saveLoginDeviceToken(res.deviceToken);
 		return login(res.i, '/');
-	}).catch(() => {
+	}).catch((err: unknown) => {
 		submitting.value = false;
+		const errObj = err as { statusCode?: number; code?: string; message?: string } | null;
+		if (errObj?.code === 'SIGNUP_RESTRICTED_BY_NETWORK' || errObj?.message === 'SIGNUP_RESTRICTED_BY_NETWORK') {
+			os.alert({
+				type: 'error',
+				title: i18n.ts._signupIpRestriction.blockedTitle,
+				text: i18n.ts._signupIpRestriction.blockedDescription,
+			});
+			return;
+		}
 
 		os.alert({
 			type: 'error',

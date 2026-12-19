@@ -15,10 +15,33 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { escapeHtml } from '@/misc/escape-html.js';
 import { normalizeEmailForComparison, normalizedEmailSql } from '@/misc/normalize-email.js';
 import { loadJuice, loadNodemailer, loadSanitizeHtml } from '@/misc/heavy-dependencies.js';
+import { ActiveEmailValidator, matchesDomainSet, normalizeHostname, type ActiveEmailValidationChecks } from '@/misc/active-email-validator.js';
+import { evaluateEmailValidationPolicy, type EmailValidationAction, type EmailValidationRiskReason } from '@/misc/email-validation-policy.js';
+
+export type EmailValidationRejectionReason = 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'banned' | 'network' | 'blacklist';
+
+export type EmailValidationOptions = {
+	includeUsedCheck?: boolean;
+	includeSmtpProbe?: boolean;
+	includeExternalProviders?: boolean;
+};
+
+export type EmailValidationEvaluation = {
+	available: boolean;
+	reason: EmailValidationRejectionReason | null;
+	decision: EmailValidationAction;
+	riskReasons: EmailValidationRiskReason[];
+	detail: string | null;
+	normalizedDomain: string | null;
+	mxHosts: string[];
+	checks: ActiveEmailValidationChecks | null;
+	source: 'none' | 'local' | 'verifymail' | 'truemail';
+};
 
 @Injectable()
 export class EmailService {
 	private logger: Logger;
+	private activeEmailValidator: ActiveEmailValidator;
 
 	constructor(
 		@Inject(DI.config)
@@ -35,6 +58,31 @@ export class EmailService {
 		private httpRequestService: HttpRequestService,
 	) {
 		this.logger = this.loggerService.getLogger('email');
+		this.activeEmailValidator = new ActiveEmailValidator({
+			isBlockedHost: (blockedHosts, host) => this.utilityService.isBlockedHost(blockedHosts, host),
+			smtpHeloHost: this.config.host,
+			smtpFromAddress: this.meta.email ?? `noreply@${this.config.host}`,
+			enableSmtpProbe: false,
+			blockPrivacyRelays: false,
+			requireSpfOrDmarc: false,
+			fetchText: async (url, timeoutMs) => {
+				const res = await this.httpRequestService.send(url, {
+					method: 'GET',
+					timeout: timeoutMs,
+					headers: {
+						Accept: 'text/plain',
+					},
+				});
+				return await res.text();
+			},
+			onLog: (level, message) => {
+				if (level === 'warn') {
+					this.logger.warn(message);
+				} else {
+					this.logger.debug(message);
+				}
+			},
+		});
 	}
 
 	@bindThis
@@ -169,104 +217,204 @@ export class EmailService {
 	}
 
 	@bindThis
-	public async validateEmailForAccount(emailAddress: string): Promise<{
+	public async validateEmailForAccount(emailAddress: string, options: EmailValidationOptions = {}): Promise<{
 		available: boolean;
-		reason: null | 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'banned' | 'network' | 'blacklist';
+		reason: EmailValidationRejectionReason | null;
 	}> {
+		const result = await this.validateEmailDetailed(emailAddress, options);
+		return {
+			available: result.available,
+			reason: result.reason,
+		};
+	}
+
+	@bindThis
+	public getEmailValidationStatus(): ReturnType<ActiveEmailValidator['getStatus']> {
+		return this.activeEmailValidator.getStatus();
+	}
+
+	private normalizeValidationReason(reason: string | null | undefined): EmailValidationRejectionReason | null {
+		const formatReason: Record<string, EmailValidationRejectionReason | undefined> = {
+			regex: 'format',
+			format: 'format',
+			disposable: 'disposable',
+			mx: 'mx',
+			smtp: 'smtp',
+			network: 'network',
+			blacklist: 'blacklist',
+			banned: 'banned',
+			used: 'used',
+		};
+		return reason ? formatReason[reason] ?? null : null;
+	}
+
+	private makeEvaluation(params: Partial<EmailValidationEvaluation> & Pick<EmailValidationEvaluation, 'available' | 'reason' | 'decision'>): EmailValidationEvaluation {
+		return {
+			riskReasons: [],
+			detail: null,
+			normalizedDomain: null,
+			mxHosts: [],
+			checks: null,
+			source: 'none',
+			...params,
+		};
+	}
+
+	@bindThis
+	public async validateEmailDetailed(emailAddress: string, validationOptions: EmailValidationOptions = {}): Promise<EmailValidationEvaluation> {
 		if (!this.utilityService.validateEmailFormat(emailAddress)) {
-			return {
+			return this.makeEvaluation({
 				available: false,
 				reason: 'format',
-			};
+				decision: 'block',
+			});
 		}
 
-		// 大文字小文字や + の別名、Gmail のドットを変えただけのアドレスでの使い回しも弾く
-		const exist = await this.userProfilesRepository.createQueryBuilder('profile')
-			.where('"profile"."emailVerified" = true')
-			.andWhere('"profile"."email" IS NOT NULL')
-			.andWhere(`(${normalizedEmailSql('"profile"."email"')}) = :normalized`, { normalized: normalizeEmailForComparison(emailAddress) })
-			.getCount();
+		if (validationOptions.includeUsedCheck ?? true) {
+			// 大文字小文字や + の別名、Gmail のドットを変えただけのアドレスでの使い回しも弾く
+			const exist = await this.userProfilesRepository.createQueryBuilder('profile')
+				.where('"profile"."emailVerified" = true')
+				.andWhere('"profile"."email" IS NOT NULL')
+				.andWhere(`(${normalizedEmailSql('"profile"."email"')}) = :normalized`, { normalized: normalizeEmailForComparison(emailAddress) })
+				.getCount();
 
-		if (exist !== 0) {
-			return {
-				available: false,
-				reason: 'used',
-			};
-		}
-
-		let validated: {
-			valid: boolean,
-			reason?: string | null,
-		} = { valid: true, reason: null };
-
-		if (this.meta.enableActiveEmailValidation) {
-			if (this.meta.enableVerifymailApi && this.meta.verifymailAuthKey != null) {
-				validated = await this.verifyMail(emailAddress, this.meta.verifymailAuthKey);
-			} else if (this.meta.enableTruemailApi && this.meta.truemailInstance && this.meta.truemailAuthKey != null) {
-				validated = await this.trueMail(this.meta.truemailInstance, emailAddress, this.meta.truemailAuthKey);
-			} else {
-				const { validate: validateEmail } = await import('deep-email-validator');
-				validated = await validateEmail({
-					email: emailAddress,
-					validateRegex: true,
-					validateMx: true,
-					validateTypo: false, // TLDを見ているみたいだけどclubとか弾かれるので
-					validateDisposable: true, // 捨てアドかどうかチェック
-					validateSMTP: false, // 日本だと25ポートが殆どのプロバイダーで塞がれていてタイムアウトになるので
+			if (exist !== 0) {
+				return this.makeEvaluation({
+					available: false,
+					reason: 'used',
+					decision: 'block',
 				});
 			}
 		}
 
-		if (!validated.valid) {
-			const formatReason: Record<string, 'format' | 'disposable' | 'mx' | 'smtp' | 'network' | 'blacklist' | undefined> = {
-				regex: 'format',
-				disposable: 'disposable',
-				mx: 'mx',
-				smtp: 'smtp',
-				network: 'network',
-				blacklist: 'blacklist',
-			};
-
-			return {
-				available: false,
-				reason: validated.reason ? formatReason[validated.reason] ?? null : null,
-			};
-		}
-
-		const emailDomain: string = emailAddress.split('@')[1];
-		// emailWhitelistがtrueの場合、bannedEmailDomainsをホワイトリストとして扱う
+		const emailDomain = emailAddress.split('@')[1];
+		const emailValidationAllowlistDomains = new Set((this.meta.emailValidationAllowlistDomains ?? [])
+			.map(domain => normalizeHostname(domain))
+			.filter(domain => domain.length > 0));
+		// 管理者が明示したドメイン境界の判定を先に行い、不要な DNS / 外部 API 呼び出しを防ぐ
 		if (this.meta.emailWhitelist) {
 			const isWhitelisted = this.utilityService.isBlockedHost(this.meta.bannedEmailDomains, emailDomain);
-
 			if (!isWhitelisted) {
-				return {
+				return this.makeEvaluation({
 					available: false,
 					reason: 'banned',
-				};
+					decision: 'block',
+				});
 			}
 		} else {
-			// 従来のブラックリストとしての動作
 			const isBanned = this.utilityService.isBlockedHost(this.meta.bannedEmailDomains, emailDomain);
-
 			if (isBanned) {
-				return {
+				return this.makeEvaluation({
 					available: false,
 					reason: 'banned',
-				};
+					decision: 'block',
+				});
 			}
 		}
 
-		return {
-			available: true,
-			reason: null,
-		};
+		let decision: EmailValidationAction = 'allow';
+		let reason: EmailValidationRejectionReason | null = null;
+		let riskReasons: EmailValidationRiskReason[] = [];
+		let detail: string | null = null;
+		let normalizedDomain: string | null = null;
+		let mxHosts: string[] = [];
+		let checks: ActiveEmailValidationChecks | null = null;
+		let source: EmailValidationEvaluation['source'] = 'none';
+
+		if (this.meta.enableActiveEmailValidation) {
+			source = 'local';
+			// emailWhitelist が true の場合、bannedEmailDomains はホワイトリストなので MX 禁止判定には渡さない
+			const bannedHostsForMx = this.meta.emailWhitelist ? [] : this.meta.bannedEmailDomains;
+			const localResult = await this.activeEmailValidator.validate(emailAddress, bannedHostsForMx, {
+				blockPrivacyRelays: false,
+				allowImplicitMx: this.meta.emailValidationAllowImplicitMx,
+				requireSpfOrDmarc: this.meta.emailValidationRequireSpfOrDmarc,
+				enableSmtpProbe: (validationOptions.includeSmtpProbe ?? true) && this.meta.emailValidationEnableSmtpProbe,
+				smtpFailClosed: false,
+				rejectCatchAll: false,
+				smtpFromAddress: this.meta.email ?? `noreply@${this.config.host}`,
+				allowlistDomains: this.meta.emailValidationAllowlistDomains,
+			});
+
+			normalizedDomain = localResult.normalizedDomain ?? null;
+			mxHosts = localResult.mxHosts ?? [];
+			checks = localResult.checks;
+			detail = localResult.detail ?? null;
+
+			if (!localResult.valid) {
+				decision = 'block';
+				reason = this.normalizeValidationReason(localResult.reason);
+				if (localResult.detail) {
+					this.logger.debug(`Active email validation rejected (${localResult.reason}): ${localResult.detail}`);
+				}
+			} else {
+				const policyResult = evaluateEmailValidationPolicy({
+					privacyRelay: localResult.checks.privacyRelay,
+					roleAccount: localResult.checks.roleAccount,
+					dnsFailure: localResult.checks.dnsFailure,
+					smtpCatchAll: localResult.checks.smtpCatchAll ?? false,
+					smtpInconclusive: localResult.checks.smtpInconclusive ?? false,
+				}, {
+					privacyRelayAction: this.meta.emailValidationPrivacyRelayAction,
+					roleAccountAction: this.meta.emailValidationRoleAccountAction,
+					dnsFailureAction: this.meta.emailValidationDnsFailureAction,
+					smtpCatchAllAction: this.meta.emailValidationSmtpCatchAllAction,
+					smtpInconclusiveAction: this.meta.emailValidationSmtpInconclusiveAction,
+				});
+				decision = policyResult.decision;
+				riskReasons = policyResult.reasons;
+			}
+
+			// 外部 API はローカル検証を通った場合だけ証拠ソースとして使い、明確な不達だけを block 側へ引き上げる
+			if (decision !== 'block' && (validationOptions.includeExternalProviders ?? true)) {
+				let externalValidated: {
+					valid: boolean;
+					reason?: string | null;
+				} | null = null;
+
+				try {
+					if (this.meta.enableVerifymailApi && this.meta.verifymailAuthKey != null) {
+						source = 'verifymail';
+						externalValidated = await this.verifyMail(emailAddress, this.meta.verifymailAuthKey, emailValidationAllowlistDomains);
+					} else if (this.meta.enableTruemailApi && this.meta.truemailInstance && this.meta.truemailAuthKey != null) {
+						source = 'truemail';
+						externalValidated = await this.trueMail(this.meta.truemailInstance, emailAddress, this.meta.truemailAuthKey);
+					}
+				} catch (err) {
+					this.logger.warn(`External email validation failed: ${(err as Error).message}`);
+					externalValidated = { valid: false, reason: 'network' };
+				}
+
+				if (externalValidated != null && !externalValidated.valid && externalValidated.reason !== 'network') {
+					decision = 'block';
+					reason = this.normalizeValidationReason(externalValidated.reason);
+					riskReasons = [];
+				}
+			}
+		}
+
+		if (decision === 'logOnly' || decision === 'requireApproval') {
+			this.logger.info(`Email validation ${decision}: reasons=${riskReasons.join(',')} domain=${normalizedDomain ?? emailDomain}`);
+		}
+
+		return this.makeEvaluation({
+			available: decision !== 'block',
+			reason: decision === 'block' ? reason : null,
+			decision,
+			riskReasons,
+			detail,
+			normalizedDomain,
+			mxHosts,
+			checks,
+			source,
+		});
 	}
 
-	private async verifyMail(emailAddress: string, verifymailAuthKey: string): Promise<{
+	private async verifyMail(emailAddress: string, verifymailAuthKey: string, allowlistDomains: ReadonlySet<string> = new Set()): Promise<{
 		valid: boolean;
-		reason: 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | null;
+		reason: 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'network' | null;
 	}> {
-		const endpoint = 'https://verifymail.io/api/' + emailAddress + '?key=' + verifymailAuthKey;
+		const endpoint = `https://verifymail.io/api/${encodeURIComponent(emailAddress)}?key=${encodeURIComponent(verifymailAuthKey)}`;
 		const res = await this.httpRequestService.send(endpoint, {
 			method: 'GET',
 			headers: {
@@ -297,13 +445,13 @@ export class EmailService {
 		if (Object.keys(json).length === 1 && Reflect.has(json, 'message')) {
 			return {
 				valid: false,
-				reason: null,
+				reason: 'network',
 			};
 		}
 		if (json.email_address === undefined) {
 			return {
 				valid: false,
-				reason: 'format',
+				reason: 'network',
 			};
 		}
 		if (json.deliverable_email !== undefined && !json.deliverable_email) {
@@ -312,7 +460,9 @@ export class EmailService {
 				reason: 'smtp',
 			};
 		}
-		if (json.disposable) {
+		const disposableDomain = emailAddress.split('@')[1];
+		const disposableAllowlisted = disposableDomain != null && matchesDomainSet(disposableDomain, allowlistDomains);
+		if (json.disposable && !disposableAllowlisted) {
 			return {
 				valid: false,
 				reason: 'disposable',
@@ -324,7 +474,7 @@ export class EmailService {
 				reason: 'mx',
 			};
 		}
-		if (json.mx_host?.some(host => this.utilityService.isBlockedHost(this.meta.bannedEmailDomains, host))) {
+		if (!this.meta.emailWhitelist && json.mx_host?.some(host => this.utilityService.isBlockedHost(this.meta.bannedEmailDomains, host))) {
 			return {
 				valid: false,
 				reason: 'mx',
@@ -341,7 +491,7 @@ export class EmailService {
 		valid: boolean;
 		reason: 'used' | 'format' | 'blacklist' | 'mx' | 'smtp' | 'network' | T | null;
 	}> {
-		const endpoint = truemailInstance + '?email=' + emailAddress;
+		const endpoint = truemailInstance + '?email=' + encodeURIComponent(emailAddress);
 		try {
 			const res = await this.httpRequestService.send(endpoint, {
 				method: 'POST',
@@ -365,7 +515,13 @@ export class EmailService {
 				} | null;
 			};
 
-			if (json.email === undefined || json.errors?.regex) {
+			if (json.email === undefined) {
+				return {
+					valid: false,
+					reason: 'network',
+				};
+			}
+			if (json.errors?.regex) {
 				return {
 					valid: false,
 					reason: 'format',

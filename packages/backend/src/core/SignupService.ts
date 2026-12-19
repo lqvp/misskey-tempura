@@ -63,7 +63,10 @@ export class SignupService {
 		ignorePreservedUsernames?: boolean;
 		reason?: string | null;
 		approved?: boolean;
+		forcedSignupApproval?: boolean;
 		pendingApprovalRoleIds?: string[];
+		email?: string | null;
+		emailVerified?: boolean;
 	}) {
 		const { username, password, passwordHash, host } = opts;
 		let hash = passwordHash;
@@ -103,6 +106,8 @@ export class SignupService {
 		}
 
 		const isTheFirstUser = await this.usersRepository.count() === 0;
+		const approved = isTheFirstUser || (opts.approved ?? !this.meta.approvalRequiredForSignup);
+		const forcedSignupApproval = !approved && (opts.forcedSignupApproval ?? false);
 
 		if (!opts.ignorePreservedUsernames && this.meta.rootUserId != null) {
 			const isPreserved = this.meta.preservedUsernames.map(x => x.toLowerCase()).includes(username.toLowerCase());
@@ -160,7 +165,8 @@ export class SignupService {
 				host: this.utilityService.toPunyNullable(host),
 				token: secret,
 				signupReason: opts.reason,
-				approved: isTheFirstUser || (opts.approved ?? !this.meta.approvalRequiredForSignup),
+				approved,
+				forcedSignupApproval,
 				// 新規アカウントの既定値。管理者がインスタンス設定で変更できる
 				requireSigninToViewContents: this.meta.defaultRequireSigninToViewContents,
 			}));
@@ -176,6 +182,8 @@ export class SignupService {
 				autoAcceptFollowed: true,
 				password: hash,
 				pendingApprovalRoleIds: opts.pendingApprovalRoleIds ?? [],
+				email: opts.email ?? null,
+				emailVerified: opts.emailVerified ?? false,
 			}));
 
 			await transactionalEntityManager.save(new MiUsedUsername({
@@ -218,6 +226,6 @@ export class SignupService {
 			});
 		}));
 
-		return { account, secret };
+		return { account, secret, isTheFirstUser };
 	}
 }

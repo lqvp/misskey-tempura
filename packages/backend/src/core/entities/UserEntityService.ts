@@ -533,6 +533,7 @@ export class UserEntityService implements OnModuleInit {
 		const isAvatarDecorationMuted = meId && !isMe
 			? (relation?.isAvatarDecorationMuted ?? (await this.cacheService.avatarDecorationMutingsCache.fetch(meId)).has(user.id))
 			: false;
+		const userRoles = isDetailed ? this.roleService.getUserRoles(user.id) : null;
 
 		// TODO: 例えば avatarUrl: true など間違った型を設定しても型エラーにならないのをどうにかする(ジェネリクス使わない方法で実装するしかなさそう？)
 		const packed = {
@@ -621,7 +622,7 @@ export class UserEntityService implements OnModuleInit {
 				followingVisibility: profile!.followingVisibility,
 				chatScope: user.chatScope,
 				canChat: this.roleService.getUserPolicies(user.id).then(r => r.chatAvailability === 'available'),
-				roles: this.roleService.getUserRoles(user.id).then(roles => roles.filter(role => role.isPublic && role.permissionGroup !== 'Community').sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
+				roles: userRoles!.then(roles => roles.filter(role => role.isPublic && role.permissionGroup !== 'Community').sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
 					id: role.id,
 					name: role.name,
 					color: role.color,
@@ -633,7 +634,7 @@ export class UserEntityService implements OnModuleInit {
 					displayOrder: role.displayOrder,
 					isRainbow: role.isRainbow,
 				}))),
-				communityRoles: this.roleService.getUserRoles(user.id).then(roles => roles.filter(role => role.isPublic && role.permissionGroup === 'Community').sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
+				communityRoles: userRoles!.then(roles => roles.filter(role => role.isPublic && role.permissionGroup === 'Community').sort((a, b) => b.displayOrder - a.displayOrder).map(role => ({
 					id: role.id,
 					name: role.name,
 					color: role.color,

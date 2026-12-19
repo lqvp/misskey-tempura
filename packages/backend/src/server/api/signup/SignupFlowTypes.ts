@@ -20,6 +20,11 @@ export type SignupFlowInput = {
 	invitationCode?: string;
 	emailAddress?: string;
 	reason?: string;
+	ip?: string;
+};
+
+export type SignupPendingContext = {
+	ip?: string;
 };
 
 export type SignupRoute = 'emailVerificationPending' | 'approvalPending' | 'immediate';

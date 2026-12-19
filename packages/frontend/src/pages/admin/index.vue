@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="_gaps_s">
 					<MkInfo v-if="thereIsUnresolvedAbuseReport" warn>{{ i18n.ts.thereIsUnresolvedAbuseReportWarning }} <MkA to="/admin/abuses" class="_link">{{ i18n.ts.check }}</MkA></MkInfo>
 					<MkInfo v-if="thereIsUnresolvedLlmModerationQueue" warn>{{ i18n.ts.thereIsUnresolvedLlmModerationQueueWarning }} <MkA to="/admin/llm-moderation" class="_link">{{ i18n.ts.check }}</MkA></MkInfo>
+					<MkTempuraUpdateStatus/>
 					<MkInfo v-if="noMaintainerInformation" warn>{{ i18n.ts.noMaintainerInformationWarning }} <MkA to="/admin/settings" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
 					<MkInfo v-if="noInquiryUrl" warn>{{ i18n.ts.noInquiryUrlWarning }} <MkA to="/admin/settings" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
 					<MkInfo v-if="noBotProtection" warn>{{ i18n.ts.noBotProtectionWarning }} <MkA to="/admin/security" class="_link">{{ i18n.ts.configure }}</MkA></MkInfo>
@@ -39,6 +40,7 @@ import type { PageMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import MkInfo from '@/components/MkInfo.vue';
+import MkTempuraUpdateStatus from '@/components/MkTempuraUpdateStatus.vue';
 import { instance } from '@/instance.js';
 import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';

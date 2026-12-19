@@ -102,15 +102,17 @@ function calcCircleScale(boxW: number, boxH: number, circleCenterX: number, circ
 }
 
 function onMousedown(evt: MouseEvent): void {
+	if (ripples.value == null) return;
+
 	const target = evt.target! as HTMLElement;
 	const rect = target.getBoundingClientRect();
 
 	const ripple = window.document.createElement('div');
-	ripple.classList.add(ripples.value!.dataset.childrenClass!);
+	ripple.classList.add(ripples.value.dataset.childrenClass!);
 	ripple.style.top = (evt.clientY - rect.top - 1).toString() + 'px';
 	ripple.style.left = (evt.clientX - rect.left - 1).toString() + 'px';
 
-	ripples.value!.appendChild(ripple);
+	ripples.value.appendChild(ripple);
 
 	const circleCenterX = evt.clientX - rect.left;
 	const circleCenterY = evt.clientY - rect.top;

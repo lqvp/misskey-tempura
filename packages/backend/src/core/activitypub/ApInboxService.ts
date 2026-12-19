@@ -420,7 +420,7 @@ export class ApInboxService {
 		try {
 			if (await this.fanoutTimelineService.exists(relayTimeline, storedNote.id)) return;
 
-			const noteObj = await this.noteEntityService.pack(storedNote, null, { skipHide: true, withReactionAndUserPairCache: true });
+			const noteObj = await this.noteEntityService.pack(storedNote, null, { skipHide: true, withReactionAndUserPairCache: true, preserveDeliveryTargetRestriction: true });
 			const pushed = await this.fanoutTimelineService.pushRelayImmediate(relayTimeline, storedNote.id, 200);
 			if (publishToNotesStream) this.globalEventService.publishNotesStream(noteObj);
 			if (!pushed) return;

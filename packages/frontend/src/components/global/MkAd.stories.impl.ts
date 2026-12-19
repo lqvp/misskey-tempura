@@ -64,9 +64,10 @@ const common = {
 		specify: {
 			id: 'someadid',
 			ratio: 1,
-			url: '#test',
+			url: 'https://example.com/#test',
 			place: '',
-			imageUrl: '',
+			imageUrl:
+				'https://github.com/misskey-dev/misskey/blob/master/packages/frontend/assets/about-icon.png?raw=true',
 			dayOfWeek: 7,
 			isSensitive: false,
 		},

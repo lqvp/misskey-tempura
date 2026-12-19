@@ -40,6 +40,16 @@ describe('community role authorization', () => {
 		assert.strictEqual(join.status, 204);
 
 		await failedApiCall({
+			endpoint: 'roles/assign',
+			parameters: { roleId: communityRole.id },
+			user: member,
+		}, {
+			status: 400,
+			code: 'ALREADY_ASSIGNED',
+			id: 'd31c234f-fb83-47b0-bbcb-919d38bd64ec',
+		});
+
+		await failedApiCall({
 			endpoint: 'roles/unassign',
 			parameters: { roleId: communityRole.id },
 			user: lateJoiner,
@@ -98,6 +108,34 @@ describe('community role authorization', () => {
 			status: 400,
 			code: 'ACCESS_DENIED',
 			id: '25b5bc31-dc79-4ebd-9bd2-c84978fd052c',
+		});
+	});
+
+	test('owner が最後のメンバーから抜けると community role が削除される', async () => {
+		const soloOwner = await signup({ username: 'communitysoloowner' });
+		const communityRole = await successfulApiCall({
+			endpoint: 'roles/add',
+			parameters: {
+				name: 'solo community role',
+				description: '',
+				color: null,
+				iconUrl: null,
+				isPublic: true,
+			},
+			user: soloOwner,
+		}) as { id: string };
+
+		const leave = await api('roles/unassign', { roleId: communityRole.id }, soloOwner);
+		assert.strictEqual(leave.status, 204);
+
+		await failedApiCall({
+			endpoint: 'roles/show',
+			parameters: { roleId: communityRole.id },
+			user: soloOwner,
+		}, {
+			status: 400,
+			code: 'NO_SUCH_ROLE',
+			id: 'de5502bf-009a-4639-86c1-fec349e46dcb',
 		});
 	});
 

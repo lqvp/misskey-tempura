@@ -37,15 +37,62 @@ test('retained IDs track queue eviction and release even at a constant queue siz
 	const paginator = new Paginator('antennas/notes', {});
 	paginator.prepend(notes(0, 1)[0]);
 	for (const note of notes(1, 101)) paginator.enqueue(note);
+	expect(paginator.queuedAheadItemsDropped.value).toBe(true);
 	expect(paginator.getRetainedIds().size).toBe(101);
 	expect(paginator.getRetainedIds().has('0000')).toBe(true);
 	expect(paginator.getRetainedIds().has('0001')).toBe(false);
 	expect(paginator.getRetainedIds().has('0101')).toBe(true);
 
 	paginator.releaseQueue();
+	expect(paginator.queuedAheadItemsDropped.value).toBe(false);
 	expect(paginator.getRetainedIds().size).toBe(30);
 	expect(paginator.getRetainedIds().has('0000')).toBe(false);
 	expect(paginator.getRetainedIds().has('0101')).toBe(true);
+});
+
+test('queue release can skip trimming after a resync merge', () => {
+	const paginator = new Paginator('antennas/notes', {});
+	paginator.items.value = notes(1, 30).toReversed();
+	paginator.enqueue(notes(31, 1)[0]);
+
+	paginator.releaseQueue({ trim: false });
+	expect(paginator.items.value).toHaveLength(31);
+	expect(paginator.items.value[0].id).toBe('0031');
+});
+
+test('newer fetches return their fetched count', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce([] as never);
+	api.mockResolvedValueOnce(notes(1, 2) as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	await expect(paginator.fetchNewer()).resolves.toBe(2);
+});
+
+test('newer fetches without a cursor keep the endpoint’s newest-first order', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce([] as never);
+	api.mockResolvedValueOnce(notes(1, 3).toReversed() as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	await paginator.fetchNewer();
+	expect(paginator.items.value.map(item => item.id)).toEqual(['0003', '0002', '0001']);
+});
+
+test('newer fetches can keep a descending sinceId response order', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce(notes(1, 1) as never);
+	api.mockResolvedValueOnce(notes(2, 2).toReversed() as never);
+
+	const paginator = new Paginator('roles/notes', { sinceIdResponseOrder: 'descending' });
+	await paginator.init();
+	await paginator.fetchNewer();
+	expect(paginator.items.value.map(item => item.id)).toEqual(['0003', '0002', '0001']);
 });
 
 test('empty newer fetches can use a date cursor when enabled', async () => {

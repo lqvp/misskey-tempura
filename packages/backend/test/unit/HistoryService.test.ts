@@ -347,9 +347,16 @@ describe('HistoryService', () => {
 			['history.fromUser', 'fromUser'],
 			['history.toUser', 'toUser'],
 		]);
-		expect(queryBuilder.andWhereCalls.slice(2)).toEqual([
-			{ method: 'andWhere', condition: 'fromUser.id NOT IN (:...blockedUserIds)', params: { blockedUserIds: ['blocked-user'] } },
-			{ method: 'andWhere', condition: 'toUser.id NOT IN (:...blockedUserIds)', params: { blockedUserIds: ['blocked-user'] } },
+		const blockedFilterCalls = invokeBrackets(queryBuilder.andWhereCalls[2].condition);
+		expect(blockedFilterCalls.map(call => call.method)).toEqual(['where', 'orWhere']);
+		expect(blockedFilterCalls[0]).toEqual({
+			method: 'where',
+			condition: 'history.type IN (:...exemptTypes)',
+			params: { exemptTypes: ['blocked', 'unBlocked', 'wasBlocked', 'wasUnBlocked'] },
+		});
+		expect(invokeBrackets(blockedFilterCalls[1].condition)).toEqual([
+			{ method: 'where', condition: 'history.fromUserId NOT IN (:...blockedUserIds)', params: { blockedUserIds: ['blocked-user'] } },
+			{ method: 'andWhere', condition: 'history.toUserId NOT IN (:...blockedUserIds)', params: { blockedUserIds: ['blocked-user'] } },
 		]);
 		expect(queryBuilder.orderByCalls).toEqual([['history.timestamp', 'DESC']]);
 		expect(queryBuilder.takeValues).toEqual([5]);

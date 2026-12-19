@@ -23,6 +23,34 @@ export const packedMetaLiteSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		tempuraUpdate: {
+			type: 'object',
+			optional: false, nullable: false,
+			properties: {
+				status: {
+					type: 'string',
+					optional: false, nullable: false,
+					enum: ['latest', 'outdated', 'unknown'],
+				},
+				currentVersion: {
+					type: 'string',
+					optional: false, nullable: true,
+				},
+				latestVersion: {
+					type: 'string',
+					optional: false, nullable: true,
+				},
+				releaseUrl: {
+					type: 'string',
+					optional: false, nullable: true,
+				},
+				checkedAt: {
+					type: 'string',
+					optional: false, nullable: true,
+					format: 'date-time',
+				},
+			},
+		},
 		name: {
 			type: 'string',
 			optional: false, nullable: true,
@@ -105,6 +133,10 @@ export const packedMetaLiteSchema = {
 			optional: false, nullable: false,
 		},
 		emailRequiredForSignup: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		enableActiveEmailValidation: {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},

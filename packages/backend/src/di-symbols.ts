@@ -17,6 +17,7 @@ export const DI = {
 	//#region Repositories
 	usersRepository: Symbol('usersRepository'),
 	notesRepository: Symbol('notesRepository'),
+	notificationRecordsRepository: Symbol('notificationRecordsRepository'),
 	announcementsRepository: Symbol('announcementsRepository'),
 	announcementRolesRepository: Symbol('announcementRolesRepository'),
 	announcementReadsRepository: Symbol('announcementReadsRepository'),
@@ -38,6 +39,7 @@ export const DI = {
 	userNotePiningsRepository: Symbol('userNotePiningsRepository'),
 	userIpsRepository: Symbol('userIpsRepository'),
 	userLoginContextsRepository: Symbol('userLoginContextsRepository'),
+	signupIpLogsRepository: Symbol('signupIpLogsRepository'),
 	usedUsernamesRepository: Symbol('usedUsernamesRepository'),
 	followingsRepository: Symbol('followingsRepository'),
 	followRequestsRepository: Symbol('followRequestsRepository'),

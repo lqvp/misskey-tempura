@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tag="div"
 		>
 			<template v-for="(note, i) in paginator.items.value" :key="note.id">
-				<div v-if="i > 0 && isSeparatorNeeded(paginator.items.value[i -1].createdAt, note.createdAt)" :data-scroll-anchor="note.id">
+				<div v-if="i > 0 && isSeparatorNeeded(paginator.items.value[i -1].createdAt, note.createdAt)" v-appear="aiTlFilterAppearHandler(note)" :data-scroll-anchor="note.id">
 					<div :class="$style.date">
 						<span><i class="ti ti-chevron-up"></i> {{ getSeparatorInfo(paginator.items.value[i -1].createdAt, note.createdAt)?.prevText }}</span>
 						<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
@@ -39,14 +39,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
 					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
 				</div>
-				<div v-else-if="note._shouldInsertAd_" :data-scroll-anchor="note.id">
+				<div v-else-if="note._shouldInsertAd_" v-appear="aiTlFilterAppearHandler(note)" :data-scroll-anchor="note.id">
 					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
 					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
 					<div :class="$style.ad">
 						<MkAd :preferForms="['horizontal', 'horizontal-big']"/>
 					</div>
 				</div>
-				<div v-else :data-scroll-anchor="note.id">
+				<div v-else v-appear="aiTlFilterAppearHandler(note)" :data-scroll-anchor="note.id">
 					<MkAntennaMatchReason v-if="props.src === 'antenna' && antennaMatchInfo[note.id]" v-bind="antennaMatchInfo[note.id]" :regexMode="antennaKeywordMode === 'regex'"/>
 					<MkNote :class="$style.note" :note="note" :withHardMute="true"/>
 				</div>
@@ -86,7 +86,8 @@ import { i18n } from '@/i18n.js';
 import { DI } from '@/di.js';
 import { globalEvents, useGlobalEvent } from '@/events.js';
 import { isSeparatorNeeded, getSeparatorInfo } from '@/utility/timeline-date-separate.js';
-import { Paginator } from '@/utility/paginator.js';
+import { Paginator, SECOND_FETCH_LIMIT } from '@/utility/paginator.js';
+import { observeAiTlFilterNote } from '@/utility/tempura-script/ai-tl-filter/index.js';
 
 const props = withDefaults(defineProps<{
 	src: BasicTimelineType | 'mentions' | 'directs' | 'list' | 'antenna' | 'channel' | 'role' | 'custom';
@@ -215,17 +216,45 @@ if (props.src === 'custom') {
 			roleId: props.role!,
 		})),
 		useShallowRef: true,
+		sinceIdResponseOrder: 'descending',
 	}));
 } else {
 	throw new Error('Unrecognized timeline type: ' + props.src);
 }
 
+let paginatorReady = false;
+let timelineDisposed = false;
+let aiTlFilterScanTimer: number | null = null;
+
+function aiTlFilterAppearHandler(note: Misskey.entities.Note): (() => void) | null {
+	return props.src === 'home' ? () => observeAiTlFilterNote(note) : null;
+}
+
+function isNoteInViewport(note: Misskey.entities.Note): boolean {
+	const el = rootEl.value?.querySelector(`[data-scroll-anchor="${CSS.escape(note.id)}"]`);
+	if (!(el instanceof HTMLElement)) return false;
+	const rect = el.getBoundingClientRect();
+	return rect.bottom >= 0 && rect.top <= window.innerHeight;
+}
+
+function scanVisibleAiTlFilterNotes(): void {
+	if (props.src !== 'home') return;
+	for (const note of paginator.items.value) {
+		if (isNoteInViewport(note)) observeAiTlFilterNote(note);
+	}
+}
+
 onMounted(() => {
-	paginator.init();
+	void paginator.init().then(() => {
+		if (timelineDisposed) return;
+		paginatorReady = true;
+		if (streamDirty) void resyncAfterStreamGap();
+	});
 
 	if (paginator.computedParams) {
 		watch(paginator.computedParams, () => {
-			paginator.reload();
+			resetStreamSyncState();
+			void reloadCurrentTimeline();
 		}, { immediate: false, deep: true });
 	}
 });
@@ -242,7 +271,7 @@ let scrollContainer: HTMLElement | null = null;
 
 function onScrollContainerScroll() {
 	if (isTop()) {
-		paginator.releaseQueue();
+		releaseQueue({ scroll: false });
 	}
 }
 
@@ -262,17 +291,45 @@ onUnmounted(() => {
 });
 
 const visibility = useDocumentVisibility();
-let isPausingUpdate = false;
+let isPausingUpdate = visibility.value === 'hidden';
+let visibilityReleaseFrame: number | null = null;
+
+function cancelVisibilityRelease() {
+	if (visibilityReleaseFrame == null) return;
+	window.cancelAnimationFrame(visibilityReleaseFrame);
+	visibilityReleaseFrame = null;
+}
+
+function scheduleVisibilityRelease() {
+	cancelVisibilityRelease();
+	visibilityReleaseFrame = window.requestAnimationFrame(() => {
+		visibilityReleaseFrame = window.requestAnimationFrame(() => {
+			visibilityReleaseFrame = null;
+			void (async () => {
+				if (timelineDisposed) return;
+				if (streamDirty) await resyncAfterStreamGap();
+				if (timelineDisposed || visibility.value !== 'visible') return;
+				isPausingUpdate = false;
+				scanVisibleAiTlFilterNotes();
+				if (isTop()) {
+					releaseQueue();
+				}
+			})();
+		});
+	});
+}
 
 watch(visibility, () => {
 	if (visibility.value === 'hidden') {
 		isPausingUpdate = true;
+		cancelVisibilityRelease();
 	} else { // 'visible'
-		isPausingUpdate = false;
-		if (isTop()) {
-			releaseQueue();
-		}
+		scheduleVisibilityRelease();
 	}
+}, { flush: 'sync' });
+
+onUnmounted(() => {
+	cancelVisibilityRelease();
 });
 
 let adInsertionCounter = 0;
@@ -304,6 +361,8 @@ if (!store.s.realtimeMode) {
 
 useGlobalEvent('noteDeleted', (noteId) => {
 	paginator.removeItem(noteId);
+	streamDirtyNotes = streamDirtyNotes.filter(note => note.id !== noteId);
+	if (streamDirty) streamGapDeletedNoteIds.add(noteId);
 });
 
 useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
@@ -312,9 +371,22 @@ useGlobalEvent('noteRemovedFromAntenna', (antennaId, noteId) => {
 	}
 });
 
-function releaseQueue() {
-	paginator.releaseQueue();
-	scrollToTop(rootEl.value!);
+let skipTrimOnNextQueueRelease = false;
+
+function releaseQueue(options: { scroll?: boolean; trim?: boolean } = {}) {
+	const scroll = options.scroll ?? true;
+	const isResyncMerge = skipTrimOnNextQueueRelease;
+	const trim = isResyncMerge ? false : (options.trim ?? true);
+	skipTrimOnNextQueueRelease = false;
+	if (paginator.queuedAheadItemsDropped.value) {
+		void paginator.reload().then(() => {
+			if (!timelineDisposed && scroll && rootEl.value) scrollToTop(rootEl.value);
+		});
+		return;
+	}
+	paginator.releaseQueue({ trim });
+	if (isResyncMerge) paginator.sortItemsNewestFirst();
+	if (scroll) scrollToTop(rootEl.value!);
 }
 
 function customTimelineNoteText(note: Misskey.entities.Note): string {
@@ -363,7 +435,7 @@ function matchesCustomTimeline(note: Misskey.entities.Note): boolean {
 	return true;
 }
 
-function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+function insertNote(note: Misskey.entities.Note & MisskeyEntity, forceQueue = false) {
 	if (props.src === 'custom' && paginator.getRetainedIds().has(note.id)) return;
 	if (!matchesCustomTimeline(note)) return;
 	adInsertionCounter++;
@@ -372,7 +444,7 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 		note._shouldInsertAd_ = true;
 	}
 
-	if (isTop() && !isPausingUpdate) {
+	if (!forceQueue && isTop() && !isPausingUpdate) {
 		paginator.prepend(note);
 	} else {
 		paginator.enqueue(note);
@@ -386,6 +458,19 @@ function prepend(note: Misskey.entities.Note & MisskeyEntity) {
 			sound.playMisskeySfx($i && (note.userId === $i.id) ? 'noteMy' : 'note');
 		}
 	}
+}
+
+function prepend(note: Misskey.entities.Note & MisskeyEntity) {
+	if (streamDirty) {
+		if (streamDirtyNotes.some(x => x.id === note.id)) return;
+		if (streamDirtyNotes.length >= MAX_STREAM_DIRTY_NOTES) {
+			streamDirtyNotesDropped = true;
+			return;
+		}
+		streamDirtyNotes.push(note);
+		return;
+	}
+	insertNote(note);
 }
 
 type AntennaMatchInfo = { matchedKeywords: string[][]; matchedExcludeKeywords: string[][] };
@@ -459,6 +544,211 @@ if (props.src === 'antenna') {
 }
 
 const stream = store.s.realtimeMode ? useStream() : null;
+const MAX_STREAM_CATCH_UP_FETCHES = 10;
+const MAX_STREAM_DIRTY_NOTES = 100;
+const STREAM_RESYNC_RETRY_DELAYS = [1000, 3000, 10000];
+let streamDirty = stream?.state === 'reconnecting';
+let streamDirtyNotes: (Misskey.entities.Note & MisskeyEntity)[] = [];
+let streamDirtyNotesDropped = false;
+let streamResyncPromise: Promise<void> | null = null;
+let streamResyncRetryTimer: number | null = null;
+let streamResyncFailureCount = 0;
+let streamDirtyGeneration = 0;
+let streamGapPreviousItems: (Misskey.entities.Note & MisskeyEntity)[] = [];
+let streamGapDeletedNoteIds = new Set<string>();
+let streamGapSnapshotMerged = false;
+
+function onStreamDisconnected() {
+	if (timelineDisposed) return;
+	streamGapPreviousItems = [...paginator.items.value];
+	streamGapDeletedNoteIds.clear();
+	streamGapSnapshotMerged = false;
+	streamDirty = true;
+	streamDirtyGeneration++;
+}
+
+function flushStreamDirtyNotes() {
+	const notes = streamDirtyNotes;
+	streamDirtyNotes = [];
+	streamDirtyNotesDropped = false;
+	if (notes.length > 0) skipTrimOnNextQueueRelease = true;
+	for (const note of notes) {
+		insertNote(note, true);
+	}
+	if (isTop() && !isPausingUpdate) {
+		releaseQueue();
+	}
+}
+
+function clearStreamResyncRetry() {
+	if (streamResyncRetryTimer == null) return;
+	window.clearTimeout(streamResyncRetryTimer);
+	streamResyncRetryTimer = null;
+}
+
+function scheduleStreamResyncRetry() {
+	if (streamResyncRetryTimer != null) return;
+	const delay = STREAM_RESYNC_RETRY_DELAYS[Math.min(streamResyncFailureCount - 1, STREAM_RESYNC_RETRY_DELAYS.length - 1)];
+	streamResyncRetryTimer = window.setTimeout(() => {
+		streamResyncRetryTimer = null;
+		if (!timelineDisposed && streamDirty && stream?.state === 'connected') void resyncAfterStreamGap();
+	}, delay);
+}
+
+function clearStreamGapSnapshot() {
+	streamGapPreviousItems = [];
+	streamGapDeletedNoteIds.clear();
+	streamGapSnapshotMerged = false;
+}
+
+function resetStreamSyncState() {
+	clearStreamGapSnapshot();
+	streamDirty = streamDirty || stream?.state === 'reconnecting';
+	streamDirtyGeneration++;
+	streamDirtyNotes = [];
+	streamDirtyNotesDropped = false;
+	streamResyncFailureCount = 0;
+	skipTrimOnNextQueueRelease = false;
+	clearStreamResyncRetry();
+}
+
+function reloadCurrentTimeline(): Promise<void> {
+	paginatorReady = false;
+	return paginator.reload().then(() => {
+		if (timelineDisposed) return;
+		paginatorReady = true;
+		if (streamDirty) void resyncAfterStreamGap();
+	});
+}
+
+function finishStreamResync(generation: number) {
+	if (timelineDisposed || generation !== streamDirtyGeneration) return;
+	clearStreamGapSnapshot();
+	streamDirty = false;
+	streamResyncFailureCount = 0;
+	clearStreamResyncRetry();
+	flushStreamDirtyNotes();
+}
+
+function failStreamResync(generation: number) {
+	if (timelineDisposed || generation !== streamDirtyGeneration || !streamDirty) return;
+	streamResyncFailureCount++;
+	scheduleStreamResyncRetry();
+}
+
+function getOldestItemId(items: { id: string }[]): string | null {
+	return items.length === 0 ? null : items.map(item => item.id).sort().at(0)!;
+}
+
+async function fetchReloadedHistoryCoverage(previousOldestId: string, generation: number): Promise<boolean> {
+	for (let i = 0; i < MAX_STREAM_CATCH_UP_FETCHES; i++) {
+		const oldestFetchedId = getOldestItemId(paginator.items.value);
+		if (oldestFetchedId == null || oldestFetchedId <= previousOldestId) return true;
+		const fetchedCount = paginator.items.value.length;
+		await paginator.fetchOlder();
+		if (timelineDisposed || generation !== streamDirtyGeneration) return false;
+		if (paginator.fetchOlderFailed.value || paginator.items.value.length === fetchedCount) return true;
+	}
+	return true;
+}
+
+function mergePreviousItemsAfterReload(previousItems: (Misskey.entities.Note & MisskeyEntity)[], deletedNoteIds: Set<string>): void {
+	const fetchedItems = paginator.items.value;
+	if (previousItems.length === 0 || fetchedItems.length === 0) return;
+	const oldestFetchedId = getOldestItemId(fetchedItems)!;
+
+	const fetchedIds = new Set(fetchedItems.map(item => item.id));
+	const missingPreviousItems = previousItems.filter(item => item.id < oldestFetchedId && !fetchedIds.has(item.id) && !deletedNoteIds.has(item.id));
+	if (missingPreviousItems.length === 0) return;
+	paginator.pushItems(missingPreviousItems);
+	paginator.sortItemsNewestFirst();
+}
+
+async function reloadAfterStreamGap(generation: number) {
+	if (!streamGapSnapshotMerged) {
+		const snapshotIds = new Set(streamGapPreviousItems.map(item => item.id));
+		for (const item of paginator.items.value) {
+			if (!snapshotIds.has(item.id)) streamGapPreviousItems.push(item);
+		}
+		streamGapSnapshotMerged = true;
+	}
+	const previousItems = streamGapPreviousItems;
+	const previousOldestId = getOldestItemId(previousItems);
+	await paginator.reload();
+	if (timelineDisposed) return;
+	if (paginator.error.value) {
+		failStreamResync(generation);
+		return;
+	}
+	if (generation !== streamDirtyGeneration) return;
+	if (previousOldestId != null && !await fetchReloadedHistoryCoverage(previousOldestId, generation)) return;
+	if (paginator.fetchOlderFailed.value) {
+		failStreamResync(generation);
+		return;
+	}
+	mergePreviousItemsAfterReload(previousItems, streamGapDeletedNoteIds);
+	clearStreamGapSnapshot();
+	streamDirty = false;
+	streamResyncFailureCount = 0;
+	clearStreamResyncRetry();
+	flushStreamDirtyNotes();
+}
+
+function resyncAfterStreamGap(): Promise<void> {
+	if (timelineDisposed || !streamDirty || !paginatorReady || stream?.state !== 'connected') return Promise.resolve();
+	if (streamResyncPromise != null) return streamResyncPromise;
+
+	const generation = streamDirtyGeneration;
+	streamResyncPromise = (async () => {
+		if (props.src === 'role' || props.src === 'custom' || paginator.queuedAheadItemsDropped.value || streamDirtyNotesDropped || streamResyncFailureCount >= STREAM_RESYNC_RETRY_DELAYS.length) {
+			await reloadAfterStreamGap(generation);
+			return;
+		}
+
+		let caughtUp = false;
+		for (let i = 0; i < MAX_STREAM_CATCH_UP_FETCHES; i++) {
+			const fetched = await paginator.fetchNewer({ toQueue: true });
+			if (timelineDisposed) return;
+			if (fetched === -2) {
+				failStreamResync(generation);
+				return;
+			}
+			if (fetched === -1) {
+				failStreamResync(generation);
+				return;
+			}
+			if (paginator.queuedAheadItemsDropped.value) {
+				await reloadAfterStreamGap(generation);
+				return;
+			}
+			if (fetched < SECOND_FETCH_LIMIT) {
+				caughtUp = true;
+				break;
+			}
+		}
+
+		if (caughtUp) {
+			finishStreamResync(generation);
+		} else {
+			await reloadAfterStreamGap(generation);
+		}
+	})().finally(() => {
+		streamResyncPromise = null;
+		if (!timelineDisposed && generation !== streamDirtyGeneration && stream?.state === 'connected') void resyncAfterStreamGap();
+	});
+	return streamResyncPromise;
+}
+
+function onStreamConnected() {
+	if (timelineDisposed) return;
+	void resyncAfterStreamGap();
+}
+
+if (stream != null) {
+	if (streamDirty) void resyncAfterStreamGap();
+	stream.on('_disconnected_', onStreamDisconnected);
+	stream.on('_connected_', onStreamConnected);
+}
 
 const connections = {
 	antenna: null as Misskey.IChannelConnection<Misskey.Channels['antenna']> | null,
@@ -579,6 +869,15 @@ function disconnectChannel() {
 	}
 }
 
+onUnmounted(() => {
+	timelineDisposed = true;
+	clearStreamResyncRetry();
+	if (stream != null) {
+		stream.off('_disconnected_', onStreamDisconnected);
+		stream.off('_connected_', onStreamConnected);
+	}
+});
+
 if (store.s.realtimeMode) {
 	connectChannel();
 }
@@ -590,16 +889,33 @@ watch(() => [props.list, props.antenna, props.channel, props.role, props.withRen
 	}
 });
 watch(() => props.withSensitive, reloadTimeline);
+watch([
+	prefer.r.aiTlFilterEnabled,
+	prefer.r.openaiToken,
+	prefer.r.openaiModel,
+	prefer.r.openaiBaseUrl,
+	prefer.r.aiTlFilterPrompt,
+	prefer.r.aiTlFilterTriggerWords,
+	prefer.r.aiTlFilterUseBio,
+], () => {
+	if (aiTlFilterScanTimer != null) window.clearTimeout(aiTlFilterScanTimer);
+	aiTlFilterScanTimer = window.setTimeout(() => {
+		aiTlFilterScanTimer = null;
+		scanVisibleAiTlFilterNotes();
+	}, 700);
+});
 
 onUnmounted(() => {
+	if (aiTlFilterScanTimer != null) window.clearTimeout(aiTlFilterScanTimer);
 	disconnectChannel();
 });
 
 function reloadTimeline() {
 	return new Promise<void>((res) => {
 		adInsertionCounter = 0;
+		resetStreamSyncState();
 
-		paginator.reload().then(() => {
+		reloadCurrentTimeline().then(() => {
 			res();
 		});
 	});

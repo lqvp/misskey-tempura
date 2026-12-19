@@ -39,4 +39,19 @@ describe('popup rendering', () => {
 		await nextTick();
 		expect(view.container.textContent).toBe('');
 	});
+
+	test('propagates ref-valued popup props after list rendering is isolated', async () => {
+		const showing = ref(true);
+		const component = markRaw(defineComponent({
+			props: { showing: Boolean },
+			setup: props => () => h('div', String(props.showing)),
+		}));
+		const popup = reactive({ id: 1, component, props: { showing }, events: {} });
+		const view = render(defineComponent({ setup: () => () => h(Popup, { popup }) }));
+
+		expect(view.container.textContent).toBe('true');
+		showing.value = false;
+		await nextTick();
+		expect(view.container.textContent).toBe('false');
+	});
 });

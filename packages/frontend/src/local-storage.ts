@@ -13,6 +13,7 @@ export type Keys = (
 	'neverShowDonationInfo' |
 	'neverShowLocalOnlyInfo' |
 	'modifiedVersionMustProminentlyOfferInAgplV3Section13Read' |
+	'tempuraUpdateToastShownFor' |
 	'lastUsed' |
 	'lang' |
 	'drafts' |
@@ -43,6 +44,10 @@ export type Keys = (
 	'emojis' | // DEPRECATED, stored in indexeddb (13.9.0~);
 	`channelLastReadedAt:${string}` |
 	`tlDigestState:${string}` |
+	`aiTlFilterUsage:${string}` |
+	`annualRecapIncludeFollowers:${string}` |
+	`annualRecapHidden:${string}` |
+	`annualRecapStatus:${string}` |
 	`idbfallback::${string}`
 );
 

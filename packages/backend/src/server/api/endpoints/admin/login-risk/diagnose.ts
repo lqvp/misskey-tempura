@@ -35,6 +35,7 @@ export const meta = {
 					spamhausDrop: { type: 'boolean', optional: false, nullable: false },
 					datacenter: { type: 'boolean', optional: false, nullable: false },
 					vpn: { type: 'boolean', optional: false, nullable: false },
+					icloudPrivateRelay: { type: 'boolean', optional: false, nullable: false },
 				},
 			},
 			sources: {
@@ -44,7 +45,7 @@ export const meta = {
 					type: 'object',
 					optional: false, nullable: false,
 					properties: {
-						name: { type: 'string', optional: false, nullable: false, enum: ['country', 'asn', 'tor', 'spamhausDropV4', 'spamhausDropV6', 'spamhausAsnDrop', 'datacenter', 'vpn'] },
+						name: { type: 'string', optional: false, nullable: false, enum: ['country', 'asn', 'tor', 'spamhausDropV4', 'spamhausDropV6', 'spamhausAsnDrop', 'datacenter', 'datacenterV6', 'vpn', 'vpnV6', 'icloudPrivateRelay'] },
 						loaded: { type: 'boolean', optional: false, nullable: false },
 						version: { type: 'string', optional: false, nullable: true },
 						updatedAt: { type: 'string', optional: false, nullable: true },

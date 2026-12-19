@@ -356,6 +356,15 @@ export type paths = {
          */
         post: operations['admin___drop-all-notes'];
     };
+    '/admin/email-validation/dry-run': {
+        /**
+         * admin/email-validation/dry-run
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+         */
+        post: operations['admin___email-validation___dry-run'];
+    };
     '/admin/emoji/add': {
         /**
          * admin/emoji/add
@@ -979,6 +988,24 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:admin:show-user*
          */
         post: operations['admin___show-users'];
+    };
+    '/admin/signup-ip-restriction/logs': {
+        /**
+         * admin/signup-ip-restriction/logs
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:show-user*
+         */
+        post: operations['admin___signup-ip-restriction___logs'];
+    };
+    '/admin/signup-ip-restriction/test-ip': {
+        /**
+         * admin/signup-ip-restriction/test-ip
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+         */
+        post: operations['admin___signup-ip-restriction___test-ip'];
     };
     '/admin/suspend-user': {
         /**
@@ -2753,6 +2780,16 @@ export type paths = {
          */
         post: operations['i___2fa___update-key'];
     };
+    '/i/annual-recap': {
+        /**
+         * i/annual-recap
+         * @description Get a shareable summary of the authenticated user's activity in the current calendar year.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['i___annual-recap'];
+    };
     '/i/apps': {
         /**
          * i/apps
@@ -3424,7 +3461,7 @@ export type paths = {
          * notes/drafts/create
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___create'];
     };
@@ -3433,7 +3470,7 @@ export type paths = {
          * notes/drafts/delete
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___delete'];
     };
@@ -3451,7 +3488,7 @@ export type paths = {
          * notes/drafts/update
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:notes*
          */
         post: operations['notes___drafts___update'];
     };
@@ -5176,6 +5213,7 @@ export type components = {
             myReaction?: string | null;
             myReactions?: string[];
             dontShowOnLtl: boolean;
+            hasDeliveryTargets?: boolean;
             deliveryTargets?: {
                 /** @enum {string} */
                 mode: 'include' | 'exclude';
@@ -6313,6 +6351,15 @@ export type components = {
             maintainerEmail: string | null;
             version: string;
             providesTarball: boolean;
+            tempuraUpdate: {
+                /** @enum {string} */
+                status: 'latest' | 'outdated' | 'unknown';
+                currentVersion: string | null;
+                latestVersion: string | null;
+                releaseUrl: string | null;
+                /** Format: date-time */
+                checkedAt: string | null;
+            };
             name: string | null;
             shortName: string | null;
             /**
@@ -6336,6 +6383,7 @@ export type components = {
             }[];
             disableRegistration: boolean;
             emailRequiredForSignup: boolean;
+            enableActiveEmailValidation: boolean;
             /** @default false */
             approvalRequiredForSignup: boolean;
             enableHcaptcha: boolean;
@@ -8331,6 +8379,11 @@ export interface operations {
                      * @enum {string}
                      */
                     origin?: 'local' | 'remote' | 'combined';
+                    /**
+                     * @default default
+                     * @enum {string}
+                     */
+                    sort?: 'default' | '+name' | '-name' | '+createdAt' | '-createdAt' | '+updatedAt' | '-updatedAt' | '+host' | '-host';
                     /** @default 30 */
                     limit?: number;
                     /** @default 0 */
@@ -9568,6 +9621,119 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___email-validation___dry-run': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    emailAddress: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        available: boolean;
+                        /** @enum {string} */
+                        decision: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        reason: string | null;
+                        riskReasons: string[];
+                        detail: string | null;
+                        normalizedDomain: string | null;
+                        mxHosts: string[];
+                        checks: {
+                            syntax: boolean;
+                            disposableDomain: boolean;
+                            disposableMx: boolean;
+                            privacyRelay: boolean;
+                            roleAccount: boolean;
+                            bannedMx: boolean;
+                            mxResolved: boolean;
+                            mxIpValid: boolean;
+                            dnsFailure: boolean;
+                            hasSpf?: boolean;
+                            hasDmarc?: boolean;
+                            smtpDeliverable?: boolean;
+                            smtpCatchAll?: boolean;
+                            smtpInconclusive?: boolean;
+                        };
+                        /** @enum {string} */
+                        source: 'none' | 'local' | 'verifymail' | 'truemail';
+                        validatorStatus: {
+                            remoteDisposableList: {
+                                urls: string[];
+                                entries: number;
+                                lastFetchedAt: string | null;
+                                refreshing: boolean;
+                            };
+                            dnsCache: {
+                                entries: number;
+                                maxEntries: number;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11807,10 +11973,11 @@ export interface operations {
                             spamhausDrop: boolean;
                             datacenter: boolean;
                             vpn: boolean;
+                            icloudPrivateRelay: boolean;
                         };
                         sources: {
                             /** @enum {string} */
-                            name: 'country' | 'asn' | 'tor' | 'spamhausDropV4' | 'spamhausDropV6' | 'spamhausAsnDrop' | 'datacenter' | 'vpn';
+                            name: 'country' | 'asn' | 'tor' | 'spamhausDropV4' | 'spamhausDropV6' | 'spamhausAsnDrop' | 'datacenter' | 'datacenterV6' | 'vpn' | 'vpnV6' | 'icloudPrivateRelay';
                             loaded: boolean;
                             version: string | null;
                             updatedAt: string | null;
@@ -12034,6 +12201,20 @@ export interface operations {
                         enableTruemailApi: boolean;
                         truemailInstance: string | null;
                         truemailAuthKey: string | null;
+                        /** @enum {string} */
+                        emailValidationPrivacyRelayAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        emailValidationRoleAccountAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        emailValidationDnsFailureAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        emailValidationSmtpCatchAllAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        emailValidationSmtpInconclusiveAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        emailValidationAllowImplicitMx: boolean;
+                        emailValidationRequireSpfOrDmarc: boolean;
+                        emailValidationEnableSmtpProbe: boolean;
+                        emailValidationAllowlistDomains: string[];
                         enableChartsForRemoteUser: boolean;
                         enableChartsForFederatedInstances: boolean;
                         enableStatsForFederatedInstances: boolean;
@@ -12048,6 +12229,8 @@ export interface operations {
                         perUserHomeTimelineCacheMax: number;
                         perUserListTimelineCacheMax: number;
                         enableReactionsBuffering: boolean;
+                        persistNotificationsToDb: boolean;
+                        notificationsPersistToDbOverriddenByConfig: boolean;
                         notesPerOneAd: number;
                         backgroundImageUrl: string | null;
                         deeplAuthKey: string | null;
@@ -12124,6 +12307,34 @@ export interface operations {
                         loginRiskStepUpThreshold: number;
                         loginRiskFlagUnverifiedUsers: boolean;
                         loginRiskShowDetailsToUser: boolean;
+                        enableSignupIpRestriction: boolean;
+                        /** @enum {string} */
+                        signupIpCountryMode: 'disabled' | 'allowlist' | 'denylist';
+                        signupIpCountries: string[];
+                        /** @enum {string} */
+                        signupIpCountryAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpUnknownCountryAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpUntrustedIpAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpDataFailureMode: 'open' | 'closed';
+                        /** @enum {string} */
+                        signupIpTorAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpSpamhausDropAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpVpnAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpDatacenterAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpIcloudRelayAction: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        /** @enum {string} */
+                        signupIpInviteBypassMode: 'none' | 'bypassGeoAndVpn' | 'bypassAll';
+                        signupIpInviteBypassTargets: ('ticket' | 'fixedInviteCode' | 'signupPassphrase')[];
+                        signupIpAllowlistCidrs: string[];
+                        signupIpAllowlistAsns: number[];
+                        signupIpLogRetentionDays: number;
                         backgroundImageUrls: unknown[] | null;
                         customSplashText: string[];
                         offlinePageConfig: string | null;
@@ -14980,6 +15191,186 @@ export interface operations {
             };
         };
     };
+    'admin___signup-ip-restriction___logs': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default 30 */
+                    limit?: number;
+                    /** Format: misskey:id */
+                    untilId?: string;
+                    /** @enum {string} */
+                    decision?: 'logOnly' | 'requireApproval' | 'block';
+                    country?: string;
+                    /** Format: misskey:id */
+                    userId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** Format: misskey:id */
+                        id: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        ip: string | null;
+                        country: string | null;
+                        asn: number | null;
+                        reasons: ('countryNotAllowed' | 'countryDenied' | 'countryUnknown' | 'countryDataUnavailable' | 'dataUnavailable' | 'tor' | 'spamhausDrop' | 'vpn' | 'datacenter' | 'icloudPrivateRelay' | 'untrustedIp')[];
+                        /** @enum {string} */
+                        decision: 'logOnly' | 'requireApproval' | 'block';
+                        inviteBypassed: boolean;
+                        /** Format: misskey:id */
+                        userId: string | null;
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___signup-ip-restriction___test-ip': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    ip: string;
+                    /** @enum {string|null} */
+                    inviteKind?: 'ticket' | 'fixedInviteCode' | 'signupPassphrase' | null;
+                    countryOverride?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        normalizedIp: string | null;
+                        /** @enum {string} */
+                        decision: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                        reasons: ('countryNotAllowed' | 'countryDenied' | 'countryUnknown' | 'countryDataUnavailable' | 'dataUnavailable' | 'tor' | 'spamhausDrop' | 'vpn' | 'datacenter' | 'icloudPrivateRelay' | 'untrustedIp')[];
+                        inviteBypassed: boolean;
+                        allowlisted: boolean;
+                        intel: {
+                            country: string | null;
+                            asn: number | null;
+                            asnOrg: string | null;
+                            tor: boolean;
+                            spamhausDrop: boolean;
+                            datacenter: boolean;
+                            vpn: boolean;
+                            icloudPrivateRelay: boolean;
+                        };
+                        sources: {
+                            /** @enum {string} */
+                            name: 'country' | 'asn' | 'tor' | 'spamhausDropV4' | 'spamhausDropV6' | 'spamhausAsnDrop' | 'datacenter' | 'datacenterV6' | 'vpn' | 'vpnV6' | 'icloudPrivateRelay';
+                            loaded: boolean;
+                            version: string | null;
+                            updatedAt: string | null;
+                            entries: number | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'admin___suspend-user': {
         requestBody: {
             content: {
@@ -15964,6 +16355,20 @@ export interface operations {
                     enableTruemailApi?: boolean;
                     truemailInstance?: string | null;
                     truemailAuthKey?: string | null;
+                    /** @enum {string} */
+                    emailValidationPrivacyRelayAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    emailValidationRoleAccountAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    emailValidationDnsFailureAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    emailValidationSmtpCatchAllAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    emailValidationSmtpInconclusiveAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    emailValidationAllowImplicitMx?: boolean;
+                    emailValidationRequireSpfOrDmarc?: boolean;
+                    emailValidationEnableSmtpProbe?: boolean;
+                    emailValidationAllowlistDomains?: string[];
                     enableChartsForRemoteUser?: boolean;
                     enableChartsForFederatedInstances?: boolean;
                     enableStatsForFederatedInstances?: boolean;
@@ -15980,6 +16385,7 @@ export interface operations {
                     perUserHomeTimelineCacheMax?: number;
                     perUserListTimelineCacheMax?: number;
                     enableReactionsBuffering?: boolean;
+                    persistNotificationsToDb?: boolean;
                     notesPerOneAd?: number;
                     silencedHosts?: string[] | null;
                     mediaSilencedHosts?: string[] | null;
@@ -16029,6 +16435,34 @@ export interface operations {
                     loginRiskStepUpThreshold?: number;
                     loginRiskFlagUnverifiedUsers?: boolean;
                     loginRiskShowDetailsToUser?: boolean;
+                    enableSignupIpRestriction?: boolean;
+                    /** @enum {string} */
+                    signupIpCountryMode?: 'disabled' | 'allowlist' | 'denylist';
+                    signupIpCountries?: string[];
+                    /** @enum {string} */
+                    signupIpCountryAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpUnknownCountryAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpUntrustedIpAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpDataFailureMode?: 'open' | 'closed';
+                    /** @enum {string} */
+                    signupIpTorAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpSpamhausDropAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpVpnAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpDatacenterAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpIcloudRelayAction?: 'allow' | 'logOnly' | 'requireApproval' | 'block';
+                    /** @enum {string} */
+                    signupIpInviteBypassMode?: 'none' | 'bypassGeoAndVpn' | 'bypassAll';
+                    signupIpInviteBypassTargets?: ('ticket' | 'fixedInviteCode' | 'signupPassphrase')[];
+                    signupIpAllowlistCidrs?: string[];
+                    signupIpAllowlistAsns?: number[];
+                    signupIpLogRetentionDays?: number;
                     emailWhitelist?: boolean;
                     blockMentionsFromUnfamiliarRemoteUsers?: boolean;
                     validateMinimumUsernameLength?: number;
@@ -24839,6 +25273,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -29107,6 +29550,103 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'i___annual-recap': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default false */
+                    statusOnly?: boolean;
+                    /** @default false */
+                    includeFollowers?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        available: boolean;
+                        /** Format: date-time */
+                        asOf: string;
+                        stats: {
+                            notesCount: number;
+                            activeDays: number;
+                            longestStreak: number;
+                            months: number[];
+                            tag: {
+                                name: string;
+                                count: number;
+                            } | null;
+                            reactions: {
+                                name: string;
+                                count: number;
+                            }[];
+                            mostRenoted: components['schemas']['Note'] | null;
+                            mostReacted: components['schemas']['Note'] | null;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36792,6 +37332,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -39869,10 +40418,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK (without any results) */
-            204: {
+            /** @description OK (with results) */
+            200: {
                 headers: {
                     [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Role'];
                 };
             };
             /** @description Client error */
@@ -40421,6 +40973,11 @@ export interface operations {
                      * @enum {string}
                      */
                     origin?: 'local' | 'remote' | 'combined';
+                    /**
+                     * @default default
+                     * @enum {string}
+                     */
+                    sort?: 'default' | '+name' | '-name' | '+createdAt' | '-createdAt' | '+updatedAt' | '-updatedAt' | '+host' | '-host';
                     host?: string | null;
                     /** @default 10 */
                     limit?: number;

@@ -22,6 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		>
 			<MkSuspense :p="init">
 				<div v-if="meta" class="_gaps_m">
+					<MkTempuraUpdateStatus/>
 					<RegistrationCategory :meta="meta"/>
 					<FederationCategory :meta="meta"/>
 					<ModerationCategory :meta="meta"/>
@@ -47,6 +48,7 @@ import type * as Misskey from 'misskey-js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import MkTempuraUpdateStatus from '@/components/MkTempuraUpdateStatus.vue';
 
 const meta = ref<Misskey.Endpoints['admin/meta']['res'] | null>(null);
 

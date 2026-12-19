@@ -19,6 +19,7 @@ import type { FollowHistoryRepository, FollowRequestHistoryRepository } from '@/
 type HistoryTypeSets<TType extends string> = {
 	fromTypes: readonly TType[];
 	toTypes: readonly TType[];
+	blockedUserFilterExemptTypes: readonly TType[];
 };
 
 type HistoryQueryParams<TType extends string> = {
@@ -32,11 +33,13 @@ type HistoryQueryParams<TType extends string> = {
 const followHistoryTypeSets = {
 	fromTypes: ['follow', 'unFollow', 'blocked', 'unBlocked'],
 	toTypes: ['wasFollow', 'wasUnFollow', 'wasBlocked', 'wasUnBlocked'],
+	blockedUserFilterExemptTypes: ['blocked', 'unBlocked', 'wasBlocked', 'wasUnBlocked'],
 } as const satisfies HistoryTypeSets<MiFollowHistory['type']>;
 
 const followRequestHistoryTypeSets = {
 	fromTypes: ['sent', 'wasApproved', 'wasRejected', 'wasBlocked', 'wasUnBlocked'],
 	toTypes: ['received', 'approved', 'rejected'],
+	blockedUserFilterExemptTypes: ['wasBlocked', 'wasUnBlocked'],
 } as const satisfies HistoryTypeSets<MiFollowRequestHistory['type']>;
 
 @Injectable()
@@ -182,7 +185,7 @@ export class HistoryService {
 			this.applyTypeCondition(query, direction, type, me.id);
 		}
 
-		await this.applyBlockedUsersFilter(query, me);
+		await this.applyBlockedUsersFilter(query, me, typeSets.blockedUserFilterExemptTypes);
 
 		const histories = await query
 			.orderBy('history.timestamp', 'DESC')
@@ -244,11 +247,17 @@ export class HistoryService {
 	private async applyBlockedUsersFilter(
 		query: SelectQueryBuilder<any>,
 		me: MiUser,
+		exemptTypes: readonly string[],
 	) {
 		const blockedUserIds = await this.cacheService.userBlockedCache.fetch(me.id);
 		if (blockedUserIds.size > 0) {
-			query.andWhere('fromUser.id NOT IN (:...blockedUserIds)', { blockedUserIds: Array.from(blockedUserIds) });
-			query.andWhere('toUser.id NOT IN (:...blockedUserIds)', { blockedUserIds: Array.from(blockedUserIds) });
+			query.andWhere(new Brackets(qb => {
+				qb.where('history.type IN (:...exemptTypes)', { exemptTypes })
+					.orWhere(new Brackets(qb2 => {
+						qb2.where('history.fromUserId NOT IN (:...blockedUserIds)', { blockedUserIds: Array.from(blockedUserIds) })
+							.andWhere('history.toUserId NOT IN (:...blockedUserIds)', { blockedUserIds: Array.from(blockedUserIds) });
+					}));
+			}));
 		}
 	}
 

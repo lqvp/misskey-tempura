@@ -12,6 +12,11 @@ export const meta = {
 
 	requireCredential: false,
 
+	limit: {
+		duration: 1000 * 60,
+		max: 30,
+	},
+
 	res: {
 		type: 'object',
 		optional: false, nullable: false,
@@ -42,7 +47,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private emailService: EmailService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			return await this.emailService.validateEmailForAccount(ps.emailAddress);
+			return await this.emailService.validateEmailForAccount(ps.emailAddress, {
+				includeSmtpProbe: false,
+				includeExternalProviders: false,
+			});
 		});
 	}
 }

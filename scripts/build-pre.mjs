@@ -35,7 +35,10 @@ function build() {
 		const json = fs.readFileSync(packageJsonPath, 'utf-8')
 		const meta = JSON.parse(json);
 		fs.mkdirSync(__dirname + '/../built', { recursive: true });
-		fs.writeFileSync(__dirname + '/../built/meta.json', JSON.stringify({ version: getPublicVersion(meta.version, readLatestStableVersion()) }), 'utf-8');
+		fs.writeFileSync(__dirname + '/../built/meta.json', JSON.stringify({
+			version: getPublicVersion(meta.version, readLatestStableVersion()),
+			packageVersion: meta.version,
+		}), 'utf-8');
 	} catch (e) {
 		console.error(e)
 	}

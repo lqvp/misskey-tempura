@@ -17,6 +17,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</SearchMarker>
 
+				<SearchMarker :keywords="['notification', 'persist', 'database']">
+					<div class="_panel" style="padding: 16px;">
+						<MkSwitch v-model="persistNotificationsToDb" :disabled="notificationsPersistToDbOverriddenByConfig" @change="onChange_persistNotificationsToDb">
+							<template #label><SearchLabel>{{ i18n.ts.persistNotificationsToDb }}</SearchLabel></template>
+							<template #caption>
+								<div><SearchText>{{ i18n.ts.persistNotificationsToDbDescription }}</SearchText></div>
+								<div v-if="notificationsPersistToDbOverriddenByConfig"><SearchText>{{ i18n.ts.overriddenByConfigFile }}</SearchText></div>
+							</template>
+						</MkSwitch>
+					</div>
+				</SearchMarker>
+
 				<SearchMarker>
 					<div class="_panel" style="padding: 16px;">
 						<MkSwitch v-model="enableIdenticonGeneration" @change="onChange_enableIdenticonGeneration">
@@ -193,6 +205,8 @@ import MkFormFooter from '@/components/MkFormFooter.vue';
 const meta = await misskeyApi('admin/meta');
 
 const enableServerMachineStats = ref(meta.enableServerMachineStats);
+const persistNotificationsToDb = ref(meta.persistNotificationsToDb);
+const notificationsPersistToDbOverriddenByConfig = ref(meta.notificationsPersistToDbOverriddenByConfig);
 const enableIdenticonGeneration = ref(meta.enableIdenticonGeneration);
 const enableChartsForRemoteUser = ref(meta.enableChartsForRemoteUser);
 const enableStatsForFederatedInstances = ref(meta.enableStatsForFederatedInstances);
@@ -202,6 +216,14 @@ const showRoleBadgesOfRemoteUsers = ref(meta.showRoleBadgesOfRemoteUsers);
 function onChange_enableServerMachineStats(value: boolean) {
 	os.apiWithDialog('admin/update-meta', {
 		enableServerMachineStats: value,
+	}).then(() => {
+		fetchInstance(true);
+	});
+}
+
+function onChange_persistNotificationsToDb(value: boolean) {
+	os.apiWithDialog('admin/update-meta', {
+		persistNotificationsToDb: value,
 	}).then(() => {
 		fetchInstance(true);
 	});

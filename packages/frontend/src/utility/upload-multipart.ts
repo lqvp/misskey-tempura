@@ -15,6 +15,14 @@ const MAX_STANDARD_UPLOAD_SIZE = 95 * 1024 * 1024;
 // PostgreSQLのinteger型の最大値制限に基づく最大ファイルサイズ (2GB)
 const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024;
 
+function createAbortError(): DOMException {
+	return new DOMException('Upload aborted', 'AbortError');
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+	if (signal?.aborted) throw createAbortError();
+}
+
 // ファイルサイズに応じた最適なチャンクサイズを計算
 function calculateOptimalChunkSize(fileSize: number): number {
 	// 小さいファイル (95MB以下): 10MB チャンク
@@ -40,6 +48,7 @@ export async function uploadFileMultipart(
 		onProgress?: (ctx: { total: number; loaded: number }) => void;
 		isSensitive?: boolean;
 		caption?: string | null;
+		signal?: AbortSignal;
 	} = {},
 ): Promise<Misskey.entities.DriveFile> {
 	const folderId = options.folderId;
@@ -79,6 +88,7 @@ export async function uploadFileMultipart(
 		return window.fetch(`${apiUrl}/drive/files/create`, {
 			method: 'POST',
 			body: formData,
+			signal: options.signal,
 		}).then(res => res.json());
 	}
 
@@ -97,6 +107,8 @@ export async function uploadFileMultipart(
 	const totalParts = Math.ceil(file.size / chunkSize);
 
 	// Step 1: Create multipart upload
+	throwIfAborted(options.signal);
+	// 予約IDを受け取る前に中断するとサーバー側の容量予約を解放できないため、作成要求だけはabortしない
 	const createMultipartRes = await window.fetch(`${apiUrl}/drive/files/create-multipart-upload`, {
 		method: 'POST',
 		headers: {
@@ -165,7 +177,8 @@ export async function uploadFileMultipart(
 			let isRateLimited = false;
 
 			const processNext = async (): Promise<void> => {
-			// レート制限発生時または処理中止中は何も処理しない
+				throwIfAborted(options.signal);
+				// レート制限発生時または処理中止中は何も処理しない
 				if (isRateLimited || isAborting) {
 					return;
 				}
@@ -180,12 +193,15 @@ export async function uploadFileMultipart(
 				const chunk = file.slice(start, end);
 
 				try {
-					await uploadPart(uploadId, partNumber, chunk);
+					await uploadPart(uploadId, partNumber, chunk, options.signal);
+					throwIfAborted(options.signal);
 					completedSize += chunk.size;
 					onProgress?.({ total: file.size, loaded: completedSize });
 					results.push({ partNumber });
 				} catch (err) {
-				// 429 以外の 4xx (宣言サイズ超過など) は再試行しても通らないので、すぐに中止する
+					if (options.signal?.aborted) throw createAbortError();
+
+					// 429 以外の 4xx (宣言サイズ超過など) は再試行しても通らないので、すぐに中止する
 					if (err instanceof NonRetryablePartError) {
 						isAborting = true;
 						await alert({
@@ -251,8 +267,10 @@ export async function uploadFileMultipart(
 		await processQueue();
 
 		// Step 3: Complete multipart upload
+		throwIfAborted(options.signal);
 		const completeMultipartRes = await window.fetch(`${apiUrl}/drive/files/complete-multipart-upload`, {
 			method: 'POST',
+			signal: options.signal,
 			headers: {
 				'Content-Type': 'application/json',
 			},
@@ -334,7 +352,7 @@ class RateLimitExceededError extends Error {
 /**
  * Uploads a single part/chunk of a multipart upload
  */
-async function uploadPart(uploadId: string, partNumber: number, chunk: Blob): Promise<void> {
+async function uploadPart(uploadId: string, partNumber: number, chunk: Blob, signal?: AbortSignal): Promise<void> {
 	if ($i == null) {
 		throw new Error('Not logged in');
 	}
@@ -348,6 +366,7 @@ async function uploadPart(uploadId: string, partNumber: number, chunk: Blob): Pr
 	const res = await window.fetch(`${apiUrl}/drive/files/upload-multipart-part`, {
 		method: 'POST',
 		body: formData,
+		signal,
 	});
 
 	if (!res.ok) {

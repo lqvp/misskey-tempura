@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { IdService } from '@/core/IdService.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
-import { filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
+import { avatarDecorationSorts, filterAvatarDecorations } from '@/misc/filter-avatar-decorations.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -84,6 +84,7 @@ export const paramDef = {
 	properties: {
 		query: { type: 'string', default: '' },
 		origin: { type: 'string', enum: ['local', 'remote', 'combined'], default: 'combined' },
+		sort: { type: 'string', enum: [...avatarDecorationSorts], default: 'default' },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
 		offset: { type: 'integer', minimum: 0, default: 0 },
 	},
@@ -98,7 +99,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps) => {
 			const decorations = await this.avatarDecorationService.getAll(true);
-			const filtered = filterAvatarDecorations(decorations, { query: ps.query, origin: ps.origin });
+			const filtered = filterAvatarDecorations(decorations, { query: ps.query, origin: ps.origin, sort: ps.sort });
 
 			return filtered.slice(ps.offset, ps.offset + ps.limit).map(decoration => ({
 				id: decoration.id,

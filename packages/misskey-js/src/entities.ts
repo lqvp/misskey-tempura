@@ -178,11 +178,15 @@ export type SignupPendingRequest = {
 	code: string;
 };
 
-export type SignupPendingResponse = {
-	id: User['id'],
-	i: string,
-	deviceToken?: string,
-};
+export type SignupPendingResponse =
+	| {
+		id: User['id'],
+		i: string,
+		deviceToken?: string,
+	}
+	| {
+		pendingApproval: true,
+	};
 
 export type SigninFlowRequest = {
 	username: string;

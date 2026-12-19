@@ -13,6 +13,7 @@ import type { AdsRepository } from '@/models/_.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { bindThis } from '@/decorators.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
+import { TempuraReleaseCheckService } from '@/core/TempuraReleaseCheckService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
@@ -44,6 +45,7 @@ export class MetaEntityService {
 		private adsRepository: AdsRepository,
 
 		private systemAccountService: SystemAccountService,
+		private tempuraReleaseCheckService: TempuraReleaseCheckService,
 	) { }
 
 	@bindThis
@@ -80,12 +82,15 @@ export class MetaEntityService {
 			}
 		}
 
+		const tempuraUpdate = await this.tempuraReleaseCheckService.getState();
+
 		const packed: Packed<'MetaLite'> = {
 			maintainerName: instance.maintainerName,
 			maintainerEmail: instance.maintainerEmail,
 
 			version: this.config.version,
 			providesTarball: this.config.publishTarballInsteadOfProvideRepositoryUrl,
+			tempuraUpdate,
 
 			name: instance.name,
 			shortName: instance.shortName,
@@ -100,6 +105,7 @@ export class MetaEntityService {
 			inquiryUrl: instance.inquiryUrl,
 			disableRegistration: instance.disableRegistration,
 			emailRequiredForSignup: instance.emailRequiredForSignup,
+			enableActiveEmailValidation: instance.enableActiveEmailValidation,
 			approvalRequiredForSignup: instance.approvalRequiredForSignup,
 			enableHcaptcha: instance.enableHcaptcha,
 			hcaptchaSiteKey: instance.hcaptchaSiteKey,

@@ -47,6 +47,7 @@ import {
 	MiMultipartUpload,
 	MiMuting,
 	MiNote,
+	MiNotificationRecord,
 	MiNoteFavorite,
 	MiNoteReaction,
 	MiNoteThreadMuting,
@@ -78,6 +79,7 @@ import {
 	MiUser,
 	MiUserIp,
 	MiUserLoginContext,
+	MiSignupIpLog,
 	MiUserKeypair,
 	MiUserList,
 	MiUserListFavorite,
@@ -159,6 +161,12 @@ const $noteReactionsRepository: Provider = {
 	inject: [DI.db],
 };
 
+const $notificationRecordsRepository: Provider = {
+	provide: DI.notificationRecordsRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiNotificationRecord).extend(miRepository as MiRepository<MiNotificationRecord>),
+	inject: [DI.db],
+};
+
 const $noteDraftsRepository: Provider = {
 	provide: DI.noteDraftsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiNoteDraft).extend(miRepository as MiRepository<MiNoteDraft>),
@@ -234,6 +242,12 @@ const $userNotePiningsRepository: Provider = {
 const $userLoginContextsRepository: Provider = {
 	provide: DI.userLoginContextsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiUserLoginContext).extend(miRepository as MiRepository<MiUserLoginContext>),
+	inject: [DI.db],
+};
+
+const $signupIpLogsRepository: Provider = {
+	provide: DI.signupIpLogsRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiSignupIpLog).extend(miRepository as MiRepository<MiSignupIpLog>),
 	inject: [DI.db],
 };
 
@@ -626,6 +640,7 @@ const $contactFormsRepository: Provider = {
 	providers: [
 		$usersRepository,
 		$notesRepository,
+		$notificationRecordsRepository,
 		$announcementsRepository,
 		$announcementsRolesRepository,
 		$announcementReadsRepository,
@@ -648,6 +663,7 @@ const $contactFormsRepository: Provider = {
 		$userNotePiningsRepository,
 		$userIpsRepository,
 		$userLoginContextsRepository,
+		$signupIpLogsRepository,
 		$usedUsernamesRepository,
 		$followingsRepository,
 		$followRequestsRepository,
@@ -715,6 +731,7 @@ const $contactFormsRepository: Provider = {
 	exports: [
 		$usersRepository,
 		$notesRepository,
+		$notificationRecordsRepository,
 		$announcementsRepository,
 		$announcementsRolesRepository,
 		$announcementReadsRepository,
@@ -737,6 +754,7 @@ const $contactFormsRepository: Provider = {
 		$userNotePiningsRepository,
 		$userIpsRepository,
 		$userLoginContextsRepository,
+		$signupIpLogsRepository,
 		$usedUsernamesRepository,
 		$followingsRepository,
 		$followRequestsRepository,

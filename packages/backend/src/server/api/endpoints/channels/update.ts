@@ -71,7 +71,7 @@ export const paramDef = {
 				type: 'string', format: 'misskey:id',
 			},
 		},
-		color: { type: 'string', minLength: 1, maxLength: 16 },
+		color: { type: 'string', minLength: 4, maxLength: 7, pattern: '^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$' },
 		isSensitive: { type: 'boolean', nullable: true },
 		allowRenoteToExternal: { type: 'boolean', nullable: true },
 	},

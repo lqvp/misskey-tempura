@@ -206,6 +206,12 @@ type AdminDriveShowFileResponse = operations['admin___drive___show-file']['respo
 type AdminDropAllNotesRequest = operations['admin___drop-all-notes']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type AdminEmailValidationDryRunRequest = operations['admin___email-validation___dry-run']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminEmailValidationDryRunResponse = operations['admin___email-validation___dry-run']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminEmojiAddAliasesBulkRequest = operations['admin___emoji___add-aliases-bulk']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -500,6 +506,18 @@ type AdminShowUsersRequest = operations['admin___show-users']['requestBody']['co
 
 // @public (undocumented)
 type AdminShowUsersResponse = operations['admin___show-users']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminSignupIpRestrictionLogsRequest = operations['admin___signup-ip-restriction___logs']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminSignupIpRestrictionLogsResponse = operations['admin___signup-ip-restriction___logs']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminSignupIpRestrictionTestIpRequest = operations['admin___signup-ip-restriction___test-ip']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminSignupIpRestrictionTestIpResponse = operations['admin___signup-ip-restriction___test-ip']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AdminSuspendUserRequest = operations['admin___suspend-user']['requestBody']['content']['application/json'];
@@ -1821,6 +1839,8 @@ declare namespace entities {
         AdminDriveShowFileRequest,
         AdminDriveShowFileResponse,
         AdminDropAllNotesRequest,
+        AdminEmailValidationDryRunRequest,
+        AdminEmailValidationDryRunResponse,
         AdminEmojiAddRequest,
         AdminEmojiAddResponse,
         AdminEmojiAddAliasesBulkRequest,
@@ -1911,6 +1931,10 @@ declare namespace entities {
         AdminShowUserResponse,
         AdminShowUsersRequest,
         AdminShowUsersResponse,
+        AdminSignupIpRestrictionLogsRequest,
+        AdminSignupIpRestrictionLogsResponse,
+        AdminSignupIpRestrictionTestIpRequest,
+        AdminSignupIpRestrictionTestIpResponse,
         AdminSuspendUserRequest,
         AdminSystemWebhookCreateRequest,
         AdminSystemWebhookCreateResponse,
@@ -2226,6 +2250,8 @@ declare namespace entities {
         I2faRemoveKeyRequest,
         I2faUnregisterRequest,
         I2faUpdateKeyRequest,
+        IAnnualRecapRequest,
+        IAnnualRecapResponse,
         IAppsRequest,
         IAppsResponse,
         IAuthorizedAppsRequest,
@@ -2434,6 +2460,7 @@ declare namespace entities {
         ReversiVerifyRequest,
         ReversiVerifyResponse,
         RolesAddRequest,
+        RolesAddResponse,
         RolesAssignRequest,
         RolesListRequest,
         RolesListResponse,
@@ -2906,6 +2933,12 @@ type I2faUnregisterRequest = operations['i___2fa___unregister']['requestBody']['
 
 // @public (undocumented)
 type I2faUpdateKeyRequest = operations['i___2fa___update-key']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IAnnualRecapRequest = operations['i___annual-recap']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IAnnualRecapResponse = operations['i___annual-recap']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type IAppsRequest = operations['i___apps']['requestBody']['content']['application/json'];
@@ -3821,6 +3854,9 @@ export const rolePolicies: readonly ["gtlAvailable", "ltlAvailable", "canCreateN
 type RolesAddRequest = operations['roles___add']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
+type RolesAddResponse = operations['roles___add']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type RolesAssignRequest = operations['roles___assign']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3951,6 +3987,8 @@ type SignupPendingResponse = {
     id: User['id'];
     i: string;
     deviceToken?: string;
+} | {
+    pendingApproval: true;
 };
 
 // @public (undocumented)

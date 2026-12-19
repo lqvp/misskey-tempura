@@ -49,6 +49,10 @@ class FakeEmailService {
 	public async validateEmailForAccount() {
 		return { available: true, reason: null };
 	}
+
+	public async validateEmailDetailed() {
+		return { available: true, reason: null, decision: 'allow', riskReasons: [] };
+	}
 }
 
 class DummyFastifyReply {

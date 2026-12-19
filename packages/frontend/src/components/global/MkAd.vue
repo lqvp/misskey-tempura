@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="chosen && !shouldHide">
+<div v-if="chosen && parsedUrl && safeImageUrl && !shouldHide">
 	<div
 		v-if="!showMenu"
 		:class="[$style.main, {
@@ -18,14 +18,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:is="self ? 'MkA' : 'a'"
 			:class="$style.link"
 			v-bind="self ? {
-				to: chosen.url.substring(local.length),
+				to: localPath,
 			} : {
-				href: chosen.url,
+				href: parsedUrl.href,
 				rel: 'nofollow noopener',
 				target: '_blank',
 			}"
 		>
-			<img :src="chosen.imageUrl" :class="$style.img">
+			<img :src="safeImageUrl" :class="$style.img">
 			<button class="_button" :class="$style.i" @click.prevent.stop="toggleMenu"><i :class="$style.iIcon" class="ti ti-info-circle"></i></button>
 		</component>
 	</div>
@@ -51,6 +51,16 @@ import { prefer } from '@/preferences.js';
 
 type Ad = (typeof instance)['ads'][number];
 
+function parseHttpUrl(value: string): URL | null {
+	try {
+		const parsed = new URL(value);
+		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+		return parsed;
+	} catch {
+		return null;
+	}
+}
+
 const props = defineProps<{
 	preferForms?: string[];
 	specify?: Ad;
@@ -69,7 +79,7 @@ const choseAd = (): Ad | null => {
 	const allAds = instance.ads.map(ad => store.s.mutedAds.includes(ad.id) ? {
 		...ad,
 		ratio: 0,
-	} : ad);
+	} : ad).filter(ad => parseHttpUrl(ad.url) != null && parseHttpUrl(ad.imageUrl) != null);
 
 	let ads = props.preferForms ? allAds.filter(ad => props.preferForms!.includes(ad.place)) : allAds;
 
@@ -105,7 +115,24 @@ const choseAd = (): Ad | null => {
 
 const chosen = ref(choseAd());
 
-const self = computed(() => chosen.value?.url.startsWith(local));
+const localOrigin = (() => {
+	try {
+		return new URL(local).origin;
+	} catch {
+		return null;
+	}
+})();
+
+const parsedUrl = computed(() => chosen.value == null ? null : parseHttpUrl(chosen.value.url));
+
+const safeImageUrl = computed(() => {
+	if (chosen.value == null) return null;
+	return parseHttpUrl(chosen.value.imageUrl)?.href ?? null;
+});
+
+const self = computed(() => parsedUrl.value != null && localOrigin != null &&
+	parsedUrl.value.origin === localOrigin && !parsedUrl.value.pathname.startsWith('//'));
+const localPath = computed(() => parsedUrl.value ? `${parsedUrl.value.pathname}${parsedUrl.value.search}${parsedUrl.value.hash}` : '/');
 
 const shouldHide = ref(!prefer.s.forceShowAds && $i && $i.policies.canHideAds && (props.specify == null));
 

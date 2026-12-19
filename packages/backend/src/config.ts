@@ -119,6 +119,8 @@ type Source = {
 
 	perChannelMaxNoteCacheCount?: number;
 	perUserNotificationsMaxCount?: number;
+	// true/false のいずれかが明示された場合、管理画面の設定を上書きして固定する
+	notificationsPersistToDb?: boolean;
 	deactivateAntennaThreshold?: number;
 	pidFile: string;
 
@@ -211,6 +213,7 @@ export type Config = {
 	}
 
 	version: string;
+	packageVersion: string;
 	publishTarballInsteadOfProvideRepositoryUrl: boolean;
 	setupPassword: string | undefined;
 	host: string;
@@ -247,6 +250,7 @@ export type Config = {
 	} | undefined;
 	perChannelMaxNoteCacheCount: number;
 	perUserNotificationsMaxCount: number;
+	notificationsPersistToDb: boolean | undefined;
 	deactivateAntennaThreshold: number;
 	pidFile: string;
 };
@@ -291,6 +295,7 @@ export function loadConfig(): Config {
 
 	const url = tryCreateUrl(config.url ?? process.env.MISSKEY_URL ?? '');
 	const version = config.version ?? meta.version;
+	const packageVersion = typeof meta.packageVersion === 'string' ? meta.packageVersion : version;
 	const host = url.host;
 	const hostname = url.hostname;
 	const scheme = url.protocol.replace(/:$/, '');
@@ -308,6 +313,7 @@ export function loadConfig(): Config {
 
 	return {
 		version,
+		packageVersion,
 		publishTarballInsteadOfProvideRepositoryUrl: !!config.publishTarballInsteadOfProvideRepositoryUrl,
 		setupPassword: config.setupPassword,
 		url: url.origin,
@@ -380,6 +386,7 @@ export function loadConfig(): Config {
 		},
 		perChannelMaxNoteCacheCount: config.perChannelMaxNoteCacheCount ?? 1000,
 		perUserNotificationsMaxCount: config.perUserNotificationsMaxCount ?? 500,
+		notificationsPersistToDb: config.notificationsPersistToDb,
 		deactivateAntennaThreshold: config.deactivateAntennaThreshold ?? (1000 * 60 * 60 * 24 * 7),
 		pidFile: config.pidFile,
 		logging: config.logging,

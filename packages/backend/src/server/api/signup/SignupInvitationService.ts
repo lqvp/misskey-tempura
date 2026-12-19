@@ -139,7 +139,7 @@ export class SignupInvitationService {
 		ticket: MiRegistrationTicket,
 		account: MiUser,
 		options: { refreshUsedAt?: boolean; clearPendingUser?: boolean } = {},
-	): Promise<void> {
+	): Promise<boolean> {
 		const values: QueryDeepPartialEntity<MiRegistrationTicket> = {
 			usedBy: account,
 			usedById: account.id,
@@ -147,7 +147,11 @@ export class SignupInvitationService {
 		if (options.refreshUsedAt) values.usedAt = new Date();
 		if (options.clearPendingUser) values.pendingUserId = null;
 
-		await this.registrationTicketsRepository.update(ticket.id, values);
+		const result = await this.registrationTicketsRepository.update({
+			id: ticket.id,
+			usedById: IsNull(),
+		}, values);
+		return (result.affected ?? 0) > 0;
 	}
 
 	@bindThis

@@ -60,15 +60,22 @@ export class NoteStreamingHidingService {
 			n.reply ? shouldHideAnonymousLocal(n.reply) || await this.noteEntityService.shouldHideNote(n.reply, meId) : false));
 		// REST の notes/reactions は me なしでは [] を返すため、匿名配信では
 		// reactionAndUserPairCache（userId/reaction ペア）も隠す。
-		const stripReactionCache = meId == null;
+		// deliveryTargets/deleteAt/hasDeliveryTargets も匿名RESTと同じ扱いで落とす。
+		const stripPrivateMetadata = meId == null;
+		const stripPrivateMetadataFrom = (packedNote: Packed<'Note'>): void => {
+			packedNote.reactionAndUserPairCache = undefined;
+			packedNote.deleteAt = undefined;
+			packedNote.deliveryTargets = undefined;
+			packedNote.hasDeliveryTargets = undefined;
+		};
 
 		if (!shouldHide.some(h => h) && !shouldHideReply.some(h => h)) {
 			// 隠す必要がない場合は元のノートをそのまま返す
-			if (!stripReactionCache) return note;
+			if (!stripPrivateMetadata) return note;
 			const stripped = deepClone(note);
 			for (let current: Packed<'Note'> | null | undefined = stripped; current != null; current = current.renote) {
-				current.reactionAndUserPairCache = undefined;
-				if (current.reply) current.reply.reactionAndUserPairCache = undefined;
+				stripPrivateMetadataFrom(current);
+				if (current.reply) stripPrivateMetadataFrom(current.reply);
 			}
 			return stripped;
 		}
@@ -92,10 +99,10 @@ export class NoteStreamingHidingService {
 			if (shouldHideReply[i] && currentCloned.reply) {
 				this.noteEntityService.hideNote(currentCloned.reply);
 			}
-			if (stripReactionCache) {
-				currentCloned.reactionAndUserPairCache = undefined;
-				// 早期リターン側と同じく、返信の reactionAndUserPairCache も匿名配信では隠す
-				if (currentCloned.reply) currentCloned.reply.reactionAndUserPairCache = undefined;
+			if (stripPrivateMetadata) {
+				stripPrivateMetadataFrom(currentCloned);
+				// 早期リターン側と同じく、返信の非公開メタデータも匿名配信では隠す
+				if (currentCloned.reply) stripPrivateMetadataFrom(currentCloned.reply);
 			}
 			currentCloned = currentCloned.renote!;
 		}

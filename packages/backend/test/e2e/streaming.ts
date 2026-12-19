@@ -178,6 +178,27 @@ describe('Streaming', () => {
 				assert.strictEqual(fired, true);
 			});
 
+			test('認証済みhome配信では配送先制御の有無を判定できる', async () => {
+				let createdNote: misskey.entities.Note | undefined;
+				const fired = await waitFire(
+					ayano, 'homeTimeline',
+					async () => {
+						createdNote = await post(ayano, {
+							text: 'delivery target stream test',
+							deliveryTargets: { mode: 'include', hosts: ['allowed.example.com'] },
+						});
+					},
+					msg => msg.type === 'note' && msg.body.text === 'delivery target stream test'
+						&& msg.body.hasDeliveryTargets === true
+						&& msg.body.deliveryTargets === undefined,
+				);
+
+				assert.strictEqual(fired, true);
+				assert.ok(createdNote);
+				const shown = await api('notes/show', { noteId: createdNote!.id }, ayano);
+				assert.strictEqual(shown.body.hasDeliveryTargets, true);
+			});
+
 			test('フォローしているユーザーの投稿が流れる', async () => {
 				const fired = await waitFire(
 					ayano, 'homeTimeline', // ayano:home

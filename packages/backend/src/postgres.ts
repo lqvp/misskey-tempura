@@ -49,6 +49,8 @@ import { MiRenoteMuting } from '@/models/RenoteMuting.js';
 import { MiQuoteMuting } from '@/models/QuoteMuting.js';
 import { MiAvatarDecorationMuting } from '@/models/AvatarDecorationMuting.js';
 import { MiNote } from '@/models/Note.js';
+import { MiNotificationRecord } from '@/models/NotificationRecord.js';
+import { MiNotificationFlush } from '@/models/NotificationFlush.js';
 import { MiNoteFavorite } from '@/models/NoteFavorite.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
 import { MiNoteThreadMuting } from '@/models/NoteThreadMuting.js';
@@ -69,6 +71,7 @@ import { MiUsedUsername } from '@/models/UsedUsername.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserIp } from '@/models/UserIp.js';
 import { MiUserLoginContext } from '@/models/UserLoginContext.js';
+import { MiSignupIpLog } from '@/models/SignupIpLog.js';
 import { MiUserKeypair } from '@/models/UserKeypair.js';
 import { MiUserList } from '@/models/UserList.js';
 import { MiUserListFavorite } from '@/models/UserListFavorite.js';
@@ -218,6 +221,8 @@ export const entities = [
 	MiAvatarDecorationMuting,
 	MiBlocking,
 	MiNote,
+	MiNotificationRecord,
+	MiNotificationFlush,
 	MiNoteFavorite,
 	MiNoteReaction,
 	MiNoteThreadMuting,
@@ -261,6 +266,7 @@ export const entities = [
 	MiSystemWebhook,
 	MiUserIp,
 	MiUserLoginContext,
+	MiSignupIpLog,
 	MiRetentionAggregation,
 	MiRole,
 	MiRoleAssignment,

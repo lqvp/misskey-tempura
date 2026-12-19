@@ -30,7 +30,9 @@ import { AchievementService } from './AchievementService.js';
 import { AvatarDecorationService } from './AvatarDecorationService.js';
 import { CaptchaService } from './CaptchaService.js';
 import { IpIntelligenceService } from './IpIntelligenceService.js';
+import { TempuraReleaseCheckService } from './TempuraReleaseCheckService.js';
 import { LoginRiskService } from './LoginRiskService.js';
+import { SignupIpRestrictionService } from './SignupIpRestrictionService.js';
 import { CustomEmojiService } from './CustomEmojiService.js';
 import { SystemDriveFileService } from './SystemDriveFileService.js';
 import { DeleteAccountService } from './DeleteAccountService.js';
@@ -66,6 +68,7 @@ import { ReactionStatsCacheService } from './ReactionStatsCacheService.js';
 import { ReactionsBufferingService } from './ReactionsBufferingService.js';
 import { RelayService } from './RelayService.js';
 import { RoleService } from './RoleService.js';
+import { CommunityRoleService } from './CommunityRoleService.js';
 import { SignupRoleAssignmentService } from './SignupRoleAssignmentService.js';
 import { S3Service } from './S3Service.js';
 import { SignupService } from './SignupService.js';
@@ -198,7 +201,9 @@ const $AchievementService: Provider = { provide: 'AchievementService', useExisti
 const $AvatarDecorationService: Provider = { provide: 'AvatarDecorationService', useExisting: AvatarDecorationService };
 const $CaptchaService: Provider = { provide: 'CaptchaService', useExisting: CaptchaService };
 const $IpIntelligenceService: Provider = { provide: 'IpIntelligenceService', useExisting: IpIntelligenceService };
+const $TempuraReleaseCheckService: Provider = { provide: 'TempuraReleaseCheckService', useExisting: TempuraReleaseCheckService };
 const $LoginRiskService: Provider = { provide: 'LoginRiskService', useExisting: LoginRiskService };
+const $SignupIpRestrictionService: Provider = { provide: 'SignupIpRestrictionService', useExisting: SignupIpRestrictionService };
 const $CustomEmojiService: Provider = { provide: 'CustomEmojiService', useExisting: CustomEmojiService };
 const $SystemDriveFileService: Provider = { provide: 'SystemDriveFileService', useExisting: SystemDriveFileService };
 const $DeleteAccountService: Provider = { provide: 'DeleteAccountService', useExisting: DeleteAccountService };
@@ -234,6 +239,7 @@ const $ReactionStatsCacheService: Provider = { provide: 'ReactionStatsCacheServi
 const $ReactionsBufferingService: Provider = { provide: 'ReactionsBufferingService', useExisting: ReactionsBufferingService };
 const $RelayService: Provider = { provide: 'RelayService', useExisting: RelayService };
 const $RoleService: Provider = { provide: 'RoleService', useExisting: RoleService };
+const $CommunityRoleService: Provider = { provide: 'CommunityRoleService', useExisting: CommunityRoleService };
 const $S3Service: Provider = { provide: 'S3Service', useExisting: S3Service };
 const $SignupService: Provider = { provide: 'SignupService', useExisting: SignupService };
 const $WebAuthnService: Provider = { provide: 'WebAuthnService', useExisting: WebAuthnService };
@@ -375,7 +381,9 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AvatarDecorationService,
 		CaptchaService,
 		IpIntelligenceService,
+		TempuraReleaseCheckService,
 		LoginRiskService,
+		SignupIpRestrictionService,
 		CustomEmojiService,
 		SystemDriveFileService,
 		DeleteAccountService,
@@ -411,6 +419,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		CommunityRoleService,
 		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
@@ -548,7 +557,9 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AvatarDecorationService,
 		$CaptchaService,
 		$IpIntelligenceService,
+		$TempuraReleaseCheckService,
 		$LoginRiskService,
+		$SignupIpRestrictionService,
 		$CustomEmojiService,
 		$SystemDriveFileService,
 		$DeleteAccountService,
@@ -584,6 +595,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ReactionsBufferingService,
 		$RelayService,
 		$RoleService,
+		$CommunityRoleService,
 		$S3Service,
 		$SignupService,
 		$WebAuthnService,
@@ -723,7 +735,9 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AvatarDecorationService,
 		CaptchaService,
 		IpIntelligenceService,
+		TempuraReleaseCheckService,
 		LoginRiskService,
+		SignupIpRestrictionService,
 		CustomEmojiService,
 		SystemDriveFileService,
 		DeleteAccountService,
@@ -759,6 +773,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		ReactionsBufferingService,
 		RelayService,
 		RoleService,
+		CommunityRoleService,
 		SignupRoleAssignmentService,
 		S3Service,
 		SignupService,
@@ -895,7 +910,9 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AvatarDecorationService,
 		$CaptchaService,
 		$IpIntelligenceService,
+		$TempuraReleaseCheckService,
 		$LoginRiskService,
+		$SignupIpRestrictionService,
 		$CustomEmojiService,
 		$SystemDriveFileService,
 		$DeleteAccountService,
@@ -931,6 +948,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$ReactionsBufferingService,
 		$RelayService,
 		$RoleService,
+		$CommunityRoleService,
 		$S3Service,
 		$SignupService,
 		$WebAuthnService,

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { createApp, defineAsyncComponent, markRaw } from 'vue';
+import { createApp, defineAsyncComponent, markRaw, watch } from 'vue';
 import { ui } from '@@/js/config.js';
 import * as Misskey from 'misskey-js';
 import { compareVersions } from 'compare-versions';
@@ -11,7 +11,7 @@ import { common } from './common.js';
 import type { Component } from 'vue';
 import type { Keymap } from '@/utility/hotkey.js';
 import { i18n } from '@/i18n.js';
-import { alert, confirm, popup, post, toast } from '@/os.js';
+import { alert, confirm, popup, popups, post, toast } from '@/os.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { $i, iAmModerator } from '@/i.js';
@@ -105,19 +105,80 @@ export async function mainBoot() {
 	}
 
 	if ($i) {
+		const isRunningAsPwa = window.matchMedia('(display-mode: standalone)').matches ||
+			(window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+		const suggestPwaInstall = () => {
+			if (!store.s.showPwaInstallSuggestion || !window.isSecureContext || isRunningAsPwa) return;
+
+			const show = () => {
+				if (!store.s.showPwaInstallSuggestion) return;
+				store.set('showPwaInstallSuggestion', false);
+				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkPwaInstallSuggestion.vue')), {}, {
+					closed: () => dispose(),
+				});
+			};
+
+			if (popups.value.length === 0) {
+				show();
+				return;
+			}
+
+			const stop = watch(popups, () => {
+				if (popups.value.length > 0) return;
+				stop();
+				show();
+			});
+		};
+
 		store.loaded.then(async () => {
-			if (store.s.accountSetupWizard !== -1) {
+			const needsAccountSetup = store.s.accountSetupWizard !== -1;
+			if (needsAccountSetup) {
 				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUserSetupDialog.vue')), {}, {
 					closed: () => dispose(),
 				});
-				return;
 			}
+
+			suggestPwaInstall();
+
+			if (needsAccountSetup) return;
 
 			try {
 				await fetchInstance();
 			} catch {
 				return;
 			}
+
+			const tempuraUpdate = instance.tempuraUpdate;
+			if (tempuraUpdate?.status === 'outdated') {
+				const shownFor = tempuraUpdate.latestVersion ?? 'outdated';
+				if (miLocalStorage.getItem('tempuraUpdateToastShownFor') !== shownFor) {
+					const showUpdateToast = () => {
+						if (miLocalStorage.getItem('tempuraUpdateToastShownFor') === shownFor) return;
+						toast(i18n.ts._misskeyTempura.updateOutdatedToast, {
+							duration: 8000,
+							type: 'warning',
+						});
+						try {
+							miLocalStorage.setItem('tempuraUpdateToastShownFor', shownFor);
+						} catch {
+							// 保存できなくても起動時の案内処理を中断しない
+						}
+					};
+
+					if (window.document.visibilityState === 'visible') {
+						showUpdateToast();
+					} else {
+						const onVisibilityChange = () => {
+							if (window.document.visibilityState !== 'visible') return;
+							window.document.removeEventListener('visibilitychange', onVisibilityChange);
+							showUpdateToast();
+						};
+						window.document.addEventListener('visibilitychange', onVisibilityChange);
+					}
+				}
+			}
+
 			const recommendedEntries = getServerRecommendedPreferences();
 			const differingEntries = getDifferingServerRecommendedPreferences(recommendedEntries);
 			const recommendedHash = getServerRecommendedPreferencesHash();

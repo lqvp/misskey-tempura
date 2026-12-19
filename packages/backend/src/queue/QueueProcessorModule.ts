@@ -55,6 +55,7 @@ import { UpdateIpIntelligenceProcessorService } from './processors/UpdateIpIntel
 import { BackfillRemoteRegisteredAtProcessorService } from './processors/BackfillRemoteRegisteredAtProcessorService.js';
 import { LlmJobProcessorService } from './processors/LlmJobProcessorService.js';
 import { BackfillRemoteAvatarDecorationMetadataProcessorService } from './processors/BackfillRemoteAvatarDecorationMetadataProcessorService.js';
+import { CheckTempuraReleaseProcessorService } from './processors/CheckTempuraReleaseProcessorService.js';
 
 @Module({
 	imports: [
@@ -112,6 +113,7 @@ import { BackfillRemoteAvatarDecorationMetadataProcessorService } from './proces
 		BackfillRemoteRegisteredAtProcessorService,
 		LlmJobProcessorService,
 		BackfillRemoteAvatarDecorationMetadataProcessorService,
+		CheckTempuraReleaseProcessorService,
 	],
 	exports: [
 		QueueProcessorService,

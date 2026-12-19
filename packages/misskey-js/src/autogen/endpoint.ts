@@ -55,6 +55,8 @@ import type {
 	AdminDriveShowFileRequest,
 	AdminDriveShowFileResponse,
 	AdminDropAllNotesRequest,
+	AdminEmailValidationDryRunRequest,
+	AdminEmailValidationDryRunResponse,
 	AdminEmojiAddRequest,
 	AdminEmojiAddResponse,
 	AdminEmojiAddAliasesBulkRequest,
@@ -149,6 +151,10 @@ import type {
 	AdminShowUserResponse,
 	AdminShowUsersRequest,
 	AdminShowUsersResponse,
+	AdminSignupIpRestrictionLogsRequest,
+	AdminSignupIpRestrictionLogsResponse,
+	AdminSignupIpRestrictionTestIpRequest,
+	AdminSignupIpRestrictionTestIpResponse,
 	AdminSuspendUserRequest,
 	AdminSystemWebhookCreateRequest,
 	AdminSystemWebhookCreateResponse,
@@ -466,6 +472,8 @@ import type {
 	I2faRemoveKeyRequest,
 	I2faUnregisterRequest,
 	I2faUpdateKeyRequest,
+	IAnnualRecapRequest,
+	IAnnualRecapResponse,
 	IAppsRequest,
 	IAppsResponse,
 	IAuthorizedAppsRequest,
@@ -674,6 +682,7 @@ import type {
 	ReversiVerifyRequest,
 	ReversiVerifyResponse,
 	RolesAddRequest,
+	RolesAddResponse,
 	RolesAssignRequest,
 	RolesListRequest,
 	RolesListResponse,
@@ -800,6 +809,7 @@ export type Endpoints = {
 	'admin/drive/files': { req: AdminDriveFilesRequest; res: AdminDriveFilesResponse };
 	'admin/drive/show-file': { req: AdminDriveShowFileRequest; res: AdminDriveShowFileResponse };
 	'admin/drop-all-notes': { req: AdminDropAllNotesRequest; res: EmptyResponse };
+	'admin/email-validation/dry-run': { req: AdminEmailValidationDryRunRequest; res: AdminEmailValidationDryRunResponse };
 	'admin/emoji/add': { req: AdminEmojiAddRequest; res: AdminEmojiAddResponse };
 	'admin/emoji/add-aliases-bulk': { req: AdminEmojiAddAliasesBulkRequest; res: EmptyResponse };
 	'admin/emoji/copy': { req: AdminEmojiCopyRequest; res: AdminEmojiCopyResponse };
@@ -869,6 +879,8 @@ export type Endpoints = {
 	'admin/show-moderation-logs': { req: AdminShowModerationLogsRequest; res: AdminShowModerationLogsResponse };
 	'admin/show-user': { req: AdminShowUserRequest; res: AdminShowUserResponse };
 	'admin/show-users': { req: AdminShowUsersRequest; res: AdminShowUsersResponse };
+	'admin/signup-ip-restriction/logs': { req: AdminSignupIpRestrictionLogsRequest; res: AdminSignupIpRestrictionLogsResponse };
+	'admin/signup-ip-restriction/test-ip': { req: AdminSignupIpRestrictionTestIpRequest; res: AdminSignupIpRestrictionTestIpResponse };
 	'admin/suspend-user': { req: AdminSuspendUserRequest; res: EmptyResponse };
 	'admin/system-webhook/create': { req: AdminSystemWebhookCreateRequest; res: AdminSystemWebhookCreateResponse };
 	'admin/system-webhook/delete': { req: AdminSystemWebhookDeleteRequest; res: EmptyResponse };
@@ -1064,6 +1076,7 @@ export type Endpoints = {
 	'i/2fa/remove-key': { req: I2faRemoveKeyRequest; res: EmptyResponse };
 	'i/2fa/unregister': { req: I2faUnregisterRequest; res: EmptyResponse };
 	'i/2fa/update-key': { req: I2faUpdateKeyRequest; res: EmptyResponse };
+	'i/annual-recap': { req: IAnnualRecapRequest; res: IAnnualRecapResponse };
 	'i/apps': { req: IAppsRequest; res: IAppsResponse };
 	'i/authorized-apps': { req: IAuthorizedAppsRequest; res: IAuthorizedAppsResponse };
 	'i/change-password': { req: IChangePasswordRequest; res: EmptyResponse };
@@ -1209,7 +1222,7 @@ export type Endpoints = {
 	'reversi/show-game': { req: ReversiShowGameRequest; res: ReversiShowGameResponse };
 	'reversi/surrender': { req: ReversiSurrenderRequest; res: EmptyResponse };
 	'reversi/verify': { req: ReversiVerifyRequest; res: ReversiVerifyResponse };
-	'roles/add': { req: RolesAddRequest; res: EmptyResponse };
+	'roles/add': { req: RolesAddRequest; res: RolesAddResponse };
 	'roles/assign': { req: RolesAssignRequest; res: EmptyResponse };
 	'roles/list': { req: RolesListRequest; res: RolesListResponse };
 	'roles/notes': { req: RolesNotesRequest; res: RolesNotesResponse };
