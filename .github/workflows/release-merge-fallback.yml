@@ -56,6 +56,12 @@ jobs:
             sleep 10
           done
 
+          MASTER_HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/branches/master" --jq '.commit.sha')
+          if [ "$MASTER_HEAD" != "$MERGE_COMMIT_SHA" ]; then
+            echo "::error::master advanced from release merge commit ${MERGE_COMMIT_SHA} to ${MASTER_HEAD} while waiting; refusing automatic fallback because the release tag and GHCR image could diverge"
+            exit 1
+          fi
+
           echo "::warning::No push-triggered release.yml run was found for ${MERGE_COMMIT_SHA}; dispatching release.yml manually"
           gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --ref master -f target_sha="${MERGE_COMMIT_SHA}"
           echo "::notice::Dispatched release.yml for master as a fallback"

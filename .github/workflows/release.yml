@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       target_sha:
-        description: 'Release対象にするmaster上のcommit SHA（通常は空。merge fallback専用）'
+        description: 'Release対象にする現在のmaster HEAD SHA（通常は空。merge fallback専用）'
         required: false
         type: string
   push:
@@ -63,7 +63,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          # merge fallbackから指定された公開対象は、現在のmasterに含まれるcommitだけに限定する
+          # merge fallbackから指定された公開対象は現在のmaster HEADと一致している必要がある。
+          # 途中でmasterが進んだまま公開すると、release tagと後続のGHCR buildで参照commitが食い違うため失敗させる
           if [ -n "$INPUT_TARGET_SHA" ]; then
             if [ "$GITHUB_REF" != "refs/heads/master" ]; then
               echo "::error::target_sha can only be used when running on refs/heads/master (current ref: ${GITHUB_REF})"
@@ -74,8 +75,9 @@ jobs:
               exit 1
             fi
             git fetch origin master
-            if ! git merge-base --is-ancestor "$INPUT_TARGET_SHA" FETCH_HEAD; then
-              echo "::error::target_sha ${INPUT_TARGET_SHA} is not an ancestor of the current master HEAD"
+            MASTER_HEAD=$(git rev-parse FETCH_HEAD)
+            if [ "$INPUT_TARGET_SHA" != "$MASTER_HEAD" ]; then
+              echo "::error::target_sha ${INPUT_TARGET_SHA} is not the current master HEAD (${MASTER_HEAD}); refusing to publish because the release tag and GHCR image could diverge"
               exit 1
             fi
           fi
