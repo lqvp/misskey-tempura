@@ -958,7 +958,9 @@ export class NoteCreateService implements OnApplicationShutdown {
 				this.logger.error('Failed to deliver note to antennas', { noteId: noteObj.id, err });
 			});
 
-			this.webhookService.enqueueUserWebhook(user.id, 'note', { note: noteObj });
+			// noteObj は skipHide で pack されたストリーミング内部配送用なので、投稿者向けWebhookでは閲覧制限を適用してpackし直す
+			const packedForWebhook = await this.noteEntityService.pack(note, user, { detail: true });
+			this.webhookService.enqueueUserWebhook(user.id, 'note', { note: packedForWebhook });
 
 			const nm = new NotificationManager(this.mutingsRepository, this.notificationService, this.followingsRepository, user, note);
 
