@@ -439,12 +439,15 @@ export class NotificationService implements OnApplicationShutdown {
 	@bindThis
 	public async flushAllNotifications(userId: MiUser['id']) {
 		// 削除境界と通知行の削除を同じトランザクションに入れ、Redis の
-		// スナップショット復元後も backfill が削除済み通知を書き戻せないようにする
+		// スナップショット復元後も backfill が削除済み通知を書き戻せないようにする。
+		// 境界は DB ロック待ちより前に確定させ、ロック待ち中に届いた新着通知まで
+		// 削除対象に巻き込まないようにする
+		const flushedAt = new Date();
 		const flushDb = this.notificationRecordsRepository.manager.transaction(async manager => {
 			await this.lockNotificationPersistence(manager, userId);
 			await manager.getRepository(MiNotificationFlush).upsert({
 				userId,
-				flushedAt: new Date(),
+				flushedAt,
 			}, ['userId']);
 			await manager.getRepository(MiNotificationRecord).delete({ notifieeId: userId });
 		});

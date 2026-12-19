@@ -293,7 +293,7 @@ describe('ActiveEmailValidator', () => {
 			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
 		});
 		const smtpProbe = vi.fn()
-			.mockResolvedValueOnce({ status: 'inconclusive', detail: 'mx1 unreachable' })
+			.mockResolvedValueOnce({ status: 'inconclusive', detail: 'mx1 unreachable', inconclusiveCause: 'transport' })
 			.mockResolvedValueOnce({ status: 'valid', catchAll: false });
 		const validator = new ActiveEmailValidator({
 			dnsClient: dns,
@@ -309,6 +309,33 @@ describe('ActiveEmailValidator', () => {
 		expect(smtpProbe).toHaveBeenCalledTimes(2);
 		expect(smtpProbe.mock.calls[0][0]).toBe('mx1.example.jp');
 		expect(smtpProbe.mock.calls[1][0]).toBe('mx2.example.jp');
+	});
+
+	test('does not fall back to another MX after an SMTP response-level inconclusive result', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([
+				{ exchange: 'mx1.example.jp', priority: 10 },
+				{ exchange: 'mx2.example.jp', priority: 20 },
+			]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+		const smtpProbe = vi.fn()
+			.mockResolvedValueOnce({ status: 'inconclusive', detail: '451 greylisted', inconclusiveCause: 'response' })
+			.mockResolvedValueOnce({ status: 'valid', catchAll: true });
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			enableSmtpProbe: true,
+			smtpFailClosed: false,
+			rejectCatchAll: true,
+			smtpProbe,
+		});
+
+		const res = await validator.validate('someone@example.jp');
+		expect(res.valid).toBe(true);
+		expect(res.checks.smtpInconclusive).toBe(true);
+		expect(res.checks.smtpCatchAll).not.toBe(true);
+		expect(smtpProbe).toHaveBeenCalledTimes(1);
 	});
 
 	test('reports privacy relay and role account evidence without rejecting them', async () => {

@@ -119,7 +119,7 @@ function makeService({
 			userId: _userId,
 			flushedAt: new Date(flushedAt),
 		}),
-		upsert: vi.fn(async () => ({})),
+		upsert: vi.fn(async (_value: { userId: string; flushedAt: Date }) => ({})),
 	};
 	const manager: any = {
 		query: vi.fn(async () => []),
@@ -133,6 +133,7 @@ function makeService({
 		notificationEntityService: {
 			filterValidNotifier: async (notifications: MiNotification[]) => notifications.filter(x => !('notifierId' in x) || x.notifierId !== 'blocked'),
 		},
+		globalEventService: { publishMainStream: vi.fn() },
 		notificationRecordsRepository: { createQueryBuilder, delete: vi.fn(async () => ({})), manager },
 		config: { notificationsPersistToDb: undefined, perUserNotificationsMaxCount: 500 },
 		metaService: { fetch: async () => ({ persistNotificationsToDb: persist }) },
@@ -140,7 +141,7 @@ function makeService({
 			parseFull: (id: string) => ({ date: 0, additional: BigInt(0) }),
 		},
 	});
-	return { service, redisClient, insertBuilder, createQueryBuilder, transactionalNotificationRecordsRepository, notificationFlushRepository };
+	return { service, redisClient, insertBuilder, createQueryBuilder, transactionalNotificationRecordsRepository, notificationFlushRepository, manager };
 }
 
 describe('NotificationService', () => {
@@ -212,6 +213,40 @@ describe('NotificationService', () => {
 		// ウォーターマーク (1000) より古い n1 は書き戻されず、残っていた場合に備え削除される
 		expect(insertBuilder.insertedRows.map((r: any) => r.id)).toEqual(['n2']);
 		expect(transactionalNotificationRecordsRepository.delete).toHaveBeenCalled();
+	});
+
+	test('flushAllNotifications uses a boundary fixed before the db lock wait so concurrent new notifications survive', async () => {
+		vi.useFakeTimers();
+		try {
+			const initialTime = new Date('2026-01-01T00:00:00.000Z');
+			vi.setSystemTime(initialTime);
+			const { service, notificationFlushRepository, manager } = makeService({ persist: true });
+			let runTransaction: (() => Promise<void>) | undefined;
+			manager.transaction = vi.fn((callback: (transactionManager: typeof manager) => Promise<unknown>) => new Promise<void>((resolve, reject) => {
+				runTransaction = async () => {
+					try {
+						await callback(manager);
+						resolve();
+					} catch (err) {
+						reject(err);
+					}
+				};
+			}));
+
+			const flushPromise = service.flushAllNotifications('me');
+			expect(service.redisClient.del).toHaveBeenCalledWith('notificationTimeline:me');
+
+			vi.setSystemTime(new Date(initialTime.getTime() + 1000));
+			const concurrentNotificationCreatedAt = new Date();
+			await runTransaction!();
+			await flushPromise;
+
+			const upsertedFlush = notificationFlushRepository.upsert.mock.calls[0][0] as { flushedAt: Date };
+			expect(upsertedFlush.flushedAt.getTime()).toBe(initialTime.getTime());
+			expect(concurrentNotificationCreatedAt.getTime()).toBeGreaterThan(upsertedFlush.flushedAt.getTime());
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	test('getNotifications paginates forward from db when persist enabled', async () => {

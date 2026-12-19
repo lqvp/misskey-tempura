@@ -122,12 +122,24 @@ describe('EmailService.validateEmailDetailed', () => {
 			emailValidationAllowlistDomains: ['example.jp'],
 		});
 		const service = createService(meta, createMockDns());
-		(service as unknown as { verifyMail: () => Promise<{ valid: boolean; reason: string }> }).verifyMail = vi.fn().mockResolvedValue({ valid: false, reason: 'disposable' });
+		const send = vi.fn()
+			.mockResolvedValueOnce({
+				json: vi.fn().mockResolvedValue({ email_address: 'alice@example.jp', domain: 'example.jp', disposable: true, mx: true }),
+			})
+			.mockResolvedValueOnce({
+				json: vi.fn().mockResolvedValue({ email_address: 'alice@example.jp', domain: 'example.jp', disposable: true, mx: false }),
+			});
+		(service as unknown as { httpRequestService: { send: typeof send } }).httpRequestService = { send };
 
-		const res = await service.validateEmailDetailed('alice@example.jp');
-		expect(res.decision).toBe('allow');
-		expect(res.available).toBe(true);
-		expect(res.reason).toBeNull();
+		const disposableOnly = await service.validateEmailDetailed('alice@example.jp');
+		expect(disposableOnly.decision).toBe('allow');
+		expect(disposableOnly.available).toBe(true);
+		expect(disposableOnly.reason).toBeNull();
+
+		const disposableWithMxFailure = await service.validateEmailDetailed('alice@example.jp');
+		expect(disposableWithMxFailure.decision).toBe('block');
+		expect(disposableWithMxFailure.available).toBe(false);
+		expect(disposableWithMxFailure.reason).toBe('mx');
 	});
 
 	test('keeps the local decision when an external provider is inconclusive', async () => {

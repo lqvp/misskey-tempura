@@ -184,6 +184,11 @@ export interface SmtpProbeResult {
 	status: 'valid' | 'rejected' | 'inconclusive';
 	catchAll?: boolean;
 	detail?: string;
+	/**
+	 * inconclusive の原因。transport は接続・名前解決系で代替 MX を試せるが、
+	 * response は SMTP 応答済みなので、その応答を上位 MX の判定として扱う
+	 */
+	inconclusiveCause?: 'transport' | 'response';
 }
 
 /**
@@ -549,11 +554,11 @@ export async function defaultSmtpProbe(
 		);
 		const target = addresses.find(address => isPublicRoutableIp(address.address));
 		if (!target) {
-			return { status: 'inconclusive', detail: 'SMTP host does not resolve to a public IP address' };
+			return { status: 'inconclusive', detail: 'SMTP host does not resolve to a public IP address', inconclusiveCause: 'transport' };
 		}
 		targetAddress = target.address;
 	} catch (err) {
-		return { status: 'inconclusive', detail: `SMTP host lookup failed: ${(err as Error).message}` };
+		return { status: 'inconclusive', detail: `SMTP host lookup failed: ${(err as Error).message}`, inconclusiveCause: 'transport' };
 	}
 
 	return await new Promise<SmtpProbeResult>(resolve => {
@@ -567,7 +572,7 @@ export async function defaultSmtpProbe(
 		};
 
 		const overallTimer = setTimeout(() => {
-			finish({ status: 'inconclusive', detail: 'SMTP probe exceeded total time limit' });
+			finish({ status: 'inconclusive', detail: 'SMTP probe exceeded total time limit', inconclusiveCause: 'transport' });
 		}, opts.timeoutMs);
 		overallTimer.unref?.();
 
@@ -578,7 +583,7 @@ export async function defaultSmtpProbe(
 		socket.on('connect', () => {
 			const remoteAddress = socket.remoteAddress;
 			if (remoteAddress == null || !isPublicRoutableIp(remoteAddress)) {
-				finish({ status: 'inconclusive', detail: `SMTP remote address is not public: ${remoteAddress ?? 'unknown'}` });
+				finish({ status: 'inconclusive', detail: `SMTP remote address is not public: ${remoteAddress ?? 'unknown'}`, inconclusiveCause: 'transport' });
 			}
 		});
 
@@ -597,7 +602,7 @@ export async function defaultSmtpProbe(
 					step = 'ehlo';
 					sendCmd(`EHLO ${opts.heloHost}`);
 				} else {
-					finish({ status: 'inconclusive', detail: `SMTP banner ${code}: ${line}` });
+					finish({ status: 'inconclusive', detail: `SMTP banner ${code}: ${line}`, inconclusiveCause: 'response' });
 				}
 				return;
 			}
@@ -607,7 +612,7 @@ export async function defaultSmtpProbe(
 					step = 'mailFrom';
 					sendCmd(`MAIL FROM:<${opts.fromAddress}>`);
 				} else {
-					finish({ status: 'inconclusive', detail: `EHLO failed ${code}` });
+					finish({ status: 'inconclusive', detail: `EHLO failed ${code}`, inconclusiveCause: 'response' });
 				}
 				return;
 			}
@@ -617,7 +622,7 @@ export async function defaultSmtpProbe(
 					step = 'rcptTo';
 					sendCmd(`RCPT TO:<${email}>`);
 				} else {
-					finish({ status: 'inconclusive', detail: `MAIL FROM failed ${code}` });
+					finish({ status: 'inconclusive', detail: `MAIL FROM failed ${code}`, inconclusiveCause: 'response' });
 				}
 				return;
 			}
@@ -639,7 +644,7 @@ export async function defaultSmtpProbe(
 				} else {
 					// 4xx (greylisting / rate limit) や送信元ポリシー系の 5xx は誤検知を避けるため inconclusive
 					sendCmd('QUIT');
-					finish({ status: 'inconclusive', detail: `RCPT TO inconclusive (${code}): ${line}` });
+					finish({ status: 'inconclusive', detail: `RCPT TO inconclusive (${code}): ${line}`, inconclusiveCause: 'response' });
 				}
 				return;
 			}
@@ -651,7 +656,7 @@ export async function defaultSmtpProbe(
 				} else if (isDefinitiveSmtpRecipientRejection(code, line)) {
 					finish({ status: 'valid', catchAll: false });
 				} else {
-					finish({ status: 'inconclusive', detail: `Catch-all probe inconclusive (${code}): ${line}` });
+					finish({ status: 'inconclusive', detail: `Catch-all probe inconclusive (${code}): ${line}`, inconclusiveCause: 'response' });
 				}
 			}
 		};
@@ -659,7 +664,7 @@ export async function defaultSmtpProbe(
 		socket.on('data', chunk => {
 			buffer += chunk.toString('utf8');
 			if (buffer.length > 16 * 1024) {
-				finish({ status: 'inconclusive', detail: 'SMTP response exceeded size limit' });
+				finish({ status: 'inconclusive', detail: 'SMTP response exceeded size limit', inconclusiveCause: 'response' });
 				return;
 			}
 			const lines = buffer.split(/\r?\n/);
@@ -678,15 +683,15 @@ export async function defaultSmtpProbe(
 		});
 
 		socket.on('timeout', () => {
-			finish({ status: 'inconclusive', detail: 'SMTP connection timed out' });
+			finish({ status: 'inconclusive', detail: 'SMTP connection timed out', inconclusiveCause: 'transport' });
 		});
 
 		socket.on('error', err => {
-			finish({ status: 'inconclusive', detail: `SMTP error: ${err.message}` });
+			finish({ status: 'inconclusive', detail: `SMTP error: ${err.message}`, inconclusiveCause: 'transport' });
 		});
 
 		socket.on('end', () => {
-			finish({ status: 'inconclusive', detail: 'SMTP connection closed prematurely' });
+			finish({ status: 'inconclusive', detail: 'SMTP connection closed prematurely', inconclusiveCause: 'transport' });
 		});
 	});
 }
@@ -1354,10 +1359,11 @@ export class ActiveEmailValidator {
 					probeResult = {
 						status: 'inconclusive',
 						detail: `SMTP probe failed for ${mxHost}: ${(err as Error).message}`,
+						inconclusiveCause: 'transport',
 					};
 				}
 
-				if (probeResult.status !== 'inconclusive') break;
+				if (probeResult.status !== 'inconclusive' || probeResult.inconclusiveCause === 'response') break;
 			}
 
 			checks.smtpCatchAll = probeResult.catchAll;

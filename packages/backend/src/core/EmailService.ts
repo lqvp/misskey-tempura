@@ -375,7 +375,7 @@ export class EmailService {
 				try {
 					if (this.meta.enableVerifymailApi && this.meta.verifymailAuthKey != null) {
 						source = 'verifymail';
-						externalValidated = await this.verifyMail(emailAddress, this.meta.verifymailAuthKey);
+						externalValidated = await this.verifyMail(emailAddress, this.meta.verifymailAuthKey, emailValidationAllowlistDomains);
 					} else if (this.meta.enableTruemailApi && this.meta.truemailInstance && this.meta.truemailAuthKey != null) {
 						source = 'truemail';
 						externalValidated = await this.trueMail(this.meta.truemailInstance, emailAddress, this.meta.truemailAuthKey);
@@ -385,9 +385,7 @@ export class EmailService {
 					externalValidated = { valid: false, reason: 'network' };
 				}
 
-				const externalDisposableAllowlisted = externalValidated?.reason === 'disposable'
-					&& matchesDomainSet(normalizedDomain ?? emailDomain, emailValidationAllowlistDomains);
-				if (externalValidated != null && !externalValidated.valid && externalValidated.reason !== 'network' && !externalDisposableAllowlisted) {
+				if (externalValidated != null && !externalValidated.valid && externalValidated.reason !== 'network') {
 					decision = 'block';
 					reason = this.normalizeValidationReason(externalValidated.reason);
 					riskReasons = [];
@@ -412,7 +410,7 @@ export class EmailService {
 		});
 	}
 
-	private async verifyMail(emailAddress: string, verifymailAuthKey: string): Promise<{
+	private async verifyMail(emailAddress: string, verifymailAuthKey: string, allowlistDomains: ReadonlySet<string> = new Set()): Promise<{
 		valid: boolean;
 		reason: 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'network' | null;
 	}> {
@@ -462,7 +460,9 @@ export class EmailService {
 				reason: 'smtp',
 			};
 		}
-		if (json.disposable) {
+		const disposableDomain = emailAddress.split('@')[1];
+		const disposableAllowlisted = disposableDomain != null && matchesDomainSet(disposableDomain, allowlistDomains);
+		if (json.disposable && !disposableAllowlisted) {
 			return {
 				valid: false,
 				reason: 'disposable',
