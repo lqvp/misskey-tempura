@@ -1,7 +1,8 @@
 name: Ensure release after release PR merge
 
 on:
-  pull_request:
+  # PRコードはcheckoutしない。pull_requestではHEAD commitのskip指示で復旧job自体が止まるためtarget形式にする
+  pull_request_target:
     types: [closed]
     branches:
       - master
@@ -56,5 +57,5 @@ jobs:
           done
 
           echo "::warning::No push-triggered release.yml run was found for ${MERGE_COMMIT_SHA}; dispatching release.yml manually"
-          gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --ref master
+          gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --ref master -f target_sha="${MERGE_COMMIT_SHA}"
           echo "::notice::Dispatched release.yml for master as a fallback"

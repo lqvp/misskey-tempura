@@ -2,6 +2,11 @@ name: Auto Release and Merge to Master
 
 on:
   workflow_dispatch:
+    inputs:
+      target_sha:
+        description: 'Release対象にするmaster上のcommit SHA（通常は空。merge fallback専用）'
+        required: false
+        type: string
   push:
     branches:
       - master
@@ -43,7 +48,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.target_sha || (github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha) }}
           # BEFORE_SHAとのバージョン比較およびdevelopブランチ更新に必要
           fetch-depth: 0
           # developブランチへのバージョン更新のpushに必要
@@ -54,8 +59,26 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
+          INPUT_TARGET_SHA: ${{ inputs.target_sha }}
         run: |
           set -euo pipefail
+
+          # merge fallbackから指定された公開対象は、現在のmasterに含まれるcommitだけに限定する
+          if [ -n "$INPUT_TARGET_SHA" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+              echo "::error::target_sha can only be used when running on refs/heads/master (current ref: ${GITHUB_REF})"
+              exit 1
+            fi
+            if [[ ! "$INPUT_TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::target_sha must be a full lowercase commit SHA: '${INPUT_TARGET_SHA}'"
+              exit 1
+            fi
+            git fetch origin master
+            if ! git merge-base --is-ancestor "$INPUT_TARGET_SHA" FETCH_HEAD; then
+              echo "::error::target_sha ${INPUT_TARGET_SHA} is not an ancestor of the current master HEAD"
+              exit 1
+            fi
+          fi
 
           # master / develop 以外のブランチ（featureブランチからのworkflow_dispatch等）は拒否する
           # pull_request時はjob ifでdevelop→masterへ限定済みなので、release PR監視としてdevelop相当に扱う
@@ -622,6 +645,7 @@ jobs:
           steps.parse_version.outputs.skip_release != 'true' &&
           steps.check_tag.outputs.tag_exists != 'true' &&
           steps.release_pr.outputs.created != 'true' &&
+          github.event_name != 'pull_request' &&
           ((steps.parse_version.outputs.is_stable == 'true' && steps.parse_version.outputs.current_branch == 'master') ||
            (steps.parse_version.outputs.is_stable == 'false' && steps.parse_version.outputs.current_branch == 'develop'))
         uses: softprops/action-gh-release@v2
