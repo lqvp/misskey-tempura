@@ -32,6 +32,8 @@ permissions:
 
 jobs:
   get-pr:
+    # upstreamのrelease manager専用。tempuraではrelease.ymlを使う
+    if: github.repository == 'misskey-dev/misskey'
     runs-on: ubuntu-latest
     outputs:
       pr_number: ${{ steps.get_pr.outputs.pr_number }}
@@ -48,7 +50,7 @@ jobs:
   merge:
     uses: misskey-dev/release-manager-actions/.github/workflows/merge.yml@v2
     needs: get-pr
-    if: ${{ needs.get-pr.outputs.pr_number != '' && inputs.merge == true }}
+    if: ${{ github.repository == 'misskey-dev/misskey' && needs.get-pr.outputs.pr_number != '' && inputs.merge == true }}
     with:
       pr_number: ${{ needs.get-pr.outputs.pr_number }}
       user: 'github-actions[bot]'
@@ -76,7 +78,7 @@ jobs:
   create-prerelease:
     uses: misskey-dev/release-manager-actions/.github/workflows/create-prerelease.yml@v2
     needs: get-pr
-    if: ${{ needs.get-pr.outputs.pr_number != '' && inputs.merge != true  }}
+    if: ${{ github.repository == 'misskey-dev/misskey' && needs.get-pr.outputs.pr_number != '' && inputs.merge != true  }}
     with:
       pr_number: ${{ needs.get-pr.outputs.pr_number }}
       user: 'github-actions[bot]'
@@ -94,7 +96,7 @@ jobs:
   create-target:
     uses: misskey-dev/release-manager-actions/.github/workflows/create-target.yml@v2
     needs: get-pr
-    if: ${{ needs.get-pr.outputs.pr_number == '' }}
+    if: ${{ github.repository == 'misskey-dev/misskey' && needs.get-pr.outputs.pr_number == '' }}
     with:
       user: 'github-actions[bot]'
       # The script for version increment.
