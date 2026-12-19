@@ -417,7 +417,7 @@ interface DomainDnsCacheEntry {
 	failureDetail?: string;
 }
 
-function normalizeHostname(host: string): string {
+export function normalizeHostname(host: string): string {
 	return host.trim().toLowerCase().replace(/\.+$/, '');
 }
 
@@ -1324,12 +1324,41 @@ export class ActiveEmailValidator {
 
 		// Layer 5: オプションの SMTP RCPT TO プローブ
 		if (options.enableSmtpProbe && dnsInfo.mxHosts.length > 0) {
-			const probeResult = await options.smtpProbe(dnsInfo.mxHosts[0], emailAddress, {
-				heloHost: options.smtpHeloHost,
-				fromAddress: options.smtpFromAddress,
-				timeoutMs: options.smtpTimeoutMs,
-				checkCatchAll: true,
-			});
+			// 優先度順に上位 MX から試し、接続・解決不能な場合だけ代替 MX へ進む。
+			// 総時間は smtpTimeoutMs に収め、候補数は DNS 側と同じ上限に制限する
+			const mxCandidates = dnsInfo.mxHosts.slice(0, options.maxMxHostsToVerify);
+			const probeDeadline = Date.now() + options.smtpTimeoutMs;
+			let probeResult: SmtpProbeResult = {
+				status: 'inconclusive',
+				detail: 'No SMTP probe candidates available',
+			};
+
+			for (const mxHost of mxCandidates) {
+				const remainingTimeoutMs = probeDeadline - Date.now();
+				if (remainingTimeoutMs <= 0) {
+					probeResult = {
+						status: 'inconclusive',
+						detail: 'SMTP probe exceeded total time limit',
+					};
+					break;
+				}
+
+				try {
+					probeResult = await options.smtpProbe(mxHost, emailAddress, {
+						heloHost: options.smtpHeloHost,
+						fromAddress: options.smtpFromAddress,
+						timeoutMs: remainingTimeoutMs,
+						checkCatchAll: true,
+					});
+				} catch (err) {
+					probeResult = {
+						status: 'inconclusive',
+						detail: `SMTP probe failed for ${mxHost}: ${(err as Error).message}`,
+					};
+				}
+
+				if (probeResult.status !== 'inconclusive') break;
+			}
 
 			checks.smtpCatchAll = probeResult.catchAll;
 

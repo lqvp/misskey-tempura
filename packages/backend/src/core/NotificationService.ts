@@ -6,12 +6,14 @@
 import { setTimeout } from 'node:timers/promises';
 import * as Redis from 'ioredis';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
-import { In } from 'typeorm';
+import { In, type EntityManager } from 'typeorm';
 import { ReplyError } from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { NotificationRecordsRepository, UsersRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiNotification } from '@/models/Notification.js';
+import { MiNotificationFlush } from '@/models/NotificationFlush.js';
+import { MiNotificationRecord } from '@/models/NotificationRecord.js';
 import { bindThis } from '@/decorators.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
@@ -62,19 +64,23 @@ export class NotificationService implements OnApplicationShutdown {
 	}
 
 	/**
-	 * 通知の全削除が実行された時刻 (ms)。全削除との競合で、削除済みの通知を
-	 * DB に書き戻さないためのウォーターマーク。読めない場合は無しとして扱う
+	 * 通知の全削除が実行された時刻 (ms)。Redis スナップショット復元後も
+	 * 削除済み通知を書き戻さないよう、PostgreSQL 上の境界を参照する
 	 */
 	@bindThis
-	private async getNotificationFlushedAt(userId: MiUser['id']): Promise<number | null> {
-		try {
-			const raw = await this.redisClient.get(`notificationTimelineFlushedAt:${userId}`);
-			if (raw == null) return null;
-			const parsed = Number(raw);
-			return Number.isFinite(parsed) ? parsed : null;
-		} catch {
-			return null;
-		}
+	private async getNotificationFlushedAt(userId: MiUser['id'], manager: EntityManager = this.notificationRecordsRepository.manager): Promise<number | null> {
+		const flush = await manager.getRepository(MiNotificationFlush).findOneBy({ userId });
+		return flush == null ? null : flush.flushedAt.getTime();
+	}
+
+	/**
+	 * 全削除と通知の再挿入を PostgreSQL 側で直列化する。スナップショット復元で
+	 * Redis の順序保証が失われても、DB 上の削除境界と通知行のどちらか一方だけが
+	 * 勝つ状態を作らないようにする
+	 */
+	@bindThis
+	private async lockNotificationPersistence(manager: EntityManager, userId: MiUser['id']): Promise<void> {
+		await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`notification-persistence:${userId}`]);
 	}
 
 	@bindThis
@@ -83,31 +89,27 @@ export class NotificationService implements OnApplicationShutdown {
 		// 全削除のウォーターマークより古い通知は削除済みとみなして書き戻さない
 		const insertRecord = async () => {
 			const createdAtMs = new Date(notification.createdAt).getTime();
-			const flushedAt = await this.getNotificationFlushedAt(notifieeId);
-			if (flushedAt != null && createdAtMs <= flushedAt) {
-				// 削除済みの通知。書き込まないだけでなく、競合で残った行があれば消し直す
-				// (消し直しをしないと、削除に失敗した場合の再試行でも早期 return になり残り続ける)
-				await this.notificationRecordsRepository.delete({ notifieeId, id: notification.id });
-				return;
-			}
-			await this.notificationRecordsRepository.createQueryBuilder()
-				.insert()
-				.values({
-					id: notification.id,
-					notifieeId,
-					type: notification.type,
-					createdAt: new Date(notification.createdAt),
-					data: notification,
-				})
-				.orIgnore()
-				.execute();
-			// ウォーターマーク確認後に全削除が走った場合、insert が DB 側の DELETE より後に
-			// 着地して削除済み通知が残りうる。挿入後に再確認して、マークより古ければ消し直す。
-			// (DELETE が insert より後に実行されるケースでは DB 側の DELETE が消すので問題ない)
-			const flushedAtAfter = await this.getNotificationFlushedAt(notifieeId);
-			if (flushedAtAfter != null && createdAtMs <= flushedAtAfter) {
-				await this.notificationRecordsRepository.delete({ notifieeId, id: notification.id });
-			}
+			await this.notificationRecordsRepository.manager.transaction(async manager => {
+				await this.lockNotificationPersistence(manager, notifieeId);
+				const notificationRecords = manager.getRepository(MiNotificationRecord);
+				const flushedAt = await this.getNotificationFlushedAt(notifieeId, manager);
+				if (flushedAt != null && createdAtMs <= flushedAt) {
+					// 削除済みの通知。過去の競合で残った行があれば消し直す
+					await notificationRecords.delete({ notifieeId, id: notification.id });
+					return;
+				}
+				await notificationRecords.createQueryBuilder()
+					.insert()
+					.values({
+						id: notification.id,
+						notifieeId,
+						type: notification.type,
+						createdAt: new Date(notification.createdAt),
+						data: notification,
+					})
+					.orIgnore()
+					.execute();
+			});
 		};
 
 		try {
@@ -149,8 +151,6 @@ export class NotificationService implements OnApplicationShutdown {
 			);
 
 			if (entries.length > 0) {
-				// 全削除と競合した場合、ウォーターマークより古い (≒ 削除済みの) 通知は書き戻さない
-				const flushedAt = await this.getNotificationFlushedAt(userId);
 				const allRows = entries.map(([, fields]) => {
 					const notification = JSON.parse(fields[1]) as MiNotification;
 					return {
@@ -161,26 +161,31 @@ export class NotificationService implements OnApplicationShutdown {
 						data: notification,
 					};
 				});
-				const rows = allRows.filter(row => flushedAt == null || row.createdAt.getTime() > flushedAt);
 
 				// PostgreSQL のバインドパラメータ上限 (65535) を踏まないよう分割する
-				for (let i = 0; i < rows.length; i += 500) {
-					await this.notificationRecordsRepository.createQueryBuilder()
-						.insert()
-						.values(rows.slice(i, i + 500))
-						.orIgnore()
-						.execute();
-				}
+				for (let i = 0; i < allRows.length; i += 500) {
+					const chunk = allRows.slice(i, i + 500);
+					await this.notificationRecordsRepository.manager.transaction(async manager => {
+						await this.lockNotificationPersistence(manager, userId);
+						const flushedAt = await this.getNotificationFlushedAt(userId, manager);
+						const notificationRecords = manager.getRepository(MiNotificationRecord);
+						const rows = chunk.filter(row => flushedAt == null || row.createdAt.getTime() > flushedAt);
+						if (rows.length > 0) {
+							await notificationRecords.createQueryBuilder()
+								.insert()
+								.values(rows)
+								.orIgnore()
+								.execute();
+						}
 
-				// マークより古い通知は削除済み扱いなので、書き戻さないだけでなく
-				// 競合で残った行があれば消し直す。取り込み中に全削除が走った場合に備え、
-				// 挿入後の時点のマークで判定する (DELETE が insert より後なら DB 側の DELETE が消す)
-				const flushedAtAfter = await this.getNotificationFlushedAt(userId);
-				if (flushedAtAfter != null) {
-					const staleIds = allRows.filter(row => row.createdAt.getTime() <= flushedAtAfter).map(row => row.id);
-					if (staleIds.length > 0) {
-						await this.notificationRecordsRepository.delete({ notifieeId: userId, id: In(staleIds) });
-					}
+						// 境界より古い通知は削除済み扱いなので、過去の競合で残った行も消し直す
+						if (flushedAt != null) {
+							const staleIds = chunk.filter(row => row.createdAt.getTime() <= flushedAt).map(row => row.id);
+							if (staleIds.length > 0) {
+								await notificationRecords.delete({ notifieeId: userId, id: In(staleIds) });
+							}
+						}
+					});
 				}
 			}
 
@@ -433,18 +438,21 @@ export class NotificationService implements OnApplicationShutdown {
 
 	@bindThis
 	public async flushAllNotifications(userId: MiUser['id']) {
-		// 先にウォーターマークを立てておき、削除と並行して走っている backfill や
-		// 通知作成が、削除済みの通知を DB に書き戻さないようにする。
-		// 書き込みに失敗しても全削除自体は実行する (マーク無し = 従来通りの挙動に戻るだけ)
-		try {
-			await this.redisClient.set(`notificationTimelineFlushedAt:${userId}`, Date.now().toString());
-		} catch (err) {
-			console.error(err);
-		}
+		// 削除境界と通知行の削除を同じトランザクションに入れ、Redis の
+		// スナップショット復元後も backfill が削除済み通知を書き戻せないようにする
+		const flushDb = this.notificationRecordsRepository.manager.transaction(async manager => {
+			await this.lockNotificationPersistence(manager, userId);
+			await manager.getRepository(MiNotificationFlush).upsert({
+				userId,
+				flushedAt: new Date(),
+			}, ['userId']);
+			await manager.getRepository(MiNotificationRecord).delete({ notifieeId: userId });
+		});
+
 		await Promise.all([
 			this.redisClient.del(`notificationTimeline:${userId}`),
 			this.redisClient.del(`latestReadNotification:${userId}`),
-			this.notificationRecordsRepository.delete({ notifieeId: userId }),
+			flushDb,
 		]);
 		this.globalEventService.publishMainStream(userId, 'notificationFlushed');
 	}

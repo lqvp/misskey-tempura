@@ -284,6 +284,33 @@ describe('ActiveEmailValidator', () => {
 		expect(r2.valid).toBe(true);
 	});
 
+	test('tries lower-priority MX hosts when the first SMTP probe is inconclusive', async () => {
+		const dns = createMockDns({
+			resolveMx: vi.fn().mockResolvedValue([
+				{ exchange: 'mx1.example.jp', priority: 10 },
+				{ exchange: 'mx2.example.jp', priority: 20 },
+			]),
+			resolve4: vi.fn().mockResolvedValue(['1.1.1.1']),
+		});
+		const smtpProbe = vi.fn()
+			.mockResolvedValueOnce({ status: 'inconclusive', detail: 'mx1 unreachable' })
+			.mockResolvedValueOnce({ status: 'valid', catchAll: false });
+		const validator = new ActiveEmailValidator({
+			dnsClient: dns,
+			remoteDisposableListUrls: [],
+			enableSmtpProbe: true,
+			smtpFailClosed: true,
+			smtpProbe,
+		});
+
+		const res = await validator.validate('someone@example.jp');
+		expect(res.valid).toBe(true);
+		expect(res.checks.smtpInconclusive).not.toBe(true);
+		expect(smtpProbe).toHaveBeenCalledTimes(2);
+		expect(smtpProbe.mock.calls[0][0]).toBe('mx1.example.jp');
+		expect(smtpProbe.mock.calls[1][0]).toBe('mx2.example.jp');
+	});
+
 	test('reports privacy relay and role account evidence without rejecting them', async () => {
 		const dns = createMockDns({
 			resolveMx: vi.fn().mockResolvedValue([{ exchange: 'mx1.simplelogin.co', priority: 10 }]),

@@ -56,6 +56,7 @@ import { MiMultipartUpload } from '@/models/MultipartUpload.js';
 import { MiMuting } from '@/models/Muting.js';
 import { MiNote } from '@/models/Note.js';
 import { MiNotificationRecord } from '@/models/NotificationRecord.js';
+import { MiNotificationFlush } from '@/models/NotificationFlush.js';
 import { MiNoteDraft } from '@/models/NoteDraft.js';
 import { MiNoteFavorite } from '@/models/NoteFavorite.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
@@ -176,6 +177,7 @@ export {
 	MiAvatarDecorationMuting,
 	MiNote,
 	MiNotificationRecord,
+	MiNotificationFlush,
 	MiNoteDraft,
 	MiNoteFavorite,
 	MiNoteReaction,

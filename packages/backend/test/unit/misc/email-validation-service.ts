@@ -115,6 +115,21 @@ describe('EmailService.validateEmailDetailed', () => {
 		expect(res.source).toBe('verifymail');
 	});
 
+	test('applies the validation allowlist to VerifyMail disposable false positives only', async () => {
+		const meta = createMeta({
+			enableVerifymailApi: true,
+			verifymailAuthKey: 'key',
+			emailValidationAllowlistDomains: ['example.jp'],
+		});
+		const service = createService(meta, createMockDns());
+		(service as unknown as { verifyMail: () => Promise<{ valid: boolean; reason: string }> }).verifyMail = vi.fn().mockResolvedValue({ valid: false, reason: 'disposable' });
+
+		const res = await service.validateEmailDetailed('alice@example.jp');
+		expect(res.decision).toBe('allow');
+		expect(res.available).toBe(true);
+		expect(res.reason).toBeNull();
+	});
+
 	test('keeps the local decision when an external provider is inconclusive', async () => {
 		const meta = createMeta({
 			enableVerifymailApi: true,

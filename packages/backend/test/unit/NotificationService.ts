@@ -6,6 +6,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { NotificationService } from '@/core/NotificationService.js';
 import type { MiNotification } from '@/models/Notification.js';
+import { MiNotificationFlush } from '@/models/NotificationFlush.js';
 
 function notification(id: string, notifierId: string): MiNotification {
 	return {
@@ -84,6 +85,7 @@ function makeService({
 	rows = [] as { id: string; type: string; data: MiNotification }[],
 	persist = false,
 	backfilled = false,
+	flushedAt = null as number | null,
 }) {
 	const redisClient = makeRedis(stream);
 	if (backfilled) redisClient._store.set('notificationTimelineBackfilled:me', '1');
@@ -108,19 +110,37 @@ function makeService({
 		qb.execute = insertBuilder.execute;
 		return qb;
 	});
+	const transactionalNotificationRecordsRepository = {
+		createQueryBuilder,
+		delete: vi.fn(async () => ({})),
+	};
+	const notificationFlushRepository = {
+		findOneBy: vi.fn(async ({ userId: _userId }: { userId: string }) => flushedAt == null ? null : {
+			userId: _userId,
+			flushedAt: new Date(flushedAt),
+		}),
+		upsert: vi.fn(async () => ({})),
+	};
+	const manager: any = {
+		query: vi.fn(async () => []),
+		getRepository: vi.fn((target: unknown) => target === MiNotificationFlush
+			? notificationFlushRepository
+			: transactionalNotificationRecordsRepository),
+	};
+	manager.transaction = vi.fn(async (callback: (transactionManager: typeof manager) => Promise<unknown>) => await callback(manager));
 	const service: any = Object.assign(Object.create(NotificationService.prototype), {
 		redisClient,
 		notificationEntityService: {
 			filterValidNotifier: async (notifications: MiNotification[]) => notifications.filter(x => !('notifierId' in x) || x.notifierId !== 'blocked'),
 		},
-		notificationRecordsRepository: { createQueryBuilder, delete: vi.fn(async () => ({})) },
+		notificationRecordsRepository: { createQueryBuilder, delete: vi.fn(async () => ({})), manager },
 		config: { notificationsPersistToDb: undefined, perUserNotificationsMaxCount: 500 },
 		metaService: { fetch: async () => ({ persistNotificationsToDb: persist }) },
 		idService: {
 			parseFull: (id: string) => ({ date: 0, additional: BigInt(0) }),
 		},
 	});
-	return { service, redisClient, insertBuilder, createQueryBuilder };
+	return { service, redisClient, insertBuilder, createQueryBuilder, transactionalNotificationRecordsRepository, notificationFlushRepository };
 }
 
 describe('NotificationService', () => {
@@ -174,24 +194,24 @@ describe('NotificationService', () => {
 		expect(service.redisClient.set).toHaveBeenCalledWith('notificationTimelineBackfilled:me', '1', 'EX', 86400);
 	});
 
-	test('backfill skips notifications older than the flush watermark', async () => {
+	test('backfill does not resurrect notifications older than the persisted flush boundary after a redis snapshot restore', async () => {
 		const old = { ...notification('n1', 'allowed'), createdAt: new Date(500).toISOString() };
 		const fresh = { ...notification('n2', 'allowed'), createdAt: new Date(2000).toISOString() };
-		const { service, insertBuilder, redisClient } = makeService({
+		const { service, insertBuilder, transactionalNotificationRecordsRepository } = makeService({
 			stream: [
 				['20-0', fresh],
 				['10-0', old],
 			],
 			rows: [],
 			persist: true,
+			flushedAt: 1000,
 		});
-		redisClient._store.set('notificationTimelineFlushedAt:me', '1000');
 
 		await service.getNotifications('me', { limit: 3 });
 
 		// ウォーターマーク (1000) より古い n1 は書き戻されず、残っていた場合に備え削除される
 		expect(insertBuilder.insertedRows.map((r: any) => r.id)).toEqual(['n2']);
-		expect(service.notificationRecordsRepository.delete).toHaveBeenCalled();
+		expect(transactionalNotificationRecordsRepository.delete).toHaveBeenCalled();
 	});
 
 	test('getNotifications paginates forward from db when persist enabled', async () => {

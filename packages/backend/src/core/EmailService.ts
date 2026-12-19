@@ -15,7 +15,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { escapeHtml } from '@/misc/escape-html.js';
 import { normalizeEmailForComparison, normalizedEmailSql } from '@/misc/normalize-email.js';
 import { loadJuice, loadNodemailer, loadSanitizeHtml } from '@/misc/heavy-dependencies.js';
-import { ActiveEmailValidator, type ActiveEmailValidationChecks } from '@/misc/active-email-validator.js';
+import { ActiveEmailValidator, matchesDomainSet, normalizeHostname, type ActiveEmailValidationChecks } from '@/misc/active-email-validator.js';
 import { evaluateEmailValidationPolicy, type EmailValidationAction, type EmailValidationRiskReason } from '@/misc/email-validation-policy.js';
 
 export type EmailValidationRejectionReason = 'used' | 'format' | 'disposable' | 'mx' | 'smtp' | 'banned' | 'network' | 'blacklist';
@@ -288,6 +288,9 @@ export class EmailService {
 		}
 
 		const emailDomain = emailAddress.split('@')[1];
+		const emailValidationAllowlistDomains = new Set((this.meta.emailValidationAllowlistDomains ?? [])
+			.map(domain => normalizeHostname(domain))
+			.filter(domain => domain.length > 0));
 		// 管理者が明示したドメイン境界の判定を先に行い、不要な DNS / 外部 API 呼び出しを防ぐ
 		if (this.meta.emailWhitelist) {
 			const isWhitelisted = this.utilityService.isBlockedHost(this.meta.bannedEmailDomains, emailDomain);
@@ -382,7 +385,9 @@ export class EmailService {
 					externalValidated = { valid: false, reason: 'network' };
 				}
 
-				if (externalValidated != null && !externalValidated.valid && externalValidated.reason !== 'network') {
+				const externalDisposableAllowlisted = externalValidated?.reason === 'disposable'
+					&& matchesDomainSet(normalizedDomain ?? emailDomain, emailValidationAllowlistDomains);
+				if (externalValidated != null && !externalValidated.valid && externalValidated.reason !== 'network' && !externalDisposableAllowlisted) {
 					decision = 'block';
 					reason = this.normalizeValidationReason(externalValidated.reason);
 					riskReasons = [];
