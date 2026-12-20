@@ -524,7 +524,7 @@ export class SearchService {
 
 	private async findPgroongaTextIndexName(): Promise<string | null> {
 		const rows = await this.notesRepository.manager.query(`
-			SELECT index_class.relname AS "indexName"
+			SELECT quote_ident(index_class.relname) AS "indexName"
 			FROM pg_class AS note_table
 			INNER JOIN pg_namespace AS note_schema ON note_schema.oid = note_table.relnamespace
 			INNER JOIN pg_index AS index_info ON index_info.indrelid = note_table.oid
