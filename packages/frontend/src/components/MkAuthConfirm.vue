@@ -160,7 +160,7 @@ async function init() {
 	const accountIdsToFetch = accounts.map(a => a.id).filter(id => !users.value.has(id));
 
 	if (accountIdsToFetch.length > 0) {
-		// 保存済みアカウントの token 自体を検証し、失効済みアカウントは
+		// 保存済みアカウントの token 自体を検証し、失効・凍結・削除・未承認のアカウントは
 		// 認可できない選択肢として表示しない。ログイン日数へ記録される
 		// i endpoint は使わず、表示用の users/show で検証する。
 		const accountResults = await Promise.all(accounts
@@ -170,7 +170,8 @@ async function init() {
 				if (token == null) return null;
 				const usersRes = await misskeyApi('users/show', { userIds: [account.id] }, token).catch(() => null);
 				const user = usersRes?.[0];
-				return user?.id === account.id ? { user, token } : null;
+				const isDeleted = user != null && 'isDeleted' in user && user.isDeleted === true;
+				return user?.id === account.id && !user.isSuspended && !isDeleted && user.approved !== false ? { user, token } : null;
 			}));
 
 		for (const result of accountResults) {
