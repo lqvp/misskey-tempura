@@ -114,6 +114,9 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 
 .compact .text {
 	font-size: 88%;
+}
+
+.compact .text > span {
 	-webkit-line-clamp: 3;
 }
 
@@ -125,9 +128,8 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 	height: 88px;
 }
 
-.compact .cw {
+.compact .cw > span {
 	display: -webkit-box;
-	margin-top: 8px;
 	overflow: hidden;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
@@ -200,16 +202,24 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 	font-weight: bold;
 }
 
+.compact .cw {
+	margin-top: 8px;
+}
+
 .text {
 	margin-top: 8px;
 	overflow: hidden;
 	overflow-wrap: break-word;
+}
+
+.text > span {
 	display: -webkit-box;
+	overflow: hidden;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 6;
 }
 
-.embedded .text {
+.embedded .text > span {
 	-webkit-line-clamp: 3;
 	font-size: 92%;
 }
