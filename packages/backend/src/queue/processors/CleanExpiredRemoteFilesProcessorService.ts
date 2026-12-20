@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { DataSource, IsNull, LessThan, Not } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, UsersRepository } from '@/models/_.js';
 import { MiUser, MiDriveFile } from '@/models/_.js';
@@ -104,22 +104,27 @@ export class CleanExpiredRemoteFilesProcessorService {
 		const userIds = new Set<MiUser['id']>;
 
 		const expireDate = new Date(Date.now() - (cache_days * 24 * 60 * 60 * 1000));
+		let cursor: { cachedAt: Date; id: MiDriveFile['id'] } | null = null;
 		while (true) {
-			// 期限切れキャッシュは deleteFileSync(..., true) が isLink=true へ更新するため、
-			// 変換済み行は次回の WHERE から自然に外れる。id cursor で進める必要はなく、
-			// 部分インデックス (cachedAt, id) の順序どおりに先頭8件だけを読む。
-			const files = await this.driveFilesRepository.find({
-				where: {
-					userHost: Not(IsNull()),
-					cachedAt: LessThan(expireDate),
-					isLink: false,
-				},
-				take: 8,
-				order: {
-					cachedAt: 1,
-					id: 1,
-				},
-			});
+			// 読み取りレプリカでは deleteFileSync(..., true) による isLink=true への更新が
+			// 次の読み取りに間に合わないことがある。WHERE から外れることだけに頼らず、
+			// 部分インデックス (cachedAt, id) と同じ順序の keyset cursor でも必ず前へ進める。
+			const filesQuery = this.driveFilesRepository.createQueryBuilder('file')
+				.where('file."userHost" IS NOT NULL')
+				.andWhere('file."cachedAt" < :expireDate', { expireDate })
+				.andWhere('file."isLink" = false')
+				.orderBy('file."cachedAt"', 'ASC')
+				.addOrderBy('file.id', 'ASC')
+				.take(8);
+
+			if (cursor != null) {
+				filesQuery.andWhere('(file."cachedAt", file.id) > (:cursorCachedAt, :cursorId)', {
+					cursorCachedAt: cursor.cachedAt,
+					cursorId: cursor.id,
+				});
+			}
+
+			const files = await filesQuery.getMany();
 
 			if (files.length === 0) {
 				break;
@@ -132,6 +137,8 @@ export class CleanExpiredRemoteFilesProcessorService {
 			}
 			await Promise.all(files.map(file => this.driveService.deleteFileSync(file, true)));
 
+			const lastFile = files[files.length - 1];
+			cursor = { cachedAt: lastFile.cachedAt!, id: lastFile.id };
 			deletedCount += files.length;
 		}
 		await this.updateAvatarUrl(userIds);
