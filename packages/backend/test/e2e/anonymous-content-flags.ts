@@ -188,13 +188,24 @@ describe('anonymous content endpoint access flags', () => {
 	});
 
 	test('hashtags/show はフラグが off なら匿名へ not found、on なら返す', async () => {
-		await expectDetailFlag({
-			flag: 'allowAnonymousHashtagShow',
-			endpoint: 'hashtags/show',
-			params: { tag },
-			errorCode: 'NO_SUCH_HASHTAG',
-			assertOn: body => assert.strictEqual(body.tag, tag),
+		const off = await apiAny('hashtags/show', { tag });
+		assert.strictEqual(off.status, 400, JSON.stringify(off.body));
+		assert.strictEqual(castAsError(off.body).error.code, 'NO_SUCH_HASHTAG');
+
+		await withFlag('allowAnonymousHashtagShow', async () => {
+			let on;
+			for (let i = 0; i < 50; i++) {
+				on = await apiAny('hashtags/show', { tag });
+				if (on.status === 200) break;
+				await new Promise(resolve => setTimeout(resolve, 100));
+			}
+			assert.strictEqual(on.status, 200, JSON.stringify(on.body));
+			assert.strictEqual(on.body.tag, tag);
 		});
+
+		const authedOff = await apiAny('hashtags/show', { tag }, alice);
+		assert.strictEqual(authedOff.status, 200, JSON.stringify(authedOff.body));
+		assert.strictEqual(authedOff.body.tag, tag);
 	});
 
 	test('hashtags/trend はフラグが off なら匿名へ空を返し、on なら返す', async () => {
