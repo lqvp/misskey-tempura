@@ -253,6 +253,20 @@ describe('visitor anonymous access guarantee', () => {
 			assert.ok(ownNote);
 			assert.notStrictEqual(ownNote.isHidden, true);
 		});
+
+		test('notes endpoint はサーバーブロック済みホストを limit 適用前に除く', async () => {
+			const blockedUser = await signup({ username: 'blocked_notes_user', host: 'blocked-notes.example' });
+			const blockedNote = await post(blockedUser, { text: marker('blocked-host-note') });
+			await api('admin/update-meta', { blockedHosts: ['blocked-notes.example'] }, admin);
+			try {
+				const res = await api('notes', { limit: 1 });
+				assert.strictEqual(res.status, 200);
+				assert.strictEqual(res.body.length, 1);
+				assert.notStrictEqual(res.body[0].id, blockedNote.id);
+			} finally {
+				await api('admin/update-meta', { blockedHosts: [] }, admin);
+			}
+		});
 	});
 
 	// 署名済みリモートからの取得の分類 (実サーバー・実署名の統合テスト)
