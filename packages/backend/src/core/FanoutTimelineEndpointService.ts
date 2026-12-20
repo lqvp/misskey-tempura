@@ -22,6 +22,7 @@ import { isInstanceBlocked, isInstanceMuted } from '@/misc/is-instance-muted.js'
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 import { isChannelRelated } from '@/misc/is-channel-related.js';
 import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
+import { isPrivilegedViewer, viewerContextForLocalUser, type ViewerContext } from '@/misc/viewer-context.js';
 
 type NoteFilter = (note: MiNote) => boolean;
 
@@ -31,6 +32,8 @@ type TimelineOptions = {
 	limit: number,
 	allowPartial: boolean,
 	me?: { id: MiUser['id'] } | undefined | null,
+	/** me だけでは表せないAP取得者などの主体。省略時は me から導く。 */
+	viewer?: ViewerContext,
 	useDbFallback: boolean,
 	redisTimelines: FanoutTimelineName[],
 	noteFilter?: NoteFilter,
@@ -44,8 +47,6 @@ type TimelineOptions = {
 	excludePureRenotes: boolean;
 	excludeBots?: boolean;
 	ignoreAuthorFromUserSuspension?: boolean;
-	// ActivityPub outbox のように、呼び出し側が取得者ごとの匿名判定を済ませる経路では true
-	skipAnonymousVisibilityFilter?: boolean;
 	dbFallback: (untilId: string | null, sinceId: string | null, limit: number) => Promise<MiNote[]>,
 };
 
@@ -74,6 +75,7 @@ export class FanoutTimelineEndpointService {
 
 	@bindThis
 	async getMiNotes(ps: TimelineOptions): Promise<MiNote[]> {
+		const effectiveViewer = ps.viewer ?? viewerContextForLocalUser(ps.me);
 		// 呼び出し元と以下の処理をシンプルにするためにdbFallbackを置き換える
 		if (!ps.useDbFallback) ps.dbFallback = () => Promise.resolve([]);
 
@@ -176,7 +178,7 @@ export class FanoutTimelineEndpointService {
 				};
 			}
 
-			if (ps.me == null && this.meta.ugcVisibilityForVisitor !== 'all') {
+			if (!isPrivilegedViewer(effectiveViewer) && this.meta.ugcVisibilityForVisitor !== 'all') {
 				// ugcVisibilityForVisitor: anonymous visitors must not receive UGC the
 				// instance lockdown denies them (same behavior as notes/show.ts)
 				const parentFilter = filter;
@@ -214,7 +216,7 @@ export class FanoutTimelineEndpointService {
 
 				readFromRedis += noteIds.length;
 
-				const gotFromDb = await this.getAndFilterFromDb(noteIds, filter, idCompare, ps.me, ps.skipAnonymousVisibilityFilter);
+				const gotFromDb = await this.getAndFilterFromDb(noteIds, filter, idCompare, ps.me, ps.viewer);
 				redisTimeline.push(...gotFromDb);
 				lastSuccessfulRate = gotFromDb.length / noteIds.length;
 
@@ -236,18 +238,19 @@ export class FanoutTimelineEndpointService {
 				dbSince = ps.sinceId;
 			}
 			const gotFromDb = await ps.dbFallback(dbUntil, dbSince, remainingToRead);
-			return [...redisTimeline, ...await this.filterForAnonymous(gotFromDb, ps.me, ps.skipAnonymousVisibilityFilter)];
+			return [...redisTimeline, ...await this.filterForAnonymous(gotFromDb, ps.me, ps.viewer)];
 		}
 
-		return await this.filterForAnonymous(await ps.dbFallback(ps.untilId, ps.sinceId, ps.limit), ps.me, ps.skipAnonymousVisibilityFilter);
+		return await this.filterForAnonymous(await ps.dbFallback(ps.untilId, ps.sinceId, ps.limit), ps.me, ps.viewer);
 	}
 
-	private async filterForAnonymous(notes: MiNote[], me: TimelineOptions['me'], skipAnonymousVisibilityFilter = false): Promise<MiNote[]> {
-		if (me != null || skipAnonymousVisibilityFilter) return notes;
+	private async filterForAnonymous(notes: MiNote[], me: TimelineOptions['me'], viewer?: ViewerContext): Promise<MiNote[]> {
+		const effectiveViewer = viewer ?? viewerContextForLocalUser(me);
+		if (isPrivilegedViewer(effectiveViewer)) return notes;
 		return await this.anonymousNoteVisibilityService.filterVisibleNotes(notes);
 	}
 
-	private async getAndFilterFromDb(noteIds: string[], noteFilter: NoteFilter, idCompare: (a: string, b: string) => number, me: TimelineOptions['me'], skipAnonymousVisibilityFilter = false): Promise<MiNote[]> {
+	private async getAndFilterFromDb(noteIds: string[], noteFilter: NoteFilter, idCompare: (a: string, b: string) => number, me: TimelineOptions['me'], viewer?: ViewerContext): Promise<MiNote[]> {
 		const query = this.notesRepository.createQueryBuilder('note')
 			.where('note.id IN (:...noteIds)', { noteIds: noteIds })
 			.innerJoinAndSelect('note.user', 'user')
@@ -258,7 +261,7 @@ export class FanoutTimelineEndpointService {
 			.leftJoinAndSelect('note.channel', 'channel');
 
 		let notes = (await query.getMany()).filter(noteFilter);
-		notes = await this.filterForAnonymous(notes, me, skipAnonymousVisibilityFilter);
+		notes = await this.filterForAnonymous(notes, me, viewer);
 
 		notes.sort((a, b) => idCompare(a.id, b.id));
 

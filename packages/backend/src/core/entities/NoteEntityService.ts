@@ -147,15 +147,28 @@ export class NoteEntityService implements OnModuleInit {
 		if (meId === packedNote.userId) return false;
 		// TODO: isVisibleForMe を使うようにしても良さそう(型違うけど)
 
-		// ugcVisibilityForVisitor: 未ログインにサーバー設定で禁じられたUGCをpack時点で返さない
-		// (notes/show.ts, users/show.ts と同じサーバーレベルゲート)
 		if (meId == null) {
-			if (this.meta.ugcVisibilityForVisitor === 'none') return true;
-			if (this.meta.ugcVisibilityForVisitor === 'local' && packedNote.user.host != null) return true;
-		}
-
-		if (packedNote.user.requireSigninToViewContents && meId == null) {
-			return true;
+			// 匿名向けの判定は REST list/detail・feed・AP・scan補充と同じ中央述語へ寄せる。
+			// プライバシー設定なので、キャッシュ (他プロセスでは最大 1 分古い) ではなく DB の最新値で判定する
+			// (packMany から渡されるプロフィールもリクエストのたびに DB から一括取得した最新値)
+			const profile = profileHint !== undefined
+				? profileHint
+				: await this.userProfilesRepository.findOneBy({ userId: packedNote.userId });
+			return !isNoteVisibleToAnonymousVisitor({
+				note: {
+					visibility: packedNote.visibility,
+					localOnly: packedNote.localOnly ?? false,
+					createdAt: new Date(packedNote.createdAt),
+				},
+				author: {
+					host: packedNote.user.host,
+					requireSigninToViewContents: packedNote.user.requireSigninToViewContents ?? false,
+					makeNotesHiddenBefore: packedNote.user.makeNotesHiddenBefore ?? null,
+					makeNotesFollowersOnlyBefore: packedNote.user.makeNotesFollowersOnlyBefore ?? null,
+				},
+				profile,
+				ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
+			});
 		}
 
 		const hiddenBefore = packedNote.user.makeNotesHiddenBefore;
@@ -175,31 +188,6 @@ export class NoteEntityService implements OnModuleInit {
 					return true;
 				}
 			}
-		}
-
-		// 未ログインかつプロフィールで非表示設定されている場合は非表示
-		if (!meId) {
-			// プライバシー設定なので、キャッシュ (他プロセスでは最大 1 分古い) ではなく DB の最新値で判定する
-			// (packMany から渡されるプロフィールもリクエストのたびに DB から一括取得した最新値)
-			const profile = profileHint !== undefined
-				? profileHint
-				: await this.userProfilesRepository.findOneBy({ userId: packedNote.userId });
-			// プロフィールが存在しない異常データではプライバシー設定を判定できないため、非表示側に倒す
-			if (profile == null) return true;
-			if (packedNote.visibility === 'public' && profile.hidePublicNotes) {
-				return true;
-			}
-			if (packedNote.visibility === 'home' && profile.hideHomeNotes) {
-				return true;
-			}
-			if (packedNote.localOnly && profile.hideLocalOnlyNotes) {
-				return true;
-			}
-		}
-
-		/// 連合なしで未ログインなら非表示
-		if (packedNote.localOnly && !meId) {
-			return true;
 		}
 
 		// visibility が followers かつ自分が投稿者のフォロワーでなかったら非表示
@@ -241,7 +229,9 @@ export class NoteEntityService implements OnModuleInit {
 
 	@bindThis
 	private async populatePoll(note: Pick<MiNote, 'id'>, meId: MiUser['id'] | null) {
-		const poll = await this.pollsRepository.findOneByOrFail({ noteId: note.id });
+		// ノート取得後の削除で poll だけ先に消えていても、詳細取得全体を 500 にしない。
+		const poll = await this.pollsRepository.findOneBy({ noteId: note.id });
+		if (poll == null) return undefined;
 		const choices = poll.choices.map(c => ({
 			text: c,
 			votes: poll.votes[poll.choices.indexOf(c)],

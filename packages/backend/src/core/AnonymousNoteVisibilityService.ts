@@ -4,7 +4,8 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { In } from 'typeorm';
+import { Brackets, In } from 'typeorm';
+import type { SelectQueryBuilder } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
 import type { MiNote } from '@/models/Note.js';
@@ -12,7 +13,7 @@ import type { MiUser } from '@/models/User.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isNoteVisibleToAnonymousVisitor, publicLikeNoteVisibilities, publicNoteVisibilities } from '@/misc/visitor-note-visibility.js';
 import { TIMELINE_SCAN_BUDGET, scanIdOrderedWindow, type TimelineScanBatchWindow } from '@/misc/timeline-cursor.js';
 import type { Packed } from '@/misc/json-schema.js';
 
@@ -36,6 +37,52 @@ export class AnonymousNoteVisibilityService {
 		private idService: IdService,
 		private noteEntityService: NoteEntityService,
 	) {
+	}
+
+	/**
+	 * 匿名向けノート公開条件のうち、時刻計算を必要としない条件を SQL へ適用する。
+	 * makeNotesHiddenBefore / makeNotesFollowersOnlyBefore はノートID時刻と現在時刻へ依存するため、
+	 * ここでは落とさず object predicate 側の残余判定 (scan補充またはpack) に委ねる。
+	 */
+	@bindThis
+	public applyVisibilityQuery(q: SelectQueryBuilder<any>): void {
+		if (this.meta.ugcVisibilityForVisitor === 'none') {
+			q.andWhere('1=0');
+			return;
+		}
+		if (this.meta.ugcVisibilityForVisitor === 'local') {
+			q.andWhere('note.userHost IS NULL');
+		}
+
+		const visibilityList = publicLikeNoteVisibilities.map(visibility => `'${visibility}'`).join(', ');
+		const hiddenByProfileSubQuery = this.userProfilesRepository.createQueryBuilder('profile')
+			.select('1')
+			.where('profile.userId = note.userId')
+			.andWhere(new Brackets(qb => {
+				const hidePublicClauses = publicNoteVisibilities.map(visibility => `(note.visibility = '${visibility}' AND profile.hidePublicNotes = TRUE)`);
+				qb.where(hidePublicClauses[0]);
+				for (const clause of hidePublicClauses.slice(1)) {
+					qb.orWhere(clause);
+				}
+				qb.orWhere(`(note.visibility = 'home' AND profile.hideHomeNotes = TRUE)`);
+			}));
+
+		q.andWhere(`note.visibility IN (${visibilityList})`);
+		q.andWhere('note.localOnly = FALSE');
+		q.andWhere('NOT EXISTS (SELECT 1 FROM "user" "author" WHERE "author"."id" = note."userId" AND "author"."requireSigninToViewContents" = TRUE)');
+		// プロフィールがない異常データは object predicate と同じく fail-closed で落とす。
+		q.andWhere(`EXISTS (${this.userProfilesRepository.createQueryBuilder('profile')
+			.select('1')
+			.where('profile.userId = note.userId')
+			.getQuery()})`);
+		q.andWhere(`NOT EXISTS (${hiddenByProfileSubQuery.getQuery()})`);
+	}
+
+	/** global timeline が埋め込みノートごと落とす際の、直接のreply/renote作者条件を適用する。 */
+	@bindThis
+	public applyEmbeddedAuthorRequireSigninQuery(q: SelectQueryBuilder<any>): void {
+		q.andWhere('(renoteUser.id IS NULL OR renoteUser.requireSigninToViewContents = FALSE)');
+		q.andWhere('(replyUser.id IS NULL OR replyUser.requireSigninToViewContents = FALSE)');
 	}
 
 	/**

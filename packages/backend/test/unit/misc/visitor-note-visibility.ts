@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { decideNoteVisibilityForAnonymousVisitor, isNoteVisibleToAnonymousVisitor, noteOrDirectEmbeddedAuthorRequiresSignin } from '@/misc/visitor-note-visibility.js';
 
 const CREATED_AT = new Date('2026-01-01T00:00:00.000Z');
 // CREATED_AT より後のタイムスタンプ(秒): この値より前に作られたノートは非表示
@@ -49,6 +49,37 @@ function visible(overrides: {
 		ugcVisibilityForVisitor: overrides.ugcVisibilityForVisitor ?? baseArgs.ugcVisibilityForVisitor,
 	});
 }
+
+describe('decideNoteVisibilityForAnonymousVisitor', () => {
+	test('不可視なら理由を返す', () => {
+		const decision = decideNoteVisibilityForAnonymousVisitor({
+			...baseArgs,
+			author: { ...baseArgs.author, requireSigninToViewContents: true },
+		});
+		expect(decision).toEqual({ visible: false, reason: 'requireSigninToViewContents' });
+	});
+
+	test('可視なら理由を持たない', () => {
+		expect(decideNoteVisibilityForAnonymousVisitor(baseArgs)).toEqual({ visible: true });
+	});
+});
+
+describe('noteOrDirectEmbeddedAuthorRequiresSignin', () => {
+	const author = (requireSigninToViewContents?: boolean) => ({ user: { requireSigninToViewContents } });
+
+	test('本体・直接のrenote・直接のreplyだけを見る', () => {
+		expect(noteOrDirectEmbeddedAuthorRequiresSignin(author(false) as any)).toBe(false);
+		expect(noteOrDirectEmbeddedAuthorRequiresSignin({ ...author(false), renote: author(true) } as any)).toBe(true);
+		expect(noteOrDirectEmbeddedAuthorRequiresSignin({ ...author(false), reply: author(true) } as any)).toBe(true);
+	});
+
+	test('renoteの更に内側は従来挙動どおり見ない', () => {
+		expect(noteOrDirectEmbeddedAuthorRequiresSignin({
+			...author(false),
+			renote: { ...author(false), renote: author(true) },
+		} as any)).toBe(false);
+	});
+});
 
 describe('isNoteVisibleToAnonymousVisitor', () => {
 	test('デフォルト(公開ノート・制限なし)では公開', () => {

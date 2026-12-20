@@ -107,7 +107,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.queryService.generateBlockedHostQueryForNote(query);
 			this.queryService.generateSuspendedUserQueryForNote(query);
 			if (me == null) {
-				this.queryService.generateUgcVisibilityQueryForVisitor(query);
+				this.queryService.generateAnonymousNoteVisibilityQuery(query);
 			}
 
 			const notes = (await query.getMany()).filter(note => {

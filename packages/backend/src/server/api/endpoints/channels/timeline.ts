@@ -127,7 +127,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		this.queryService.generateBaseNoteFilteringQuery(query, me);
 		if (me == null) {
-			this.queryService.generateUgcVisibilityQueryForVisitor(query);
+			this.queryService.generateAnonymousNoteVisibilityQuery(query);
 		}
 
 		if (me) {

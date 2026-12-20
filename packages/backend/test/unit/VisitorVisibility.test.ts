@@ -9,6 +9,8 @@ import { SearchService } from '@/core/SearchService.js';
 import FeaturedEndpoint from '@/server/api/endpoints/notes/featured.js';
 import PollRecommendationEndpoint from '@/server/api/endpoints/notes/polls/recommendation.js';
 import { FeedService } from '@/server/web/FeedService.js';
+import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
+import { anonymousWebViewer, unsignedRemoteApViewer, verifiedRemoteApViewer } from '@/misc/viewer-context.js';
 import { RoleTimelineChannel } from '@/server/api/stream/channels/role-timeline.js';
 
 const makeService = (type: any, fields: Record<string, unknown>): any => {
@@ -30,6 +32,65 @@ describe('visitor visibility before limits', () => {
 		}
 	});
 
+	test('fanout timeline は verifiedRemoteAp を匿名フィルタの対象外として扱う', async () => {
+		const notes = [{ id: 'note' }];
+		const filterVisibleNotes = vi.fn(async (input: any[]) => input.slice(0, 0));
+		const service = makeService(FanoutTimelineEndpointService, {
+			anonymousNoteVisibilityService: { filterVisibleNotes },
+		});
+
+		expect(await service.filterForAnonymous(notes, null, verifiedRemoteApViewer)).toBe(notes);
+		expect(filterVisibleNotes).not.toHaveBeenCalled();
+
+		expect(await service.filterForAnonymous(notes, null, unsignedRemoteApViewer)).toEqual([]);
+		expect(filterVisibleNotes).toHaveBeenCalledWith(notes);
+	});
+
+	test('pack用のpoll取得は削除競争でpollが消えていてもundefinedを返す', async () => {
+		const service = makeService(NoteEntityService, {
+			pollsRepository: { findOneBy: async () => null },
+		});
+		expect(await service.populatePoll({ id: 'note' }, null)).toBeUndefined();
+	});
+
+	test('fanout redis path は verifiedRemoteAp をUGC floorの匿名制限から外す', async () => {
+		const note = {
+			id: 'note', userId: 'author', userHost: 'remote.example', user: { isSuspended: false },
+			renoteId: null, renoteUserId: null, renote: null, replyId: null, replyUserId: null, reply: null,
+			fileIds: [], visibility: 'public', localOnly: false,
+		};
+		const makeQuery = () => {
+			const query: any = {
+				where: () => query,
+				innerJoinAndSelect: () => query,
+				leftJoinAndSelect: () => query,
+				getMany: async () => [note],
+			};
+			return query;
+		};
+		const service = makeService(FanoutTimelineEndpointService, {
+			notesRepository: { createQueryBuilder: () => makeQuery() },
+			meta: { ugcVisibilityForVisitor: 'local', blockedHosts: [] },
+			fanoutTimelineService: { getMulti: async () => [[note.id]] },
+			utilityService: { isBlockedHost: () => false },
+			anonymousNoteVisibilityService: { filterVisibleNotes: async (notes: any[]) => notes },
+		});
+		const options = {
+			sinceId: null,
+			untilId: null,
+			limit: 1,
+			allowPartial: false,
+			me: null,
+			useDbFallback: false,
+			redisTimelines: ['userTimeline:author'],
+			excludePureRenotes: false,
+			dbFallback: async () => [],
+		};
+
+		expect(await service.getMiNotes({ ...options, viewer: verifiedRemoteApViewer } as any)).toEqual([note]);
+		expect(await service.getMiNotes({ ...options, viewer: anonymousWebViewer } as any)).toEqual([]);
+	});
+
 	test('featured fills the limit with local notes when remote notes rank first', async () => {
 		const rows = [{ id: '4', userHost: 'remote' }, { id: '3', userHost: 'remote' }, { id: '2', userHost: null }, { id: '1', userHost: null }];
 		let ids: string[] = [];
@@ -41,7 +102,7 @@ describe('visitor visibility before limits', () => {
 		};
 		const endpoint = new FeaturedEndpoint({ createQueryBuilder: () => query } as any, {} as any,
 			{ packMany: async (notes: any) => notes } as any, { getGlobalNotesRanking: async () => rows.map(n => n.id) } as any,
-			{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateUgcVisibilityQueryForVisitor: () => { local = true; } } as any);
+			{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateAnonymousNoteVisibilityQuery: () => { local = true; } } as any);
 		expect(await endpoint.exec({ limit: 2 }, null, null)).toEqual(rows.slice(2));
 	});
 
@@ -60,7 +121,7 @@ describe('visitor visibility before limits', () => {
 		} as any,
 		{ packMany: async (notes: any[]) => notes.filter(note => note.userHost !== 'blocked.example') } as any,
 		{ getGlobalNotesRanking: async () => rows.map(n => n.id) } as any,
-		{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateUgcVisibilityQueryForVisitor: () => {} } as any);
+		{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateAnonymousNoteVisibilityQuery: () => {} } as any);
 		expect(await endpoint.exec({ limit: 2 }, { id: 'me' } as any, null)).toEqual(rows.slice(2));
 	});
 

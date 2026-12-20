@@ -3,13 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { GetterService } from '@/server/api/GetterService.js';
 import { CacheService } from '@/core/CacheService.js';
-import { DI } from '@/di-symbols.js';
-import { MiMeta } from '@/models/Meta.js';
 import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 import { ApiError } from '../../error.js';
 
@@ -51,9 +49,6 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
-
 		private noteEntityService: NoteEntityService,
 		private getterService: GetterService,
 		private cacheService: CacheService,
@@ -63,18 +58,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (err.id === '9725d0ce-ba28-4dde-95a7-2cbb2c15de24') throw new ApiError(meta.errors.noSuchNote);
 				throw err;
 			});
-
-			if (note.user!.requireSigninToViewContents && me == null) {
-				throw new ApiError(meta.errors.noSuchNote);
-			}
-
-			if (this.serverSettings.ugcVisibilityForVisitor === 'none' && me == null) {
-				throw new ApiError(meta.errors.noSuchNote);
-			}
-
-			if (this.serverSettings.ugcVisibilityForVisitor === 'local' && note.userHost != null && me == null) {
-				throw new ApiError(meta.errors.noSuchNote);
-			}
 
 			const blockedInstances = new Set<string>();
 			if (me != null) {
