@@ -25,8 +25,9 @@ export class DriveFileExpiredRemoteCacheIndex1797763153014 {
 	}
 
 	async down(queryRunner) {
-		const concurrently = isConcurrentIndexMigrationEnabled ? 'CONCURRENTLY' : '';
-		await queryRunner.query(`DROP INDEX ${concurrently} IF EXISTS "IDX_DRIVE_FILE_EXPIRED_REMOTE_CACHE"`);
-		await queryRunner.query(`CREATE INDEX ${concurrently} IF NOT EXISTS "IDX_1aeb4c35264aa5537e925fede8" ON "drive_file" ("cachedAt")`);
+		// TypeORM の migration:revert は per-migration transaction=false を見ずに
+		// トランザクションを開始するため、down では CONCURRENTLY を使えない。
+		await queryRunner.query(`DROP INDEX IF EXISTS "IDX_DRIVE_FILE_EXPIRED_REMOTE_CACHE"`);
+		await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_1aeb4c35264aa5537e925fede8" ON "drive_file" ("cachedAt")`);
 	}
 }
