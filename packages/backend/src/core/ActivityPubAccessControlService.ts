@@ -98,11 +98,15 @@ export class ActivityPubAccessControlService {
 		const deliveryTargetPolicy = createDeliveryTargetPolicy(note.deliveryTargets);
 		const requester = this.getRequester(request);
 
-		// 配送先制御 (include / exclude) が付いたノートへの署名付きリクエストは、
-		// HTTP Signature を検証できなければ拒否する。
-		// そうしないと、除外対象サーバーが keyId や User-Agent を偽って (あるいは検証不能な署名を添えて)
+		// 配送先制御 (include / exclude) が付いたノートは、HTTP Signature を検証できなければ拒否する。
+		// そうしないと、除外対象サーバーが署名を付けずに (あるいは keyId や User-Agent を偽って)
 		// exclude リストをバイパスできてしまう。
-		if (deliveryTargetPolicy != null && requester.signature != null) {
+		if (deliveryTargetPolicy != null) {
+			if (requester.signature == null) {
+				this.logger.info(`Access to note ${note.id} denied for unsigned requester (delivery targets restricted)`);
+				return false;
+			}
+
 			const canFetchSigner = requester.claimedHost != null && (
 				this.meta.allowUnregisteredApSignerVerification
 				|| (deliveryTargetPolicy.deliveryTargets.mode === 'include' && deliveryTargetPolicy.hosts.has(requester.claimedHost))
@@ -118,12 +122,9 @@ export class ActivityPubAccessControlService {
 				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost}: ${restrictions.reason}`);
 				return false;
 			}
-			if (deliveryTargetPolicy.deliveryTargets.mode === 'include' && !deliveryTargetPolicy.allowsHost(verifiedHost)) {
-				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost} (not in include list)`);
-				return false;
-			}
-			if (deliveryTargetPolicy.deliveryTargets.mode === 'exclude' && !deliveryTargetPolicy.allowsHost(verifiedHost)) {
-				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost} (in exclude list)`);
+			if (!deliveryTargetPolicy.allowsHost(verifiedHost)) {
+				const reason = deliveryTargetPolicy.deliveryTargets.mode === 'include' ? 'not in include list' : 'in exclude list';
+				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost} (${reason})`);
 				return false;
 			}
 			return true;
@@ -135,22 +136,6 @@ export class ActivityPubAccessControlService {
 			const restrictions = await this.checkInstanceRestrictions(remoteHost);
 			if (restrictions.isBlocked || restrictions.isSuspended) {
 				this.logger.info(`Access to note ${note.id} denied for ${remoteHost}: ${restrictions.reason}`);
-				return false;
-			}
-
-			if (deliveryTargetPolicy != null && deliveryTargetPolicy.deliveryTargets.mode !== 'include' && !deliveryTargetPolicy.allowsHost(remoteHost)) {
-				this.logger.info(`Access to note ${note.id} denied for ${remoteHost} (in exclude list)`);
-				return false;
-			}
-		}
-
-		// include リストは「指定したサーバーにだけ見せる」ので、署名を検証できた相手だけ通す。
-		// 鍵を知らない相手のアカウントを取りに行くのは、名乗ったホストがリストにある場合だけ
-		if (deliveryTargetPolicy?.deliveryTargets.mode === 'include') {
-			const canFetchSigner = remoteHost != null && deliveryTargetPolicy.hosts.has(remoteHost);
-			const verifiedHost = await this.getVerifiedHost(request, canFetchSigner);
-			if (!deliveryTargetPolicy.allowsHost(verifiedHost)) {
-				this.logger.info(`Access to note ${note.id} denied for ${verifiedHost ?? 'unverified requester'} (not in include list)`);
 				return false;
 			}
 		}
