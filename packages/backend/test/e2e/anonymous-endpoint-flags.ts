@@ -41,7 +41,7 @@ describe('anonymous endpoint access flags', () => {
 		admin = await signup({ username: `admin_${randomUUID().slice(0, 8)}` });
 		await api('admin/update-meta', { ugcVisibilityForVisitor: 'all' }, admin);
 		await api('admin/roles/update-default-policies', {
-			policies: { ...DEFAULT_POLICIES, canSearchNotes: true },
+			policies: { ...DEFAULT_POLICIES, canSearchNotes: true } as any,
 		}, admin);
 		alice = await signup({ username: `alice_${randomUUID().slice(0, 8)}` });
 		remoteUser = await signup({ username: `remote_${randomUUID().slice(0, 8)}`, host: 'remote.example' });
