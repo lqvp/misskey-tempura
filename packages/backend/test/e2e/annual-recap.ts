@@ -273,6 +273,24 @@ describe('Annual recap', () => {
 		}
 	});
 
+	test('omits a cached highlight when the note becomes private', async () => {
+		const privateAccount = await signup({ username: 'recap_private_user' });
+		const privateUser = await db.getRepository(MiUser).findOneByOrFail({ id: privateAccount.id }) as MiLocalUser;
+		const note = await insertNote('2024-01-15T12:00:00Z', { renoteCount: 2 }, privateUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const first = await endpoint.exec({}, privateUser, null);
+			expect(first.stats.mostRenoted?.id).toBe(note.id);
+
+			await db.getRepository(MiNote).update(note.id, { visibility: 'specified' });
+			const cached = await endpoint.exec({}, privateUser, null);
+			expect(cached.stats.mostRenoted).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('reuses the cached aggregate until regeneration is requested', async () => {
 		const cacheAccount = await signup({ username: 'recap_cache_user' });
 		const cacheUser = await db.getRepository(MiUser).findOneByOrFail({ id: cacheAccount.id }) as MiLocalUser;
