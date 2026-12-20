@@ -1177,6 +1177,10 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@anonymousAccessFlagColumn()
 	public allowAnonymousNoteSearchByTag: boolean;
 	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteConversation: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteClips: boolean;
+	@anonymousAccessFlagColumn()
 	public allowAnonymousUserShow: boolean;
 	@anonymousAccessFlagColumn()
 	public allowAnonymousUserSearch: boolean;

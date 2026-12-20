@@ -39,6 +39,8 @@ export const anonymousAccessFlagDefs = {
 	allowAnonymousUserNotes: { group: 'notes' },
 	allowAnonymousNoteSearch: { group: 'notes' },
 	allowAnonymousNoteSearchByTag: { group: 'notes' },
+	allowAnonymousNoteConversation: { group: 'notes' },
+	allowAnonymousNoteClips: { group: 'notes' },
 	allowAnonymousUserShow: { group: 'users' },
 	allowAnonymousUserSearch: { group: 'users' },
 	allowAnonymousUserSearchByUsernameAndHost: { group: 'users' },

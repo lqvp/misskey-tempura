@@ -8044,6 +8044,22 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousNoteSearchByTag_description": string;
         /**
+         * ノート会話の匿名公開
+         */
+        "allowAnonymousNoteConversation": string;
+        /**
+         * 有効にすると、ログインしていない人もノートの会話遡及(/api/notes/conversation)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousNoteConversation_description": string;
+        /**
+         * ノート所属クリップの匿名公開
+         */
+        "allowAnonymousNoteClips": string;
+        /**
+         * 有効にすると、ログインしていない人もノートを含む公開クリップ一覧(/api/notes/clips)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousNoteClips_description": string;
+        /**
          * ユーザー詳細の匿名公開
          */
         "allowAnonymousUserShow": string;

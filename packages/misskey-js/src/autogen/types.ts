@@ -12433,6 +12433,8 @@ export interface operations {
                         allowAnonymousUserNotes: boolean;
                         allowAnonymousNoteSearch: boolean;
                         allowAnonymousNoteSearchByTag: boolean;
+                        allowAnonymousNoteConversation: boolean;
+                        allowAnonymousNoteClips: boolean;
                         allowAnonymousUserShow: boolean;
                         allowAnonymousUserSearch: boolean;
                         allowAnonymousUserSearchByUsernameAndHost: boolean;
@@ -16511,6 +16513,8 @@ export interface operations {
                     allowAnonymousUserNotes?: boolean;
                     allowAnonymousNoteSearch?: boolean;
                     allowAnonymousNoteSearchByTag?: boolean;
+                    allowAnonymousNoteConversation?: boolean;
+                    allowAnonymousNoteClips?: boolean;
                     allowAnonymousUserShow?: boolean;
                     allowAnonymousUserSearch?: boolean;
                     allowAnonymousUserSearchByUsernameAndHost?: boolean;

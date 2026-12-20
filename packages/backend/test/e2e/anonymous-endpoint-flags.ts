@@ -19,7 +19,9 @@ describe('anonymous endpoint access flags', () => {
 	let alice: misskey.entities.SignupResponse;
 	let remoteUser: misskey.entities.SignupResponse;
 	let note: misskey.entities.Note;
+	let replyNote: misskey.entities.Note;
 	let remoteNote: misskey.entities.Note;
+	let clipId: string;
 	const marker = `anonflag${randomUUID().replaceAll('-', '').slice(0, 12)}`;
 	const tag = `anonflag${randomUUID().replaceAll('-', '').slice(0, 12)}`;
 
@@ -46,7 +48,13 @@ describe('anonymous endpoint access flags', () => {
 		alice = await signup({ username: `alice_${randomUUID().slice(0, 8)}` });
 		remoteUser = await signup({ username: `remote_${randomUUID().slice(0, 8)}`, host: 'remote.example' });
 		note = await post(alice, { text: `${marker} public note #${tag}` });
+		replyNote = await post(alice, { text: `${marker} public reply`, replyId: note.id });
 		remoteNote = await post(remoteUser, { text: `${marker} remote note` });
+		const clip = await api('clips/create', { name: `${marker} clip`, isPublic: true }, alice);
+		assert.strictEqual(clip.status, 200);
+		clipId = clip.body.id;
+		const addNote = await api('clips/add-note', { clipId, noteId: note.id }, alice);
+		assert.strictEqual(addNote.status, 204);
 	}, 1000 * 60 * 2);
 
 	test('users/notes はフラグが off なら匿名へ空を返し、on なら投稿を返す', async () => {
@@ -100,6 +108,32 @@ describe('anonymous endpoint access flags', () => {
 			const on = await api('notes/search-by-tag', { tag, limit: 10 });
 			assert.ok(on.body.some(item => item.id === note.id));
 		});
+	});
+
+	test('notes/conversation はフラグが off なら匿名へ空を返し、on なら親ノートを返す', async () => {
+		const off = await api('notes/conversation', { noteId: replyNote.id, limit: 10 });
+		assert.deepStrictEqual(off.body, []);
+
+		await withFlag('allowAnonymousNoteConversation', async () => {
+			const on = await api('notes/conversation', { noteId: replyNote.id, limit: 10 });
+			assert.ok(on.body.some(item => item.id === note.id));
+		});
+
+		const authed = await api('notes/conversation', { noteId: replyNote.id, limit: 10 }, alice);
+		assert.ok(authed.body.some(item => item.id === note.id));
+	});
+
+	test('notes/clips はフラグが off なら匿名へ空を返し、on なら公開クリップを返す', async () => {
+		const off = await api('notes/clips', { noteId: note.id });
+		assert.deepStrictEqual(off.body, []);
+
+		await withFlag('allowAnonymousNoteClips', async () => {
+			const on = await api('notes/clips', { noteId: note.id });
+			assert.ok(on.body.some(item => item.id === clipId));
+		});
+
+		const authed = await api('notes/clips', { noteId: note.id }, alice);
+		assert.ok(authed.body.some(item => item.id === clipId));
 	});
 
 	test('users/show はフラグが off なら匿名へ noSuchUser を返し、on ならユーザーを返す', async () => {

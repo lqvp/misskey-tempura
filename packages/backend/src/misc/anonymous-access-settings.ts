@@ -30,6 +30,8 @@ export const anonymousAccessSettingsRegistry = {
 		'allowAnonymousUserNotes',
 		'allowAnonymousNoteSearch',
 		'allowAnonymousNoteSearchByTag',
+		'allowAnonymousNoteConversation',
+		'allowAnonymousNoteClips',
 		'allowAnonymousUserShow',
 		'allowAnonymousUserSearch',
 		'allowAnonymousUserSearchByUsernameAndHost',
