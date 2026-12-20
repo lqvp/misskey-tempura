@@ -223,12 +223,10 @@ describe('NoteStreamingHidingService reaction cache gating', () => {
 		expect(out!.renote!.renote!.text).toBeNull();
 	});
 
-	test('anonymous + hidden note: hideNote path still strips cache', async () => {
+	test('anonymous + hidden note: suppressed entirely', async () => {
 		const svc = new NoteStreamingHidingService(entity(true) as any, meta('all') as any);
 		const out = await svc.filter(mkNote('a') as any, null);
-		expect(out).not.toBeNull();
-		expect(out!.text).toBeNull();
-		expect(out!.reactionAndUserPairCache).toBeUndefined();
+		expect(out).toBeNull();
 	});
 
 	test('authenticated + hidden note: hideNote path keeps cache', async () => {

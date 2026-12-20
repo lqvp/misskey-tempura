@@ -20,6 +20,7 @@ import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import { isInstanceBlocked } from '@/misc/is-instance-muted.js';
 import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
+import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -706,7 +707,7 @@ export class NoteEntityService implements OnModuleInit {
 			},
 		})));
 
-		if (meId == null) return packedNotes;
+		if (meId == null) return packedNotes.filter(note => !note.isHidden);
 
 		const profile = await this.cacheService.userProfileCache.fetch(meId);
 		const blockedInstances = new Set(profile.blockedInstances ?? []);
@@ -765,10 +766,9 @@ export class NoteEntityService implements OnModuleInit {
 	@bindThis
 	public async fetchDiffs(noteIds: MiNote['id'][], meId: MiUser['id'] | null = null) {
 		if (noteIds.length === 0) return [];
-		// サーバーの visitor ポリシー(ugcVisibilityForVisitor)と閲覧自体を制限する
-		// ユーザー設定(requireSigninToViewContents)は従来どおり除外する。
-		// プレースホルダ化されるノート(pack 層で isHidden になるもの)は、プレースホルダが
-		// id・作者・件数・日時を残すのと同じく、この部分形状でもエントリ(件数)を返す(#617 item 9)。
+		// 匿名訪問者には hidden ノートの存在自体を返さない。
+		// サーバー設定・作者設定・時限降格・プロフィールの非公開設定を pack 層と同じ
+		// 共有述語で先に除外し、件数だけの部分形状にも残さない。
 		if (meId == null && this.meta.ugcVisibilityForVisitor === 'none') return [];
 
 		// pack() と同じ判定で管理者はプライバシーゲートを免除する (shouldHideNote 準拠)
@@ -792,19 +792,36 @@ export class NoteEntityService implements OnModuleInit {
 			},
 		});
 
+		const anonymousProfiles = new Map<MiUser['id'], MiUserProfile | null>();
+		if (meId == null) {
+			const authorIds = [...new Set(fetched.map(note => note.userId))];
+			const profiles = await this.userProfilesRepository.findBy({ userId: In(authorIds) });
+			for (const authorId of authorIds) {
+				anonymousProfiles.set(authorId, profiles.find(profile => profile.userId === authorId) ?? null);
+			}
+		}
+
 		const notes: MiNote[] = [];
 		for (const rawNote of fetched) {
-			if (meId == null && this.meta.ugcVisibilityForVisitor === 'local' && rawNote.userHost != null) continue;
 			let note = rawNote;
-			const createdAt = this.idService.parse(rawNote.id).date.toISOString();
+			const createdAtDate = this.idService.parse(rawNote.id).date;
+			const createdAt = createdAtDate.toISOString();
 			const author = await this.cacheService.findUserById(rawNote.userId);
-			if (meId == null && author.requireSigninToViewContents) continue;
-			// 時限でフォロワー限定になるノートの公開範囲ダウングレードは
-			// pack() の treatVisibility と同じく適用する(作者と管理者は shouldHideNote 準拠で免除)
-			if (!isAdmin && !(meId != null && meId === rawNote.userId) &&
-				(rawNote.visibility === 'public' || rawNote.visibility === 'public_non_ltl' || rawNote.visibility === 'home') &&
-				shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt)) {
-				note = { ...rawNote, visibility: 'followers' as const };
+			if (meId == null) {
+				if (!isNoteVisibleToAnonymousVisitor({
+					note: { visibility: rawNote.visibility, localOnly: rawNote.localOnly, createdAt: createdAtDate },
+					author,
+					profile: anonymousProfiles.get(rawNote.userId) ?? null,
+					ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
+				})) continue;
+			} else {
+				// 時限でフォロワー限定になるノートの公開範囲ダウングレードは
+				// pack() の treatVisibility と同じく適用する(作者と管理者は shouldHideNote 準拠で免除)
+				if (!isAdmin && meId !== rawNote.userId &&
+					(rawNote.visibility === 'public' || rawNote.visibility === 'public_non_ltl' || rawNote.visibility === 'home') &&
+					shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt)) {
+					note = { ...rawNote, visibility: 'followers' as const };
+				}
 			}
 			if (await this.isVisibleForMe(note, meId)) {
 				notes.push(note);

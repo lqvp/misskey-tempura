@@ -13,6 +13,9 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import ActiveUsersChart from '@/core/chart/charts/active-users.js';
 import { DI } from '@/di-symbols.js';
 import { RoleService } from '@/core/RoleService.js';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
+import { IdService } from '@/core/IdService.js';
+import { resolveGeneratedDateWindow } from '@/misc/timeline-cursor.js';
 import { ApiError } from '../../error.js';
 
 function hideEmbeddedLocalNotes(note: Packed<'Note'>, noteEntityService: NoteEntityService): void {
@@ -78,6 +81,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queryService: QueryService,
 		private roleService: RoleService,
 		private activeUsersChart: ActiveUsersChart,
+		private idService: IdService,
+		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const policies = await this.roleService.getUserPolicies(me ? me.id : null);
@@ -86,62 +91,72 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			//#region Construct query
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'),
-				ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.andWhere(new Brackets((qb) => {
-					qb.orWhere('note.visibility = \'public\'');
-					qb.orWhere('note.visibility = \'public_non_ltl\'');
-				}))
-				.andWhere('note.channelId IS NULL')
-				.innerJoinAndSelect('note.user', 'user')
-				.leftJoinAndSelect('note.reply', 'reply')
-				.leftJoinAndSelect('note.renote', 'renote')
-				.leftJoinAndSelect('reply.user', 'replyUser')
-				.leftJoinAndSelect('renote.user', 'renoteUser');
+			const { sinceId, untilId } = resolveGeneratedDateWindow(ps, this.idService);
+			const createQuery = (sinceId: string | null, untilId: string | null) => {
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'),
+					sinceId, untilId)
+					.andWhere(new Brackets((qb) => {
+						qb.orWhere('note.visibility = \'public\'');
+						qb.orWhere('note.visibility = \'public_non_ltl\'');
+					}))
+					.andWhere('note.channelId IS NULL')
+					.innerJoinAndSelect('note.user', 'user')
+					.leftJoinAndSelect('note.reply', 'reply')
+					.leftJoinAndSelect('note.renote', 'renote')
+					.leftJoinAndSelect('reply.user', 'replyUser')
+					.leftJoinAndSelect('renote.user', 'renoteUser');
 
-			if (me == null && !this.serverSettings.allowAnonymousLocalTimeline) {
-				query.andWhere('note.userHost IS NOT NULL');
-				query.andWhere(new Brackets(qb => {
-					qb.where('note.renoteId IS NULL');
-					qb.orWhere('renote.userHost IS NOT NULL');
-					qb.orWhere(new Brackets(qb2 => {
-						qb2.where('note.text IS NOT NULL');
-						qb2.orWhere('note.cw IS NOT NULL');
-						qb2.orWhere('note.replyId IS NOT NULL');
-						qb2.orWhere('note.hasPoll = TRUE');
-						qb2.orWhere('note.fileIds != \'{}\'');
-						qb2.orWhere('(note.name != \'\' AND COALESCE(note.url, note.uri) != \'\')');
+				if (me == null && !this.serverSettings.allowAnonymousLocalTimeline) {
+					query.andWhere('note.userHost IS NOT NULL');
+					query.andWhere(new Brackets(qb => {
+						qb.where('note.renoteId IS NULL');
+						qb.orWhere('renote.userHost IS NOT NULL');
+						qb.orWhere(new Brackets(qb2 => {
+							qb2.where('note.text IS NOT NULL');
+							qb2.orWhere('note.cw IS NOT NULL');
+							qb2.orWhere('note.replyId IS NOT NULL');
+							qb2.orWhere('note.hasPoll = TRUE');
+							qb2.orWhere('note.fileIds != \'{}\'');
+							qb2.orWhere('(note.name != \'\' AND COALESCE(note.url, note.uri) != \'\')');
+						}));
 					}));
-				}));
-			}
+				}
 
-			this.queryService.generateBaseNoteFilteringQuery(query, me);
-			if (me == null) {
-				query.andWhere('user.requireSigninToViewContents = FALSE');
-				query.andWhere('(renoteUser.id IS NULL OR renoteUser.requireSigninToViewContents = FALSE)');
-				query.andWhere('(replyUser.id IS NULL OR replyUser.requireSigninToViewContents = FALSE)');
-				this.queryService.generateUgcVisibilityQueryForVisitor(query);
-			}
-			if (me) this.queryService.generateMutedUserRenotesQueryForNotes(query, me);
-			if (me) this.queryService.generateMutedUserQuoteQueryForNotes(query, me);
+				this.queryService.generateBaseNoteFilteringQuery(query, me);
+				if (me == null) {
+					query.andWhere('user.requireSigninToViewContents = FALSE');
+					query.andWhere('(renoteUser.id IS NULL OR renoteUser.requireSigninToViewContents = FALSE)');
+					query.andWhere('(replyUser.id IS NULL OR replyUser.requireSigninToViewContents = FALSE)');
+					this.queryService.generateUgcVisibilityQueryForVisitor(query);
+				}
+				if (me) this.queryService.generateMutedUserRenotesQueryForNotes(query, me);
+				if (me) this.queryService.generateMutedUserQuoteQueryForNotes(query, me);
 
-			if (ps.withFiles) {
-				query.andWhere('note.fileIds != \'{}\'');
-			}
+				if (ps.withFiles) {
+					query.andWhere('note.fileIds != \'{}\'');
+				}
 
-			if (ps.withRenotes === false) {
-				query.andWhere(new Brackets(qb => {
-					qb.where('note.renoteId IS NULL');
-					qb.orWhere(new Brackets(qb => {
-						qb.where('note.text IS NOT NULL');
-						qb.orWhere('note.fileIds != \'{}\'');
-						qb.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
+				if (ps.withRenotes === false) {
+					query.andWhere(new Brackets(qb => {
+						qb.where('note.renoteId IS NULL');
+						qb.orWhere(new Brackets(qb => {
+							qb.where('note.text IS NOT NULL');
+							qb.orWhere('note.fileIds != \'{}\'');
+							qb.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
+						}));
 					}));
-				}));
-			}
+				}
+				return query;
+			};
 			//#endregion
 
-			const timeline = await query.limit(ps.limit).getMany();
+			const packedTimeline = await this.anonymousNoteVisibilityService.scanAndPackVisibleNotes({
+				sinceId,
+				untilId,
+				limit: ps.limit,
+				me,
+				fetchBatch: window => createQuery(window.sinceId ?? null, window.untilId ?? null).limit(window.limit).getMany(),
+			});
 
 			process.nextTick(() => {
 				if (me) {
@@ -149,7 +164,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			});
 
-			const packedTimeline = await this.noteEntityService.packMany(timeline, me);
 			if (me != null || this.serverSettings.allowAnonymousLocalTimeline) return packedTimeline;
 
 			return packedTimeline.map(note => {

@@ -63,6 +63,18 @@ describe('API visibility', () => {
 			}, by);
 		};
 
+		const showAnonymouslyAsNotFound = async (noteId: misskey.entities.Note['id']) => {
+			return await failedApiCall({
+				endpoint: 'notes/show',
+				parameters: { noteId },
+				user: undefined,
+			}, {
+				status: 400,
+				code: 'NO_SUCH_NOTE',
+				id: '24fcbfc6-2e37-42b6-8388-c29b3861a08d',
+			});
+		};
+
 		beforeAll(async () => {
 			//#region prepare
 			// signup
@@ -156,8 +168,7 @@ describe('API visibility', () => {
 		});
 
 		test('[show] followers-postを未認証が見れない', async () => {
-			const res = await show(fol.id);
-			assert.strictEqual(res.body.isHidden, true);
+			await showAnonymouslyAsNotFound(fol.id);
 		});
 
 		// specified
@@ -182,8 +193,7 @@ describe('API visibility', () => {
 		});
 
 		test('[show] specified-postを未認証が見れない', async () => {
-			const res = await show(spe.id);
-			assert.strictEqual(res.body.isHidden, true);
+			await showAnonymouslyAsNotFound(spe.id);
 		});
 		//#endregion
 
@@ -262,8 +272,7 @@ describe('API visibility', () => {
 		});
 
 		test('[show] followers-replyを未認証が見れない', async () => {
-			const res = await show(folR.id);
-			assert.strictEqual(res.body.isHidden, true);
+			await showAnonymouslyAsNotFound(folR.id);
 		});
 
 		// specified
@@ -293,8 +302,7 @@ describe('API visibility', () => {
 		});
 
 		test('[show] specified-replyを未認証が見れない', async () => {
-			const res = await show(speR.id);
-			assert.strictEqual(res.body.isHidden, true);
+			await showAnonymouslyAsNotFound(speR.id);
 		});
 		//#endregion
 
@@ -373,8 +381,7 @@ describe('API visibility', () => {
 		});
 
 		test('[show] followers-mentionを未認証が見れない', async () => {
-			const res = await show(folM.id);
-			assert.strictEqual(res.body.isHidden, true);
+			await showAnonymouslyAsNotFound(folM.id);
 		});
 
 		// specified
@@ -404,8 +411,7 @@ describe('API visibility', () => {
 		});
 
 		test('[show] specified-mentionを未認証が見れない', async () => {
-			const res = await show(speM.id);
-			assert.strictEqual(res.body.isHidden, true);
+			await showAnonymouslyAsNotFound(speM.id);
 		});
 		//#endregion
 

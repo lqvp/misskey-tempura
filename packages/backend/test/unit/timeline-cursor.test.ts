@@ -235,7 +235,11 @@ describe('resolveGeneratedDateWindow', () => {
 		});
 		expect(resolveGeneratedDateWindow({ sinceId: 'id-since', untilDate: 2000 }, idService)).toEqual({
 			sinceId: 'id-since',
-			untilId: 'gen-2000',
+			untilId: null,
+		});
+		expect(resolveGeneratedDateWindow({ untilId: 'id-until', sinceDate: 1000 }, idService)).toEqual({
+			sinceId: null,
+			untilId: 'id-until',
 		});
 	});
 });

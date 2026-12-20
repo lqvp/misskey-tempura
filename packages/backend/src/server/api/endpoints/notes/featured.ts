@@ -92,12 +92,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const [
 				userIdsWhoMeMuting,
 				userIdsWhoBlockingMe,
-				userProfile,
 			] = me ? await Promise.all([
 				this.cacheService.userMutingsCache.fetch(me.id),
 				this.cacheService.userBlockedCache.fetch(me.id),
-				this.cacheService.userProfileCache.fetch(me.id),
-			]) : [new Set<string>(), new Set<string>(), null];
+			]) : [new Set<string>(), new Set<string>()];
 
 			const query = this.notesRepository.createQueryBuilder('note')
 				.where('note.id IN (:...noteIds)', { noteIds: noteIds })
@@ -122,10 +120,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			notes.sort((a, b) => a.id > b.id ? -1 : 1);
-
-			if ((userProfile?.blockedInstances ?? []).length === 0) {
-				return await this.noteEntityService.packMany(notes.slice(0, ps.limit), me);
-			}
 
 			const packedNotes: Packed<'Note'>[] = [];
 			for (let offset = 0; offset < notes.length && packedNotes.length < ps.limit; offset += ps.limit) {

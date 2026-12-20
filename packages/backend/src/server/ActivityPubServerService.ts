@@ -617,6 +617,7 @@ export class ActivityPubServerService {
 				useDbFallback: true,
 				ignoreAuthorFromMute: true,
 				excludePureRenotes: false,
+				skipAnonymousVisibilityFilter: true,
 				noteFilter: noteFilter,
 				dbFallback: getVisibleUserNotesFromDb,
 			}) : await getVisibleUserNotesFromDb(untilId ?? null, sinceId ?? null, limit);

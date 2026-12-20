@@ -9,7 +9,7 @@ import * as assert from 'assert';
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { beforeAll, describe, test } from 'vitest';
-import { api, initTestDb, origin, port, post, relativeFetch, role, signup } from '../utils.js';
+import { api, castAsError, initTestDb, origin, port, post, relativeFetch, role, signup } from '../utils.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserPublickey } from '@/models/UserPublickey.js';
 import type * as misskey from 'misskey-js';
@@ -54,7 +54,12 @@ describe('visitor anonymous access guarantee', () => {
 
 	beforeAll(async () => {
 		admin = await signup({ username: 'anonadmin' });
-		await api('admin/update-meta', { federation: 'all' }, admin);
+		await api('admin/update-meta', {
+			federation: 'all',
+			allowAnonymousReplies: true,
+			allowAnonymousQuotes: true,
+			allowAnonymousRenotes: true,
+		}, admin);
 
 		alice = await signup({ username: 'anonalice' });
 		bob = await signup({ username: 'anonbob' });
@@ -286,6 +291,117 @@ describe('visitor anonymous access guarantee', () => {
 		});
 	});
 
+	describe('REST API (未ログイン)', () => {
+		const expectNoSuchNote = async (noteId: string) => {
+			const res = await api('notes/show', { noteId });
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body as any).error.code, 'NO_SUCH_NOTE');
+		};
+
+		test('hidden note の direct access は NO_SUCH_NOTE になる', async () => {
+			await expectNoSuchNote(bobNote.id);
+			await expectNoSuchNote(carolNote.id);
+			await expectNoSuchNote(erinNote.id);
+		});
+
+		test('users/notes は hidden note を返さない', async () => {
+			for (const [user, hiddenNote] of [
+				[bob, bobNote],
+				[carol, carolNote],
+				[erin, erinNote],
+			] as const) {
+				const res = await api('users/notes', { userId: user.id, limit: 100 });
+				assert.strictEqual(res.status, 200);
+				assert.ok(!res.body.some(note => note.id === hiddenNote.id));
+			}
+
+			const visible = await api('users/notes', { userId: alice.id, limit: 100 });
+			assert.strictEqual(visible.status, 200);
+			assert.ok(visible.body.some(note => note.id === aliceNote.id));
+		});
+
+		test('users/notes は最新側の hidden note を読み飛ばして古い公開ノートを返す', async () => {
+			const scanUser = await signup({ username: `anonscan${Date.now().toString(36)}` });
+			const visibleNote = await post(scanUser, { text: marker('scan-visible') });
+			for (let i = 0; i < 12; i++) {
+				await post(scanUser, { text: marker(`scan-hidden-${i}`), localOnly: true });
+			}
+
+			const res = await api('users/notes', { userId: scanUser.id, limit: 10 });
+			assert.strictEqual(res.status, 200);
+			assert.ok(res.body.some(note => note.id === visibleNote.id));
+			assert.ok(!res.body.some(note => note.localOnly));
+		});
+
+		test('replies/quotes/renotes/children は最新側の hidden note を読み飛ばす', async () => {
+			const root = await post(alice, { text: marker('scan-root') });
+			const visibleReply = await post(alice, { text: marker('scan-visible-reply'), replyId: root.id });
+			const visibleQuote = await post(alice, { text: marker('scan-visible-quote'), renoteId: root.id });
+			const visibleRenote = await post(alice, { renoteId: root.id });
+
+			for (let i = 0; i < 3; i++) {
+				await post(bob, { text: marker(`scan-hidden-reply-${i}`), replyId: root.id });
+				await post(bob, { text: marker(`scan-hidden-quote-${i}`), renoteId: root.id });
+				await post(bob, { renoteId: root.id });
+			}
+
+			const replies = await api('notes/replies', { noteId: root.id, limit: 1 });
+			assert.strictEqual(replies.status, 200);
+			assert.deepStrictEqual(replies.body.map(note => note.id), [visibleReply.id]);
+
+			const quotes = await api('notes/quotes', { noteId: root.id, limit: 1 });
+			assert.strictEqual(quotes.status, 200);
+			assert.deepStrictEqual(quotes.body.map(note => note.id), [visibleQuote.id]);
+
+			const renotes = await api('notes/renotes', { noteId: root.id, limit: 1 });
+			assert.strictEqual(renotes.status, 200);
+			assert.deepStrictEqual(renotes.body.map(note => note.id), [visibleRenote.id]);
+
+			const children = await api('notes/children', { noteId: root.id, limit: 2 });
+			assert.strictEqual(children.status, 200);
+			assert.deepStrictEqual(children.body.map(note => note.id).sort(), [visibleReply.id, visibleQuote.id].sort());
+		});
+
+		test('clips/notes と search-by-tag は最新側の hidden note を読み飛ばす', async () => {
+			const clip = await api('clips/create', { name: marker('scan-clip'), isPublic: true }, alice);
+			assert.strictEqual(clip.status, 200);
+			const visibleClipNote = await post(alice, { text: marker('scan-visible-clip-note') });
+			await api('clips/add-note', { clipId: clip.body.id, noteId: visibleClipNote.id }, alice);
+			for (let i = 0; i < 3; i++) {
+				const hiddenClipNote = await post(bob, { text: marker(`scan-hidden-clip-note-${i}`) });
+				await api('clips/add-note', { clipId: clip.body.id, noteId: hiddenClipNote.id }, alice);
+			}
+
+			const clipNotes = await api('clips/notes', { clipId: clip.body.id, limit: 1 });
+			assert.strictEqual(clipNotes.status, 200);
+			assert.deepStrictEqual(clipNotes.body.map(note => note.id), [visibleClipNote.id]);
+
+			const tag = `scantag${Date.now().toString(36)}`;
+			const visibleTaggedNote = await post(alice, { text: `${marker('scan-visible-tag')} #${tag}` });
+			for (let i = 0; i < 3; i++) {
+				await post(bob, { text: `${marker(`scan-hidden-tag-${i}`)} #${tag}` });
+			}
+
+			const taggedNotes = await api('notes/search-by-tag', { tag, limit: 1 });
+			assert.strictEqual(taggedNotes.status, 200);
+			assert.deepStrictEqual(taggedNotes.body.map(note => note.id), [visibleTaggedNote.id]);
+		});
+
+		test('users/show は hidden note のピン留め ID を返さない', async () => {
+			await api('i/pin', { noteId: carolNote.id }, carol);
+			const res = await api('users/show', { userId: carol.id });
+			assert.strictEqual(res.status, 200);
+			assert.ok(!res.body.pinnedNoteIds.includes(carolNote.id));
+			assert.ok(!res.body.pinnedNotes.some(note => note.id === carolNote.id));
+		});
+
+		test('ログイン済みの作者自身は users/notes で hidden note を取得できる', async () => {
+			const res = await api('users/notes', { userId: bob.id, limit: 100 }, bob);
+			assert.strictEqual(res.status, 200);
+			assert.ok(res.body.some(note => note.id === bobNote.id));
+		});
+	});
+
 	// 署名済みリモートからの取得の分類 (実サーバー・実署名の統合テスト)
 	describe('signed remote fetch classification', () => {
 		const REMOTE_HOST = 'signed.example.com';
@@ -321,7 +437,7 @@ describe('visitor anonymous access guarantee', () => {
 		// 署名検証は Host ヘッダーが config.host (ポートなし) と一致するものだけを自分宛てとして
 		// 受け付ける。テストサーバーは 127.0.0.1:port で待ち受けているため、node:http で
 		// Host ヘッダーを config.host に固定してリクエストし、そのホスト名で署名する。
-		const signedApFetch = async (path: string, opts: { keyId?: string; signWith?: typeof privateKey; hostOverride?: string } = {}): Promise<{ status: number }> => {
+		const signedApFetch = async (path: string, opts: { keyId?: string; signWith?: typeof privateKey; hostOverride?: string } = {}): Promise<{ status: number; body?: unknown }> => {
 			const date = new Date().toUTCString();
 			const hostname = opts.hostOverride ?? new URL(origin).hostname;
 			const signingString = [
@@ -343,8 +459,18 @@ describe('visitor anonymous access guarantee', () => {
 						'Signature': `keyId="${opts.keyId ?? REMOTE_KEY_ID}",algorithm="rsa-sha256",headers="(request-target) host date",signature="${signature}"`,
 					},
 				}, (res) => {
-					res.resume();
-					res.on('end', () => resolve({ status: res.statusCode ?? 0 }));
+					const chunks: Buffer[] = [];
+					res.on('data', chunk => chunks.push(chunk));
+					res.on('end', () => {
+						const text = Buffer.concat(chunks).toString('utf8');
+						let body: unknown;
+						try {
+							body = JSON.parse(text);
+						} catch {
+							body = undefined;
+						}
+						resolve({ status: res.statusCode ?? 0, body });
+					});
 				});
 				req.on('error', reject);
 				req.end();
@@ -359,6 +485,17 @@ describe('visitor anonymous access guarantee', () => {
 		test('検証できた署名なら requireSigninToViewContents のユーザーの outbox も返る', async () => {
 			const res = await signedApFetch(`users/${bob.id}/outbox?page=true`);
 			assert.strictEqual(res.status, 200);
+			const body = res.body as { orderedItems: { object?: { id?: string } | string }[] };
+			const ids = body.orderedItems.map(item => typeof item.object === 'string' ? item.object : item.object?.id);
+			assert.ok(ids.some(id => id?.endsWith(`/notes/${bobRestrictedNote.id}`)));
+		});
+
+		test('検証できた署名なら outbox のDB fallbackでも制限付きノートを返す', async () => {
+			const res = await signedApFetch(`users/${bob.id}/outbox?page=true&since_id=0`);
+			assert.strictEqual(res.status, 200);
+			const body = res.body as { orderedItems: { object?: { id?: string } | string }[] };
+			const ids = body.orderedItems.map(item => typeof item.object === 'string' ? item.object : item.object?.id);
+			assert.ok(ids.some(id => id?.endsWith(`/notes/${bobRestrictedNote.id}`)));
 		});
 
 		test('不正な署名は匿名として扱われ 404', async () => {

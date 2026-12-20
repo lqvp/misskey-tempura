@@ -10,13 +10,9 @@ import { beforeAll, describe, test } from 'vitest';
 import { api, post, signup } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
-// notes/show-partial-bulk (fetchDiffs) の隠匿対象ノートの扱いは、pack 層の
-// プレースホルダ(isHidden)と同じ方針に統一されていること(#617 item 9)。
-// pack 層のプレースホルダは id・件数を残すため、部分形状(id + リアクション)でも
-// ユーザー個別の非公開設定ではエントリを落とさない。
-// サーバーの visitor ポリシー(ugcVisibilityForVisitor)と閲覧不可ノート
-// (visibility によるアクセス制御)は従来どおり返さない。
-describe('notes/show-partial-bulk placeholder consistency', () => {
+// notes/show-partial-bulk (fetchDiffs) は匿名訪問者に対して
+// hidden ノートの id・リアクション件数を返さない。
+describe('notes/show-partial-bulk visitor hiding', () => {
 	let admin: misskey.entities.SignupResponse;
 	let bob: misskey.entities.SignupResponse;
 	let note: misskey.entities.Note;
@@ -53,15 +49,14 @@ describe('notes/show-partial-bulk placeholder consistency', () => {
 		}
 	});
 
-	test('hidePublicNotes のノートは pack のプレースホルダと同じく匿名にも件数を返す', async () => {
+	test('hidePublicNotes のノートは匿名には件数も返さない', async () => {
 		const updateRes = await api('i/update', { hidePublicNotes: true }, admin);
 		assert.strictEqual(updateRes.status, 200);
 		assert.strictEqual(updateRes.body.hidePublicNotes, true);
 		try {
 			const res = await api('notes/show-partial-bulk', { noteIds: [note.id] });
 			assert.strictEqual(res.status, 200);
-			assert.strictEqual(res.body.length, 1);
-			assert.strictEqual(res.body[0].id, note.id);
+			assert.deepStrictEqual(res.body, []);
 		} finally {
 			await api('i/update', { hidePublicNotes: false }, admin);
 		}

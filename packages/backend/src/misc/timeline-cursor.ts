@@ -70,9 +70,16 @@ export function resolveGeneratedDateWindow(
 	sinceId: string | null;
 	untilId: string | null;
 } {
+	if (ps.sinceId != null || ps.untilId != null) {
+		return {
+			untilId: ps.untilId ?? null,
+			sinceId: ps.sinceId ?? null,
+		};
+	}
+
 	return {
-		untilId: ps.untilId ?? (ps.untilDate ? idService.gen(ps.untilDate) : null),
-		sinceId: ps.sinceId ?? (ps.sinceDate ? idService.gen(ps.sinceDate) : null),
+		untilId: ps.untilDate ? idService.gen(ps.untilDate) : null,
+		sinceId: ps.sinceDate ? idService.gen(ps.sinceDate) : null,
 	};
 }
 

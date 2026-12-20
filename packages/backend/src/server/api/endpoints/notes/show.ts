@@ -31,18 +31,6 @@ export const meta = {
 			id: '24fcbfc6-2e37-42b6-8388-c29b3861a08d',
 		},
 
-		contentRestrictedByUser: {
-			message: 'Content restricted by user. Please sign in to view.',
-			code: 'CONTENT_RESTRICTED_BY_USER',
-			id: 'fbcc002d-37d9-4944-a6b0-d9e29f2d33ab',
-		},
-
-		contentRestrictedByServer: {
-			message: 'Content restricted by server settings. Please sign in to view.',
-			code: 'CONTENT_RESTRICTED_BY_SERVER',
-			id: '145f88d2-b03d-4087-8143-a78928883c4b',
-		},
-
 		instanceBlockedByUser: {
 			message: 'This instance is blocked by you.',
 			code: 'INSTANCE_BLOCKED_BY_USER',
@@ -77,15 +65,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			if (note.user!.requireSigninToViewContents && me == null) {
-				throw new ApiError(meta.errors.contentRestrictedByUser);
+				throw new ApiError(meta.errors.noSuchNote);
 			}
 
 			if (this.serverSettings.ugcVisibilityForVisitor === 'none' && me == null) {
-				throw new ApiError(meta.errors.contentRestrictedByServer);
+				throw new ApiError(meta.errors.noSuchNote);
 			}
 
 			if (this.serverSettings.ugcVisibilityForVisitor === 'local' && note.userHost != null && me == null) {
-				throw new ApiError(meta.errors.contentRestrictedByServer);
+				throw new ApiError(meta.errors.noSuchNote);
 			}
 
 			const blockedInstances = new Set<string>();
@@ -100,6 +88,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const packedNote = await this.noteEntityService.pack(note, me, {
 				detail: true,
 			});
+
+			if (me == null && packedNote.isHidden) {
+				throw new ApiError(meta.errors.noSuchNote);
+			}
 
 			if (isInstanceBlocked(packedNote, blockedInstances)) {
 				throw new ApiError(meta.errors.instanceBlockedByUser);
