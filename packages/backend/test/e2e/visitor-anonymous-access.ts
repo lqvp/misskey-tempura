@@ -54,7 +54,12 @@ describe('visitor anonymous access guarantee', () => {
 
 	beforeAll(async () => {
 		admin = await signup({ username: 'anonadmin' });
-		await api('admin/update-meta', { federation: 'all' }, admin);
+		await api('admin/update-meta', {
+			federation: 'all',
+			allowAnonymousReplies: true,
+			allowAnonymousQuotes: true,
+			allowAnonymousRenotes: true,
+		}, admin);
 
 		alice = await signup({ username: 'anonalice' });
 		bob = await signup({ username: 'anonbob' });
@@ -326,6 +331,60 @@ describe('visitor anonymous access guarantee', () => {
 			assert.strictEqual(res.status, 200);
 			assert.ok(res.body.some(note => note.id === visibleNote.id));
 			assert.ok(!res.body.some(note => note.localOnly));
+		});
+
+		test('replies/quotes/renotes/children は最新側の hidden note を読み飛ばす', async () => {
+			const root = await post(alice, { text: marker('scan-root') });
+			const visibleReply = await post(alice, { text: marker('scan-visible-reply'), replyId: root.id });
+			const visibleQuote = await post(alice, { text: marker('scan-visible-quote'), renoteId: root.id });
+			const visibleRenote = await post(alice, { renoteId: root.id });
+
+			for (let i = 0; i < 3; i++) {
+				await post(bob, { text: marker(`scan-hidden-reply-${i}`), replyId: root.id });
+				await post(bob, { text: marker(`scan-hidden-quote-${i}`), renoteId: root.id });
+				await post(bob, { renoteId: root.id });
+			}
+
+			const replies = await api('notes/replies', { noteId: root.id, limit: 1 });
+			assert.strictEqual(replies.status, 200);
+			assert.deepStrictEqual(replies.body.map(note => note.id), [visibleReply.id]);
+
+			const quotes = await api('notes/quotes', { noteId: root.id, limit: 1 });
+			assert.strictEqual(quotes.status, 200);
+			assert.deepStrictEqual(quotes.body.map(note => note.id), [visibleQuote.id]);
+
+			const renotes = await api('notes/renotes', { noteId: root.id, limit: 1 });
+			assert.strictEqual(renotes.status, 200);
+			assert.deepStrictEqual(renotes.body.map(note => note.id), [visibleRenote.id]);
+
+			const children = await api('notes/children', { noteId: root.id, limit: 2 });
+			assert.strictEqual(children.status, 200);
+			assert.deepStrictEqual(children.body.map(note => note.id).sort(), [visibleReply.id, visibleQuote.id].sort());
+		});
+
+		test('clips/notes と search-by-tag は最新側の hidden note を読み飛ばす', async () => {
+			const clip = await api('clips/create', { name: marker('scan-clip'), isPublic: true }, alice);
+			assert.strictEqual(clip.status, 200);
+			const visibleClipNote = await post(alice, { text: marker('scan-visible-clip-note') });
+			await api('clips/add-note', { clipId: clip.body.id, noteId: visibleClipNote.id }, alice);
+			for (let i = 0; i < 3; i++) {
+				const hiddenClipNote = await post(bob, { text: marker(`scan-hidden-clip-note-${i}`) });
+				await api('clips/add-note', { clipId: clip.body.id, noteId: hiddenClipNote.id }, alice);
+			}
+
+			const clipNotes = await api('clips/notes', { clipId: clip.body.id, limit: 1 });
+			assert.strictEqual(clipNotes.status, 200);
+			assert.deepStrictEqual(clipNotes.body.map(note => note.id), [visibleClipNote.id]);
+
+			const tag = `scantag${Date.now().toString(36)}`;
+			const visibleTaggedNote = await post(alice, { text: `${marker('scan-visible-tag')} #${tag}` });
+			for (let i = 0; i < 3; i++) {
+				await post(bob, { text: `${marker(`scan-hidden-tag-${i}`)} #${tag}` });
+			}
+
+			const taggedNotes = await api('notes/search-by-tag', { tag, limit: 1 });
+			assert.strictEqual(taggedNotes.status, 200);
+			assert.deepStrictEqual(taggedNotes.body.map(note => note.id), [visibleTaggedNote.id]);
 		});
 
 		test('users/show は hidden note のピン留め ID を返さない', async () => {

@@ -7,7 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { MiMeta, NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
-import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
 import { DI } from '@/di-symbols.js';
 export const meta = {
 	tags: ['notes'],
@@ -39,34 +39,43 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private serverSettings: MiMeta,
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
-		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
+		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (!me && !this.serverSettings.allowAnonymousQuotes) {
 				return [];
 			};
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId)
-				.andWhere(new Brackets(qb => {
-					qb
-						.where('note.renoteId = :noteId', { noteId: ps.noteId })
-						.andWhere(new Brackets(qb => {
-							qb
-								.where('note.text IS NOT NULL')
-								.orWhere('note.fileIds != \'{}\'')
-								.orWhere('note.hasPoll = TRUE');
-						}))
-						.andWhere('note.replyId IS NULL');
-				}))
-				.innerJoinAndSelect('note.user', 'user')
-				.leftJoinAndSelect('note.renote', 'renote')
-				.leftJoinAndSelect('renote.user', 'renoteUser')
-				.leftJoin('note.reply', 'reply')
-				.leftJoin('reply.user', 'replyUser');
-			this.queryService.generateVisibilityQuery(query, me);
-			this.queryService.generateBaseNoteFilteringQuery(query, me);
-			const notes = await query.limit(ps.limit).getMany();
-			return await this.noteEntityService.packMany(notes, me);
+			const createQuery = (sinceId: string | null, untilId: string | null) => {
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)
+					.andWhere(new Brackets(qb => {
+						qb
+							.where('note.renoteId = :noteId', { noteId: ps.noteId })
+							.andWhere(new Brackets(qb => {
+								qb
+									.where('note.text IS NOT NULL')
+									.orWhere('note.fileIds != \'{}\'')
+									.orWhere('note.hasPoll = TRUE');
+							}))
+							.andWhere('note.replyId IS NULL');
+					}))
+					.innerJoinAndSelect('note.user', 'user')
+					.leftJoinAndSelect('note.renote', 'renote')
+					.leftJoinAndSelect('renote.user', 'renoteUser')
+					.leftJoin('note.reply', 'reply')
+					.leftJoin('reply.user', 'replyUser');
+				this.queryService.generateVisibilityQuery(query, me);
+				this.queryService.generateBaseNoteFilteringQuery(query, me);
+				return query;
+			};
+
+			return await this.anonymousNoteVisibilityService.scanAndPackVisibleNotes({
+				sinceId: ps.sinceId ?? null,
+				untilId: ps.untilId ?? null,
+				limit: ps.limit,
+				me,
+				fetchBatch: window => createQuery(window.sinceId ?? null, window.untilId ?? null).limit(window.limit).getMany(),
+			});
 		});
 	}
 }

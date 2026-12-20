@@ -7,7 +7,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { MiMeta, NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
-import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
+import { IdService } from '@/core/IdService.js';
+import { resolveGeneratedDateWindow } from '@/misc/timeline-cursor.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
@@ -47,27 +49,36 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
-		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
+		private idService: IdService,
+		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			if (!me && !this.serverSettings.allowAnonymousReplies) {
 				return [];
 			};
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.andWhere('note.replyId = :replyId', { replyId: ps.noteId })
-				.innerJoinAndSelect('note.user', 'user')
-				.leftJoinAndSelect('note.reply', 'reply')
-				.leftJoinAndSelect('note.renote', 'renote')
-				.leftJoinAndSelect('reply.user', 'replyUser')
-				.leftJoinAndSelect('renote.user', 'renoteUser');
+			const { sinceId, untilId } = resolveGeneratedDateWindow(ps, this.idService);
+			const createQuery = (sinceId: string | null, untilId: string | null) => {
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)
+					.andWhere('note.replyId = :replyId', { replyId: ps.noteId })
+					.innerJoinAndSelect('note.user', 'user')
+					.leftJoinAndSelect('note.reply', 'reply')
+					.leftJoinAndSelect('note.renote', 'renote')
+					.leftJoinAndSelect('reply.user', 'replyUser')
+					.leftJoinAndSelect('renote.user', 'renoteUser');
 
-			this.queryService.generateVisibilityQuery(query, me);
-			this.queryService.generateBaseNoteFilteringQuery(query, me);
+				this.queryService.generateVisibilityQuery(query, me);
+				this.queryService.generateBaseNoteFilteringQuery(query, me);
+				return query;
+			};
 
-			const timeline = await query.limit(ps.limit).getMany();
-
-			return await this.noteEntityService.packMany(timeline, me);
+			return await this.anonymousNoteVisibilityService.scanAndPackVisibleNotes({
+				sinceId,
+				untilId,
+				limit: ps.limit,
+				me,
+				fetchBatch: window => createQuery(window.sinceId ?? null, window.untilId ?? null).limit(window.limit).getMany(),
+			});
 		});
 	}
 }
