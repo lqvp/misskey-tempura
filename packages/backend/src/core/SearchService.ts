@@ -530,10 +530,12 @@ export class SearchService {
 			INNER JOIN pg_index AS index_info ON index_info.indrelid = note_table.oid
 			INNER JOIN pg_class AS index_class ON index_class.oid = index_info.indexrelid
 			INNER JOIN pg_am AS access_method ON access_method.oid = index_class.relam
+			INNER JOIN pg_opclass AS operator_class ON operator_class.oid = index_info.indclass[0]
 			INNER JOIN pg_attribute AS text_attribute ON text_attribute.attrelid = note_table.oid AND text_attribute.attnum = ANY(index_info.indkey)
 			WHERE note_schema.nspname = current_schema()
 				AND note_table.relname = 'note'
 				AND access_method.amname = 'pgroonga'
+				AND operator_class.opcname IN ('pgroonga_text_full_text_search_ops', 'pgroonga_text_full_text_search_ops_v2')
 				AND index_info.indnkeyatts = 1
 				AND text_attribute.attname = 'text'
 				AND to_regtype('pgroonga_full_text_search_condition') IS NOT NULL
