@@ -315,6 +315,14 @@ describe('visitor anonymous access guarantee', () => {
 			assert.ok(visible.body.some(note => note.id === aliceNote.id));
 		});
 
+		test('users/show は hidden note のピン留め ID を返さない', async () => {
+			await api('i/pin', { noteId: carolNote.id }, carol);
+			const res = await api('users/show', { userId: carol.id });
+			assert.strictEqual(res.status, 200);
+			assert.ok(!res.body.pinnedNoteIds.includes(carolNote.id));
+			assert.ok(!res.body.pinnedNotes.some(note => note.id === carolNote.id));
+		});
+
 		test('ログイン済みの作者自身は users/notes で hidden note を取得できる', async () => {
 			const res = await api('users/notes', { userId: bob.id, limit: 100 }, bob);
 			assert.strictEqual(res.status, 200);

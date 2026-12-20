@@ -506,6 +506,11 @@ export class UserEntityService implements OnModuleInit {
 			}
 		}
 
+		const packedPinnedNotes = isDetailed
+			? await this.noteEntityService.packMany(pins.map(pin => pin.note!), me, { detail: true })
+			: [];
+		const visiblePinnedNoteIds = new Set(packedPinnedNotes.map(note => note.id));
+
 		const followingCount = profile == null ? null :
 			(profile.followingVisibility === 'public') || isMe || iAmModerator ? user.followingCount :
 			(profile.followingVisibility === 'followers') && (relation && relation.isFollowing) ? user.followingCount :
@@ -606,10 +611,8 @@ export class UserEntityService implements OnModuleInit {
 				followersCount: followersCount ?? 0,
 				followingCount: followingCount ?? 0,
 				notesCount: user.notesCount,
-				pinnedNoteIds: pins.map(pin => pin.noteId),
-				pinnedNotes: this.noteEntityService.packMany(pins.map(pin => pin.note!), me, {
-					detail: true,
-				}),
+				pinnedNoteIds: pins.map(pin => pin.noteId).filter(noteId => visiblePinnedNoteIds.has(noteId)),
+				pinnedNotes: packedPinnedNotes,
 				pinnedPageId: profile!.pinnedPageId,
 				pinnedPage: profile!.pinnedPageId ? this.pageEntityService.pack(profile!.pinnedPageId, me) : null,
 				publicReactions: this.isLocalUser(user) ? profile!.publicReactions : false, // https://github.com/misskey-dev/misskey/issues/12964

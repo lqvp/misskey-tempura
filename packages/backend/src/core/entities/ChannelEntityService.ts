@@ -98,14 +98,20 @@ export class ChannelEntityService {
 		}
 
 		const pinnedNoteIds = getPinnedNoteIds(channel);
+		let visiblePinnedNoteIds = pinnedNoteIds;
 		let pinnedNotes: Packed<'Note'>[] | undefined;
-		if (detailed) {
+		if (pinnedNoteIds.length > 0) {
 			const notesById = opts?.pinnedNotes ?? new Map(
-				(pinnedNoteIds.length > 0 ? await this.notesRepository.findBy({ id: In(pinnedNoteIds) }) : [])
-					.map(note => [note.id, note]),
+				await this.notesRepository.findBy({ id: In(pinnedNoteIds) })
+					.then(notes => notes.map(note => [note.id, note] as const)),
 			);
 			const orderedNotes = pinnedNoteIds.map(id => notesById.get(id)).filter(note => note != null);
-			pinnedNotes = await this.noteEntityService.packMany(orderedNotes, me);
+			const packedPinnedNotes = await this.noteEntityService.packMany(orderedNotes, me);
+			// 匿名には hidden note の ID 自体を残さない。packMany 側で省略された
+			// ノートに対応する pinnedNoteIds も除く (ログイン済みは従来どおり全件残る)。
+			const visibleIds = new Set(packedPinnedNotes.map(note => note.id));
+			visiblePinnedNoteIds = pinnedNoteIds.filter(id => visibleIds.has(id));
+			if (detailed) pinnedNotes = packedPinnedNotes;
 		}
 
 		return {
@@ -117,7 +123,7 @@ export class ChannelEntityService {
 			userId: channel.userId,
 			bannerUrl: bannerFile ? this.driveFileEntityService.getPublicUrl(bannerFile) : null,
 			bannerId: channel.bannerId,
-			pinnedNoteIds,
+			pinnedNoteIds: visiblePinnedNoteIds,
 			color: /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(channel.color) ? channel.color : '#86b300',
 			isArchived: channel.isArchived,
 			usersCount: channel.usersCount,
