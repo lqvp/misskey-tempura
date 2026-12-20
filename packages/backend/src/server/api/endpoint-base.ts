@@ -36,9 +36,26 @@ type Executor<T extends IEndpointMeta, Ps extends Schema> =
 
 export abstract class Endpoint<T extends IEndpointMeta, Ps extends Schema> {
 	public exec: (params: any, user: T['requireCredential'] extends true ? MiLocalUser : MiLocalUser | null, token: MiAccessToken | null, file?: File, ip?: string | null, headers?: Record<string, string> | null, signal?: AbortSignal) => Promise<any>;
+	public validateParams: (params: any) => void;
 
 	constructor(meta: T, paramDef: Ps, cb: Executor<T, Ps>) {
 		let validate: ValidateFunction | undefined;
+
+		this.validateParams = (params: any) => {
+			const validator = validate ??= ajv.compile(paramDef);
+			const valid = validator(params);
+			if (!valid) {
+				const errors = validator.errors!;
+				throw new ApiError({
+					message: 'Invalid param.',
+					code: 'INVALID_PARAM',
+					id: '3d81ceae-475f-4600-b2a8-2bc116157532',
+				}, {
+					param: errors[0].schemaPath,
+					reason: errors[0].message,
+				});
+			}
+		};
 
 		this.exec = (params: any, user: T['requireCredential'] extends true ? MiLocalUser : MiLocalUser | null, token: MiAccessToken | null, file?: File, ip?: string | null, headers?: Record<string, string> | null, signal?: AbortSignal) => {
 			let cleanup: undefined | (() => void) = undefined;
@@ -55,20 +72,10 @@ export abstract class Endpoint<T extends IEndpointMeta, Ps extends Schema> {
 				}));
 			}
 
-			const validator = validate ??= ajv.compile(paramDef);
-			const valid = validator(params);
-			if (!valid) {
+			try {
+				this.validateParams(params);
+			} catch (err) {
 				if (file) cleanup!();
-
-				const errors = validator.errors!;
-				const err = new ApiError({
-					message: 'Invalid param.',
-					code: 'INVALID_PARAM',
-					id: '3d81ceae-475f-4600-b2a8-2bc116157532',
-				}, {
-					param: errors[0].schemaPath,
-					reason: errors[0].message,
-				});
 				return Promise.reject(err);
 			}
 

@@ -4,11 +4,15 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { MiMeta, RetentionAggregationsRepository } from '@/models/_.js';
+import type { RetentionAggregationsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousStats',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['users'],
 
 	requireCredential: false,
@@ -43,6 +47,7 @@ export const meta = {
 	},
 
 	allowGet: true,
+	noStoreWhenAnonymous: true,
 	cacheSec: 60 * 60,
 } as const;
 
@@ -58,14 +63,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.retentionAggregationsRepository)
 		private retentionAggregationsRepository: RetentionAggregationsRepository,
 
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// 統計の匿名公開を管理者が止めている間は匿名に返さない(stats と同じ扱い)
-			if (!me && !this.serverSettings.allowAnonymousStats) {
-				return [];
-			}
 
 			const records = await this.retentionAggregationsRepository.find({
 				order: {

@@ -4,12 +4,16 @@
  */
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
-import type { MiMeta, NotesRepository } from '@/models/_.js';
+import type { NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
 import { DI } from '@/di-symbols.js';
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousQuotes',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['notes'],
 	requireCredential: false,
 	res: {
@@ -35,17 +39,12 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 		private queryService: QueryService,
 		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (!me && !this.serverSettings.allowAnonymousQuotes) {
-				return [];
-			};
 			const createQuery = (sinceId: string | null, untilId: string | null) => {
 				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)
 					.andWhere(new Brackets(qb => {

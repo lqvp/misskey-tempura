@@ -12,6 +12,10 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousHashtagUsers',
+		deny: { type: 'emptyArray' },
+	},
 	requireCredential: false,
 
 	tags: ['hashtags', 'users'],
@@ -52,8 +56,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userEntityService: UserEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousHashtagUsers) return [];
-
 			// 訪問者への公開範囲が 'none' の間は匿名には返さない(users/search と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				return [];

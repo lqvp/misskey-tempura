@@ -10,6 +10,10 @@ import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousChannelsFeatured',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['channels'],
 
 	requireCredential: false,
@@ -43,8 +47,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private channelEntityService: ChannelEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousChannelsFeatured) return [];
-
 			// 訪問者への公開範囲が 'none' の間は匿名には空を返す
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				return [];

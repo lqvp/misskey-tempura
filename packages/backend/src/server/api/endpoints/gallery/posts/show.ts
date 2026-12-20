@@ -11,6 +11,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousGalleryPostsShow',
+		deny: { type: 'apiError', error: 'noSuchPost' },
+	},
 	tags: ['gallery'],
 
 	requireCredential: false,
@@ -53,10 +57,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private galleryPostEntityService: GalleryPostEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousGalleryPostsShow) {
-				throw new ApiError(meta.errors.noSuchPost);
-			}
-
 			// 訪問者への公開範囲が 'none' の間は匿名に投稿を返さない(pages/show と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				throw new ApiError(meta.errors.noSuchPost);

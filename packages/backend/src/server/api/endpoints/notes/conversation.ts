@@ -13,6 +13,10 @@ import { GetterService } from '@/server/api/GetterService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousNoteConversation',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['notes'],
 
 	requireCredential: false,
@@ -59,7 +63,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private getterService: GetterService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousNoteConversation) return [];
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') return [];
 
 			const note = await this.getterService.getNote(ps.noteId).catch(err => {

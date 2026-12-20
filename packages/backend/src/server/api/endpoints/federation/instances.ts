@@ -14,6 +14,10 @@ import { DI } from '@/di-symbols.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousFederationInstances',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['federation'],
 
 	requireCredential: false,
@@ -90,10 +94,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const isRoot = await this.roleService.isAdministrator(me);
 
 			if (!me) {
-				// 未認証ユーザーの場合、metaの設定に応じて空配列にする
-				if (!metaData.allowAnonymousFederationInstances) {
-					return [];
-				}
 				// デフォルトのフィルタ条件を強制する
 				Object.assign(ps, {
 					sort: '+pubSub',

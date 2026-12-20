@@ -69,11 +69,13 @@ export class ApiServerService {
 		});
 
 		for (const endpoint of endpoints) {
+			const endpointInstance = this.moduleRef.get('ep:' + endpoint.name, { strict: false });
 			const ep = {
 				name: endpoint.name,
 				meta: endpoint.meta,
 				params: endpoint.params,
-				exec: this.moduleRef.get('ep:' + endpoint.name, { strict: false }).exec,
+				exec: endpointInstance.exec,
+				validateParams: endpointInstance.validateParams,
 			};
 
 			if (endpoint.meta.requireFile) {

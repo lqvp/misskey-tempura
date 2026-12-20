@@ -4,13 +4,17 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { MiMeta, FlashsRepository } from '@/models/_.js';
+import type { FlashsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousFlashShow',
+		deny: { type: 'apiError', error: 'noSuchFlash' },
+	},
 	tags: ['flashs'],
 
 	requireCredential: false,
@@ -41,8 +45,6 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 
 		@Inject(DI.flashsRepository)
 		private flashsRepository: FlashsRepository,
@@ -50,10 +52,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private flashEntityService: FlashEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousFlashShow) {
-				throw new ApiError(meta.errors.noSuchFlash);
-			}
-
 			const flash = await this.flashsRepository.findOneBy({ id: ps.flashId });
 
 			if (flash == null) {

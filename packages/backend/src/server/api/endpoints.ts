@@ -5,6 +5,7 @@
 
 import { permissions } from 'misskey-js';
 import type { KeyOf, Schema } from '@/misc/json-schema.js';
+import type { AnonymousAccessFlagKey, AnonymousAccessManagedDeny } from '@/misc/anonymous-access-settings.js';
 
 import * as endpointsObject from './endpoint-list.js';
 
@@ -120,6 +121,15 @@ interface IEndpointMetaBase {
 	 * 省略した場合は false として解釈されます。cacheSec とは併用できません。
 	 */
 	readonly noStoreWhenAnonymous?: boolean;
+
+	/**
+	 * 未ログインアクセスを endpoint 個別の公開フラグで中央処理する場合の宣言。
+	 * custom な応答が必要な endpoint では使わず、従来通り executor 内で判定する。
+	 */
+	readonly anonymousAccess?: {
+		readonly flag: AnonymousAccessFlagKey;
+		readonly deny: AnonymousAccessManagedDeny;
+	};
 }
 
 export type IEndpointMeta = (Omit<IEndpointMetaBase, 'requireCrential' | 'requireModerator' | 'requireAdmin' | 'requireSubModerator'> & {

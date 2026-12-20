@@ -6,11 +6,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
-import type { MiMeta } from '@/models/_.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
 import { HashtagService } from '@/core/HashtagService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousHashtagTrend',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['hashtags'],
 
 	requireCredential: false,
@@ -55,15 +58,11 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 
 		private featuredService: FeaturedService,
 		private hashtagService: HashtagService,
 	) {
 		super(meta, paramDef, async (_ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousHashtagTrend) return [];
-
 			const ranking = await this.featuredService.getHashtagsRanking(10);
 
 			const charts = ranking.length === 0 ? {} : await this.hashtagService.getCharts(ranking, 20);

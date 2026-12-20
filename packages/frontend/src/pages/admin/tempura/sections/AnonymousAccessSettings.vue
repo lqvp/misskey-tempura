@@ -33,7 +33,8 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
 import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
-import { anonymousAccessFlagDefs, anonymousAccessGroupKeys } from '../anonymous-access.js';
+
+import { anonymousAccessGroupKeys } from '../anonymous-access.js';
 import type { AnonymousAccessFlagKey, AnonymousAccessGroupKey } from '../anonymous-access.js';
 
 const props = defineProps<{ meta: Misskey.Endpoints['admin/meta']['res'] }>();
@@ -51,11 +52,11 @@ const groupLabels: Record<AnonymousAccessGroupKey, string> = {
 	discovery: S.anonymousVisitorAccessDiscovery,
 };
 
-const flagDefs = (Object.keys(anonymousAccessFlagDefs) as AnonymousAccessFlagKey[]).map((key) => ({
-	key,
-	group: anonymousAccessFlagDefs[key].group,
-	label: S[key],
-	caption: S[`${key}_description`],
+const flagDefs = props.meta.anonymousAccessSettings.map((setting) => ({
+	key: setting.key,
+	group: setting.group,
+	label: S[setting.key],
+	caption: S[`${setting.key}_description`],
 }));
 
 const groups = anonymousAccessGroupKeys.map((group) => ({

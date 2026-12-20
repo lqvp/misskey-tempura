@@ -12,6 +12,10 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousFederationUsers',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['federation'],
 
 	requireCredential: false,
@@ -53,7 +57,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (!me && (this.serverSettings.ugcVisibilityForVisitor !== 'all' || !this.serverSettings.allowAnonymousFederationUsers)) {
+			if (!me && this.serverSettings.ugcVisibilityForVisitor !== 'all') {
 				return [];
 			};
 			const query = this.queryService.makePaginationQuery(this.usersRepository.createQueryBuilder('user'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)

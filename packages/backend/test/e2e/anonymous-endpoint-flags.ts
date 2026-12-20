@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, test } from 'vitest';
-import { api, post, signup } from '../utils.js';
+import { api, failedApiCall, post, signup } from '../utils.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import type * as misskey from 'misskey-js';
 
@@ -68,6 +68,19 @@ describe('anonymous endpoint access flags', () => {
 
 		const authed = await api('users/notes', { userId: alice.id, limit: 10 }, alice);
 		assert.ok(authed.body.some(item => item.id === note.id));
+	});
+
+	test('中央ゲート対象でも無効パラメータは従来通りINVALID_PARAMを返す', async () => {
+		await failedApiCall({
+			endpoint: 'notes/replies',
+			// @ts-expect-error noteId必須の確認
+			parameters: {},
+			user: undefined,
+		}, {
+			status: 400,
+			code: 'INVALID_PARAM',
+			id: '3d81ceae-475f-4600-b2a8-2bc116157532',
+		});
 	});
 
 	test('notes はフラグが off なら匿名へ空を返し、on なら公開ノートを返す', async () => {

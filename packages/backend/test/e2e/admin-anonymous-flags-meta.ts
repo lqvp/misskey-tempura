@@ -50,6 +50,29 @@ describe('admin/meta の匿名アクセスフラグ公開と update-meta 往復'
 		}
 	});
 
+
+	test('管理UI向けのregistry metadataをflag順で公開する', async () => {
+		const meta = await api('admin/meta', {}, admin);
+		const body = meta.body as Record<string, unknown>;
+		const settings = body.anonymousAccessSettings as {
+			key: string;
+			group: string;
+			contentKind: string;
+			endpoints: string[];
+			surfaces: string[];
+		}[];
+		assert.ok(Array.isArray(settings), 'anonymousAccessSettings は配列であるべき');
+		assert.deepStrictEqual(settings.map(setting => setting.key), [...FLAGS]);
+		for (const setting of settings) {
+			const registered = anonymousAccessSettingsRegistry.entries.find(entry => entry.key === setting.key);
+			assert.ok(registered, `${setting.key} はregistryに存在するべき`);
+			assert.strictEqual(setting.group, registered.group);
+			assert.strictEqual(setting.contentKind, registered.contentKind);
+			assert.deepStrictEqual(setting.endpoints, registered.usages.map(usage => usage.endpoint));
+			assert.ok(setting.surfaces.includes('rest'), `${setting.key} はREST surfaceを含むべき`);
+		}
+	});
+
 	test('update-meta で全フラグを on/off 往復できる', async () => {
 		try {
 			for (const f of FLAGS) {

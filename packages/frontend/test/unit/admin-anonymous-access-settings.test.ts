@@ -75,6 +75,23 @@ describe('管理画面の匿名アクセス設定の保存挙動', () => {
 	const statsLabel = () => i18n.ts._serverSettings.allowAnonymousStats;
 	const allOnLabel = () => i18n.ts._serverSettings.anonymousAccessGroupAllOn;
 
+	const anonymousAccessSettings = [
+		{
+			key: 'allowAnonymousStats',
+			group: 'stats',
+			contentKind: 'serverStats',
+			endpoints: ['stats'],
+			surfaces: ['rest'],
+		},
+		{
+			key: 'allowAnonymousOnlineUsersCount',
+			group: 'stats',
+			contentKind: 'serverStats',
+			endpoints: ['get-online-users-count'],
+			surfaces: ['rest'],
+		},
+	] as const;
+
 	const mountPage = async (): Promise<RenderResult> => {
 		saveCalls = [];
 		apiWithDialogMock.mockImplementation(() => {
@@ -83,7 +100,7 @@ describe('管理画面の匿名アクセス設定の保存挙動', () => {
 			return d.promise;
 		});
 		const page = render(XAnonymousAccessSettings, {
-			props: { meta: {} as any },
+			props: { meta: { anonymousAccessSettings } as any },
 			global: { directives, components },
 		});
 		const header = page.container.querySelector<HTMLElement>('[data-testid="folder-header"]');

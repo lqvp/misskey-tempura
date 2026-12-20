@@ -14,6 +14,10 @@ import { type Config } from '@/config.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousUserSearch',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['users'],
 
 	requireCredential: false,
@@ -63,8 +67,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousUserSearch) return [];
-
 			const policies = await this.roleService.getUserPolicies(me ? me.id : null);
 			if (!policies.canSearchUsers) {
 				throw new ApiError(meta.errors.unavailable);

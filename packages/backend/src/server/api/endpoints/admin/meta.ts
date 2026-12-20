@@ -10,7 +10,7 @@ import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
-import { anonymousAccessFlagResponseSchemas, extractAnonymousAccessFlagValues } from '@/misc/anonymous-access-settings.js';
+import { anonymousAccessFlagResponseSchemas, anonymousAccessSettingMetadataSchema, extractAnonymousAccessFlagValues, getAnonymousAccessSettingMetadata } from '@/misc/anonymous-access-settings.js';
 
 const DEFAULT_OPEN_LLM_MODERATION_VISIBILITIES = [
 	'public',
@@ -1200,6 +1200,7 @@ export const meta = {
 				enum: ['always', 'skipIfFollowed', 'disabled'],
 			},
 			...anonymousAccessFlagResponseSchemas,
+			anonymousAccessSettings: anonymousAccessSettingMetadataSchema,
 		},
 	},
 } as const;
@@ -1439,6 +1440,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					instance.allowUnregisteredApSignerVerification,
 				proxyAccountFollowMode: instance.proxyAccountFollowMode,
 				...extractAnonymousAccessFlagValues(instance),
+				anonymousAccessSettings: getAnonymousAccessSettingMetadata(),
 				customSplashText: instance.customSplashText,
 				offlinePageConfig: instance.offlinePageConfig,
 				blockMentionsFromUnfamiliarRemoteUsers:

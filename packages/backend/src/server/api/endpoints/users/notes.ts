@@ -20,6 +20,10 @@ import { ApiError } from '@/server/api/error.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousUserNotes',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['users', 'notes'],
 
 	requireCredential: false,
@@ -90,8 +94,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousUserNotes) return [];
-
 			const untilId = ps.untilId ?? (ps.untilDate ? this.idService.gen(ps.untilDate!) : null);
 			const sinceId = ps.sinceId ?? (ps.sinceDate ? this.idService.gen(ps.sinceDate!) : null);
 			const isSelf = me && (me.id === ps.userId);

@@ -14,6 +14,10 @@ import { RoleService } from '@/core/RoleService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousRoleUsers',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['role', 'users'],
 
 	requireCredential: false,
@@ -76,8 +80,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousRoleUsers) return [];
-
 			// users/show などと同じく、未ログイン向け公開範囲の設定を尊重する
 			if (this.serverSettings.ugcVisibilityForVisitor === 'none' && me == null) {
 				throw new ApiError(meta.errors.noSuchRole);
