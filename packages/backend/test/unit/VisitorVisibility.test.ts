@@ -243,10 +243,29 @@ describe('visitor visibility before limits', () => {
 				{ id: 'old', visibility, fileIds: [] }, { id: 'new', visibility, fileIds: [] },
 			] },
 			userEntityService: { getIdenticonUrl: () => undefined },
-			idService: { parse: (id: string) => ({ date: new Date(id === 'old' ? 1000 : 10000) }) },
+			idService: {
+				parse: (id: string) => ({ date: new Date(id === 'old' ? 1000 : 10000) }),
+				genMinimum: () => 'threshold',
+			},
 		});
 		const feed = await service.packFeed({ id: 'user', username: 'user', makeNotesFollowersOnlyBefore: 5 });
 		expect(feed.items.map((item: any) => item.link)).toEqual(['https://local.example/notes/new']);
+	});
+
+	test('feeds exclude hidden public visibilities before limiting', async () => {
+		let requestedVisibilities: string[] = [];
+		const service = makeService(FeedService, {
+			config: { url: 'https://local.example', host: 'local.example' },
+			userProfilesRepository: { findOneByOrFail: async () => ({ followingVisibility: 'public', followersVisibility: 'public', hidePublicNotes: true, hideHomeNotes: false }) },
+			notesRepository: { find: async (options: any) => {
+				requestedVisibilities = options.where.visibility.value;
+				return [];
+			} },
+			userEntityService: { getIdenticonUrl: () => undefined },
+			idService: { parse: () => ({ date: new Date() }) },
+		});
+		await service.packFeed({ id: 'user', username: 'user', makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null });
+		expect(requestedVisibilities).toEqual(['home']);
 	});
 
 	test('an existing role subscription stops delivering after the role becomes private', async () => {
