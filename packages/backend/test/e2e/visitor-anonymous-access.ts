@@ -378,7 +378,7 @@ describe('visitor anonymous access guarantee', () => {
 		// 署名検証は Host ヘッダーが config.host (ポートなし) と一致するものだけを自分宛てとして
 		// 受け付ける。テストサーバーは 127.0.0.1:port で待ち受けているため、node:http で
 		// Host ヘッダーを config.host に固定してリクエストし、そのホスト名で署名する。
-		const signedApFetch = async (path: string, opts: { keyId?: string; signWith?: typeof privateKey; hostOverride?: string } = {}): Promise<{ status: number }> => {
+		const signedApFetch = async (path: string, opts: { keyId?: string; signWith?: typeof privateKey; hostOverride?: string } = {}): Promise<{ status: number; body?: unknown }> => {
 			const date = new Date().toUTCString();
 			const hostname = opts.hostOverride ?? new URL(origin).hostname;
 			const signingString = [
@@ -400,8 +400,18 @@ describe('visitor anonymous access guarantee', () => {
 						'Signature': `keyId="${opts.keyId ?? REMOTE_KEY_ID}",algorithm="rsa-sha256",headers="(request-target) host date",signature="${signature}"`,
 					},
 				}, (res) => {
-					res.resume();
-					res.on('end', () => resolve({ status: res.statusCode ?? 0 }));
+					const chunks: Buffer[] = [];
+					res.on('data', chunk => chunks.push(chunk));
+					res.on('end', () => {
+						const text = Buffer.concat(chunks).toString('utf8');
+						let body: unknown;
+						try {
+							body = JSON.parse(text);
+						} catch {
+							body = undefined;
+						}
+						resolve({ status: res.statusCode ?? 0, body });
+					});
 				});
 				req.on('error', reject);
 				req.end();
@@ -416,6 +426,17 @@ describe('visitor anonymous access guarantee', () => {
 		test('検証できた署名なら requireSigninToViewContents のユーザーの outbox も返る', async () => {
 			const res = await signedApFetch(`users/${bob.id}/outbox?page=true`);
 			assert.strictEqual(res.status, 200);
+			const body = res.body as { orderedItems: { object?: { id?: string } | string }[] };
+			const ids = body.orderedItems.map(item => typeof item.object === 'string' ? item.object : item.object?.id);
+			assert.ok(ids.some(id => id?.endsWith(`/notes/${bobRestrictedNote.id}`)));
+		});
+
+		test('検証できた署名なら outbox のDB fallbackでも制限付きノートを返す', async () => {
+			const res = await signedApFetch(`users/${bob.id}/outbox?page=true&since_id=0`);
+			assert.strictEqual(res.status, 200);
+			const body = res.body as { orderedItems: { object?: { id?: string } | string }[] };
+			const ids = body.orderedItems.map(item => typeof item.object === 'string' ? item.object : item.object?.id);
+			assert.ok(ids.some(id => id?.endsWith(`/notes/${bobRestrictedNote.id}`)));
 		});
 
 		test('不正な署名は匿名として扱われ 404', async () => {
