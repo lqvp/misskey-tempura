@@ -25,7 +25,7 @@ import { countIf } from '@/misc/prelude/array.js';
 import type { MiNote } from '@/models/Note.js';
 import { QueryService } from '@/core/QueryService.js';
 import { isNoteVisibleToAnonymousVisitor, isPublicLikeNoteVisibility, publicLikeNoteVisibilities } from '@/misc/visitor-note-visibility.js';
-import { systemViewer, unsignedRemoteApViewer, verifiedRemoteApViewer } from '@/misc/viewer-context.js';
+import { unsignedRemoteApViewer, verifiedRemoteApViewer } from '@/misc/viewer-context.js';
 import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -563,15 +563,16 @@ export class ActivityPubServerService {
 		const restrictedFromAnonymous = user.requireSigninToViewContents ||
 			this.meta.ugcVisibilityForVisitor === 'none' ||
 			(this.meta.ugcVisibilityForVisitor === 'local' && user.host != null);
-		if (restrictedFromAnonymous && !(await this.activityPubAccessControlService.isVerifiedRequester(request))) {
-			reply.code(404);
-			return;
-		}
 		// ノート単位の非公開設定が一切無いなら、ノートの絞り込みのための検証も不要
 		const mayHideNotesFromAnonymous = userProfile.hidePublicNotes || userProfile.hideHomeNotes ||
 			user.makeNotesHiddenBefore != null || user.makeNotesFollowersOnlyBefore != null;
-		const filterAsAnonymous = mayHideNotesFromAnonymous &&
-			!(await this.activityPubAccessControlService.isVerifiedRequester(request));
+		const verifiedRequester = (restrictedFromAnonymous || mayHideNotesFromAnonymous) &&
+			await this.activityPubAccessControlService.isVerifiedRequester(request);
+		if (restrictedFromAnonymous && !verifiedRequester) {
+			reply.code(404);
+			return;
+		}
+		const filterAsAnonymous = mayHideNotesFromAnonymous && !verifiedRequester;
 
 		const limit = 20;
 		const partOf = `${this.config.url}/users/${userId}/outbox`;
@@ -618,8 +619,9 @@ export class ActivityPubServerService {
 				useDbFallback: true,
 				ignoreAuthorFromMute: true,
 				excludePureRenotes: false,
-				// 作者の非表示設定がない場合は、visibility/localOnly/UGC floor は query と前置ゲートで適用済み。
-				viewer: filterAsAnonymous ? unsignedRemoteApViewer : mayHideNotesFromAnonymous ? verifiedRemoteApViewer : systemViewer,
+				// 検証済みと判明した取得だけ privileged viewer にする。検証不要だった公開取得は匿名viewerのままにし、
+				// 取得中に server floor が変わっても fanout 内で再評価できるようにする。
+				viewer: verifiedRequester ? verifiedRemoteApViewer : unsignedRemoteApViewer,
 				noteFilter: noteFilter,
 				dbFallback: getVisibleUserNotesFromDb,
 			}) : await getVisibleUserNotesFromDb(untilId ?? null, sinceId ?? null, limit);

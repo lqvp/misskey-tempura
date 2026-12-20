@@ -46,6 +46,13 @@ describe('visitor visibility before limits', () => {
 		expect(filterVisibleNotes).toHaveBeenCalledWith(notes);
 	});
 
+	test('pack用のpoll取得は削除競争でpollが消えていてもundefinedを返す', async () => {
+		const service = makeService(NoteEntityService, {
+			pollsRepository: { findOneBy: async () => null },
+		});
+		expect(await service.populatePoll({ id: 'note' }, null)).toBeUndefined();
+	});
+
 	test('fanout redis path は verifiedRemoteAp をUGC floorの匿名制限から外す', async () => {
 		const note = {
 			id: 'note', userId: 'author', userHost: 'remote.example', user: { isSuspended: false },

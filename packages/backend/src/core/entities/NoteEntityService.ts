@@ -229,7 +229,9 @@ export class NoteEntityService implements OnModuleInit {
 
 	@bindThis
 	private async populatePoll(note: Pick<MiNote, 'id'>, meId: MiUser['id'] | null) {
-		const poll = await this.pollsRepository.findOneByOrFail({ noteId: note.id });
+		// ノート取得後の削除で poll だけ先に消えていても、詳細取得全体を 500 にしない。
+		const poll = await this.pollsRepository.findOneBy({ noteId: note.id });
+		if (poll == null) return undefined;
 		const choices = poll.choices.map(c => ({
 			text: c,
 			votes: poll.votes[poll.choices.indexOf(c)],
