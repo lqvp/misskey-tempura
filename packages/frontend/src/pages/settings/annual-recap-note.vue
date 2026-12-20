@@ -25,8 +25,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMfm :text="note.text" :author="note.user" :emojiUrls="note.emojis" :nyaize="'respect'" :plain="depth > 0"/>
 	</div>
 
-	<div v-if="note.poll && !cwContentHidden" :class="$style.poll">
-		<div v-for="choice in note.poll.choices" :key="choice.text" :class="$style.pollChoice">
+	<div v-if="visiblePollChoices.length > 0 && !cwContentHidden" :class="$style.poll">
+		<div v-for="choice in visiblePollChoices" :key="choice.text" :class="$style.pollChoice">
 			<div :class="$style.pollMeter" :style="{ width: `${pollTotal > 0 ? (choice.votes / pollTotal) * 100 : 0}%` }"></div>
 			<MkMfm :class="$style.pollText" :text="choice.text" :author="note.user" :nyaize="'respect'" :plain="true"/>
 			<span :class="$style.pollVotes">{{ choice.votes }}</span>
@@ -70,8 +70,16 @@ const props = withDefaults(defineProps<{
 
 const files = computed(() => props.note.files ?? []);
 const cwContentHidden = computed(() => props.note.cw != null);
-const visibleFiles = computed(() => files.value.filter(file => !file.isSensitive).slice(0, 4));
-const sensitiveFileCount = computed(() => files.value.filter(file => file.isSensitive).length);
+const visibleFiles = computed(() => {
+	if (props.compact && props.depth > 0) return [];
+	return files.value.filter(file => !file.isSensitive).slice(0, props.compact ? 2 : 4);
+});
+const sensitiveFileCount = computed(() => props.compact && props.depth > 0 ? 0 : files.value.filter(file => file.isSensitive).length);
+const visiblePollChoices = computed(() => {
+	if (props.compact && props.depth > 0) return [];
+	const choices = props.note.poll?.choices ?? [];
+	return props.compact ? choices.slice(0, 3) : choices;
+});
 const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice) => total + choice.votes, 0) ?? 0);
 </script>
 
@@ -95,6 +103,10 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 	padding: 10px 12px;
 }
 
+.compact.embedded {
+	padding: 8px 10px;
+}
+
 .compact .avatar {
 	width: 28px;
 	height: 28px;
@@ -110,7 +122,21 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 }
 
 .compact .filesSingle .file {
-	height: 108px;
+	height: 88px;
+}
+
+.compact .cw {
+	display: -webkit-box;
+	margin-top: 8px;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.compact .quote {
+	margin-top: 8px;
+	max-height: 76px;
+	overflow: hidden;
 }
 
 .compact .time {

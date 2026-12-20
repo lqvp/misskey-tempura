@@ -162,6 +162,17 @@ describe('Annual recap', () => {
 			expect(res.stats.mostReacted.reactions).toEqual({ '👍': 1, '❤️': 1, ':testlocal@.:': 1 });
 			expect(res.stats.mostRenoted.deliveryTargets).toBeUndefined();
 			expect(res.stats.mostReacted.myReaction).toBeUndefined();
+			expect(res.stats.hourlyPosts).toHaveLength(24);
+			expect(res.stats.hourlyPosts[12]).toBe(3);
+			expect(res.stats.hourlyPosts[13]).toBe(1);
+			expect(res.stats.hourlyPosts[14]).toBe(1);
+			expect(res.stats.hourlyPosts.reduce((total: number, count: number) => total + count, 0)).toBe(5);
+
+			const tokyo = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, author, null);
+			expect(tokyo.asOf).toBe(res.asOf);
+			expect(tokyo.stats.hourlyPosts[21]).toBe(3);
+			expect(tokyo.stats.hourlyPosts[22]).toBe(1);
+			expect(tokyo.stats.hourlyPosts[23]).toBe(1);
 
 			const meta = moduleRef.get(DI.meta) as { enableReactionsBuffering: boolean };
 			const originalEnableReactionsBuffering = meta.enableReactionsBuffering;

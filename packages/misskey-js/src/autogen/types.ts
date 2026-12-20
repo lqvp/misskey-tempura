@@ -29656,6 +29656,7 @@ export interface operations {
                     includeFollowers?: boolean;
                     /** @default false */
                     regenerate?: boolean;
+                    timeZone?: string;
                 };
             };
         };
@@ -29675,6 +29676,7 @@ export interface operations {
                             activeDays: number;
                             longestStreak: number;
                             months: number[];
+                            hourlyPosts: number[];
                             tag: {
                                 name: string;
                                 count: number;
