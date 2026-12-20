@@ -447,6 +447,7 @@ definePage(() => ({
 .card {
 	display: flex;
 	flex-direction: column;
+	box-sizing: border-box;
 	width: 1280px;
 	height: 720px;
 	padding: 24px;
