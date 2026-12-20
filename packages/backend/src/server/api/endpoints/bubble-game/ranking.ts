@@ -12,6 +12,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
 export const meta = {
 	allowGet: true,
+	noStoreWhenAnonymous: true,
 	cacheSec: 60,
 
 	errors: {

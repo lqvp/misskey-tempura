@@ -9,7 +9,7 @@ import * as assert from 'assert';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, test } from 'vitest';
 import { MiBubbleGameRecord, MiReversiGame } from '@/models/_.js';
-import { api, castAsError, channel, clip, initTestDb, page, play, post, role, signup, uploadFile, userList } from '../utils.js';
+import { api, castAsError, channel, clip, initTestDb, page, play, post, relativeFetch, role, signup, uploadFile, userList } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
 // ページ・クリップ・チャンネル・ハッシュタグなどの参照系 endpoint が、
@@ -381,6 +381,14 @@ describe('anonymous content endpoint access flags', () => {
 			params: { gameMode: 'normal' },
 			assertOn: body => assert.ok(body.some(item => item.user?.id === alice.id)),
 		});
+	});
+
+	test('キャッシュ可能な一覧の匿名 GET は no-store を返す', async () => {
+		for (const path of ['api/bubble-game/ranking?gameMode=normal', 'api/hashtags/trend']) {
+			const res = await relativeFetch(path);
+			assert.strictEqual(res.status, 200, `${path}: status=${res.status}`);
+			assert.strictEqual(res.headers.get('cache-control'), 'no-store', `${path}: cache-control=${res.headers.get('cache-control')}`);
+		}
 	});
 
 	test('roles/users はフラグが off なら匿名へ空を返し、on なら返す', async () => {

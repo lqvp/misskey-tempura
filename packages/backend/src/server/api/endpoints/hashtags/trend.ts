@@ -15,6 +15,7 @@ export const meta = {
 
 	requireCredential: false,
 	allowGet: true,
+	noStoreWhenAnonymous: true,
 	cacheSec: 60 * 1,
 
 	res: {
