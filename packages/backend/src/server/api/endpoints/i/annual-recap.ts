@@ -287,6 +287,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (packed.isHidden) return false;
 				if (packed.visibility === 'specified') return false;
 				if (shouldHideNoteByTime(packed.user.makeNotesHiddenBefore, packed.createdAt)) return false;
+				if (packed.channel != null && (packed.channel.isSensitive || !packed.channel.allowRenoteToExternal)) return false;
 				if (!includeFollowers) {
 					if (!['public', 'home'].includes(packed.visibility) || packed.localOnly) return false;
 				}
@@ -364,10 +365,21 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const lockKey = `annual-recap:generate:${me.id}:${year}:${includeFollowers ? 1 : 0}`;
 			const lockToken = secureRndstr(16);
-			const lock = await this.redisClient.set(lockKey, lockToken, 'PX', ms('5minutes'), 'NX');
+			const lockTtl = ms('5minutes');
+			const lock = await this.redisClient.set(lockKey, lockToken, 'PX', lockTtl, 'NX');
 			if (lock == null) {
 				throw new ApiError(meta.errors.generationInProgress);
 			}
+			const lockRenewal = setInterval(() => {
+				this.redisClient.eval(
+					'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) else return 0 end',
+					1,
+					lockKey,
+					lockToken,
+					lockTtl,
+				).catch(() => {});
+			}, ms('1minute'));
+			lockRenewal.unref();
 
 			try {
 				const nextYearStart = Date.UTC(year + 1, 0, 1);
@@ -570,6 +582,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					},
 				};
 
+				if (await this.redisClient.get(lockKey) !== lockToken) {
+					throw new ApiError(meta.errors.generationInProgress);
+				}
 				await this.annualRecapsRepository.save({
 					id: cached?.id ?? this.idService.gen(generatedAt.getTime()),
 					userId: me.id,
@@ -585,6 +600,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					stats: await materializePayload(payload),
 				};
 			} finally {
+				clearInterval(lockRenewal);
 				await this.redisClient.eval(
 					'if redis.call(\'get\', KEYS[1]) == ARGV[1] then return redis.call(\'del\', KEYS[1]) end return 0',
 					1, lockKey, lockToken,

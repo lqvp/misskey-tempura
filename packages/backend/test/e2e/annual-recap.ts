@@ -291,6 +291,30 @@ describe('Annual recap', () => {
 		}
 	});
 
+	test('omits a cached highlight when channel sharing is restricted', async () => {
+		const channelAccount = await signup({ username: 'recap_channel_user' });
+		const channelUser = await db.getRepository(MiUser).findOneByOrFail({ id: channelAccount.id }) as MiLocalUser;
+		const channel = await db.getRepository(MiChannel).save({
+			id: idAt('2024-01-01T00:00:00Z'),
+			name: 'mutable channel',
+			isSensitive: false,
+			allowRenoteToExternal: true,
+		});
+		const note = await insertNote('2024-01-15T12:00:00Z', { channelId: channel.id, renoteCount: 2 }, channelUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const first = await endpoint.exec({}, channelUser, null);
+			expect(first.stats.mostRenoted?.id).toBe(note.id);
+
+			await db.getRepository(MiChannel).update(channel.id, { isSensitive: true });
+			const cached = await endpoint.exec({}, channelUser, null);
+			expect(cached.stats.mostRenoted).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('reuses the cached aggregate until regeneration is requested', async () => {
 		const cacheAccount = await signup({ username: 'recap_cache_user' });
 		const cacheUser = await db.getRepository(MiUser).findOneByOrFail({ id: cacheAccount.id }) as MiLocalUser;

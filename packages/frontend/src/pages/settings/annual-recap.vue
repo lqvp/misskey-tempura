@@ -9,10 +9,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo>{{ i18n.ts._annualRecap.description }}</MkInfo>
 
 		<div :class="$style.controls">
-			<MkSwitch v-model="includeFollowers" :disabled="loading || regenerating">
+			<MkSwitch v-model="includeFollowers" :disabled="loading || regenerating || generating">
 				<template #label>{{ i18n.ts._annualRecap.includeFollowers }}</template>
 			</MkSwitch>
-			<MkButton :disabled="loading || regenerating || !available" @click="regenerate">
+			<MkButton :disabled="loading || regenerating || generating || !available" @click="regenerate">
 				<i class="ti ti-refresh"></i> {{ regenerating ? i18n.ts._annualRecap.regenerating : i18n.ts._annualRecap.regenerate }}
 			</MkButton>
 		</div>
@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div v-else-if="generationFailed" class="_gaps_s">
 				<MkInfo warn>{{ i18n.ts._annualRecap.generateFailed }}</MkInfo>
-				<div><MkButton @click="generateImage()">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
+				<div><MkButton :disabled="loading || regenerating" @click="generateImage()">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
 			</div>
 			<template v-else-if="imageUrl">
 				<img :class="$style.preview" :src="imageUrl" :alt="imageAlt">
@@ -279,7 +279,6 @@ async function load(regenerateStats = false) {
 		clearImage();
 	}
 	failed.value = false;
-	generationFailed.value = false;
 	try {
 		const res = await misskeyApi('i/annual-recap', {
 			includeFollowers: includeFollowers.value,
@@ -288,6 +287,7 @@ async function load(regenerateStats = false) {
 		if (generation !== loadGeneration) return;
 		clearImage();
 		recap.value = res;
+		generationFailed.value = false;
 		if (res.available && res.stats != null && (res.stats.notesCount > 0 || res.stats.reactions.length > 0 || res.stats.totalReceivedReactions > 0)) {
 			await nextTick();
 			await generateImage(generation);
@@ -312,7 +312,7 @@ async function load(regenerateStats = false) {
 }
 
 async function regenerate() {
-	if (loading.value || regenerating.value) return;
+	if (loading.value || regenerating.value || generating.value) return;
 	await load(true);
 }
 
