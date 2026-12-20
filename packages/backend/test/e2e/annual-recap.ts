@@ -168,18 +168,21 @@ describe('Annual recap', () => {
 			expect(res.stats.hourlyPosts[14]).toBe(1);
 			expect(res.stats.hourlyPosts.reduce((total: number, count: number) => total + count, 0)).toBe(5);
 
+			vi.setSystemTime(new Date('2024-12-15T00:00:01Z'));
 			const tokyo = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, author, null);
 			expect(tokyo.asOf).toBe(res.asOf);
 			expect(tokyo.stats.hourlyPosts[21]).toBe(3);
 			expect(tokyo.stats.hourlyPosts[22]).toBe(1);
 			expect(tokyo.stats.hourlyPosts[23]).toBe(1);
 
+			vi.setSystemTime(new Date('2024-12-15T00:00:02Z'));
 			const kolkata = await endpoint.exec({ timeZone: 'Asia/Kolkata' }, author, null);
 			expect(kolkata.asOf).toBe(res.asOf);
 			expect(kolkata.stats.hourlyPosts[17]).toBe(2);
 			expect(kolkata.stats.hourlyPosts[18]).toBe(2);
 			expect(kolkata.stats.hourlyPosts[19]).toBe(1);
 
+			vi.setSystemTime(new Date('2024-12-15T00:00:03Z'));
 			const customOffset = await endpoint.exec({ timeZone: '+05:40' }, author, null);
 			expect(customOffset.asOf).toBe(res.asOf);
 			expect(customOffset.stats.hourlyPosts[17]).toBe(2);
