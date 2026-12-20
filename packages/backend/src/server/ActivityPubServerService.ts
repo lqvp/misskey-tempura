@@ -476,7 +476,7 @@ export class ActivityPubServerService {
 		const pinnedNotes = (await Promise.all(pinings.map(pining =>
 			this.notesRepository.findOneByOrFail({ id: pining.noteId }))))
 			// 配送先を指定したノートは相手ごとに見せるかが変わるので、誰でも取れる featured には載せない
-			.filter(note => !note.localOnly && ['public', 'home'].includes(note.visibility) && note.deliveryTargets?.hosts == null)
+			.filter(note => !note.localOnly && ['public', 'public_non_ltl', 'home'].includes(note.visibility) && note.deliveryTargets?.hosts == null)
 			.filter(note => !filterAsAnonymous || isNoteVisibleToAnonymousVisitor({
 				note: { visibility: note.visibility, localOnly: note.localOnly, createdAt: this.idService.parse(note.id).date },
 				author: user,
@@ -801,7 +801,7 @@ export class ActivityPubServerService {
 
 			const note = await this.notesRepository.findOneBy({
 				id: request.params.note,
-				visibility: In(['public', 'home']),
+				visibility: In(['public', 'public_non_ltl', 'home']),
 				localOnly: false,
 			});
 
@@ -848,7 +848,7 @@ export class ActivityPubServerService {
 			const note = await this.notesRepository.findOneBy({
 				id: request.params.note,
 				userHost: IsNull(),
-				visibility: In(['public', 'home']),
+				visibility: In(['public', 'public_non_ltl', 'home']),
 				localOnly: false,
 			});
 

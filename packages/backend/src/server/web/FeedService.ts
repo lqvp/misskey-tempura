@@ -54,7 +54,7 @@ export class FeedService {
 			where: {
 				userId: user.id,
 				renoteId: IsNull(),
-				visibility: In(['public', 'home']),
+				visibility: In(['public', 'public_non_ltl', 'home']),
 			},
 			order: { id: -1 },
 			take: 20,

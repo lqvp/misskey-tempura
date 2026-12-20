@@ -632,7 +632,7 @@ export class ClientServerService {
 			const note = await this.notesRepository.findOne({
 				where: {
 					id: request.params.note,
-					visibility: In(['public', 'home']),
+					visibility: In(['public', 'public_non_ltl', 'home']),
 				},
 				relations: {
 					user: true,
