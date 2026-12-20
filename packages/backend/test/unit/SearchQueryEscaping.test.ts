@@ -103,7 +103,7 @@ describe('notes/search term boundaries', () => {
 		['cat%20dog %ZZ', true, 'or', 'cat dog OR %ZZ'],
 	] as const)('parses %s (advanced=%s, operator=%s)', async (query, advancedSyntax, searchOperator, expected) => {
 		const searchNote = vi.fn().mockResolvedValue([]);
-		const endpoint = new SearchEndpoint({ packMany: async (notes: any) => notes } as any, { searchNote, usesMeilisearch: () => false } as any,
+		const endpoint = new SearchEndpoint({ allowAnonymousNoteSearch: true } as any, { packMany: async (notes: any) => notes } as any, { searchNote, usesMeilisearch: () => false } as any,
 			{ getUserPolicies: async () => ({ canSearchNotes: true }) } as any, {} as any);
 		await endpoint.exec({ query, advancedSyntax, searchOperator }, null, null);
 		expect(searchNote.mock.calls[0][0]).toBe(expected);
@@ -144,7 +144,7 @@ describe('notes/search term boundaries', () => {
 			.mockResolvedValueOnce(first)
 			.mockResolvedValueOnce(second)
 			.mockResolvedValue([]);
-		const endpoint = new SearchEndpoint({
+		const endpoint = new SearchEndpoint({ allowAnonymousNoteSearch: true } as any, {
 			packMany: async (notes: any[]) => notes.map(note => ({
 				...note,
 				isHidden: note.id !== 'A' && note.id !== 'B',

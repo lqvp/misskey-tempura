@@ -46,6 +46,7 @@ const groupLabels: Record<AnonymousAccessGroupKey, string> = {
 	stats: S.anonymousVisitorAccessStats,
 	federation: S.anonymousVisitorAccessFederation,
 	notes: S.anonymousVisitorAccessNotes,
+	users: S.anonymousVisitorAccessUsers,
 };
 
 const flagDefs = (Object.keys(anonymousAccessFlagDefs) as AnonymousAccessFlagKey[]).map((key) => ({

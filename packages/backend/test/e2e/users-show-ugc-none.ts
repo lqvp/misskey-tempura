@@ -19,6 +19,8 @@ describe('users/show ugcVisibilityForVisitor none', () => {
 	beforeAll(async () => {
 		// 最初のサインアップユーザーは管理者になる
 		admin = await signup({ username: 'admin_ugc' });
+		// endpoint フラグの既定 off ではなく ugcVisibilityForVisitor の効果を検証する
+		await api('admin/update-meta', { allowAnonymousUserShow: true }, admin);
 	}, 1000 * 60 * 2);
 
 	test('none 設定中は匿名の users/show が noSuchUser になる', async () => {

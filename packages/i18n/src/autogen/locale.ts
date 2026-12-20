@@ -8004,6 +8004,78 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousReactions_description": string;
         /**
+         * ノート一覧APIの匿名公開
+         */
+        "allowAnonymousNotes": string;
+        /**
+         * 有効にすると、ログインしていない人も公開ノート一覧(/api/notes)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousNotes_description": string;
+        /**
+         * グローバルタイムラインの匿名公開
+         */
+        "allowAnonymousGlobalTimeline": string;
+        /**
+         * 有効にすると、ログインしていない人もグローバルタイムライン(/api/notes/global-timeline)を取得できます。ローカル投稿を含めるかは「ローカル投稿の匿名タイムライン公開」で別途制御されます。初期値は無効です。
+         */
+        "allowAnonymousGlobalTimeline_description": string;
+        /**
+         * プロフィール投稿一覧の匿名公開
+         */
+        "allowAnonymousUserNotes": string;
+        /**
+         * 有効にすると、ログインしていない人もユーザーごとの投稿一覧(/api/users/notes)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousUserNotes_description": string;
+        /**
+         * ノート検索の匿名公開
+         */
+        "allowAnonymousNoteSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もノート検索(/api/notes/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousNoteSearch_description": string;
+        /**
+         * ハッシュタグ検索の匿名公開
+         */
+        "allowAnonymousNoteSearchByTag": string;
+        /**
+         * 有効にすると、ログインしていない人もタグ指定のノート検索(/api/notes/search-by-tag)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousNoteSearchByTag_description": string;
+        /**
+         * ユーザー詳細の匿名公開
+         */
+        "allowAnonymousUserShow": string;
+        /**
+         * 有効にすると、ログインしていない人もユーザー詳細(/api/users/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousUserShow_description": string;
+        /**
+         * ユーザー検索の匿名公開
+         */
+        "allowAnonymousUserSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もユーザー検索(/api/users/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousUserSearch_description": string;
+        /**
+         * 名前・ホスト指定ユーザー検索の匿名公開
+         */
+        "allowAnonymousUserSearchByUsernameAndHost": string;
+        /**
+         * 有効にすると、ログインしていない人もユーザー名やホスト指定のユーザー検索(/api/users/search-by-username-and-host)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousUserSearchByUsernameAndHost_description": string;
+        /**
+         * ピン留めユーザー一覧の匿名公開
+         */
+        "allowAnonymousPinnedUsers": string;
+        /**
+         * 有効にすると、ログインしていない人もピン留めユーザー一覧(/api/pinned-users)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousPinnedUsers_description": string;
+        /**
          * 匿名アクセスの公開設定
          */
         "anonymousVisitorAccess": string;
@@ -8019,6 +8091,10 @@ export interface Locale extends ILocale {
          * ノート・タイムライン
          */
         "anonymousVisitorAccessNotes": string;
+        /**
+         * ユーザー・プロフィール
+         */
+        "anonymousVisitorAccessUsers": string;
         /**
          * すべて on
          */

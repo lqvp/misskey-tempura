@@ -36,6 +36,8 @@ describe('visitor content access floor (pages/clips/channels/user search)', () =
 		const db = await initTestDb(true);
 		// 最初のサインアップユーザーは管理者になる
 		admin = await signup({ username: 'admin_vca' });
+		// endpoint フラグの既定 off ではなく ugcVisibilityForVisitor の効果を検証する
+		await api('admin/update-meta', { allowAnonymousUserSearch: true }, admin);
 		localUser = await signup({ username: 'vscanlocal' });
 
 		// ユーザー検索の 'local' 限定を確認するためのリモートユーザー

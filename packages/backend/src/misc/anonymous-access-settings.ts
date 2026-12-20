@@ -25,6 +25,15 @@ export const anonymousAccessSettingsRegistry = {
 		'allowAnonymousFeatured',
 		'allowAnonymousLocalTimeline',
 		'allowAnonymousReactions',
+		'allowAnonymousNotes',
+		'allowAnonymousGlobalTimeline',
+		'allowAnonymousUserNotes',
+		'allowAnonymousNoteSearch',
+		'allowAnonymousNoteSearchByTag',
+		'allowAnonymousUserShow',
+		'allowAnonymousUserSearch',
+		'allowAnonymousUserSearchByUsernameAndHost',
+		'allowAnonymousPinnedUsers',
 	],
 } as const;
 
