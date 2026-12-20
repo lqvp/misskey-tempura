@@ -484,7 +484,9 @@ export class ActivityPubServerService {
 				ugcVisibilityForVisitor: this.meta.ugcVisibilityForVisitor,
 			}));
 
-		const renderedNotes = await Promise.all(pinnedNotes.map(note => this.apRendererService.renderNote(note)));
+		// featured は取得者ごとの権限を埋め込みオブジェクトへ反映できないため、
+		// 返信元を dive せず URL だけにする (outbox / 個別ノートと同じ扱い)。
+		const renderedNotes = await Promise.all(pinnedNotes.map(note => this.apRendererService.renderNote(note, false)));
 
 		const rendered = this.apRendererService.renderOrderedCollection(
 			`${this.config.url}/users/${userId}/collections/featured`,

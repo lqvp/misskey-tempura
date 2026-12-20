@@ -155,6 +155,19 @@ describe('visitor anonymous access guarantee', () => {
 			assert.ok(body.orderedItems.some(item => item.id.endsWith(`/notes/${aliceSemiPublicNote.id}`)));
 		});
 
+		test('featured のピン留め返信は hidden な返信元を埋め込まない', async () => {
+			const reply = await post(alice, { text: marker('reply-to-hidden'), replyId: carolNote.id });
+			await api('i/pin', { noteId: reply.id }, alice);
+
+			const res = await apFetch(`users/${alice.id}/collections/featured`);
+			assert.strictEqual(res.status, 200);
+			const body = await res.json() as { orderedItems: { id: string, inReplyTo?: unknown }[] };
+			const item = body.orderedItems.find(item => item.id.endsWith(`/notes/${reply.id}`));
+			assert.ok(item);
+			assert.strictEqual(typeof item.inReplyTo, 'string');
+			assert.ok(!JSON.stringify(item).includes(carolNote.text ?? ''));
+		});
+
 		test('outbox は時限で隠れたノートを含まない', async () => {
 			const res = await apFetch(`users/${erin.id}/outbox?page=true`);
 			assert.strictEqual(res.status, 200);
