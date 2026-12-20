@@ -8096,7 +8096,7 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousHashtagSearch": string;
         /**
-         * 有効にすると、ログインしていない人もハッシュタグ検索(/api/hashtags/search)を取得できます。初期値は無効です。
+         * 有効にすると、ログインしていない人もハッシュタグ検索(/api/hashtags/search)を利用できます。初期値は無効です。
          */
         "allowAnonymousHashtagSearch_description": string;
         /**
@@ -8176,7 +8176,7 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousChannelsSearch": string;
         /**
-         * 有効にすると、ログインしていない人もチャンネル検索(/api/channels/search)を取得できます。初期値は無効です。
+         * 有効にすると、ログインしていない人もチャンネル検索(/api/channels/search)を利用できます。初期値は無効です。
          */
         "allowAnonymousChannelsSearch_description": string;
         /**
@@ -8200,7 +8200,7 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousFlashSearch": string;
         /**
-         * 有効にすると、ログインしていない人もPlay検索(/api/flash/search)を取得できます。初期値は無効です。
+         * 有効にすると、ログインしていない人もPlay検索(/api/flash/search)を利用できます。初期値は無効です。
          */
         "allowAnonymousFlashSearch_description": string;
         /**
@@ -8260,6 +8260,14 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousBubbleGameRanking_description": string;
         /**
+         * ロール詳細の匿名公開
+         */
+        "allowAnonymousRoleShow": string;
+        /**
+         * 有効にすると、ログインしていない人も公開ロール詳細(/api/roles/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousRoleShow_description": string;
+        /**
          * ロール所属ユーザー一覧の匿名公開
          */
         "allowAnonymousRoleUsers": string;
@@ -8288,11 +8296,11 @@ export interface Locale extends ILocale {
          */
         "anonymousVisitorAccessUsers": string;
         /**
-         * ページ・クリップ・チャンネル
+         * ユーザー作成コンテンツ
          */
         "anonymousVisitorAccessUserContents": string;
         /**
-         * ハッシュタグ・ゲーム・注目
+         * ハッシュタグ・ゲーム
          */
         "anonymousVisitorAccessDiscovery": string;
         /**

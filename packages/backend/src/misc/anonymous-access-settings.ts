@@ -57,6 +57,7 @@ export const anonymousAccessSettingsRegistry = {
 		'allowAnonymousReversiGames',
 		'allowAnonymousReversiShowGame',
 		'allowAnonymousBubbleGameRanking',
+		'allowAnonymousRoleShow',
 		'allowAnonymousRoleUsers',
 	],
 } as const;

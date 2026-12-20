@@ -66,5 +66,6 @@ export const anonymousAccessFlagDefs = {
 	allowAnonymousReversiGames: { group: 'discovery' },
 	allowAnonymousReversiShowGame: { group: 'discovery' },
 	allowAnonymousBubbleGameRanking: { group: 'discovery' },
+	allowAnonymousRoleShow: { group: 'users' },
 	allowAnonymousRoleUsers: { group: 'users' },
 } as const satisfies Record<AnonymousAccessFlagKey, { group: AnonymousAccessGroupKey }>;

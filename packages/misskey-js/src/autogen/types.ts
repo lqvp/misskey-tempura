@@ -12460,6 +12460,7 @@ export interface operations {
                         allowAnonymousReversiGames: boolean;
                         allowAnonymousReversiShowGame: boolean;
                         allowAnonymousBubbleGameRanking: boolean;
+                        allowAnonymousRoleShow: boolean;
                         allowAnonymousRoleUsers: boolean;
                     };
                 };
@@ -16562,6 +16563,7 @@ export interface operations {
                     allowAnonymousReversiGames?: boolean;
                     allowAnonymousReversiShowGame?: boolean;
                     allowAnonymousBubbleGameRanking?: boolean;
+                    allowAnonymousRoleShow?: boolean;
                     allowAnonymousRoleUsers?: boolean;
                     customSplashText?: string[] | null;
                     offlinePageConfig?: string | null;

@@ -391,6 +391,16 @@ describe('anonymous content endpoint access flags', () => {
 		}
 	});
 
+	test('roles/show はフラグが off なら匿名へ not found、on なら返す', async () => {
+		await expectDetailFlag({
+			flag: 'allowAnonymousRoleShow',
+			endpoint: 'roles/show',
+			params: { roleId },
+			errorCode: 'NO_SUCH_ROLE',
+			assertOn: body => assert.strictEqual(body.id, roleId),
+		});
+	});
+
 	test('roles/users はフラグが off なら匿名へ空を返し、on なら返す', async () => {
 		await expectListFlag({
 			flag: 'allowAnonymousRoleUsers',

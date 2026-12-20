@@ -2105,6 +2105,8 @@ _serverSettings:
   allowAnonymousReversiShowGame_description: "有効にすると、ログインしていない人もリバーシ対局詳細(/api/reversi/show-game)を取得できます。初期値は無効です。"
   allowAnonymousBubbleGameRanking: "バブルゲームランキングの匿名公開"
   allowAnonymousBubbleGameRanking_description: "有効にすると、ログインしていない人もバブルゲームランキング(/api/bubble-game/ranking)を取得できます。初期値は無効です。"
+  allowAnonymousRoleShow: "ロール詳細の匿名公開"
+  allowAnonymousRoleShow_description: "有効にすると、ログインしていない人も公開ロール詳細(/api/roles/show)を取得できます。初期値は無効です。"
   allowAnonymousRoleUsers: "ロール所属ユーザー一覧の匿名公開"
   allowAnonymousRoleUsers_description: "有効にすると、ログインしていない人もロール所属ユーザー一覧(/api/roles/users)を取得できます。初期値は無効です。"
   anonymousVisitorAccess: "匿名アクセスの公開設定"

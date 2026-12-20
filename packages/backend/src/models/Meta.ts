@@ -1253,6 +1253,8 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	public allowAnonymousBubbleGameRanking: boolean;
 
 	@anonymousAccessFlagColumn()
+	public allowAnonymousRoleShow: boolean;
+	@anonymousAccessFlagColumn()
 	public allowAnonymousRoleUsers: boolean;
 
 	@Column('varchar', {
