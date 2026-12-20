@@ -61,6 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>{{ i18n.ts._annualRecap.activeDays }}: {{ stats.activeDays }}</div>
 					<div>{{ i18n.ts._annualRecap.longestStreak }}: {{ stats.longestStreak }}</div>
 					<div>{{ i18n.ts._annualRecap.monthlyPosts }}: {{ monthlyPostsText }}</div>
+					<div>{{ i18n.ts._annualRecap.hourlyPosts }}: {{ hourlyPostsText }}</div>
 					<div v-if="stats.busiestDay">{{ i18n.ts._annualRecap.busiestDay }}: {{ stats.busiestDay.month }}/{{ stats.busiestDay.day }} ×{{ stats.busiestDay.count }}</div>
 					<div v-if="mostActiveHour">{{ i18n.ts._annualRecap.mostActiveHour }}: {{ i18n.tsx._annualRecap.mostActiveHourValue({ hour: mostActiveHour.hour, count: mostActiveHour.count }) }}</div>
 					<div v-if="stats.tag">{{ i18n.ts._annualRecap.topTag }}: #{{ stats.tag.name }} ×{{ stats.tag.count }}</div>
@@ -261,6 +262,7 @@ type RecapStats = NonNullable<Misskey.entities.IAnnualRecapResponse['stats']>;
 type RecapNote = NonNullable<RecapStats['mostRenoted']>;
 
 const monthlyPostsText = computed(() => stats.value?.months.map((count, index) => `${index + 1}: ${count}`).join(', ') ?? '');
+const hourlyPostsText = computed(() => stats.value?.hourlyPosts.map((count, index) => `${index}: ${count}`).join(', ') ?? '');
 const reactionsText = computed(() => stats.value?.reactions.map(reaction => `${reaction.name} ×${reaction.count}`).join(', ') ?? '');
 const receivedReactionsText = computed(() => stats.value?.receivedReactions.map(reaction => `${reaction.name} ×${reaction.count}`).join(', ') ?? '');
 const imageAlt = computed(() => {
