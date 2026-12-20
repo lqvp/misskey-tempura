@@ -160,9 +160,12 @@ async function init() {
 	const accountIdsToFetch = accounts.map(a => a.id).filter(id => !users.value.has(id));
 
 	if (accountIdsToFetch.length > 0) {
+		// users/show の匿名公開が無効でも、端末に保存済みのアカウントなら
+		// その資格情報で表示情報を取得して認可画面を進められるようにする
+		const accountToken = accounts.map(account => account.token).find(token => token != null) ?? undefined;
 		const usersRes = await misskeyApi('users/show', {
 			userIds: accountIdsToFetch,
-		});
+		}, accountToken);
 
 		for (const user of usersRes) {
 			if (users.value.has(user.id)) continue;
