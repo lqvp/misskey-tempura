@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUpdated, ref, useTemplateRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref, useTemplateRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 import MkMfm from '@/components/global/MkMfm.js';
 import { i18n } from '@/i18n.js';
@@ -79,8 +79,14 @@ function updateTextClamped() {
 	textClamped.value = content instanceof HTMLElement && content.scrollHeight > content.clientHeight + 1;
 }
 
-onMounted(updateTextClamped);
+onMounted(() => {
+	updateTextClamped();
+	window.document.fonts.addEventListener('loadingdone', updateTextClamped);
+});
 onUpdated(updateTextClamped);
+onBeforeUnmount(() => {
+	window.document.fonts.removeEventListener('loadingdone', updateTextClamped);
+});
 const visibleFiles = computed(() => {
 	if (props.compact && props.depth > 0) return [];
 	return files.value.filter(file => !file.isSensitive).slice(0, props.compact ? 2 : 4);

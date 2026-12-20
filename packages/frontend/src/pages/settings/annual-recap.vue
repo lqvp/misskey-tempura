@@ -290,6 +290,7 @@ async function generateImage(generation = loadGeneration) {
 	try {
 		await nextTick();
 		await window.document.fonts.ready;
+		await nextTick();
 		if (generation !== loadGeneration) return;
 		const blob = await captureElementAsPng(captureTarget.value, 1280);
 		if (generation !== loadGeneration) return;
