@@ -69,6 +69,13 @@ export class NoteStreamingHidingService {
 			packedNote.hasDeliveryTargets = undefined;
 		};
 
+		if (meId == null && shouldHide[0]) {
+			// 匿名配信ではプレースホルダを返さず、隠れたノート自体を省略する。
+			// 埋め込まれた reply/renote については従来どおり外側の公開ノートを残し、
+			// 対象部分だけを隠す (一覧の要素となっているノート自体だけを落とす)。
+			return null;
+		}
+
 		if (!shouldHide.some(h => h) && !shouldHideReply.some(h => h)) {
 			// 隠す必要がない場合は元のノートをそのまま返す
 			if (!stripPrivateMetadata) return note;

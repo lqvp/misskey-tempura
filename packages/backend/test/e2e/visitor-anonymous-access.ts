@@ -9,7 +9,7 @@ import * as assert from 'assert';
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { beforeAll, describe, test } from 'vitest';
-import { api, initTestDb, origin, port, post, relativeFetch, role, signup } from '../utils.js';
+import { api, castAsError, initTestDb, origin, port, post, relativeFetch, role, signup } from '../utils.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserPublickey } from '@/models/UserPublickey.js';
 import type * as misskey from 'misskey-js';
@@ -283,6 +283,42 @@ describe('visitor anonymous access guarantee', () => {
 			} finally {
 				await api('admin/update-meta', { blockedHosts: [] }, admin);
 			}
+		});
+	});
+
+	describe('REST API (未ログイン)', () => {
+		const expectNoSuchNote = async (noteId: string) => {
+			const res = await api('notes/show', { noteId });
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body as any).error.code, 'NO_SUCH_NOTE');
+		};
+
+		test('hidden note の direct access は NO_SUCH_NOTE になる', async () => {
+			await expectNoSuchNote(bobNote.id);
+			await expectNoSuchNote(carolNote.id);
+			await expectNoSuchNote(erinNote.id);
+		});
+
+		test('users/notes は hidden note を返さない', async () => {
+			for (const [user, hiddenNote] of [
+				[bob, bobNote],
+				[carol, carolNote],
+				[erin, erinNote],
+			] as const) {
+				const res = await api('users/notes', { userId: user.id, limit: 100 });
+				assert.strictEqual(res.status, 200);
+				assert.ok(!res.body.some(note => note.id === hiddenNote.id));
+			}
+
+			const visible = await api('users/notes', { userId: alice.id, limit: 100 });
+			assert.strictEqual(visible.status, 200);
+			assert.ok(visible.body.some(note => note.id === aliceNote.id));
+		});
+
+		test('ログイン済みの作者自身は users/notes で hidden note を取得できる', async () => {
+			const res = await api('users/notes', { userId: bob.id, limit: 100 }, bob);
+			assert.strictEqual(res.status, 200);
+			assert.ok(res.body.some(note => note.id === bobNote.id));
 		});
 	});
 

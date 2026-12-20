@@ -292,19 +292,31 @@ describe('visitor visibility before limits', () => {
 describe('reaction diff visitor visibility', () => {
 	test.each(['none', 'local', 'all'])('applies %s only to visitors and retains note visibility checks', async visibility => {
 		const notes = [
-			{ id: 'local', userHost: null, reactions: {} },
-			{ id: 'remote', userHost: 'remote.example', reactions: {} },
-			{ id: 'private', userHost: null, reactions: {} },
+			{ id: 'local', userId: 'local-author', userHost: null, visibility: 'public', localOnly: false, reactions: {} },
+			{ id: 'remote', userId: 'remote-author', userHost: 'remote.example', visibility: 'public', localOnly: false, reactions: {} },
+			{ id: 'private', userId: 'local-author', userHost: null, visibility: 'public', localOnly: false, reactions: {} },
 		];
 		const service = makeService(NoteEntityService, {
 			meta: { ugcVisibilityForVisitor: visibility }, notesRepository: { find: async () => notes },
+			userProfilesRepository: { findBy: async () => [
+				{ userId: 'local-author', hidePublicNotes: false, hideHomeNotes: false, hideLocalOnlyNotes: false },
+				{ userId: 'remote-author', hidePublicNotes: false, hideHomeNotes: false, hideLocalOnlyNotes: false },
+			] },
 			isVisibleForMe: vi.fn(async (note: any) => note.id !== 'private'),
 			reactionService: { convertLegacyReactions: (value: any) => value },
 			reactionsBufferingService: { mergeReactions: (value: any) => value },
 			customEmojiService: { populateEmojis: async () => [] },
 			idService: { parse: () => ({ date: new Date() }) },
 			roleService: { isAdministrator: async () => false },
-			cacheService: { findUserById: async () => ({}), userProfileCache: { fetch: async () => ({}) } },
+			cacheService: {
+				findUserById: async (userId: string) => ({
+					host: userId === 'remote-author' ? 'remote.example' : null,
+					requireSigninToViewContents: false,
+					makeNotesHiddenBefore: null,
+					makeNotesFollowersOnlyBefore: null,
+				}),
+				userProfileCache: { fetch: async () => ({}) },
+			},
 		});
 		expect((await service.fetchDiffs(notes.map(n => n.id))).map((n: any) => n.id))
 			.toEqual(visibility === 'none' ? [] : visibility === 'local' ? ['local'] : ['local', 'remote']);
@@ -317,6 +329,13 @@ describe('reaction diff visitor visibility', () => {
 		const seen: any[] = [];
 		const service = makeService(NoteEntityService, {
 			meta: { ugcVisibilityForVisitor: 'all' }, notesRepository: { find: async () => [note] },
+			userProfilesRepository: { findBy: async () => [{
+				userId,
+				hidePublicNotes: false,
+				hideHomeNotes: false,
+				hideLocalOnlyNotes: false,
+				...profile,
+			}] },
 			isVisibleForMe: vi.fn(async (n: any) => { seen.push(n); return true; }),
 			reactionService: { convertLegacyReactions: (value: any) => value },
 			reactionsBufferingService: { mergeReactions: (value: any) => value },
@@ -334,16 +353,15 @@ describe('reaction diff visitor visibility', () => {
 		expect((await service.fetchDiffs(['n1'], 'viewer')).map((n: any) => n.id)).toEqual(['n1']);
 	});
 
-	test.each([['public', 'hidePublicNotes'], ['home', 'hideHomeNotes']] as const)('profile %s notes keep diff entries for visitors as placeholder parity (#617 item 9)', async (visibility, flag) => {
+	test.each([['public', 'hidePublicNotes'], ['home', 'hideHomeNotes']] as const)('profile %s notes omit diff entries for visitors', async (visibility, flag) => {
 		const { service } = makeGateService({ requireSigninToViewContents: false }, { [flag]: true }, visibility);
-		// pack 層のプレースホルダ(isHidden)が id・件数を残すのと同じく、この部分形状でもエントリを落とさない
-		expect((await service.fetchDiffs(['n1'])).map((n: any) => n.id)).toEqual(['n1']);
+		expect((await service.fetchDiffs(['n1'])).map((n: any) => n.id)).toEqual([]);
 		expect((await service.fetchDiffs(['n1'], 'viewer')).map((n: any) => n.id)).toEqual(['n1']);
 	});
 
-	test('makeNotesHiddenBefore notes keep diff entries as placeholder parity (#617 item 9)', async () => {
+	test('makeNotesHiddenBefore notes omit diff entries for visitors', async () => {
 		const { service } = makeGateService({ makeNotesHiddenBefore: -1 }, {}, 'public', 'author', new Date(Date.now() - 10000));
-		expect((await service.fetchDiffs(['n1'])).map((n: any) => n.id)).toEqual(['n1']);
+		expect((await service.fetchDiffs(['n1'])).map((n: any) => n.id)).toEqual([]);
 		expect((await service.fetchDiffs(['n1'], 'viewer')).map((n: any) => n.id)).toEqual(['n1']);
 		expect((await service.fetchDiffs(['n1'], 'author')).map((n: any) => n.id)).toEqual(['n1']);
 	});
