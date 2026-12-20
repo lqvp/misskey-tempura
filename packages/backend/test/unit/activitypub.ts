@@ -1203,6 +1203,14 @@ describe('ActivityPub', () => {
 				visibility: 'followers',
 			} as MiNote);
 		});
+
+		test('Render an announce with visibility: public_non_ltl as public', () => {
+			const announce = rendererService.renderAnnounce('https://example.com/notes/00example', {
+				id: genAidx(Date.now()),
+				visibility: 'public_non_ltl',
+			} as MiNote);
+			assert.deepStrictEqual(announce.to, ['https://www.w3.org/ns/activitystreams#Public']);
+		});
 	});
 
 	describe('Featured', () => {

@@ -100,7 +100,7 @@ export class ApRendererService {
 		let to: string[] = [];
 		let cc: string[] = [];
 
-		if (note.visibility === 'public') {
+		if (note.visibility === 'public' || note.visibility === 'public_non_ltl') {
 			to = ['https://www.w3.org/ns/activitystreams#Public'];
 			cc = [`${attributedTo}/followers`];
 		} else if (note.visibility === 'home') {
