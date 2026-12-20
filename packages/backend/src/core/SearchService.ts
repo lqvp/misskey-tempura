@@ -522,18 +522,53 @@ export class SearchService {
 		return notes.slice(0, limit);
 	}
 
+	private async findPgroongaTextIndexName(): Promise<string | null> {
+		const rows = await this.notesRepository.manager.query(`
+			SELECT index_class.relname AS "indexName"
+			FROM pg_class AS note_table
+			INNER JOIN pg_namespace AS note_schema ON note_schema.oid = note_table.relnamespace
+			INNER JOIN pg_index AS index_info ON index_info.indrelid = note_table.oid
+			INNER JOIN pg_class AS index_class ON index_class.oid = index_info.indexrelid
+			INNER JOIN pg_am AS access_method ON access_method.oid = index_class.relam
+			INNER JOIN pg_attribute AS text_attribute ON text_attribute.attrelid = note_table.oid AND text_attribute.attnum = ANY(index_info.indkey)
+			WHERE note_schema.nspname = current_schema()
+				AND note_table.relname = 'note'
+				AND access_method.amname = 'pgroonga'
+				AND index_info.indnkeyatts = 1
+				AND text_attribute.attname = 'text'
+				AND to_regtype('pgroonga_full_text_search_condition') IS NOT NULL
+			ORDER BY index_class.relname
+			LIMIT 1
+		`) as { indexName: string }[];
+
+		return rows[0]?.indexName ?? null;
+	}
+
 	private async scanPgroongaOrderedWindow(
 		q: string,
 		opts: SearchOpts,
 		pagination: Pick<SearchPagination, 'sinceId' | 'untilId'>,
 		direction: 'ASC' | 'DESC',
 		rowLimit: number,
+		pgroongaIndexName: string | null,
 	): Promise<{ id: MiNote['id']; matched: boolean }[]> {
 		const boundedQuery = this.buildPgroongaStage1Query(opts, pagination)
 			.addSelect('note.text', 'text')
 			.orderBy('note.id', direction)
 			.limit(rowLimit);
 		const textCondition = compilePgroongaTextCondition(q, opts, 'bounded_note.text');
+		let scanExpression = textCondition.expression;
+		const scanParameters = { ...textCondition.parameters };
+
+		if (pgroongaIndexName != null) {
+			// CTE 外の評価は sequential search になるため、index_name 付き条件で
+			// 実際の PGroonga インデックスと同じ tokenizer/normalizer を使う。
+			scanExpression = scanExpression.replace(
+				/&@~ :(pg(?:Query|Exclude)\d*)/g,
+				'&@~ (:$1, NULL, :pgroongaTextIndexName)::pgroonga_full_text_search_condition',
+			);
+			scanParameters.pgroongaTextIndexName = pgroongaIndexName;
+		}
 
 		// PGroonga 条件を bounded CTE の外側で評価する。CTE 側は ID 順の
 		// 行数上限だけを持つため、プランナは高頻度語でも最新側の bounded rows
@@ -541,10 +576,10 @@ export class SearchService {
 		const scanQuery = this.notesRepository.manager.createQueryBuilder()
 			.addCommonTableExpression(boundedQuery, 'bounded_note', { materialized: true })
 			.select('bounded_note.id', 'id')
-			.addSelect(`COALESCE((${textCondition.expression}), FALSE)`, 'matched')
+			.addSelect(`COALESCE((${scanExpression}), FALSE)`, 'matched')
 			.from('bounded_note', 'bounded_note')
 			.orderBy('bounded_note.id', direction);
-		scanQuery.setParameters(textCondition.parameters);
+		scanQuery.setParameters(scanParameters);
 
 		return scanQuery.getRawMany<{ id: MiNote['id']; matched: boolean }>();
 	}
@@ -559,9 +594,10 @@ export class SearchService {
 		const notes: MiNote[] = [];
 		let sinceId = pagination.sinceId;
 		let untilId = pagination.untilId;
+		const pgroongaIndexName = await this.findPgroongaTextIndexName();
 
 		while (notes.length < pagination.limit) {
-			const rows = await this.scanPgroongaOrderedWindow(q, opts, { sinceId, untilId }, direction, PGROONGA_ORDERED_SCAN_BATCH_ROWS);
+			const rows = await this.scanPgroongaOrderedWindow(q, opts, { sinceId, untilId }, direction, PGROONGA_ORDERED_SCAN_BATCH_ROWS, pgroongaIndexName);
 			if (rows.length === 0) break;
 
 			const candidateIds = rows.filter(row => row.matched).map(row => row.id);

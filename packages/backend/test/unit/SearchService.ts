@@ -660,6 +660,8 @@ describe('SearchService', () => {
 	describe('sqlPgroonga', () => {
 		let ctx: TestContext;
 		let createdOperator = false;
+		let createdConditionType = false;
+		let createdConditionOperator = false;
 
 		beforeAll(async () => {
 			const baseConfig = loadConfig();
@@ -709,12 +711,56 @@ describe('SearchService', () => {
 				`);
 				createdOperator = true;
 			}
+
+			const conditionType = await ctx.notesRepository.query(
+				"SELECT to_regtype('pgroonga_full_text_search_condition') IS NOT NULL AS exists",
+			) as { exists: boolean }[];
+			if (!conditionType[0].exists) {
+				await ctx.notesRepository.query(`
+					CREATE TYPE pgroonga_full_text_search_condition AS (
+						query text,
+						weights int[],
+						index_name text
+					)
+				`);
+				createdConditionType = true;
+			}
+
+			const existingConditionOperators = await ctx.notesRepository.query(
+				"SELECT COUNT(*)::int AS count FROM pg_operator WHERE oprname = '&@~' AND oprleft = 'text'::regtype AND oprright = 'pgroonga_full_text_search_condition'::regtype",
+			) as { count: number }[];
+			if (existingConditionOperators[0].count === 0) {
+				await ctx.notesRepository.query(`
+					CREATE OR REPLACE FUNCTION pgroonga_test_match_condition(text, pgroonga_full_text_search_condition)
+					RETURNS boolean
+					LANGUAGE sql
+					IMMUTABLE
+					AS $func$
+						SELECT pgroonga_test_match($1, ($2).query)
+					$func$
+				`);
+				await ctx.notesRepository.query(`
+					CREATE OPERATOR &@~ (
+						LEFTARG = text,
+						RIGHTARG = pgroonga_full_text_search_condition,
+						FUNCTION = pgroonga_test_match_condition
+					)
+				`);
+				createdConditionOperator = true;
+			}
 		});
 
 		afterAll(async () => {
+			if (createdConditionOperator) {
+				await ctx.notesRepository.query('DROP OPERATOR IF EXISTS &@~ (text, pgroonga_full_text_search_condition)');
+				await ctx.notesRepository.query('DROP FUNCTION IF EXISTS pgroonga_test_match_condition(text, pgroonga_full_text_search_condition)');
+			}
 			if (createdOperator) {
 				await ctx.notesRepository.query('DROP OPERATOR IF EXISTS &@~ (text, text)');
 				await ctx.notesRepository.query('DROP FUNCTION IF EXISTS pgroonga_test_match(text, text)');
+			}
+			if (createdConditionType) {
+				await ctx.notesRepository.query('DROP TYPE IF EXISTS pgroonga_full_text_search_condition');
 			}
 			await ctx.app.close();
 		});
@@ -776,6 +822,24 @@ describe('SearchService', () => {
 
 			expect(result.map(note => note.id)).toEqual([10001, 10000, 9999, 9998, 9997].map(idFor));
 		}, 20000);
+
+		test('evaluates ordered scan matches with the selected PGroonga index settings', async () => {
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+			const matched = await createNote(ctx, author, { text: 'orderedscan' });
+			const unmatched = await createNote(ctx, author, { text: 'other' });
+
+			const rows = await (ctx.service as any).scanPgroongaOrderedWindow(
+				'orderedscan',
+				{},
+				{},
+				'DESC',
+				2000,
+				'custom-note-text-index',
+			) as { id: string; matched: boolean }[];
+
+			expect(rows.find(row => row.id === matched.id)?.matched).toBe(true);
+			expect(rows.find(row => row.id === unmatched.id)?.matched).toBe(false);
+		});
 	});
 
 	describe('meilisearch', () => {
