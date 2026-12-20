@@ -25,6 +25,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<MkNotesTimeline :paginator="paginator" :detail="true"/>
 		</div>
+		<MkError v-else-if="error" @retry="fetchClip()"/>
+		<MkLoading v-else/>
 	</div>
 </PageWithHeader>
 </template>
@@ -58,6 +60,7 @@ const props = defineProps<{
 }>();
 
 const clip = ref<Misskey.entities.Clip | null>(CTX_CLIP);
+const error = ref<any>(null);
 const favorited = ref(false);
 const paginator = markRaw(new Paginator('clips/notes', {
 	limit: 10,
@@ -69,18 +72,25 @@ const paginator = markRaw(new Paginator('clips/notes', {
 
 const isOwned = computed<boolean | null>(() => $i && clip.value && ($i.id === clip.value.userId));
 
-watch(() => props.clipId, async () => {
+function fetchClip() {
+	error.value = null;
 	if (CTX_CLIP && CTX_CLIP.id === props.clipId) {
 		clip.value = CTX_CLIP;
 		return;
 	}
 
-	clip.value = await misskeyApi('clips/show', {
+	clip.value = null;
+	misskeyApi('clips/show', {
 		clipId: props.clipId,
+	}).then(_clip => {
+		clip.value = _clip;
+		favorited.value = _clip.isFavorited ?? false;
+	}).catch(_error => {
+		error.value = _error;
 	});
+}
 
-	favorited.value = clip.value!.isFavorited ?? false;
-}, {
+watch(() => props.clipId, fetchClip, {
 	immediate: true,
 });
 

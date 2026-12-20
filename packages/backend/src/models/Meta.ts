@@ -1189,6 +1189,74 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	@anonymousAccessFlagColumn()
 	public allowAnonymousPinnedUsers: boolean;
 
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagSearch: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagTrend: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagUsers: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagList: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousPagesShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousPagesFeatured: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousClipsShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousClipsNotes: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousChannelsShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousChannelsSearch: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousChannelsFeatured: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousFlashShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousFlashSearch: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousGalleryPostsShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserListsShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserListMemberships: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousFrequentlyRepliedUsers: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousReversiGames: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousReversiShowGame: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousBubbleGameRanking: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousRoleShow: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousRoleUsers: boolean;
+
 	@Column('varchar', {
 		length: 1024,
 		array: true,

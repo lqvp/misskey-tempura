@@ -8092,6 +8092,190 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousPinnedUsers_description": string;
         /**
+         * ハッシュタグ検索の匿名公開
+         */
+        "allowAnonymousHashtagSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もハッシュタグ検索(/api/hashtags/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagSearch_description": string;
+        /**
+         * ハッシュタグ詳細の匿名公開
+         */
+        "allowAnonymousHashtagShow": string;
+        /**
+         * 有効にすると、ログインしていない人もハッシュタグ詳細(/api/hashtags/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagShow_description": string;
+        /**
+         * トレンドハッシュタグの匿名公開
+         */
+        "allowAnonymousHashtagTrend": string;
+        /**
+         * 有効にすると、ログインしていない人もトレンドハッシュタグ(/api/hashtags/trend)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagTrend_description": string;
+        /**
+         * ハッシュタグ使用者一覧の匿名公開
+         */
+        "allowAnonymousHashtagUsers": string;
+        /**
+         * 有効にすると、ログインしていない人もハッシュタグ使用者一覧(/api/hashtags/users)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagUsers_description": string;
+        /**
+         * ハッシュタグ一覧の匿名公開
+         */
+        "allowAnonymousHashtagList": string;
+        /**
+         * 有効にすると、ログインしていない人もハッシュタグ一覧(/api/hashtags/list)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagList_description": string;
+        /**
+         * ページ詳細の匿名公開
+         */
+        "allowAnonymousPagesShow": string;
+        /**
+         * 有効にすると、ログインしていない人もページ詳細(/api/pages/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousPagesShow_description": string;
+        /**
+         * 注目のページ一覧の匿名公開
+         */
+        "allowAnonymousPagesFeatured": string;
+        /**
+         * 有効にすると、ログインしていない人も注目のページ一覧(/api/pages/featured)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousPagesFeatured_description": string;
+        /**
+         * クリップ詳細の匿名公開
+         */
+        "allowAnonymousClipsShow": string;
+        /**
+         * 有効にすると、ログインしていない人もクリップ詳細(/api/clips/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousClipsShow_description": string;
+        /**
+         * クリップ内ノート一覧の匿名公開
+         */
+        "allowAnonymousClipsNotes": string;
+        /**
+         * 有効にすると、ログインしていない人もクリップ内ノート一覧(/api/clips/notes)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousClipsNotes_description": string;
+        /**
+         * チャンネル詳細の匿名公開
+         */
+        "allowAnonymousChannelsShow": string;
+        /**
+         * 有効にすると、ログインしていない人もチャンネル詳細(/api/channels/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousChannelsShow_description": string;
+        /**
+         * チャンネル検索の匿名公開
+         */
+        "allowAnonymousChannelsSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もチャンネル検索(/api/channels/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousChannelsSearch_description": string;
+        /**
+         * 注目のチャンネル一覧の匿名公開
+         */
+        "allowAnonymousChannelsFeatured": string;
+        /**
+         * 有効にすると、ログインしていない人も注目のチャンネル一覧(/api/channels/featured)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousChannelsFeatured_description": string;
+        /**
+         * Play詳細の匿名公開
+         */
+        "allowAnonymousFlashShow": string;
+        /**
+         * 有効にすると、ログインしていない人もPlay詳細(/api/flash/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousFlashShow_description": string;
+        /**
+         * Play検索の匿名公開
+         */
+        "allowAnonymousFlashSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もPlay検索(/api/flash/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousFlashSearch_description": string;
+        /**
+         * ギャラリー投稿詳細の匿名公開
+         */
+        "allowAnonymousGalleryPostsShow": string;
+        /**
+         * 有効にすると、ログインしていない人もギャラリー投稿詳細(/api/gallery/posts/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousGalleryPostsShow_description": string;
+        /**
+         * 公開リスト詳細の匿名公開
+         */
+        "allowAnonymousUserListsShow": string;
+        /**
+         * 有効にすると、ログインしていない人も公開リスト詳細(/api/users/lists/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousUserListsShow_description": string;
+        /**
+         * 公開リストメンバー一覧の匿名公開
+         */
+        "allowAnonymousUserListMemberships": string;
+        /**
+         * 有効にすると、ログインしていない人も公開リストメンバー一覧(/api/users/lists/get-memberships)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousUserListMemberships_description": string;
+        /**
+         * よく返信するユーザー一覧の匿名公開
+         */
+        "allowAnonymousFrequentlyRepliedUsers": string;
+        /**
+         * 有効にすると、ログインしていない人もよく返信するユーザー一覧(/api/users/get-frequently-replied-users)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousFrequentlyRepliedUsers_description": string;
+        /**
+         * リバーシ対局一覧の匿名公開
+         */
+        "allowAnonymousReversiGames": string;
+        /**
+         * 有効にすると、ログインしていない人もリバーシ対局一覧(/api/reversi/games)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousReversiGames_description": string;
+        /**
+         * リバーシ対局詳細の匿名公開
+         */
+        "allowAnonymousReversiShowGame": string;
+        /**
+         * 有効にすると、ログインしていない人もリバーシ対局詳細(/api/reversi/show-game)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousReversiShowGame_description": string;
+        /**
+         * バブルゲームランキングの匿名公開
+         */
+        "allowAnonymousBubbleGameRanking": string;
+        /**
+         * 有効にすると、ログインしていない人もバブルゲームランキング(/api/bubble-game/ranking)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousBubbleGameRanking_description": string;
+        /**
+         * ロール詳細の匿名公開
+         */
+        "allowAnonymousRoleShow": string;
+        /**
+         * 有効にすると、ログインしていない人も公開ロール詳細(/api/roles/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousRoleShow_description": string;
+        /**
+         * ロール所属ユーザー一覧の匿名公開
+         */
+        "allowAnonymousRoleUsers": string;
+        /**
+         * 有効にすると、ログインしていない人もロール所属ユーザー一覧(/api/roles/users)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousRoleUsers_description": string;
+        /**
          * 匿名アクセスの公開設定
          */
         "anonymousVisitorAccess": string;
@@ -8111,6 +8295,14 @@ export interface Locale extends ILocale {
          * ユーザー・プロフィール
          */
         "anonymousVisitorAccessUsers": string;
+        /**
+         * ユーザー作成コンテンツ
+         */
+        "anonymousVisitorAccessUserContents": string;
+        /**
+         * ハッシュタグ・ゲーム
+         */
+        "anonymousVisitorAccessDiscovery": string;
         /**
          * すべて on
          */

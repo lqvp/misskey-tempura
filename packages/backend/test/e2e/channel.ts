@@ -14,6 +14,8 @@ describe('Channel', () => {
 	let alice: misskey.entities.SignupResponse;
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
+		// チャンネル参照の可否ではなくピン留めの packing を検証するため有効化する
+		await api('admin/update-meta', { allowAnonymousChannelsShow: true }, alice);
 	});
 
 	describe('Pinned notes', () => {

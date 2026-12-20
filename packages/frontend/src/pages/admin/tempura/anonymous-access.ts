@@ -9,7 +9,7 @@ type AdminMetaResponse = Misskey.Endpoints['admin/meta']['res'];
 
 export type AnonymousAccessFlagKey = Extract<keyof AdminMetaResponse, `allowAnonymous${string}`>;
 
-export const anonymousAccessGroupKeys = ['stats', 'federation', 'notes', 'users'] as const;
+export const anonymousAccessGroupKeys = ['stats', 'federation', 'notes', 'users', 'userContents', 'discovery'] as const;
 export type AnonymousAccessGroupKey = (typeof anonymousAccessGroupKeys)[number];
 
 // admin/meta のレスポンス型からキーを引くことで、backend 側にフラグが増えた時は
@@ -45,4 +45,27 @@ export const anonymousAccessFlagDefs = {
 	allowAnonymousUserSearch: { group: 'users' },
 	allowAnonymousUserSearchByUsernameAndHost: { group: 'users' },
 	allowAnonymousPinnedUsers: { group: 'users' },
+	allowAnonymousHashtagSearch: { group: 'discovery' },
+	allowAnonymousHashtagShow: { group: 'discovery' },
+	allowAnonymousHashtagTrend: { group: 'discovery' },
+	allowAnonymousHashtagUsers: { group: 'discovery' },
+	allowAnonymousHashtagList: { group: 'discovery' },
+	allowAnonymousPagesShow: { group: 'userContents' },
+	allowAnonymousPagesFeatured: { group: 'userContents' },
+	allowAnonymousClipsShow: { group: 'userContents' },
+	allowAnonymousClipsNotes: { group: 'userContents' },
+	allowAnonymousChannelsShow: { group: 'userContents' },
+	allowAnonymousChannelsSearch: { group: 'userContents' },
+	allowAnonymousChannelsFeatured: { group: 'userContents' },
+	allowAnonymousFlashShow: { group: 'userContents' },
+	allowAnonymousFlashSearch: { group: 'userContents' },
+	allowAnonymousGalleryPostsShow: { group: 'userContents' },
+	allowAnonymousUserListsShow: { group: 'userContents' },
+	allowAnonymousUserListMemberships: { group: 'userContents' },
+	allowAnonymousFrequentlyRepliedUsers: { group: 'users' },
+	allowAnonymousReversiGames: { group: 'discovery' },
+	allowAnonymousReversiShowGame: { group: 'discovery' },
+	allowAnonymousBubbleGameRanking: { group: 'discovery' },
+	allowAnonymousRoleShow: { group: 'users' },
+	allowAnonymousRoleUsers: { group: 'users' },
 } as const satisfies Record<AnonymousAccessFlagKey, { group: AnonymousAccessGroupKey }>;

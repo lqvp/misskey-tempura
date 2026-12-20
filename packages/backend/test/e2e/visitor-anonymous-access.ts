@@ -63,6 +63,7 @@ describe('visitor anonymous access guarantee', () => {
 			allowAnonymousQuotes: true,
 			allowAnonymousRenotes: true,
 			allowAnonymousNoteSearchByTag: true,
+			allowAnonymousClipsNotes: true,
 			allowAnonymousUserNotes: true,
 			allowAnonymousUserShow: true,
 		}, admin);

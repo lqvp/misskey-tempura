@@ -12,6 +12,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 
 export const meta = {
 	allowGet: true,
+	noStoreWhenAnonymous: true,
 	cacheSec: 60,
 
 	errors: {
@@ -62,6 +63,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userEntityService: UserEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (me == null && !this.serverSettings.allowAnonymousBubbleGameRanking) return [];
+
 			// 訪問者への公開範囲が 'none' の間は匿名に返さない(users/search と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				return [];

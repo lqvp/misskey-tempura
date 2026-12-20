@@ -50,6 +50,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private channelEntityService: ChannelEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (me == null && !this.serverSettings.allowAnonymousChannelsShow) {
+				throw new ApiError(meta.errors.noSuchChannel);
+			}
+
 			// 訪問者への公開範囲が 'none' の間は匿名にチャンネルを返さない(users/show と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				throw new ApiError(meta.errors.noSuchChannel);
