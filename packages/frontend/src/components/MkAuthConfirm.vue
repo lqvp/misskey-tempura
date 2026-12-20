@@ -160,37 +160,25 @@ async function init() {
 	const accountIdsToFetch = accounts.map(a => a.id).filter(id => !users.value.has(id));
 
 	if (accountIdsToFetch.length > 0) {
-		// users/show の匿名公開が無効でも、端末に保存済みのアカウントなら
-		// その資格情報で表示情報を取得して認可画面を進められるようにする。
-		// 失効済みトークンが混じっていても、有効な保存済みトークンまで順に試す。
-		const accountTokens = [...new Set(accounts.map(account => account.token).filter(token => token != null))];
-		let usersRes: Misskey.entities.UserDetailed[] | null = null;
-		for (const accountToken of accountTokens) {
-			try {
-				usersRes = await misskeyApi('users/show', {
-					userIds: accountIdsToFetch,
-				}, accountToken);
-				break;
-			} catch {
-				// 次の保存済みトークンを試す
-			}
-		}
-		if (usersRes == null) {
-			usersRes = await misskeyApi('users/show', {
-				userIds: accountIdsToFetch,
-			}).catch(() => []);
-		}
+		// 保存済みアカウントの token 自体を検証し、失効済みアカウントは
+		// 認可できない選択肢として表示しない。
+		const accountResults = await Promise.all(accounts
+			.filter(account => accountIdsToFetch.includes(account.id))
+			.map(async account => {
+				const token = account.token;
+				if (token == null) return null;
+				const user = await misskeyApi('i', {}, token).catch(() => null);
+				return user?.id === account.id ? { user, token } : null;
+			}));
 
-		for (const user of usersRes) {
+		for (const result of accountResults) {
+			if (result == null) continue;
+			const { user, token } = result;
 			if (users.value.has(user.id)) continue;
-
-			const account = accounts.find(a => a.id === user.id);
-
-			if (!account || account.token == null) continue;
 
 			users.value.set(user.id, {
 				...user,
-				token: account.token,
+				token,
 			});
 		}
 	}
