@@ -438,21 +438,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				for (let time = yearStart; time < nextYearStart; time += 86400000) {
 					dayStartTimes.push(time);
 				}
-				const dayCases = dayStartTimes.map((start, index) => {
-					const end = index + 1 < dayStartTimes.length ? dayStartTimes[index + 1] : nextYearStart;
-					return `WHEN note.id >= '${this.idService.genMinimum(start)}' AND note.id < '${this.idService.genMinimum(end)}' THEN ${index}`;
-				}).join(' ');
-				const dayCase = `CASE ${dayCases} END`;
-				const dayRows = await countableNotesQuery()
-					.select(dayCase, 'dayIndex')
-					.addSelect('COUNT(note.id)', 'count')
-					.groupBy(dayCase)
-					.getRawMany<{ dayIndex: number | string | null; count: number | string }>();
-
+				const noteIdRows = await countableNotesQuery()
+					.select('note.id', 'id')
+					.getRawMany<{ id: string }>();
 				const dayCounts = Array<number>(dayStartTimes.length).fill(0);
-				for (const row of dayRows) {
-					if (row.dayIndex == null) continue;
-					dayCounts[Number(row.dayIndex)] = Number(row.count);
+				// 30分/45分ずれのタイムゾーンでも現地時間の境界をまたがないよう、UTC15分単位で保持する
+				const quarterHoursOfYear: Record<string, number> = {};
+				for (const row of noteIdRows) {
+					const noteTime = this.idService.parse(row.id).date.getTime();
+					const dayIndex = Math.floor((noteTime - yearStart) / 86400000);
+					if (dayIndex >= 0 && dayIndex < dayCounts.length) {
+						dayCounts[dayIndex] += 1;
+					}
+					const quarterHourIndex = Math.floor((noteTime - yearStart) / 900000);
+					if (quarterHourIndex >= 0) {
+						quarterHoursOfYear[String(quarterHourIndex)] = (quarterHoursOfYear[String(quarterHourIndex)] ?? 0) + 1;
+					}
 				}
 
 				const months = Array<number>(12).fill(0);
@@ -475,19 +476,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					}
 				}
 				const activeDays = dayCounts.filter(count => count > 0).length;
-
-				const noteIdRows = await countableNotesQuery()
-					.select('note.id', 'id')
-					.getRawMany<{ id: string }>();
-				// 30分/45分ずれのタイムゾーンでも現地時間の境界をまたがないよう、UTC15分単位で保持する
-				const quarterHoursOfYear: Record<string, number> = {};
-				for (const row of noteIdRows) {
-					const noteTime = this.idService.parse(row.id).date.getTime();
-					const quarterHourIndex = Math.floor((noteTime - yearStart) / 900000);
-					if (quarterHourIndex >= 0) {
-						quarterHoursOfYear[String(quarterHourIndex)] = (quarterHoursOfYear[String(quarterHourIndex)] ?? 0) + 1;
-					}
-				}
 
 				const [tagSourceSql, tagSourceParams] = highlightNotesQuery()
 					.select(['note.id', 'note.tags'])
