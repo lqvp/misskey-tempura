@@ -18,6 +18,8 @@ describe('ChannelEntityService pinned notes', () => {
 	const firstNote = mock<MiNote>({ id: pinIds[0] });
 	const lastNote = mock<MiNote>({ id: pinIds[49] });
 
+	type PackedNote = Awaited<ReturnType<NoteEntityService['packMany']>>[number];
+
 	let notes: ReturnType<typeof mock<NotesRepository>>;
 	let noteEntities: ReturnType<typeof mock<NoteEntityService>>;
 	let service: ChannelEntityService;
@@ -28,7 +30,6 @@ describe('ChannelEntityService pinned notes', () => {
 		notes.find.mockResolvedValue([lastNote, firstNote]);
 
 		noteEntities = mock<NoteEntityService>();
-		type PackedNote = Awaited<ReturnType<NoteEntityService['packMany']>>[number];
 		noteEntities.packMany.mockImplementation(async entries => entries.map(note => mock<PackedNote>({ id: note.id })));
 
 		const channels = mock<ChannelsRepository>();
@@ -50,6 +51,15 @@ describe('ChannelEntityService pinned notes', () => {
 		expect(notes.findBy).toHaveBeenCalledWith({ id: In(pinIds) });
 		expect(result.pinnedNoteIds).toEqual([firstNote.id, lastNote.id]);
 		expect(result.pinnedNotes?.map(note => note.id)).toEqual([firstNote.id, lastNote.id]);
+	});
+
+	test('keeps stored pin ids for logged-in users even when packed notes are omitted', async () => {
+		noteEntities.packMany.mockImplementationOnce(async entries => entries.slice(1).map(note => mock<PackedNote>({ id: note.id })));
+
+		const result = await service.pack(channel, { id: 'me' }, true);
+
+		expect(result.pinnedNoteIds).toEqual(pinIds);
+		expect(result.pinnedNotes?.map(note => note.id)).toEqual([lastNote.id]);
 	});
 
 	test('bounds detailed batch loading and keeps the first occurrence of each pin', async () => {

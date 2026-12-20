@@ -109,8 +109,10 @@ export class ChannelEntityService {
 			const packedPinnedNotes = await this.noteEntityService.packMany(orderedNotes, me);
 			// 匿名には hidden note の ID 自体を残さない。packMany 側で省略された
 			// ノートに対応する pinnedNoteIds も除く (ログイン済みは従来どおり全件残る)。
-			const visibleIds = new Set(packedPinnedNotes.map(note => note.id));
-			visiblePinnedNoteIds = pinnedNoteIds.filter(id => visibleIds.has(id));
+			if (me == null) {
+				const visibleIds = new Set(packedPinnedNotes.map(note => note.id));
+				visiblePinnedNoteIds = pinnedNoteIds.filter(id => visibleIds.has(id));
+			}
 			if (detailed) pinnedNotes = packedPinnedNotes;
 		}
 
