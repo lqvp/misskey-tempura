@@ -9,7 +9,7 @@ import * as assert from 'assert';
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { beforeAll, describe, test } from 'vitest';
-import { api, initTestDb, origin, port, post, relativeFetch, signup } from '../utils.js';
+import { api, initTestDb, origin, port, post, relativeFetch, role, signup } from '../utils.js';
 import { MiUser } from '@/models/User.js';
 import { MiUserPublickey } from '@/models/UserPublickey.js';
 import type * as misskey from 'misskey-js';
@@ -30,6 +30,7 @@ describe('visitor anonymous access guarantee', () => {
 	let frank: misskey.entities.SignupResponse; // makeNotesFollowersOnlyBefore
 
 	let aliceNote: misskey.entities.Note;
+	let aliceSemiPublicNote: misskey.entities.Note;
 	let aliceLocalOnlyNote: misskey.entities.Note;
 	let bobNote: misskey.entities.Note;
 	let carolNote: misskey.entities.Note;
@@ -42,6 +43,15 @@ describe('visitor anonymous access guarantee', () => {
 
 	const apFetch = (path: string) => relativeFetch(path, { headers: { Accept: AP } });
 
+	async function waitForPolicies(user: misskey.entities.SignupResponse, predicate: (policies: any) => boolean): Promise<void> {
+		for (let i = 0; i < 100; i++) {
+			const me = await api('i', {}, user);
+			if (me.status === 200 && predicate((me.body as any).policies)) return;
+			await new Promise(x => setTimeout(x, 10));
+		}
+		assert.fail('timed out waiting for role policies');
+	}
+
 	beforeAll(async () => {
 		admin = await signup({ username: 'anonadmin' });
 		await api('admin/update-meta', { federation: 'all' }, admin);
@@ -53,8 +63,17 @@ describe('visitor anonymous access guarantee', () => {
 		erin = await signup({ username: 'anonerin' });
 		frank = await signup({ username: 'anonfrank' });
 
+		const semiPublicRole = await role(admin, { name: 'anonCanPublicNonLtl' }, {
+			canPublicNonLtlNote: { useDefault: false, priority: 0, value: true },
+		});
+		await api('admin/roles/assign', { userId: alice.id, roleId: semiPublicRole.id }, admin);
+		await waitForPolicies(alice, policies => policies.canPublicNonLtlNote === true);
+
 		aliceNote = await post(alice, { text: marker('alice') });
+		aliceSemiPublicNote = await post(alice, { text: marker('alice-semi-public'), visibility: 'public_non_ltl' });
+		assert.strictEqual(aliceSemiPublicNote.dontShowOnLtl, true);
 		aliceLocalOnlyNote = await post(alice, { text: marker('alice-local'), localOnly: true });
+		await api('i/pin', { noteId: aliceSemiPublicNote.id }, alice);
 		bobNote = await post(bob, { text: marker('bob') });
 		carolNote = await post(carol, { text: marker('carol') });
 		daveHomeNote = await post(dave, { text: marker('dave-home'), visibility: 'home' });
@@ -73,6 +92,16 @@ describe('visitor anonymous access guarantee', () => {
 	describe('ActivityPub (署名なしの取得)', () => {
 		test('公開ノートは /notes/:id で返る', async () => {
 			const res = await apFetch(`notes/${aliceNote.id}`);
+			assert.strictEqual(res.status, 200);
+		});
+
+		test('public_non_ltl ノートは /notes/:id で返る', async () => {
+			const res = await apFetch(`notes/${aliceSemiPublicNote.id}`);
+			assert.strictEqual(res.status, 200);
+		});
+
+		test('public_non_ltl ノートは /notes/:id/activity でも返る', async () => {
+			const res = await apFetch(`notes/${aliceSemiPublicNote.id}/activity`);
 			assert.strictEqual(res.status, 200);
 		});
 
@@ -115,7 +144,28 @@ describe('visitor anonymous access guarantee', () => {
 			const body = await res.json() as { orderedItems: { object?: { id?: string } | string }[] };
 			const ids = body.orderedItems.map(item => typeof item.object === 'string' ? item.object : item.object?.id);
 			assert.ok(ids.some(id => id?.endsWith(`/notes/${aliceNote.id}`)));
+			assert.ok(ids.some(id => id?.endsWith(`/notes/${aliceSemiPublicNote.id}`)));
 			assert.ok(!ids.some(id => id?.endsWith(`/notes/${aliceLocalOnlyNote.id}`)));
+		});
+
+		test('featured は public_non_ltl のピン留めノートを含む', async () => {
+			const res = await apFetch(`users/${alice.id}/collections/featured`);
+			assert.strictEqual(res.status, 200);
+			const body = await res.json() as { orderedItems: { id: string }[] };
+			assert.ok(body.orderedItems.some(item => item.id.endsWith(`/notes/${aliceSemiPublicNote.id}`)));
+		});
+
+		test('featured のピン留め返信は hidden な返信元を埋め込まない', async () => {
+			const reply = await post(alice, { text: marker('reply-to-hidden'), replyId: carolNote.id });
+			await api('i/pin', { noteId: reply.id }, alice);
+
+			const res = await apFetch(`users/${alice.id}/collections/featured`);
+			assert.strictEqual(res.status, 200);
+			const body = await res.json() as { orderedItems: { id: string, inReplyTo?: unknown }[] };
+			const item = body.orderedItems.find(item => item.id.endsWith(`/notes/${reply.id}`));
+			assert.ok(item);
+			assert.strictEqual(typeof item.inReplyTo, 'string');
+			assert.ok(!JSON.stringify(item).includes(carolNote.text ?? ''));
 		});
 
 		test('outbox は時限で隠れたノートを含まない', async () => {
@@ -142,6 +192,13 @@ describe('visitor anonymous access guarantee', () => {
 			assert.strictEqual(res.status, 200);
 			const html = await res.text();
 			assert.ok(html.includes(aliceNote.text ?? ''), 'note text should be in HTML');
+		});
+
+		test('public_non_ltl ノートは本文が HTML に含まれる', async () => {
+			const res = await relativeFetch(`notes/${aliceSemiPublicNote.id}`);
+			assert.strictEqual(res.status, 200);
+			const html = await res.text();
+			assert.ok(html.includes(aliceSemiPublicNote.text ?? ''), 'semi-public note text should be in HTML');
 		});
 
 		test('requireSigninToViewContents のノートは本文が HTML に含まれない', async () => {
@@ -175,6 +232,13 @@ describe('visitor anonymous access guarantee', () => {
 			assert.ok(html.includes(aliceNote.text ?? ''), 'note text should be in embed HTML');
 		});
 
+		test('public_non_ltl ノートは埋め込みに含まれる', async () => {
+			const res = await relativeFetch(`embed/notes/${aliceSemiPublicNote.id}`);
+			assert.strictEqual(res.status, 200);
+			const html = await res.text();
+			assert.ok(html.includes(aliceSemiPublicNote.text ?? ''), 'semi-public note text should be in embed HTML');
+		});
+
 		test('requireSigninToViewContents のノートは埋め込みに含まれない', async () => {
 			const html = await (await relativeFetch(`embed/notes/${bobNote.id}`)).text();
 			assert.ok(!html.includes(bobNote.text ?? ''), 'note text must not leak into embed HTML');
@@ -183,6 +247,42 @@ describe('visitor anonymous access guarantee', () => {
 		test('時限で隠れたノートは埋め込みに含まれない', async () => {
 			const html = await (await relativeFetch(`embed/notes/${erinNote.id}`)).text();
 			assert.ok(!html.includes(erinNote.text ?? ''), 'note text must not leak into embed HTML');
+		});
+	});
+
+	describe('feed と notes endpoint', () => {
+		test('JSON feed は public_non_ltl ノートを含む', async () => {
+			const res = await relativeFetch(`@${alice.username}.json`);
+			assert.strictEqual(res.status, 200);
+			const feed = await res.json() as { items: { content_html?: string }[] };
+			assert.ok(feed.items.some(item => item.content_html?.includes(aliceSemiPublicNote.text ?? '')));
+		});
+
+		test('notes endpoint は public_non_ltl を返し、viewer の hidePublicNotes を本人へ適用しない', async () => {
+			const res = await api('notes', { limit: 100 }, carol);
+			assert.strictEqual(res.status, 200);
+			assert.ok(res.body.some(note => note.id === aliceSemiPublicNote.id));
+			const ownNote = res.body.find(note => note.id === carolNote.id);
+			assert.ok(ownNote);
+			assert.notStrictEqual(ownNote.isHidden, true);
+		});
+
+		test('notes endpoint はサーバーブロック済みホストを limit 適用前に除く', async () => {
+			// 直前に可視ノートを置き、ブロック済みノートを除いた後の1件が
+			// 他の fixture の非公開設定に依存しないようにする
+			const visibleNote = await post(alice, { text: marker('blocked-host-visible-control') });
+			const blockedUser = await signup({ username: 'blocked_notes_user', host: 'blocked-notes.example' });
+			const blockedNote = await post(blockedUser, { text: marker('blocked-host-note') });
+			await api('admin/update-meta', { blockedHosts: ['blocked-notes.example'] }, admin);
+			try {
+				const res = await api('notes', { limit: 1 });
+				assert.strictEqual(res.status, 200);
+				assert.strictEqual(res.body.length, 1);
+				assert.strictEqual(res.body[0].id, visibleNote.id);
+				assert.notStrictEqual(res.body[0].id, blockedNote.id);
+			} finally {
+				await api('admin/update-meta', { blockedHosts: [] }, admin);
+			}
 		});
 	});
 

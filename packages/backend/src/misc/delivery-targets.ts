@@ -80,7 +80,7 @@ export function normalizeDeliveryTargets(deliveryTargets: DeliveryTargets | null
 
 /**
  * 正規化済み deliveryTargets に基づく判定を再利用できる形で返す。
- * ホストを特定できない相手は include では不許可、exclude では除外対象外として扱う。
+ * ホストを特定できない相手は不許可として扱う。
  */
 export function createDeliveryTargetPolicy(deliveryTargetsInput: DeliveryTargets | null | undefined) {
 	const deliveryTargets = normalizeDeliveryTargets(deliveryTargetsInput);

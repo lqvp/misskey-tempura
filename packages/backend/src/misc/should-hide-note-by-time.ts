@@ -15,15 +15,15 @@ export function shouldHideNoteByTime(hiddenBefore: number | null | undefined, cr
 	}
 
 	const createdAtTime = typeof createdAt === 'string' ? new Date(createdAt).getTime() : createdAt.getTime();
+	const threshold = hiddenBeforeThreshold(hiddenBefore);
+	return threshold != null && createdAtTime <= threshold;
+}
 
-	if (hiddenBefore <= 0) {
-		// 負の値: 作成からの経過時間(秒)で判定
-		const elapsedSeconds = (Date.now() - createdAtTime) / 1000;
-		const hideAfterSeconds = Math.abs(hiddenBefore);
-		return elapsedSeconds >= hideAfterSeconds;
-	} else {
-		// 正の値: 絶対的なタイムスタンプ(秒)で判定
-		const createdAtSeconds = createdAtTime / 1000;
-		return createdAtSeconds <= hiddenBefore;
-	}
+/**
+ * この時刻(ミリ秒)以前に作成されたノートが非表示・降格対象になる境界を返す。
+ * 作成時刻が境界より後のノートだけが公開対象に残る。条件がなければ null。
+ */
+export function hiddenBeforeThreshold(hiddenBefore: number | null | undefined, now = Date.now()): number | null {
+	if (hiddenBefore == null) return null;
+	return hiddenBefore <= 0 ? now + hiddenBefore * 1000 : hiddenBefore * 1000;
 }
