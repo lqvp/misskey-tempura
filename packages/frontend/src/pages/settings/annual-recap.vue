@@ -292,12 +292,13 @@ async function load(regenerateStats = false) {
 			await nextTick();
 			await generateImage(generation);
 		}
-	} catch {
+	} catch (err) {
 		if (generation === loadGeneration) {
 			if (regenerateStats && recap.value != null) {
+				const generationInProgress = err != null && typeof err === 'object' && (err as { code?: unknown }).code === 'ANNUAL_RECAP_GENERATION_IN_PROGRESS';
 				await os.alert({
 					type: 'error',
-					text: i18n.ts._annualRecap.loadFailed,
+					text: generationInProgress ? i18n.ts._annualRecap.generationInProgress : i18n.ts._annualRecap.loadFailed,
 				});
 			} else {
 				failed.value = true;

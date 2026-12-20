@@ -382,6 +382,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			lockRenewal.unref();
 
 			try {
+				const lockedCached = await this.annualRecapsRepository.findOneBy({
+					userId: me.id,
+					year,
+					includeFollowers,
+				});
+				const lockedCachedPayload = lockedCached != null && isAnnualRecapPayload(lockedCached.payload) ? lockedCached.payload : null;
+				if (!regenerate && lockedCached != null && lockedCachedPayload != null) {
+					return {
+						available,
+						asOf: lockedCached.generatedAt.toISOString(),
+						stats: await materializePayload(lockedCachedPayload),
+					};
+				}
+
 				const nextYearStart = Date.UTC(year + 1, 0, 1);
 				const dayStartTimes: number[] = [];
 				for (let time = yearStart; time < nextYearStart; time += 86400000) {
@@ -586,7 +600,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					throw new ApiError(meta.errors.generationInProgress);
 				}
 				await this.annualRecapsRepository.save({
-					id: cached?.id ?? this.idService.gen(generatedAt.getTime()),
+					id: lockedCached?.id ?? this.idService.gen(generatedAt.getTime()),
 					userId: me.id,
 					year,
 					includeFollowers,

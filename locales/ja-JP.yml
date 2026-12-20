@@ -5235,6 +5235,7 @@ _annualRecap:
   includeFollowersWarning: "限定公開の投稿内容が画像に含まれる場合があります。共有前に必ず内容を確認してください。"
   loading: "集計しています…"
   loadFailed: "集計に失敗しました。"
+  generationInProgress: "別の集計処理が実行中です。完了してから再度お試しください。"
   retry: "再試行"
   regenerate: "再集計する"
   regenerating: "再集計しています…"

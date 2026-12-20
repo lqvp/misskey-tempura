@@ -19477,6 +19477,10 @@ export interface Locale extends ILocale {
          */
         "loadFailed": string;
         /**
+         * 別の集計処理が実行中です。完了してから再度お試しください。
+         */
+        "generationInProgress": string;
+        /**
          * 再試行
          */
         "retry": string;
