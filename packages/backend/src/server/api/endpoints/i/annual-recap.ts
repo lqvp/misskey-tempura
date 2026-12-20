@@ -466,19 +466,23 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					.limit(1)
 					.getOne();
 
-				const [reactionScoreSourceSql, reactionScoreSourceParams] = highlightNotesQuery()
-					.select('note.id')
+				const [reactionScoreSourceSql, reactionScoreSourceParams] = countableNotesQuery()
+					.select('note.id', 'noteId')
+					.addSelect('note.visibility', 'noteVisibility')
+					.addSelect('note.localOnly', 'noteLocalOnly')
 					.getQueryAndParameters();
 				const receivedUserParamIndex = reactionScoreSourceParams.length + 1;
 				const receivedReactionRows = await this.notesRepository.query(`
-					SELECT recap_note.note_id AS id,
+					SELECT recap_note."noteId" AS id,
+						recap_note."noteVisibility" AS visibility,
+						recap_note."noteLocalOnly" AS "localOnly",
 						reaction.reaction AS name,
 						COUNT(*)::int AS count,
 						(COUNT(*) FILTER (WHERE reaction."userId" <> $${receivedUserParamIndex}))::int AS "receivedCount"
 					FROM (${reactionScoreSourceSql}) AS recap_note
-					INNER JOIN note_reaction reaction ON reaction."noteId" = recap_note.note_id
-					GROUP BY recap_note.note_id, reaction.reaction
-				`, [...reactionScoreSourceParams, me.id]) as { id: string; name: string; count: number | string; receivedCount: number | string }[];
+					INNER JOIN note_reaction reaction ON reaction."noteId" = recap_note."noteId"
+					GROUP BY recap_note."noteId", recap_note."noteVisibility", recap_note."noteLocalOnly", reaction.reaction
+				`, [...reactionScoreSourceParams, me.id]) as { id: string; visibility: string; localOnly: boolean; name: string; count: number | string; receivedCount: number | string }[];
 
 				const reactionsByNote = new Map<string, { total: number; reactions: Record<string, number> }>();
 				const receivedReactionTotals = new Map<string, number>();
@@ -486,10 +490,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				for (const row of receivedReactionRows) {
 					const count = Number(row.count);
 					const receivedCount = Number(row.receivedCount);
-					const noteEntry = reactionsByNote.get(row.id) ?? { total: 0, reactions: {} };
-					noteEntry.total += count;
-					noteEntry.reactions[row.name] = (noteEntry.reactions[row.name] ?? 0) + count;
-					reactionsByNote.set(row.id, noteEntry);
+					const highlightCandidate = includeFollowers || (
+						['public', 'public_non_ltl', 'home'].includes(row.visibility) &&
+						!row.localOnly &&
+						this.idService.parse(row.id).date.getTime() >= publicStart
+					);
+					if (highlightCandidate) {
+						const noteEntry = reactionsByNote.get(row.id) ?? { total: 0, reactions: {} };
+						noteEntry.total += count;
+						noteEntry.reactions[row.name] = (noteEntry.reactions[row.name] ?? 0) + count;
+						reactionsByNote.set(row.id, noteEntry);
+					}
 					if (receivedCount > 0) {
 						receivedReactionTotals.set(row.name, (receivedReactionTotals.get(row.name) ?? 0) + receivedCount);
 						totalReceivedReactions += receivedCount;
