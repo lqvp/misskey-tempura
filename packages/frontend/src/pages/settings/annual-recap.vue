@@ -8,10 +8,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div class="_gaps_m">
 		<MkInfo>{{ i18n.ts._annualRecap.description }}</MkInfo>
 
-		<MkSwitch v-model="includeFollowers" :disabled="loading">
-			<template #label>{{ i18n.ts._annualRecap.includeFollowers }}</template>
-		</MkSwitch>
+		<div :class="$style.controls">
+			<MkSwitch v-model="includeFollowers" :disabled="loading || regenerating || generating">
+				<template #label>{{ i18n.ts._annualRecap.includeFollowers }}</template>
+			</MkSwitch>
+			<MkButton :disabled="loading || regenerating || generating || !available" @click="regenerate">
+				<i class="ti ti-refresh"></i> {{ regenerating ? i18n.ts._annualRecap.regenerating : i18n.ts._annualRecap.regenerate }}
+			</MkButton>
+		</div>
 		<MkInfo v-if="includeFollowers" warn>{{ i18n.ts._annualRecap.includeFollowersWarning }}</MkInfo>
+		<div v-if="recap && stats" :class="$style.generatedAt">
+			{{ i18n.ts._annualRecap.generatedAt }}: <MkTime :time="recap.asOf" mode="absolute"/>
+		</div>
 
 		<div v-if="loading" :class="$style.state">
 			<MkLoading/>
@@ -20,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div v-else-if="failed" class="_gaps_s">
 			<MkInfo warn>{{ i18n.ts._annualRecap.loadFailed }}</MkInfo>
-			<div><MkButton @click="load">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
+			<div><MkButton @click="load()">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
 		</div>
 
 		<MkResult v-else-if="!available" type="empty" :text="i18n.ts._annualRecap.unavailable"/>
@@ -33,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<div v-else-if="generationFailed" class="_gaps_s">
 				<MkInfo warn>{{ i18n.ts._annualRecap.generateFailed }}</MkInfo>
-				<div><MkButton @click="generateImage()">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
+				<div><MkButton :disabled="loading || regenerating" @click="generateImage()">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
 			</div>
 			<template v-else-if="imageUrl">
 				<img :class="$style.preview" :src="imageUrl" :alt="imageAlt">
@@ -53,10 +61,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>{{ i18n.ts._annualRecap.activeDays }}: {{ stats.activeDays }}</div>
 					<div>{{ i18n.ts._annualRecap.longestStreak }}: {{ stats.longestStreak }}</div>
 					<div>{{ i18n.ts._annualRecap.monthlyPosts }}: {{ monthlyPostsText }}</div>
+					<div v-if="stats.busiestDay">{{ i18n.ts._annualRecap.busiestDay }}: {{ stats.busiestDay.month }}/{{ stats.busiestDay.day }} ×{{ stats.busiestDay.count }}</div>
 					<div v-if="stats.tag">{{ i18n.ts._annualRecap.topTag }}: #{{ stats.tag.name }} ×{{ stats.tag.count }}</div>
 					<div v-if="stats.reactions.length > 0">{{ i18n.ts._annualRecap.reactionsGiven }}: {{ reactionsText }}</div>
+					<div>{{ i18n.ts._annualRecap.totalReceivedReactions }}: {{ stats.totalReceivedReactions }}</div>
+					<div v-if="stats.receivedReactions.length > 0">{{ i18n.ts._annualRecap.reactionsReceived }}: {{ receivedReactionsText }}</div>
 					<div v-if="stats.mostRenoted">{{ i18n.ts._annualRecap.mostRenoted }}: {{ noteAccessibleText(stats.mostRenoted) }} ×{{ stats.mostRenoted.renoteCount }}</div>
 					<div v-if="stats.mostReacted">{{ i18n.ts._annualRecap.mostReacted }}: {{ noteAccessibleText(stats.mostReacted) }} ×{{ stats.mostReacted.reactionCount }}</div>
+					<div v-if="stats.mostReplied">{{ i18n.ts._annualRecap.mostReplied }}: {{ noteAccessibleText(stats.mostReplied) }} ×{{ stats.mostReplied.repliesCount }}</div>
 				</div>
 			</details>
 		</div>
@@ -82,61 +94,96 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</header>
 
-		<section :class="$style.metrics">
-			<div :class="$style.metric">
-				<div :class="$style.metricValue">{{ stats.notesCount }}</div>
-				<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.posts }}</div>
-			</div>
-			<div :class="$style.metric">
-				<div :class="$style.metricValue">{{ stats.activeDays }}</div>
-				<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.activeDays }}</div>
-			</div>
-			<div :class="$style.metric">
-				<div :class="$style.metricValue">{{ stats.longestStreak }}</div>
-				<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.longestStreak }}</div>
-			</div>
-		</section>
-
-		<section :class="$style.cardSection">
-			<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.monthlyPosts }}</h2>
-			<div :class="$style.chart">
-				<div v-for="(count, index) in stats.months" :key="index" :class="$style.chartColumn">
-					<div :class="$style.chartBarArea"><div :class="[$style.chartBar, { [$style.chartBarEmpty]: count === 0 }]" :style="{ height: `${(count / maxMonthCount) * 100}%` }"></div></div>
-					<div :class="$style.chartMonth">{{ index + 1 }}</div>
-				</div>
-			</div>
-		</section>
-
-		<div :class="$style.rankings">
-			<section v-if="stats.tag" :class="$style.cardSection">
-				<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.topTag }}</h2>
-				<div :class="$style.tag">#{{ stats.tag.name }}</div>
-			</section>
-			<section v-if="stats.reactions.length > 0" :class="$style.cardSection">
-				<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.reactionsGiven }}</h2>
-				<div :class="$style.reactionList">
-					<div v-for="reaction in stats.reactions" :key="reaction.name" :class="$style.reactionItem">
-						<MkReactionIcon :reaction="reaction.name" :class="$style.reactionIcon"/>
-						<span>×{{ reaction.count }}</span>
+		<div :class="[$style.cardBody, { [$style.cardBodySingle]: !hasMainColumnContent }]">
+			<aside :class="$style.sideColumn">
+				<section :class="$style.metrics">
+					<div :class="$style.metric">
+						<div :class="$style.metricValue">{{ stats.notesCount }}</div>
+						<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.posts }}</div>
 					</div>
-				</div>
-			</section>
-		</div>
+					<div :class="$style.metric">
+						<div :class="$style.metricValue">{{ stats.activeDays }}</div>
+						<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.activeDays }}</div>
+					</div>
+					<div :class="$style.metric">
+						<div :class="$style.metricValue">{{ stats.longestStreak }}</div>
+						<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.longestStreak }}</div>
+					</div>
+					<div :class="$style.metric">
+						<div :class="$style.metricValue">{{ stats.totalReceivedReactions }}</div>
+						<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.reactionsReceived }}</div>
+					</div>
+				</section>
 
-		<section v-if="stats.mostRenoted" :class="$style.cardSection">
-			<h2 :class="$style.sectionTitle">
-				{{ i18n.ts._annualRecap.mostRenoted }}
-				<span :class="$style.sectionCount">×{{ stats.mostRenoted.renoteCount }}</span>
-			</h2>
-			<AnnualRecapNote :note="stats.mostRenoted"/>
-		</section>
-		<section v-if="stats.mostReacted" :class="$style.cardSection">
-			<h2 :class="$style.sectionTitle">
-				{{ i18n.ts._annualRecap.mostReacted }}
-				<span :class="$style.sectionCount">×{{ stats.mostReacted.reactionCount }}</span>
-			</h2>
-			<AnnualRecapNote :note="stats.mostReacted"/>
-		</section>
+				<section :class="$style.cardSection">
+					<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.monthlyPosts }}</h2>
+					<div :class="$style.chart">
+						<div v-for="(count, index) in stats.months" :key="index" :class="$style.chartColumn">
+							<div :class="$style.chartBarArea"><div :class="[$style.chartBar, { [$style.chartBarEmpty]: count === 0 }]" :style="{ height: `${(count / maxMonthCount) * 100}%` }"></div></div>
+							<div :class="$style.chartMonth">{{ index + 1 }}</div>
+						</div>
+					</div>
+				</section>
+
+				<div :class="$style.factList">
+					<section v-if="stats.busiestDay" :class="[$style.cardSection, $style.fact]">
+						<h2 :class="$style.factLabel">{{ i18n.ts._annualRecap.busiestDay }}</h2>
+						<div :class="$style.factValue">{{ stats.busiestDay.month }}/{{ stats.busiestDay.day }} <span>×{{ stats.busiestDay.count }}</span></div>
+					</section>
+					<section v-if="stats.tag" :class="[$style.cardSection, $style.fact]">
+						<h2 :class="$style.factLabel">{{ i18n.ts._annualRecap.topTag }}</h2>
+						<div :class="[$style.factValue, $style.tagValue]">#{{ stats.tag.name }} <span>×{{ stats.tag.count }}</span></div>
+					</section>
+				</div>
+			</aside>
+
+			<main v-if="hasMainColumnContent" :class="$style.mainColumn">
+				<div :class="$style.reactionColumns">
+					<section v-if="stats.reactions.length > 0" :class="[$style.cardSection, $style.reactionSection]">
+						<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.reactionsGiven }}</h2>
+						<div :class="$style.reactionList">
+							<div v-for="reaction in stats.reactions" :key="reaction.name" :class="$style.reactionItem">
+								<MkReactionIcon :reaction="reaction.name" :class="$style.reactionIcon"/>
+								<span>×{{ reaction.count }}</span>
+							</div>
+						</div>
+					</section>
+					<section v-if="stats.receivedReactions.length > 0" :class="[$style.cardSection, $style.reactionSection]">
+						<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.reactionsReceived }}</h2>
+						<div :class="$style.reactionList">
+							<div v-for="reaction in stats.receivedReactions" :key="reaction.name" :class="$style.reactionItem">
+								<MkReactionIcon :reaction="reaction.name" :class="$style.reactionIcon"/>
+								<span>×{{ reaction.count }}</span>
+							</div>
+						</div>
+					</section>
+				</div>
+
+				<div :class="$style.highlights">
+					<section v-if="stats.mostRenoted" :class="[$style.cardSection, $style.highlight]">
+						<h2 :class="$style.sectionTitle">
+							{{ i18n.ts._annualRecap.mostRenoted }}
+							<span :class="$style.sectionCount">×{{ stats.mostRenoted.renoteCount }}</span>
+						</h2>
+						<AnnualRecapNote :note="stats.mostRenoted" compact :class="$style.highlightNote"/>
+					</section>
+					<section v-if="stats.mostReacted" :class="[$style.cardSection, $style.highlight]">
+						<h2 :class="$style.sectionTitle">
+							{{ i18n.ts._annualRecap.mostReacted }}
+							<span :class="$style.sectionCount">×{{ stats.mostReacted.reactionCount }}</span>
+						</h2>
+						<AnnualRecapNote :note="stats.mostReacted" compact :class="$style.highlightNote"/>
+					</section>
+					<section v-if="stats.mostReplied" :class="[$style.cardSection, $style.highlight]">
+						<h2 :class="$style.sectionTitle">
+							{{ i18n.ts._annualRecap.mostReplied }}
+							<span :class="$style.sectionCount">×{{ stats.mostReplied.repliesCount }}</span>
+						</h2>
+						<AnnualRecapNote :note="stats.mostReplied" compact :class="$style.highlightNote"/>
+					</section>
+				</div>
+			</main>
+		</div>
 	</div>
 </div>
 </template>
@@ -161,6 +208,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 const includeFollowersKey = `annualRecapIncludeFollowers:${$i?.id ?? 'unknown'}` as const;
 const includeFollowers = ref(miLocalStorage.getItem(includeFollowersKey) === 'true');
 const loading = ref(true);
+const regenerating = ref(false);
 const failed = ref(false);
 const generating = ref(false);
 const generationFailed = ref(false);
@@ -175,7 +223,8 @@ const stats = computed(() => recap.value?.stats ?? null);
 const available = computed(() => recap.value?.available ?? false);
 const year = computed(() => recap.value == null ? new Date().getUTCFullYear() : new Date(recap.value.asOf).getUTCFullYear());
 const maxMonthCount = computed(() => Math.max(1, ...(stats.value?.months ?? [1])));
-const hasActivity = computed(() => stats.value != null && (stats.value.notesCount > 0 || stats.value.reactions.length > 0));
+const hasActivity = computed(() => stats.value != null && (stats.value.notesCount > 0 || stats.value.reactions.length > 0 || stats.value.totalReceivedReactions > 0));
+const hasMainColumnContent = computed(() => stats.value != null && (stats.value.reactions.length > 0 || stats.value.receivedReactions.length > 0 || stats.value.mostRenoted != null || stats.value.mostReacted != null || stats.value.mostReplied != null));
 const fileName = computed(() => `annual-recap-${year.value}.png`);
 
 type RecapStats = NonNullable<Misskey.entities.IAnnualRecapResponse['stats']>;
@@ -183,6 +232,7 @@ type RecapNote = NonNullable<RecapStats['mostRenoted']>;
 
 const monthlyPostsText = computed(() => stats.value?.months.map((count, index) => `${index + 1}: ${count}`).join(', ') ?? '');
 const reactionsText = computed(() => stats.value?.reactions.map(reaction => `${reaction.name} ×${reaction.count}`).join(', ') ?? '');
+const receivedReactionsText = computed(() => stats.value?.receivedReactions.map(reaction => `${reaction.name} ×${reaction.count}`).join(', ') ?? '');
 const imageAlt = computed(() => {
 	if (stats.value == null) return i18n.ts._annualRecap.title;
 	return `${i18n.ts._annualRecap.title} ${year.value}: ${i18n.ts._annualRecap.posts} ${stats.value.notesCount}, ${i18n.ts._annualRecap.activeDays} ${stats.value.activeDays}, ${i18n.ts._annualRecap.longestStreak} ${stats.value.longestStreak}`;
@@ -209,7 +259,7 @@ async function generateImage(generation = loadGeneration) {
 		await nextTick();
 		await window.document.fonts.ready;
 		if (generation !== loadGeneration) return;
-		const blob = await captureElementAsPng(captureTarget.value);
+		const blob = await captureElementAsPng(captureTarget.value, 1280);
 		if (generation !== loadGeneration) return;
 		imageBlob.value = blob;
 		imageUrl.value = URL.createObjectURL(blob);
@@ -220,29 +270,51 @@ async function generateImage(generation = loadGeneration) {
 	}
 }
 
-async function load() {
+async function load(regenerateStats = false) {
 	const generation = ++loadGeneration;
-	loading.value = true;
+	if (regenerateStats) {
+		regenerating.value = true;
+	} else {
+		loading.value = true;
+		clearImage();
+	}
 	failed.value = false;
-	generationFailed.value = false;
-	clearImage();
 	try {
 		const res = await misskeyApi('i/annual-recap', {
 			includeFollowers: includeFollowers.value,
+			regenerate: regenerateStats,
 		});
 		if (generation !== loadGeneration) return;
+		clearImage();
 		recap.value = res;
-		loading.value = false;
-		if (res.available && res.stats != null && (res.stats.notesCount > 0 || res.stats.reactions.length > 0)) {
+		generationFailed.value = false;
+		if (res.available && res.stats != null && (res.stats.notesCount > 0 || res.stats.reactions.length > 0 || res.stats.totalReceivedReactions > 0)) {
 			await nextTick();
 			await generateImage(generation);
 		}
-	} catch {
+	} catch (err) {
+		if (generation === loadGeneration) {
+			if (regenerateStats && recap.value != null) {
+				const generationInProgress = err != null && typeof err === 'object' && (err as { code?: unknown }).code === 'ANNUAL_RECAP_GENERATION_IN_PROGRESS';
+				await os.alert({
+					type: 'error',
+					text: generationInProgress ? i18n.ts._annualRecap.generationInProgress : i18n.ts._annualRecap.loadFailed,
+				});
+			} else {
+				failed.value = true;
+			}
+		}
+	} finally {
 		if (generation === loadGeneration) {
 			loading.value = false;
-			failed.value = true;
+			regenerating.value = false;
 		}
 	}
+}
+
+async function regenerate() {
+	if (loading.value || regenerating.value || generating.value) return;
+	await load(true);
 }
 
 async function share() {
@@ -301,6 +373,18 @@ definePage(() => ({
 </script>
 
 <style lang="scss" module>
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.generatedAt {
+	color: color-mix(in srgb, var(--MI_THEME-fg) 65%, transparent);
+	font-size: 85%;
+}
+
 .state {
 	display: flex;
 	flex-direction: column;
@@ -311,7 +395,7 @@ definePage(() => ({
 
 .preview {
 	display: block;
-	width: min(100%, 540px);
+	width: min(100%, 960px);
 	height: auto;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: var(--MI-radius);
@@ -339,7 +423,7 @@ definePage(() => ({
 }
 
 .textSummary {
-	max-width: 540px;
+	max-width: 960px;
 	padding: 10px 12px;
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);
@@ -357,13 +441,18 @@ definePage(() => ({
 	position: fixed;
 	top: 0;
 	left: -10000px;
-	width: 540px;
+	width: 1280px;
 	pointer-events: none;
 }
 
 .card {
-	width: 540px;
-	padding: 22px;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: 1280px;
+	height: 720px;
+	padding: 24px;
+	overflow: hidden;
 	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fg);
 	border: solid 1px var(--MI_THEME-divider);
@@ -372,43 +461,51 @@ definePage(() => ({
 }
 
 .cardHeader {
-	padding: 18px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 18px;
+	padding: 16px 18px;
 	border-radius: var(--MI-radius);
 	background: linear-gradient(135deg, var(--MI_THEME-accentedBg), color-mix(in srgb, var(--MI_THEME-accent) 22%, var(--MI_THEME-panel)));
+	flex-shrink: 0;
 }
 
 .cardTitleRow {
 	display: flex;
 	align-items: center;
 	gap: 12px;
+	min-width: 0;
 }
 
 .cardIcon {
+	flex-shrink: 0;
 	color: var(--MI_THEME-accent);
 	font-size: 190%;
 }
 
 .cardTitle {
-	font-size: 130%;
+	font-size: 118%;
 	font-weight: bold;
 }
 
 .cardYear {
-	font-size: 240%;
+	font-size: 220%;
 	font-weight: 900;
-	line-height: 1.1;
+	line-height: 1.05;
 }
 
 .cardAccount {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	margin-top: 18px;
+	min-width: 0;
 }
 
 .cardAvatar {
 	width: 46px;
 	height: 46px;
+	flex-shrink: 0;
 }
 
 .cardAccountText {
@@ -429,38 +526,86 @@ definePage(() => ({
 	white-space: nowrap;
 }
 
+.cardBody {
+	display: grid;
+	grid-template-columns: 360px minmax(0, 1fr);
+	gap: 16px;
+	flex: 1;
+	min-height: 0;
+	margin-top: 16px;
+}
+
+.cardBodySingle {
+	grid-template-columns: minmax(0, 1fr);
+
+	.sideColumn {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+	}
+
+	.metrics {
+		grid-column: 1 / -1;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+
+	.chart {
+		height: 260px;
+	}
+
+	.factList {
+		align-content: start;
+	}
+}
+
+.sideColumn,
+.mainColumn {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+	min-height: 0;
+}
+
 .metrics {
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 10px;
-	margin-top: 14px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	flex-shrink: 0;
 }
 
 .metric {
-	padding: 14px 10px;
+	padding: 10px 8px;
 	text-align: center;
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);
 }
 
 .metricValue {
-	font-size: 180%;
+	font-size: 150%;
 	font-weight: 900;
+	line-height: 1.15;
 }
 
 .metricLabel {
 	margin-top: 2px;
+	overflow: hidden;
 	color: color-mix(in srgb, var(--MI_THEME-fg) 65%, transparent);
-	font-size: 78%;
+	font-size: 70%;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .cardSection {
-	margin-top: 16px;
+	min-width: 0;
 }
 
 .sectionTitle {
-	margin: 0 0 8px;
-	font-size: 90%;
+	margin: 0 0 6px;
+	overflow: hidden;
+	font-size: 78%;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .sectionCount {
@@ -479,7 +624,7 @@ definePage(() => ({
 	grid-template-columns: repeat(12, 1fr);
 	align-items: end;
 	gap: 5px;
-	height: 105px;
+	height: 128px;
 	padding: 10px 10px 6px;
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);
@@ -490,6 +635,7 @@ definePage(() => ({
 	flex-direction: column;
 	align-items: center;
 	height: 100%;
+	min-width: 0;
 }
 
 .chartBarArea {
@@ -516,40 +662,91 @@ definePage(() => ({
 	font-size: 68%;
 }
 
-.rankings {
+.factList {
 	display: grid;
-	grid-template-columns: 1fr 1.4fr;
-	gap: 12px;
+	gap: 8px;
 }
 
-.tag {
-	padding: 12px;
-	overflow: hidden;
-	color: var(--MI_THEME-hashtag);
-	font-weight: bold;
+.fact {
+	padding: 9px 11px;
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);
+}
+
+.factLabel {
+	margin: 0 0 2px;
+	color: color-mix(in srgb, var(--MI_THEME-fg) 65%, transparent);
+	font-size: 70%;
+	font-weight: normal;
+}
+
+.factValue {
+	overflow: hidden;
+	font-size: 105%;
+	font-weight: bold;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+
+	span {
+		color: var(--MI_THEME-accent);
+	}
+}
+
+.tagValue {
+	color: var(--MI_THEME-hashtag);
+}
+
+.reactionColumns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px;
+	flex-shrink: 0;
+}
+
+.reactionSection {
+	padding: 10px 11px;
+	background: var(--MI_THEME-panel);
+	border-radius: var(--MI-radius);
 }
 
 .reactionList {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px;
+	gap: 5px;
 }
 
 .reactionItem {
 	display: flex;
 	align-items: center;
 	gap: 5px;
-	padding: 6px 9px;
-	background: var(--MI_THEME-panel);
+	padding: 5px 7px;
+	background: var(--MI_THEME-accentedBg);
 	border-radius: var(--MI-radius);
-	font-size: 84%;
+	font-size: 80%;
 }
 
 .reactionIcon {
-	font-size: 125%;
+	font-size: 120%;
+}
+
+.highlights {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px;
+	flex: 1;
+	min-height: 0;
+}
+
+.highlight {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+.highlightNote {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
 }
 </style>

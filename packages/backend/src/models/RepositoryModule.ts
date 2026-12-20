@@ -13,6 +13,7 @@ import {
 	MiLlmModerationQueue,
 	MiLlmUsageDaily,
 	MiLlmJob,
+	MiAnnualRecap,
 	MiAnnouncement,
 	MiAnnouncementRole,
 	MiAnnouncementRead,
@@ -635,6 +636,12 @@ const $contactFormsRepository: Provider = {
 	inject: [DI.db],
 };
 
+const $annualRecapsRepository: Provider = {
+	provide: DI.annualRecapsRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiAnnualRecap).extend(miRepository as MiRepository<MiAnnualRecap>),
+	inject: [DI.db],
+};
+
 @Module({
 	imports: [],
 	providers: [
@@ -727,6 +734,7 @@ const $contactFormsRepository: Provider = {
 		$reversiGamesRepository,
 		$multipartUploadsRepository,
 		$contactFormsRepository,
+		$annualRecapsRepository,
 	],
 	exports: [
 		$usersRepository,
@@ -818,6 +826,7 @@ const $contactFormsRepository: Provider = {
 		$reversiGamesRepository,
 		$multipartUploadsRepository,
 		$contactFormsRepository,
+		$annualRecapsRepository,
 	],
 })
 export class RepositoryModule {

@@ -4,9 +4,10 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import * as Redis from 'ioredis';
 import ms from 'ms';
 import { DI } from '@/di-symbols.js';
-import type { MiNote, NotesRepository } from '@/models/_.js';
+import type { AnnualRecapsRepository, MiNote, NotesRepository } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
 import { IdService } from '@/core/IdService.js';
@@ -14,9 +15,11 @@ import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
+import { secureRndstr } from '@/misc/secure-rndstr.js';
 import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { ApiError } from '@/server/api/error.js';
 
 const integerSchema = {
 	type: 'integer',
@@ -41,6 +44,56 @@ const noteSchema = {
 	ref: 'Note',
 } as const;
 
+const busiestDaySchema = {
+	type: 'object',
+	optional: false,
+	nullable: true,
+	properties: {
+		month: integerSchema,
+		day: integerSchema,
+		count: integerSchema,
+	},
+} as const;
+
+type Ranking = {
+	name: string;
+	count: number;
+};
+
+type AnnualRecapPayload = {
+	version: 1;
+	notesCount: number;
+	activeDays: number;
+	longestStreak: number;
+	months: number[];
+	tag: Ranking | null;
+	reactions: Ranking[];
+	receivedReactions: Ranking[];
+	totalReceivedReactions: number;
+	busiestDay: {
+		month: number;
+		day: number;
+		count: number;
+	} | null;
+	mostRenoted: {
+		noteId: string;
+		count: number;
+	} | null;
+	mostReacted: {
+		noteId: string;
+		count: number;
+		reactions: Record<string, number>;
+	} | null;
+	mostReplied: {
+		noteId: string;
+		count: number;
+	} | null;
+};
+
+function isAnnualRecapPayload(payload: unknown): payload is AnnualRecapPayload {
+	return payload != null && typeof payload === 'object' && (payload as { version?: unknown }).version === 1;
+}
+
 export const meta = {
 	tags: ['account'],
 	secure: true,
@@ -50,6 +103,15 @@ export const meta = {
 		max: 30,
 	},
 	description: 'Get a shareable summary of the authenticated user\'s activity in the current calendar year.',
+
+	errors: {
+		generationInProgress: {
+			message: 'Annual recap generation is already in progress.',
+			code: 'ANNUAL_RECAP_GENERATION_IN_PROGRESS',
+			id: '72d43e92-7a90-478a-85bb-15e844b249a5',
+			httpStatusCode: 409,
+		},
+	},
 
 	res: {
 		type: 'object',
@@ -82,8 +144,17 @@ export const meta = {
 						nullable: false,
 						items: rankingSchema,
 					},
+					receivedReactions: {
+						type: 'array',
+						optional: false,
+						nullable: false,
+						items: rankingSchema,
+					},
+					totalReceivedReactions: integerSchema,
+					busiestDay: busiestDaySchema,
 					mostRenoted: noteSchema,
 					mostReacted: noteSchema,
+					mostReplied: noteSchema,
 				},
 			},
 		},
@@ -95,6 +166,7 @@ export const paramDef = {
 	properties: {
 		statusOnly: { type: 'boolean', default: false },
 		includeFollowers: { type: 'boolean', default: false },
+		regenerate: { type: 'boolean', default: false },
 	},
 	required: [],
 } as const;
@@ -105,6 +177,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
+		@Inject(DI.annualRecapsRepository)
+		private annualRecapsRepository: AnnualRecapsRepository,
+
+		@Inject(DI.redis)
+		private redisClient: Redis.Redis,
+
 		private idService: IdService,
 		private queryService: QueryService,
 		private noteEntityService: NoteEntityService,
@@ -113,14 +191,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			const now = new Date();
 			const nowTime = now.getTime();
-			const asOf = now.toISOString();
 			const available = now.getUTCMonth() === 11 && now.getUTCDate() >= 10;
 
 			if (!available || ps.statusOnly) {
-				return { available, asOf, stats: null };
+				return { available, asOf: now.toISOString(), stats: null };
 			}
 
-			const yearStart = Date.UTC(now.getUTCFullYear(), 0, 1);
+			const year = now.getUTCFullYear();
+			const includeFollowers = ps.includeFollowers === true;
+			const regenerate = ps.regenerate === true;
+			const yearStart = Date.UTC(year, 0, 1);
 			const upperTime = this.idService.isSecondPrecision()
 				? Math.floor(nowTime / 1000) * 1000 + 1000
 				: nowTime + 1;
@@ -159,88 +239,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const highlightNotesQuery = () => {
 				const query = countableNotesQuery();
-				if (!ps.includeFollowers) {
+				if (!includeFollowers) {
 					query.andWhere("note.visibility IN ('public', 'public_non_ltl', 'home')")
 						.andWhere('note.localOnly = FALSE')
 						.andWhere('note.id >= :recapPublicLowerId', { recapPublicLowerId: publicLowerId });
 				}
 				return query;
 			};
-
-			const nextYearStart = Date.UTC(now.getUTCFullYear() + 1, 0, 1);
-			const dayStartTimes: number[] = [];
-			for (let time = yearStart; time < nextYearStart; time += 86400000) {
-				dayStartTimes.push(time);
-			}
-			const dayCases = dayStartTimes.map((start, index) => {
-				const end = index + 1 < dayStartTimes.length ? dayStartTimes[index + 1] : nextYearStart;
-				return `WHEN note.id >= '${this.idService.genMinimum(start)}' AND note.id < '${this.idService.genMinimum(end)}' THEN ${index}`;
-			}).join(' ');
-			const dayCase = `CASE ${dayCases} END`;
-			const dayRows = await countableNotesQuery()
-				.select(dayCase, 'dayIndex')
-				.addSelect('COUNT(note.id)', 'count')
-				.groupBy(dayCase)
-				.getRawMany<{ dayIndex: number | string | null; count: number | string }>();
-
-			const dayCounts = Array<number>(dayStartTimes.length).fill(0);
-			for (const row of dayRows) {
-				if (row.dayIndex == null) continue;
-				dayCounts[Number(row.dayIndex)] = Number(row.count);
-			}
-
-			const months = Array<number>(12).fill(0);
-			let notesCount = 0;
-			let longestStreak = 0;
-			let currentStreak = 0;
-			for (const [index, count] of dayCounts.entries()) {
-				notesCount += count;
-				months[new Date(dayStartTimes[index]).getUTCMonth()] += count;
-				currentStreak = count > 0 ? currentStreak + 1 : 0;
-				longestStreak = Math.max(longestStreak, currentStreak);
-			}
-			const activeDays = dayCounts.filter(count => count > 0).length;
-
-			const [tagSourceSql, tagSourceParams] = highlightNotesQuery()
-				.select(['note.id', 'note.tags'])
-				.getQueryAndParameters();
-			const tagRows = await this.notesRepository.query(`
-				SELECT tag.name, COUNT(DISTINCT recap_note.note_id)::int AS count
-				FROM (${tagSourceSql}) AS recap_note
-				CROSS JOIN LATERAL unnest(recap_note.note_tags) AS tag(name)
-				GROUP BY tag.name
-				ORDER BY count DESC, tag.name ASC
-				LIMIT 1
-			`, tagSourceParams) as { name: string; count: number | string }[];
-			const tag = tagRows[0] == null ? null : { name: tagRows[0].name, count: Number(tagRows[0].count) };
-
-			const mostRenotedCandidate = await highlightNotesQuery()
-				.andWhere('note.renoteCount > 0')
-				.orderBy('note.renoteCount', 'DESC')
-				.addOrderBy('note.id', 'DESC')
-				.limit(1)
-				.getOne();
-
-			const [reactionScoreSourceSql, reactionScoreSourceParams] = highlightNotesQuery()
-				.select('note.id')
-				.getQueryAndParameters();
-			const reactionScoreRows = await this.notesRepository.query(`
-				SELECT recap_note.note_id AS id, COUNT(reaction.id)::int AS count
-				FROM (${reactionScoreSourceSql}) AS recap_note
-				INNER JOIN note_reaction reaction ON reaction."noteId" = recap_note.note_id
-				GROUP BY recap_note.note_id
-				ORDER BY count DESC, recap_note.note_id DESC
-				LIMIT 1
-			`, reactionScoreSourceParams) as { id: string; count: number | string }[];
-			const mostReactedCandidate = reactionScoreRows[0] == null
-				? null
-				: await this.notesRepository.findOneBy({ id: reactionScoreRows[0].id });
-			const mostReactedReactions = mostReactedCandidate == null ? null : await this.notesRepository.query(`
-				SELECT reaction, COUNT(*)::int AS count
-				FROM note_reaction
-				WHERE "noteId" = $1
-				GROUP BY reaction
-			`, [mostReactedCandidate.id]) as { reaction: string; count: number | string }[];
 
 			const canEmbedNestedNote = async (packed: Packed<'Note'>) => {
 				if (packed.isHidden) return false;
@@ -278,19 +283,36 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			};
 
-			const packHighlight = async (candidate: MiNote | null, reactionOverride?: { reactions: Record<string, number> }) => {
+			const canShareHighlightNote = (packed: Packed<'Note'>) => {
+				if (packed.isHidden) return false;
+				if (packed.visibility === 'specified') return false;
+				if (shouldHideNoteByTime(packed.user.makeNotesHiddenBefore, packed.createdAt)) return false;
+				if (packed.channel != null && (packed.channel.isSensitive || !packed.channel.allowRenoteToExternal)) return false;
+				if (!includeFollowers) {
+					if (!['public', 'home'].includes(packed.visibility) || packed.localOnly) return false;
+				}
+				return true;
+			};
+
+			const packHighlight = async (
+				candidate: MiNote | null,
+				reactionOverride?: { reactions: Record<string, number> },
+				countOverride?: { renoteCount?: number; repliesCount?: number },
+			) => {
 				if (candidate == null) return null;
+				const source = countOverride == null && reactionOverride == null ? candidate : {
+					...candidate,
+					...countOverride,
+					...(reactionOverride == null ? {} : { reactions: reactionOverride.reactions }),
+				} as MiNote;
+
 				if (reactionOverride == null) {
-					const packed = await this.noteEntityService.pack(candidate, me, { detail: true });
-					if (packed.isHidden) return null;
+					const packed = await this.noteEntityService.pack(source, me, { detail: true });
+					if (!canShareHighlightNote(packed)) return null;
 					await sanitizePackedNote(packed);
 					return packed;
 				}
 
-				const source = {
-					...candidate,
-					reactions: reactionOverride.reactions,
-				} as MiNote;
 				const bufferedReactions = new Map<MiNote['id'], { deltas: Record<string, number>; pairs: ([string, string])[] }>();
 				bufferedReactions.set(candidate.id, { deltas: {}, pairs: [] });
 				for (const noteId of new Set([candidate.replyId, candidate.renoteId].filter((id): id is string => id != null))) {
@@ -300,90 +322,315 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					detail: true,
 					_hint_: { bufferedReactions },
 				});
-				if (packed.isHidden) return null;
+				if (!canShareHighlightNote(packed)) return null;
 				await sanitizePackedNote(packed);
 				return packed;
 			};
 
-			const reactionBaseQuery = () => {
-				const query = shareableNotes()
-					.innerJoin(MiNoteReaction, 'reaction', 'reaction.noteId = note.id')
-					.leftJoin('note.reply', 'reply')
-					.leftJoin('reply.user', 'replyUser')
-					.leftJoin('note.renote', 'renote')
-					.leftJoin('renote.user', 'renoteUser')
-					.andWhere('reaction.userId = :reactionUserId', { reactionUserId: me.id })
-					.andWhere(yearCondition('reaction'), yearParams)
-					.andWhere("note.visibility IN ('public', 'public_non_ltl', 'home')")
-					.andWhere('note.localOnly = FALSE');
-				this.queryService.generateBlockedUserQueryForNotes(query, me);
-				this.queryService.generateBlockedHostQueryForNote(query);
-				this.queryService.generateSuspendedUserQueryForNote(query);
-				return query;
+			const materializePayload = async (payload: AnnualRecapPayload) => {
+				const mostRenotedCandidate = payload.mostRenoted == null ? null : await this.notesRepository.findOneBy({ id: payload.mostRenoted.noteId });
+				const mostReactedCandidate = payload.mostReacted == null ? null : await this.notesRepository.findOneBy({ id: payload.mostReacted.noteId });
+				const mostRepliedCandidate = payload.mostReplied == null ? null : await this.notesRepository.findOneBy({ id: payload.mostReplied.noteId });
+
+				return {
+					notesCount: payload.notesCount,
+					activeDays: payload.activeDays,
+					longestStreak: payload.longestStreak,
+					months: payload.months,
+					tag: payload.tag,
+					reactions: payload.reactions,
+					receivedReactions: payload.receivedReactions,
+					totalReceivedReactions: payload.totalReceivedReactions,
+					busiestDay: payload.busiestDay,
+					mostRenoted: payload.mostRenoted == null ? null : await packHighlight(mostRenotedCandidate, undefined, { renoteCount: payload.mostRenoted.count }),
+					mostReacted: payload.mostReacted == null ? null : await packHighlight(mostReactedCandidate, { reactions: payload.mostReacted.reactions }),
+					mostReplied: payload.mostReplied == null ? null : await packHighlight(mostRepliedCandidate, undefined, { repliesCount: payload.mostReplied.count }),
+				};
 			};
 
-			const reactionPrivacyPairs = await reactionBaseQuery()
-				.select('user.makeNotesHiddenBefore', 'hiddenBefore')
-				.addSelect('user.makeNotesFollowersOnlyBefore', 'followersOnlyBefore')
-				.groupBy('user.makeNotesHiddenBefore')
-				.addGroupBy('user.makeNotesFollowersOnlyBefore')
-				.getRawMany<{ hiddenBefore: number | null; followersOnlyBefore: number | null }>();
-
-			const reactionVisibilityParams: Record<string, number | string> = {};
-			const reactionVisibilityClauses = reactionPrivacyPairs.map((pair, index) => {
-				const conditions: string[] = [];
-				if (pair.hiddenBefore == null) {
-					conditions.push('"user"."makeNotesHiddenBefore" IS NULL');
-				} else {
-					reactionVisibilityParams[`recapHiddenBefore${index}`] = pair.hiddenBefore;
-					conditions.push(`"user"."makeNotesHiddenBefore" = :recapHiddenBefore${index}`);
-				}
-				if (pair.followersOnlyBefore == null) {
-					conditions.push('"user"."makeNotesFollowersOnlyBefore" IS NULL');
-				} else {
-					reactionVisibilityParams[`recapFollowersOnlyBefore${index}`] = pair.followersOnlyBefore;
-					conditions.push(`"user"."makeNotesFollowersOnlyBefore" = :recapFollowersOnlyBefore${index}`);
-				}
-
-				const visibleAfter = [
-					minimumVisibleTime(pair.hiddenBefore),
-					minimumVisibleTime(pair.followersOnlyBefore),
-				].reduce<number | null>((latest, value) => value == null ? latest : Math.max(latest ?? 0, value), null);
-				if (visibleAfter != null) {
-					reactionVisibilityParams[`recapReactionVisibleLower${index}`] = this.idService.genMinimum(visibleAfter);
-					conditions.push(`"note"."id" >= :recapReactionVisibleLower${index}`);
-				}
-				return `(${conditions.join(' AND ')})`;
+			const cached = await this.annualRecapsRepository.findOneBy({
+				userId: me.id,
+				year,
+				includeFollowers,
 			});
+			const cachedPayload = cached != null && isAnnualRecapPayload(cached.payload) ? cached.payload : null;
 
-			const reactionRows = reactionVisibilityClauses.length === 0 ? [] : await reactionBaseQuery()
-				.andWhere(`(${reactionVisibilityClauses.join(' OR ')})`, reactionVisibilityParams)
-				.select('reaction.reaction', 'name')
-				.addSelect('COUNT(reaction.id)', 'count')
-				.groupBy('reaction.reaction')
-				.orderBy('COUNT(reaction.id)', 'DESC')
-				.addOrderBy('reaction.reaction', 'ASC')
-				.limit(5)
-				.getRawMany<{ name: string; count: number | string }>();
-			const reactions = reactionRows.map(row => ({ name: row.name, count: Number(row.count) }));
-			const mostReactedOverride = mostReactedCandidate == null || mostReactedReactions == null ? undefined : {
-				reactions: Object.fromEntries(mostReactedReactions.map(row => [row.reaction, Number(row.count)])),
-			};
+			if (!regenerate && cachedPayload != null && cached != null) {
+				return {
+					available,
+					asOf: cached.generatedAt.toISOString(),
+					stats: await materializePayload(cachedPayload),
+				};
+			}
 
-			return {
-				available,
-				asOf,
-				stats: {
+			const lockKey = `annual-recap:generate:${me.id}:${year}:${includeFollowers ? 1 : 0}`;
+			const lockToken = secureRndstr(16);
+			const lockTtl = ms('5minutes');
+			const lock = await this.redisClient.set(lockKey, lockToken, 'PX', lockTtl, 'NX');
+			if (lock == null) {
+				throw new ApiError(meta.errors.generationInProgress);
+			}
+			const lockRenewal = setInterval(() => {
+				this.redisClient.eval(
+					'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) else return 0 end',
+					1,
+					lockKey,
+					lockToken,
+					lockTtl,
+				).catch(() => {});
+			}, ms('1minute'));
+			lockRenewal.unref();
+
+			try {
+				const lockedCached = await this.annualRecapsRepository.findOneBy({
+					userId: me.id,
+					year,
+					includeFollowers,
+				});
+				const lockedCachedPayload = lockedCached != null && isAnnualRecapPayload(lockedCached.payload) ? lockedCached.payload : null;
+				if (!regenerate && lockedCached != null && lockedCachedPayload != null) {
+					return {
+						available,
+						asOf: lockedCached.generatedAt.toISOString(),
+						stats: await materializePayload(lockedCachedPayload),
+					};
+				}
+
+				const nextYearStart = Date.UTC(year + 1, 0, 1);
+				const dayStartTimes: number[] = [];
+				for (let time = yearStart; time < nextYearStart; time += 86400000) {
+					dayStartTimes.push(time);
+				}
+				const dayCases = dayStartTimes.map((start, index) => {
+					const end = index + 1 < dayStartTimes.length ? dayStartTimes[index + 1] : nextYearStart;
+					return `WHEN note.id >= '${this.idService.genMinimum(start)}' AND note.id < '${this.idService.genMinimum(end)}' THEN ${index}`;
+				}).join(' ');
+				const dayCase = `CASE ${dayCases} END`;
+				const dayRows = await countableNotesQuery()
+					.select(dayCase, 'dayIndex')
+					.addSelect('COUNT(note.id)', 'count')
+					.groupBy(dayCase)
+					.getRawMany<{ dayIndex: number | string | null; count: number | string }>();
+
+				const dayCounts = Array<number>(dayStartTimes.length).fill(0);
+				for (const row of dayRows) {
+					if (row.dayIndex == null) continue;
+					dayCounts[Number(row.dayIndex)] = Number(row.count);
+				}
+
+				const months = Array<number>(12).fill(0);
+				let notesCount = 0;
+				let longestStreak = 0;
+				let currentStreak = 0;
+				let busiestDay: AnnualRecapPayload['busiestDay'] = null;
+				for (const [index, count] of dayCounts.entries()) {
+					notesCount += count;
+					const dayStart = new Date(dayStartTimes[index]);
+					months[dayStart.getUTCMonth()] += count;
+					currentStreak = count > 0 ? currentStreak + 1 : 0;
+					longestStreak = Math.max(longestStreak, currentStreak);
+					if (count > 0 && (busiestDay == null || count > busiestDay.count)) {
+						busiestDay = {
+							month: dayStart.getUTCMonth() + 1,
+							day: dayStart.getUTCDate(),
+							count,
+						};
+					}
+				}
+				const activeDays = dayCounts.filter(count => count > 0).length;
+
+				const [tagSourceSql, tagSourceParams] = highlightNotesQuery()
+					.select(['note.id', 'note.tags'])
+					.getQueryAndParameters();
+				const tagRows = await this.notesRepository.query(`
+					SELECT tag.name, COUNT(DISTINCT recap_note.note_id)::int AS count
+					FROM (${tagSourceSql}) AS recap_note
+					CROSS JOIN LATERAL unnest(recap_note.note_tags) AS tag(name)
+					GROUP BY tag.name
+					ORDER BY count DESC, tag.name ASC
+					LIMIT 1
+				`, tagSourceParams) as { name: string; count: number | string }[];
+				const tag = tagRows[0] == null ? null : { name: tagRows[0].name, count: Number(tagRows[0].count) };
+
+				const mostRenotedCandidate = await highlightNotesQuery()
+					.andWhere('note.renoteCount > 0')
+					.orderBy('note.renoteCount', 'DESC')
+					.addOrderBy('note.id', 'DESC')
+					.limit(1)
+					.getOne();
+
+				const mostRepliedCandidate = await highlightNotesQuery()
+					.andWhere('note.repliesCount > 0')
+					.orderBy('note.repliesCount', 'DESC')
+					.addOrderBy('note.id', 'DESC')
+					.limit(1)
+					.getOne();
+
+				const [reactionScoreSourceSql, reactionScoreSourceParams] = countableNotesQuery()
+					.select('note.id', 'noteId')
+					.addSelect('note.visibility', 'noteVisibility')
+					.addSelect('note.localOnly', 'noteLocalOnly')
+					.getQueryAndParameters();
+				const receivedUserParamIndex = reactionScoreSourceParams.length + 1;
+				const receivedReactionRows = await this.notesRepository.query(`
+					SELECT recap_note."noteId" AS id,
+						recap_note."noteVisibility" AS visibility,
+						recap_note."noteLocalOnly" AS "localOnly",
+						reaction.reaction AS name,
+						COUNT(*)::int AS count,
+						(COUNT(*) FILTER (WHERE reaction."userId" <> $${receivedUserParamIndex}))::int AS "receivedCount"
+					FROM (${reactionScoreSourceSql}) AS recap_note
+					INNER JOIN note_reaction reaction ON reaction."noteId" = recap_note."noteId"
+					GROUP BY recap_note."noteId", recap_note."noteVisibility", recap_note."noteLocalOnly", reaction.reaction
+				`, [...reactionScoreSourceParams, me.id]) as { id: string; visibility: string; localOnly: boolean; name: string; count: number | string; receivedCount: number | string }[];
+
+				const reactionsByNote = new Map<string, { total: number; reactions: Record<string, number> }>();
+				const receivedReactionTotals = new Map<string, number>();
+				let totalReceivedReactions = 0;
+				for (const row of receivedReactionRows) {
+					const count = Number(row.count);
+					const receivedCount = Number(row.receivedCount);
+					const highlightCandidate = includeFollowers || (
+						['public', 'public_non_ltl', 'home'].includes(row.visibility) &&
+						!row.localOnly &&
+						this.idService.parse(row.id).date.getTime() >= publicStart
+					);
+					if (highlightCandidate) {
+						const noteEntry = reactionsByNote.get(row.id) ?? { total: 0, reactions: {} };
+						noteEntry.total += count;
+						noteEntry.reactions[row.name] = (noteEntry.reactions[row.name] ?? 0) + count;
+						reactionsByNote.set(row.id, noteEntry);
+					}
+					if (receivedCount > 0) {
+						receivedReactionTotals.set(row.name, (receivedReactionTotals.get(row.name) ?? 0) + receivedCount);
+						totalReceivedReactions += receivedCount;
+					}
+				}
+
+				let mostReactedSummary: { noteId: string; count: number; reactions: Record<string, number> } | null = null;
+				for (const [noteId, summary] of reactionsByNote) {
+					if (mostReactedSummary == null || summary.total > mostReactedSummary.count || (summary.total === mostReactedSummary.count && noteId > mostReactedSummary.noteId)) {
+						mostReactedSummary = {
+							noteId,
+							count: summary.total,
+							reactions: summary.reactions,
+						};
+					}
+				}
+
+				const reactionBaseQuery = () => {
+					const query = shareableNotes()
+						.innerJoin(MiNoteReaction, 'reaction', 'reaction.noteId = note.id')
+						.leftJoin('note.reply', 'reply')
+						.leftJoin('reply.user', 'replyUser')
+						.leftJoin('note.renote', 'renote')
+						.leftJoin('renote.user', 'renoteUser')
+						.andWhere('reaction.userId = :reactionUserId', { reactionUserId: me.id })
+						.andWhere(yearCondition('reaction'), yearParams)
+						.andWhere("note.visibility IN ('public', 'public_non_ltl', 'home')")
+						.andWhere('note.localOnly = FALSE');
+					this.queryService.generateBlockedUserQueryForNotes(query, me);
+					this.queryService.generateBlockedHostQueryForNote(query);
+					this.queryService.generateSuspendedUserQueryForNote(query);
+					return query;
+				};
+
+				const reactionPrivacyPairs = await reactionBaseQuery()
+					.select('user.makeNotesHiddenBefore', 'hiddenBefore')
+					.addSelect('user.makeNotesFollowersOnlyBefore', 'followersOnlyBefore')
+					.groupBy('user.makeNotesHiddenBefore')
+					.addGroupBy('user.makeNotesFollowersOnlyBefore')
+					.getRawMany<{ hiddenBefore: number | null; followersOnlyBefore: number | null }>();
+
+				const reactionVisibilityParams: Record<string, number | string> = {};
+				const reactionVisibilityClauses = reactionPrivacyPairs.map((pair, index) => {
+					const conditions: string[] = [];
+					if (pair.hiddenBefore == null) {
+						conditions.push('"user"."makeNotesHiddenBefore" IS NULL');
+					} else {
+						reactionVisibilityParams[`recapHiddenBefore${index}`] = pair.hiddenBefore;
+						conditions.push(`"user"."makeNotesHiddenBefore" = :recapHiddenBefore${index}`);
+					}
+					if (pair.followersOnlyBefore == null) {
+						conditions.push('"user"."makeNotesFollowersOnlyBefore" IS NULL');
+					} else {
+						reactionVisibilityParams[`recapFollowersOnlyBefore${index}`] = pair.followersOnlyBefore;
+						conditions.push(`"user"."makeNotesFollowersOnlyBefore" = :recapFollowersOnlyBefore${index}`);
+					}
+
+					const visibleAfter = [
+						minimumVisibleTime(pair.hiddenBefore),
+						minimumVisibleTime(pair.followersOnlyBefore),
+					].reduce<number | null>((latest, value) => value == null ? latest : Math.max(latest ?? 0, value), null);
+					if (visibleAfter != null) {
+						reactionVisibilityParams[`recapReactionVisibleLower${index}`] = this.idService.genMinimum(visibleAfter);
+						conditions.push(`"note"."id" >= :recapReactionVisibleLower${index}`);
+					}
+					return `(${conditions.join(' AND ')})`;
+				});
+
+				const givenReactionRows = reactionVisibilityClauses.length === 0 ? [] : await reactionBaseQuery()
+					.andWhere(`(${reactionVisibilityClauses.join(' OR ')})`, reactionVisibilityParams)
+					.select('reaction.reaction', 'name')
+					.addSelect('COUNT(reaction.id)', 'count')
+					.groupBy('reaction.reaction')
+					.orderBy('COUNT(reaction.id)', 'DESC')
+					.addOrderBy('reaction.reaction', 'ASC')
+					.limit(5)
+					.getRawMany<{ name: string; count: number | string }>();
+				const reactions = givenReactionRows.map(row => ({ name: row.name, count: Number(row.count) }));
+				const receivedReactions = [...receivedReactionTotals.entries()]
+					.map(([name, count]) => ({ name, count }))
+					.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+					.slice(0, 5);
+
+				const generatedAt = new Date();
+				const payload: AnnualRecapPayload = {
+					version: 1,
 					notesCount,
 					activeDays,
 					longestStreak,
 					months,
 					tag,
 					reactions,
-					mostRenoted: await packHighlight(mostRenotedCandidate),
-					mostReacted: await packHighlight(mostReactedCandidate, mostReactedOverride),
-				},
-			};
+					receivedReactions,
+					totalReceivedReactions,
+					busiestDay,
+					mostRenoted: mostRenotedCandidate == null ? null : {
+						noteId: mostRenotedCandidate.id,
+						count: mostRenotedCandidate.renoteCount,
+					},
+					mostReacted: mostReactedSummary,
+					mostReplied: mostRepliedCandidate == null ? null : {
+						noteId: mostRepliedCandidate.id,
+						count: mostRepliedCandidate.repliesCount,
+					},
+				};
+
+				if (await this.redisClient.get(lockKey) !== lockToken) {
+					throw new ApiError(meta.errors.generationInProgress);
+				}
+				await this.annualRecapsRepository.save({
+					id: lockedCached?.id ?? this.idService.gen(generatedAt.getTime()),
+					userId: me.id,
+					year,
+					includeFollowers,
+					generatedAt,
+					payload,
+				});
+
+				return {
+					available,
+					asOf: generatedAt.toISOString(),
+					stats: await materializePayload(payload),
+				};
+			} finally {
+				clearInterval(lockRenewal);
+				await this.redisClient.eval(
+					'if redis.call(\'get\', KEYS[1]) == ARGV[1] then return redis.call(\'del\', KEYS[1]) end return 0',
+					1, lockKey, lockToken,
+				).catch(() => undefined);
+			}
 		});
 	}
 }

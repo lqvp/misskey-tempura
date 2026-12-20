@@ -13,6 +13,7 @@ import { MiAbuseUserReport } from '@/models/AbuseUserReport.js';
 import { MiLlmModerationQueue } from '@/models/LlmModerationQueue.js';
 import { MiLlmUsageDaily } from '@/models/LlmUsageDaily.js';
 import { MiLlmJob } from '@/models/LlmJob.js';
+import { MiAnnualRecap } from '@/models/AnnualRecap.js';
 import { MiAccessToken } from '@/models/AccessToken.js';
 import { MiAd } from '@/models/Ad.js';
 import { MiAnnouncement } from '@/models/Announcement.js';
@@ -137,6 +138,7 @@ export const miRepository = {
 export {
 	MiAbuseUserReport,
 	MiAbuseReportNotificationRecipient,
+	MiAnnualRecap,
 	MiLlmModerationQueue,
 	MiLlmUsageDaily,
 	MiLlmJob,
@@ -228,6 +230,7 @@ export {
 };
 
 export type AbuseUserReportsRepository = Repository<MiAbuseUserReport> & MiRepository<MiAbuseUserReport>;
+export type AnnualRecapsRepository = Repository<MiAnnualRecap> & MiRepository<MiAnnualRecap>;
 export type AbuseReportNotificationRecipientRepository =
 	Repository<MiAbuseReportNotificationRecipient>
 	& MiRepository<MiAbuseReportNotificationRecipient>;

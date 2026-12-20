@@ -10,7 +10,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
-import { MiAccessToken, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
+import { MiAccessToken, MiAnnualRecap, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { genAidx } from '@/misc/id/aidx.js';
 import AnnualRecapEndpoint from '@/server/api/endpoints/i/annual-recap.js';
@@ -131,6 +131,10 @@ describe('Annual recap', () => {
 			{ id: idAt('2024-01-01T13:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '👍' },
 			{ id: idAt('2024-01-01T14:00:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: '❤️' },
 			{ id: idAt('2024-01-01T14:30:00Z'), userId: otherUser.id, noteId: reactedPublic.id, reaction: ':testlocal:' },
+			{ id: idAt('2024-01-01T14:31:00Z'), userId: otherUser.id, noteId: followersNote.id, reaction: '🔥' },
+			{ id: idAt('2024-01-01T14:32:00Z'), userId: otherUser.id, noteId: followersNote.id, reaction: '🎉' },
+			{ id: idAt('2024-01-01T14:33:00Z'), userId: otherUser.id, noteId: followersNote.id, reaction: '👀' },
+			{ id: idAt('2024-01-01T14:34:00Z'), userId: otherUser.id, noteId: followersNote.id, reaction: '💯' },
 			{ id: idAt('2024-01-02T14:00:00Z'), userId: otherUser.id, noteId: outdatedReactionCountNote.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T00:00:00Z'), userId: author.id, noteId: reactionTargetA.id, reaction: '👍' },
 			{ id: idAt('2024-02-01T01:00:00Z'), userId: author.id, noteId: reactionTargetB.id, reaction: '👍' },
@@ -149,6 +153,9 @@ describe('Annual recap', () => {
 				months: [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 				tag: { name: 'alpha', count: 2 },
 				reactions: [{ name: '👍', count: 2 }, { name: '❤️', count: 1 }],
+				totalReceivedReactions: 8,
+				busiestDay: { month: 1, day: 2, count: 2 },
+				mostReplied: null,
 			});
 			expect(res.stats.mostRenoted).toMatchObject({ id: homeNote.id, renoteCount: 4 });
 			expect(res.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 3 });
@@ -167,7 +174,7 @@ describe('Annual recap', () => {
 					reaction: ':buffered:',
 				});
 				await moduleRef.get(ReactionsBufferingService).create(reactedPublic.id, otherUser.id, ':buffered:', []);
-				const buffered = await endpoint.exec({}, author, null);
+				const buffered = await endpoint.exec({ regenerate: true }, author, null);
 				expect(buffered.stats.mostReacted).toMatchObject({ id: reactedPublic.id, reactionCount: 4 });
 				expect(buffered.stats.mostReacted.reactions).toEqual({ '👍': 1, '❤️': 1, ':testlocal@.:': 1, ':buffered@.:': 1 });
 			} finally {
@@ -189,15 +196,15 @@ describe('Annual recap', () => {
 			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
 			author.makeNotesFollowersOnlyBefore = Date.parse('2024-01-02T13:00:00Z') / 1000;
 			author.makeNotesHiddenBefore = null;
-			const followersLimited = await endpoint.exec({}, author, null);
+			const followersLimited = await endpoint.exec({ regenerate: true }, author, null);
 			expect(followersLimited.stats.notesCount).toBe(5);
 			expect(followersLimited.stats.mostRenoted).toBeNull();
-			const inclusive = await endpoint.exec({ includeFollowers: true }, author, null);
+			const inclusive = await endpoint.exec({ includeFollowers: true, regenerate: true }, author, null);
 			expect(inclusive.stats.mostRenoted).toMatchObject({ renoteCount: 99 });
 
 			author.makeNotesFollowersOnlyBefore = null;
 			author.makeNotesHiddenBefore = Date.parse('2024-06-01T00:00:00Z') / 1000;
-			const hidden = await endpoint.exec({}, author, null);
+			const hidden = await endpoint.exec({ regenerate: true }, author, null);
 			expect(hidden.stats.notesCount).toBe(0);
 		} finally {
 			author.makeNotesFollowersOnlyBefore = originalFollowersOnlyBefore;
@@ -220,7 +227,7 @@ describe('Annual recap', () => {
 				renoteCount: 100,
 			});
 
-			const restricted = await endpoint.exec({}, author, null);
+			const restricted = await endpoint.exec({ regenerate: true }, author, null);
 			expect(restricted.stats.mostRenoted).toMatchObject({ id: directQuote.id });
 			expect(restricted.stats.mostRenoted.renote).toBeNull();
 
@@ -233,7 +240,7 @@ describe('Annual recap', () => {
 				renoteCount: 101,
 			});
 
-			const publicRes = await endpoint.exec({}, author, null);
+			const publicRes = await endpoint.exec({ regenerate: true }, author, null);
 			expect(publicRes.stats.mostRenoted).toMatchObject({ id: publicQuote.id });
 			expect(publicRes.stats.mostRenoted.renote).toMatchObject({
 				id: publicTarget.id,
@@ -249,7 +256,7 @@ describe('Annual recap', () => {
 				renoteId: deliveryRestrictedTarget.id,
 				renoteCount: 102,
 			});
-			const deliveryRestricted = await endpoint.exec({}, author, null);
+			const deliveryRestricted = await endpoint.exec({ regenerate: true }, author, null);
 			expect(deliveryRestricted.stats.mostRenoted).toMatchObject({ id: deliveryRestrictedQuote.id });
 			expect(deliveryRestricted.stats.mostRenoted.renote).toBeNull();
 
@@ -262,9 +269,81 @@ describe('Annual recap', () => {
 				renoteId: ownLimitedTarget.id,
 				renoteCount: 103,
 			});
-			const ownLimited = await endpoint.exec({ includeFollowers: true }, author, null);
+			const ownLimited = await endpoint.exec({ includeFollowers: true, regenerate: true }, author, null);
 			expect(ownLimited.stats.mostRenoted).toMatchObject({ id: ownLimitedQuote.id });
 			expect(ownLimited.stats.mostRenoted.renote).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('omits a cached highlight when the note becomes private', async () => {
+		const privateAccount = await signup({ username: 'recap_private_user' });
+		const privateUser = await db.getRepository(MiUser).findOneByOrFail({ id: privateAccount.id }) as MiLocalUser;
+		const note = await insertNote('2024-01-15T12:00:00Z', { renoteCount: 2 }, privateUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const first = await endpoint.exec({}, privateUser, null);
+			expect(first.stats.mostRenoted?.id).toBe(note.id);
+
+			await db.getRepository(MiNote).update(note.id, { visibility: 'specified' });
+			const cached = await endpoint.exec({}, privateUser, null);
+			expect(cached.stats.mostRenoted).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('omits a cached highlight when channel sharing is restricted', async () => {
+		const channelAccount = await signup({ username: 'recap_channel_user' });
+		const channelUser = await db.getRepository(MiUser).findOneByOrFail({ id: channelAccount.id }) as MiLocalUser;
+		const channel = await db.getRepository(MiChannel).save({
+			id: idAt('2024-01-01T00:00:00Z'),
+			name: 'mutable channel',
+			isSensitive: false,
+			allowRenoteToExternal: true,
+		});
+		const note = await insertNote('2024-01-15T12:00:00Z', { channelId: channel.id, renoteCount: 2 }, channelUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const first = await endpoint.exec({}, channelUser, null);
+			expect(first.stats.mostRenoted?.id).toBe(note.id);
+
+			await db.getRepository(MiChannel).update(channel.id, { isSensitive: true });
+			const cached = await endpoint.exec({}, channelUser, null);
+			expect(cached.stats.mostRenoted).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('reuses the cached aggregate until regeneration is requested', async () => {
+		const cacheAccount = await signup({ username: 'recap_cache_user' });
+		const cacheUser = await db.getRepository(MiUser).findOneByOrFail({ id: cacheAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, cacheUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const first = await endpoint.exec({}, cacheUser, null);
+			const cacheRows = () => db.getRepository(MiAnnualRecap).findBy({
+				userId: cacheUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			expect(await cacheRows()).toHaveLength(1);
+			await insertNote('2024-01-16T12:00:00Z', {}, cacheUser.id);
+
+			const cached = await endpoint.exec({}, cacheUser, null);
+			expect(cached.stats.notesCount).toBe(first.stats.notesCount);
+			expect(cached.asOf).toBe(first.asOf);
+
+			vi.setSystemTime(new Date('2024-12-16T00:00:00Z'));
+			const regenerated = await endpoint.exec({ regenerate: true }, cacheUser, null);
+			expect(regenerated.stats.notesCount).toBe(first.stats.notesCount + 1);
+			expect(regenerated.asOf).not.toBe(first.asOf);
+			expect(await cacheRows()).toHaveLength(1);
 		} finally {
 			vi.useRealTimers();
 		}

@@ -16,6 +16,7 @@ import { MiAbuseReportNotificationRecipient } from '@/models/AbuseReportNotifica
 import { MiLlmModerationQueue } from '@/models/LlmModerationQueue.js';
 import { MiLlmUsageDaily } from '@/models/LlmUsageDaily.js';
 import { MiLlmJob } from '@/models/LlmJob.js';
+import { MiAnnualRecap } from '@/models/AnnualRecap.js';
 import { MiAccessToken } from '@/models/AccessToken.js';
 import { MiAd } from '@/models/Ad.js';
 import { MiAnnouncement } from '@/models/Announcement.js';
@@ -192,6 +193,7 @@ class MyCustomLogger implements Logger {
 }
 
 export const entities = [
+	MiAnnualRecap,
 	MiAnnouncement,
 	MiAnnouncementRole,
 	MiAnnouncementRead,
