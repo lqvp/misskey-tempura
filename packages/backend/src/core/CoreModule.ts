@@ -6,6 +6,7 @@
 import { Module } from '@nestjs/common';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
 import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import { AbuseReportService } from '@/core/AbuseReportService.js';
 import { LlmModerationQueueService } from '@/core/LlmModerationQueueService.js';
 import { LlmUsageService } from '@/core/LlmUsageService.js';
@@ -416,6 +417,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		PushNotificationService,
 		QueryService,
 		AnonymousNoteVisibilityService,
+		AnonymousAccessPolicyService,
 		ReactionService,
 		ReactionStatsCacheService,
 		ReactionsBufferingService,
@@ -771,6 +773,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		PushNotificationService,
 		QueryService,
 		AnonymousNoteVisibilityService,
+		AnonymousAccessPolicyService,
 		ReactionService,
 		ReactionStatsCacheService,
 		ReactionsBufferingService,

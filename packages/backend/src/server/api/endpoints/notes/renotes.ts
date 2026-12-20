@@ -5,7 +5,7 @@
 
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
-import type { MiMeta, NotesRepository } from '@/models/_.js';
+import type { NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
@@ -16,6 +16,10 @@ import { GetterService } from '@/server/api/GetterService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousRenotes',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['notes'],
 
 	requireCredential: false,
@@ -55,8 +59,6 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
@@ -66,9 +68,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (!me && !this.serverSettings.allowAnonymousRenotes) {
-				return [];
-			};
 			const note = await this.getterService.getNote(ps.noteId).catch(err => {
 				if (err.id === '9725d0ce-ba28-4dde-95a7-2cbb2c15de24') throw new ApiError(meta.errors.noSuchNote);
 				throw err;

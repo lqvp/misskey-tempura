@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { MiMeta, NotesRepository } from '@/models/_.js';
+import type { NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
 import { DI } from '@/di-symbols.js';
@@ -13,6 +13,10 @@ import { resolveGeneratedDateWindow } from '@/misc/timeline-cursor.js';
 import { IdService } from '@/core/IdService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousNotes',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['notes'],
 
 	res: {
@@ -46,8 +50,6 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
@@ -57,8 +59,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousNotes) return [];
-
 			const { sinceId, untilId } = resolveGeneratedDateWindow(ps, this.idService);
 			const createQuery = (sinceId: string | null, untilId: string | null) => {
 				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)

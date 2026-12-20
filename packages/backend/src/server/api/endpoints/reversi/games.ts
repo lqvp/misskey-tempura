@@ -12,6 +12,10 @@ import type { MiMeta, ReversiGamesRepository } from '@/models/_.js';
 import { QueryService } from '@/core/QueryService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousReversiGames',
+		deny: { type: 'emptyArray' },
+	},
 	requireCredential: false,
 
 	res: {
@@ -47,8 +51,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousReversiGames) return [];
-
 			// 訪問者への公開範囲が 'none' の間は匿名に返さない(users/search と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				return [];

@@ -13,6 +13,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousPagesShow',
+		deny: { type: 'apiError', error: 'noSuchPage' },
+	},
 	tags: ['pages'],
 
 	requireCredential: false,
@@ -67,10 +71,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private pageEntityService: PageEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousPagesShow) {
-				throw new ApiError(meta.errors.noSuchPage);
-			}
-
 			// 訪問者への公開範囲が 'none' の間は匿名にページを返さない(users/show と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				throw new ApiError(meta.errors.noSuchPage);

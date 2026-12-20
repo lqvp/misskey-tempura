@@ -12419,12 +12419,12 @@ export interface operations {
                         allowAnonymousChartNotes: boolean;
                         allowAnonymousChartUsers: boolean;
                         allowAnonymousFederationUsers: boolean;
+                        allowAnonymousFederationInstances: boolean;
                         allowAnonymousFederationStats: boolean;
                         allowAnonymousShowInstance: boolean;
                         allowAnonymousReplies: boolean;
                         allowAnonymousRenotes: boolean;
                         allowAnonymousQuotes: boolean;
-                        allowAnonymousFederationInstances: boolean;
                         allowAnonymousFeatured: boolean;
                         allowAnonymousLocalTimeline: boolean;
                         allowAnonymousReactions: boolean;
@@ -12462,6 +12462,16 @@ export interface operations {
                         allowAnonymousBubbleGameRanking: boolean;
                         allowAnonymousRoleShow: boolean;
                         allowAnonymousRoleUsers: boolean;
+                        anonymousAccessSettings: {
+                            /** @enum {string} */
+                            key: 'allowAnonymousStats' | 'allowAnonymousOnlineUsersCount' | 'allowAnonymousChartActiveUsers' | 'allowAnonymousChartApRequest' | 'allowAnonymousChartDrive' | 'allowAnonymousChartFederation' | 'allowAnonymousChartInstance' | 'allowAnonymousChartNotes' | 'allowAnonymousChartUsers' | 'allowAnonymousFederationUsers' | 'allowAnonymousFederationInstances' | 'allowAnonymousFederationStats' | 'allowAnonymousShowInstance' | 'allowAnonymousReplies' | 'allowAnonymousRenotes' | 'allowAnonymousQuotes' | 'allowAnonymousFeatured' | 'allowAnonymousLocalTimeline' | 'allowAnonymousReactions' | 'allowAnonymousNotes' | 'allowAnonymousGlobalTimeline' | 'allowAnonymousUserNotes' | 'allowAnonymousNoteSearch' | 'allowAnonymousNoteSearchByTag' | 'allowAnonymousNoteConversation' | 'allowAnonymousNoteClips' | 'allowAnonymousUserShow' | 'allowAnonymousUserSearch' | 'allowAnonymousUserSearchByUsernameAndHost' | 'allowAnonymousPinnedUsers' | 'allowAnonymousHashtagSearch' | 'allowAnonymousHashtagShow' | 'allowAnonymousHashtagTrend' | 'allowAnonymousHashtagUsers' | 'allowAnonymousHashtagList' | 'allowAnonymousPagesShow' | 'allowAnonymousPagesFeatured' | 'allowAnonymousClipsShow' | 'allowAnonymousClipsNotes' | 'allowAnonymousChannelsShow' | 'allowAnonymousChannelsSearch' | 'allowAnonymousChannelsFeatured' | 'allowAnonymousFlashShow' | 'allowAnonymousFlashSearch' | 'allowAnonymousGalleryPostsShow' | 'allowAnonymousUserListsShow' | 'allowAnonymousUserListMemberships' | 'allowAnonymousFrequentlyRepliedUsers' | 'allowAnonymousReversiGames' | 'allowAnonymousReversiShowGame' | 'allowAnonymousBubbleGameRanking' | 'allowAnonymousRoleShow' | 'allowAnonymousRoleUsers';
+                            /** @enum {string} */
+                            group: 'stats' | 'federation' | 'notes' | 'users' | 'userContents' | 'discovery';
+                            /** @enum {string} */
+                            contentKind: 'serverStats' | 'federation' | 'note' | 'user' | 'hashtag' | 'page' | 'clip' | 'channel' | 'flash' | 'gallery' | 'userList' | 'game' | 'role';
+                            endpoints: string[];
+                            surfaces: ('rest' | 'stream' | 'ssr' | 'embed' | 'feed' | 'activityPub')[];
+                        }[];
                     };
                 };
             };
@@ -16522,12 +16532,12 @@ export interface operations {
                     allowAnonymousChartNotes?: boolean;
                     allowAnonymousChartUsers?: boolean;
                     allowAnonymousFederationUsers?: boolean;
+                    allowAnonymousFederationInstances?: boolean;
                     allowAnonymousFederationStats?: boolean;
                     allowAnonymousShowInstance?: boolean;
                     allowAnonymousReplies?: boolean;
                     allowAnonymousRenotes?: boolean;
                     allowAnonymousQuotes?: boolean;
-                    allowAnonymousFederationInstances?: boolean;
                     allowAnonymousFeatured?: boolean;
                     allowAnonymousLocalTimeline?: boolean;
                     allowAnonymousReactions?: boolean;

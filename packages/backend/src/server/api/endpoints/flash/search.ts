@@ -7,10 +7,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { DI } from '@/di-symbols.js';
-import type { MiMeta } from '@/models/_.js';
 import { FlashService } from '@/core/FlashService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousFlashSearch',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['flash'],
 
 	requireCredential: false,
@@ -42,15 +45,11 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 
 		private flashService: FlashService,
 		private flashEntityService: FlashEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousFlashSearch) return [];
-
 			const result = await this.flashService.search(ps.query, {
 				sinceId: ps.sinceId,
 				untilId: ps.untilId,

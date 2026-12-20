@@ -11,6 +11,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousClipsShow',
+		deny: { type: 'apiError', error: 'noSuchClip' },
+	},
 	tags: ['clips', 'account'],
 
 	requireCredential: false,
@@ -52,10 +56,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private clipEntityService: ClipEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousClipsShow) {
-				throw new ApiError(meta.errors.noSuchClip);
-			}
-
 			// 訪問者への公開範囲が 'none' の間は匿名にクリップを返さない(users/show と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				throw new ApiError(meta.errors.noSuchClip);

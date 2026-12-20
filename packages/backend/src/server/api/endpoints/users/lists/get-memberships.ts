@@ -12,6 +12,10 @@ import { QueryService } from '@/core/QueryService.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousUserListMemberships',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['lists', 'account'],
 
 	requireCredential: false,
@@ -86,8 +90,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousUserListMemberships) return [];
-
 			// 訪問者への公開範囲が 'none' の間は匿名にメンバーを返さない(users/search と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				return [];

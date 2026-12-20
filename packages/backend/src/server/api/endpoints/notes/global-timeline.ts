@@ -33,6 +33,10 @@ function hideEmbeddedLocalNotes(note: Packed<'Note'>, noteEntityService: NoteEnt
 }
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousGlobalTimeline',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['notes'],
 
 	res: {
@@ -85,8 +89,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (me == null && !this.serverSettings.allowAnonymousGlobalTimeline) return [];
-
 			const policies = await this.roleService.getUserPolicies(me ? me.id : null);
 			if (!policies.gtlAvailable) {
 				throw new ApiError(meta.errors.gtlDisabled);
