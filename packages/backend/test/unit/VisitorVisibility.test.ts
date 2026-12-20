@@ -10,7 +10,7 @@ import FeaturedEndpoint from '@/server/api/endpoints/notes/featured.js';
 import PollRecommendationEndpoint from '@/server/api/endpoints/notes/polls/recommendation.js';
 import { FeedService } from '@/server/web/FeedService.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
-import { unsignedRemoteApViewer, verifiedRemoteApViewer } from '@/misc/viewer-context.js';
+import { anonymousWebViewer, unsignedRemoteApViewer, verifiedRemoteApViewer } from '@/misc/viewer-context.js';
 import { RoleTimelineChannel } from '@/server/api/stream/channels/role-timeline.js';
 
 const makeService = (type: any, fields: Record<string, unknown>): any => {
@@ -44,6 +44,44 @@ describe('visitor visibility before limits', () => {
 
 		expect(await service.filterForAnonymous(notes, null, unsignedRemoteApViewer)).toEqual([]);
 		expect(filterVisibleNotes).toHaveBeenCalledWith(notes);
+	});
+
+	test('fanout redis path は verifiedRemoteAp をUGC floorの匿名制限から外す', async () => {
+		const note = {
+			id: 'note', userId: 'author', userHost: 'remote.example', user: { isSuspended: false },
+			renoteId: null, renoteUserId: null, renote: null, replyId: null, replyUserId: null, reply: null,
+			fileIds: [], visibility: 'public', localOnly: false,
+		};
+		const makeQuery = () => {
+			const query: any = {
+				where: () => query,
+				innerJoinAndSelect: () => query,
+				leftJoinAndSelect: () => query,
+				getMany: async () => [note],
+			};
+			return query;
+		};
+		const service = makeService(FanoutTimelineEndpointService, {
+			notesRepository: { createQueryBuilder: () => makeQuery() },
+			meta: { ugcVisibilityForVisitor: 'local', blockedHosts: [] },
+			fanoutTimelineService: { getMulti: async () => [[note.id]] },
+			utilityService: { isBlockedHost: () => false },
+			anonymousNoteVisibilityService: { filterVisibleNotes: async (notes: any[]) => notes },
+		});
+		const options = {
+			sinceId: null,
+			untilId: null,
+			limit: 1,
+			allowPartial: false,
+			me: null,
+			useDbFallback: false,
+			redisTimelines: ['userTimeline:author'],
+			excludePureRenotes: false,
+			dbFallback: async () => [],
+		};
+
+		expect(await service.getMiNotes({ ...options, viewer: verifiedRemoteApViewer } as any)).toEqual([note]);
+		expect(await service.getMiNotes({ ...options, viewer: anonymousWebViewer } as any)).toEqual([]);
 	});
 
 	test('featured fills the limit with local notes when remote notes rank first', async () => {

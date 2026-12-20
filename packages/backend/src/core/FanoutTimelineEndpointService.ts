@@ -75,6 +75,7 @@ export class FanoutTimelineEndpointService {
 
 	@bindThis
 	async getMiNotes(ps: TimelineOptions): Promise<MiNote[]> {
+		const effectiveViewer = ps.viewer ?? viewerContextForLocalUser(ps.me);
 		// 呼び出し元と以下の処理をシンプルにするためにdbFallbackを置き換える
 		if (!ps.useDbFallback) ps.dbFallback = () => Promise.resolve([]);
 
@@ -177,7 +178,7 @@ export class FanoutTimelineEndpointService {
 				};
 			}
 
-			if (ps.me == null && this.meta.ugcVisibilityForVisitor !== 'all') {
+			if (!isPrivilegedViewer(effectiveViewer) && this.meta.ugcVisibilityForVisitor !== 'all') {
 				// ugcVisibilityForVisitor: anonymous visitors must not receive UGC the
 				// instance lockdown denies them (same behavior as notes/show.ts)
 				const parentFilter = filter;
