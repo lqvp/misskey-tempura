@@ -611,7 +611,9 @@ export class UserEntityService implements OnModuleInit {
 				followersCount: followersCount ?? 0,
 				followingCount: followingCount ?? 0,
 				notesCount: user.notesCount,
-				pinnedNoteIds: pins.map(pin => pin.noteId).filter(noteId => visiblePinnedNoteIds.has(noteId)),
+				pinnedNoteIds: me == null
+					? pins.map(pin => pin.noteId).filter(noteId => visiblePinnedNoteIds.has(noteId))
+					: pins.map(pin => pin.noteId),
 				pinnedNotes: packedPinnedNotes,
 				pinnedPageId: profile!.pinnedPageId,
 				pinnedPage: profile!.pinnedPageId ? this.pageEntityService.pack(profile!.pinnedPageId, me) : null,
