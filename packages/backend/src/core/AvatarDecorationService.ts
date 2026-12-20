@@ -432,6 +432,21 @@ export class AvatarDecorationService implements OnApplicationShutdown {
 	}
 
 	@bindThis
+	public async packUserAvatarDecorations(userAvatarDecorations: MiUser['avatarDecorations']) {
+		if (userAvatarDecorations.length === 0) return [];
+		const decorations = await this.getAll();
+		return userAvatarDecorations.filter(ud => decorations.some(d => d.id === ud.id)).map(ud => ({
+			id: ud.id,
+			angle: ud.angle || undefined,
+			flipH: ud.flipH || undefined,
+			offsetX: ud.offsetX || undefined,
+			offsetY: ud.offsetY || undefined,
+			showBehind: ud.showBehind || undefined,
+			url: decorations.find(d => d.id === ud.id)!.url,
+		}));
+	}
+
+	@bindThis
 	public dispose(): void {
 		this.redisForSub.off('message', this.onMessage);
 	}

@@ -519,6 +519,42 @@ describe('ActivityPub', () => {
 			assert.strictEqual(stored?.isRemoteMetadataPending, false);
 		});
 
+		test('createPerson は users/show が拒否されても actor のデコレーションを取り込む', async () => {
+			const actorHost = 'https://deco-actor.test';
+			const decoration = remoteDecoration(actorHost, 'deco-actor');
+			const actor = {
+				...createRandomActor({ actorHost }),
+				_misskey_requireSigninToViewContents: false,
+				_misskey_avatarDecorations: [decoration],
+			};
+			const origin = new URL(actor.id).origin;
+			vi.spyOn(httpRequestService, 'send').mockImplementation(async (url) => {
+				if (url === `${origin}/api/users/show`) {
+					return {
+						ok: false,
+						text: async () => 'not found',
+					} as any;
+				}
+				if (url === `${origin}/api/get-avatar-decorations`) {
+					return {
+						ok: true,
+						json: async () => [{
+							id: 'deco-actor',
+							name: 'actor decoration',
+							description: 'from actor',
+							url: decoration.url,
+						}],
+					} as any;
+				}
+				throw new Error(`unexpected request: ${url}`);
+			});
+			resolver.register(actor.id, actor);
+
+			const user = await personService.createPerson(actor.id, resolver);
+
+			assert.strictEqual(user.avatarDecorations[0]?.id, 'deco-actor');
+		});
+
 		test('外部CDNのURLでもcatalogのURL一致なら取り込む', async () => {
 			const actorHost = 'https://deco-cdn.test';
 			const actor = {

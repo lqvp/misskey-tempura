@@ -33,6 +33,7 @@ function createRendererService(emoji: MiEmoji | null, localEmoji: MiEmoji | null
 		undefined as never,
 		undefined as never,
 		undefined as never,
+		undefined as never,
 	);
 }
 

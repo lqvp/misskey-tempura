@@ -526,7 +526,7 @@ export class ApPersonService implements OnModuleInit {
 
 		//#region アバターとヘッダー画像をフェッチ
 		try {
-			const updates = await this.resolveAvatarAndBanner(user, host, person.icon, person.image, misskeyUserProfile?.avatarDecorations);
+			const updates = await this.resolveAvatarAndBanner(user, host, person.icon, person.image, person._misskey_avatarDecorations ?? misskeyUserProfile?.avatarDecorations);
 			await this.usersRepository.update(user.id, updates);
 			user = { ...user, ...updates };
 
@@ -665,7 +665,7 @@ export class ApPersonService implements OnModuleInit {
 			movedToUri: person.movedTo ?? null,
 			alsoKnownAs: person.alsoKnownAs ? toArray(person.alsoKnownAs) : null,
 			isExplorable: person.discoverable,
-			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image, misskeyUserProfile?.avatarDecorations).catch(() => ({}))),
+			...(await this.resolveAvatarAndBanner(exist, host, person.icon, person.image, person._misskey_avatarDecorations ?? misskeyUserProfile?.avatarDecorations).catch(() => ({}))),
 		} as Partial<MiRemoteUser> & Pick<MiRemoteUser, 'isBot' | 'isCat' | 'isLocked' | 'movedToUri' | 'alsoKnownAs' | 'isExplorable'>;
 
 		const moving = ((): boolean => {
