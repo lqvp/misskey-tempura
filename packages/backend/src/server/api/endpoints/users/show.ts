@@ -138,6 +138,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (this.serverSettings.ugcVisibilityForVisitor === 'none' && me == null) {
 				throw new ApiError(meta.errors.noSuchUser);
 			}
+			if (me == null && !this.serverSettings.allowAnonymousUserShow) {
+				if ('userIds' in ps) return [];
+				throw new ApiError(meta.errors.noSuchUser);
+			}
 
 			let user;
 			const blockedInstances = me == null

@@ -1166,6 +1166,28 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	public allowAnonymousLocalTimeline: boolean;
 	@anonymousAccessFlagColumn()
 	public allowAnonymousReactions: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNotes: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousGlobalTimeline: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserNotes: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteSearch: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteSearchByTag: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteConversation: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteClips: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserShow: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserSearch: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserSearchByUsernameAndHost: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousPinnedUsers: boolean;
 
 	@Column('varchar', {
 		length: 1024,

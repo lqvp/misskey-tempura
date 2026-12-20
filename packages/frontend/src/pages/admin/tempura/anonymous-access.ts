@@ -9,7 +9,7 @@ type AdminMetaResponse = Misskey.Endpoints['admin/meta']['res'];
 
 export type AnonymousAccessFlagKey = Extract<keyof AdminMetaResponse, `allowAnonymous${string}`>;
 
-export const anonymousAccessGroupKeys = ['stats', 'federation', 'notes'] as const;
+export const anonymousAccessGroupKeys = ['stats', 'federation', 'notes', 'users'] as const;
 export type AnonymousAccessGroupKey = (typeof anonymousAccessGroupKeys)[number];
 
 // admin/meta のレスポンス型からキーを引くことで、backend 側にフラグが増えた時は
@@ -34,4 +34,15 @@ export const anonymousAccessFlagDefs = {
 	allowAnonymousFeatured: { group: 'notes' },
 	allowAnonymousLocalTimeline: { group: 'notes' },
 	allowAnonymousReactions: { group: 'notes' },
+	allowAnonymousNotes: { group: 'notes' },
+	allowAnonymousGlobalTimeline: { group: 'notes' },
+	allowAnonymousUserNotes: { group: 'notes' },
+	allowAnonymousNoteSearch: { group: 'notes' },
+	allowAnonymousNoteSearchByTag: { group: 'notes' },
+	allowAnonymousNoteConversation: { group: 'notes' },
+	allowAnonymousNoteClips: { group: 'notes' },
+	allowAnonymousUserShow: { group: 'users' },
+	allowAnonymousUserSearch: { group: 'users' },
+	allowAnonymousUserSearchByUsernameAndHost: { group: 'users' },
+	allowAnonymousPinnedUsers: { group: 'users' },
 } as const satisfies Record<AnonymousAccessFlagKey, { group: AnonymousAccessGroupKey }>;

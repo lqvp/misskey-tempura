@@ -1023,13 +1023,19 @@ describe('クリップ', () => {
 			assert.ok(!other.some(clip => clip.id === alicePrivateClip.id));
 			assert.ok(other.some(clip => clip.id === bobPublicClip.id));
 
-			const anonymous = await successfulApiCall({
-				endpoint: 'notes/clips',
-				parameters: { noteId: aliceNote.id },
-				user: undefined,
-			});
-			assert.ok(!anonymous.some(clip => clip.id === alicePrivateClip.id));
-			assert.ok(anonymous.some(clip => clip.id === bobPublicClip.id));
+			const enableAnonymousNoteClips = await api('admin/update-meta', { allowAnonymousNoteClips: true }, alice);
+			assert.strictEqual(enableAnonymousNoteClips.status, 204);
+			try {
+				const anonymous = await successfulApiCall({
+					endpoint: 'notes/clips',
+					parameters: { noteId: aliceNote.id },
+					user: undefined,
+				});
+				assert.ok(!anonymous.some(clip => clip.id === alicePrivateClip.id));
+				assert.ok(anonymous.some(clip => clip.id === bobPublicClip.id));
+			} finally {
+				await api('admin/update-meta', { allowAnonymousNoteClips: false }, alice);
+			}
 		});
 
 		test('は他人のPublicなクリップからも取得できる。', async () => {

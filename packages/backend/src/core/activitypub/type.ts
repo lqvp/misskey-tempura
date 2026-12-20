@@ -182,6 +182,7 @@ export interface IActor extends IObject {
 	movedTo?: string;
 	alsoKnownAs?: string[];
 	discoverable?: boolean;
+	_misskey_avatarDecorations?: unknown;
 	inbox: string;
 	sharedInbox?: string;	// 後方互換性のため
 	publicKey?: {

@@ -22,7 +22,7 @@ describe('note metadata redaction', () => {
 		alice = await signup({ username: 'alice_redact' });
 		bob = await signup({ username: 'bob_redact' });
 		// 匿名GTLのメタデータ検査が対象ノートを拾えるよう、このテストではローカル投稿の匿名公開を有効にする
-		await api('admin/update-meta', { allowAnonymousLocalTimeline: true }, alice);
+		await api('admin/update-meta', { allowAnonymousLocalTimeline: true, allowAnonymousGlobalTimeline: true }, alice);
 		note = await post(alice, {
 			text: 'metadata redact target',
 			scheduledDelete: { deleteAt: Date.now() + 1000 * 60 * 60 },

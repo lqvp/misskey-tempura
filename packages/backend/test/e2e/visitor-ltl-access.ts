@@ -29,6 +29,8 @@ describe('visitor local timeline switch', () => {
 		// 匿名GTLでリモート投稿も検証できるよう、訪問者向けUGC公開範囲はallにする
 		await api('admin/update-meta', {
 			ugcVisibilityForVisitor: 'all',
+			// endpoint フラグの既定 off ではなく、ローカル投稿フラグの効果を検証する
+			allowAnonymousGlobalTimeline: true,
 			// 引用・返信fixtureを疑似リモートユーザーで作れるよう、 unfamiliar remote 制限はこのテストでは外す
 			blockMentionsFromUnfamiliarRemoteUsers: false,
 		}, admin);

@@ -59,6 +59,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private getterService: GetterService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (me == null && !this.serverSettings.allowAnonymousNoteConversation) return [];
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') return [];
 
 			const note = await this.getterService.getNote(ps.noteId).catch(err => {

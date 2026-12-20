@@ -60,6 +60,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private getterService: GetterService,
 	) {
 		super(meta, paramDef, async (ps, me, token) => {
+			if (me == null && !this.serverSettings.allowAnonymousNoteClips) return [];
+
 			// 訪問者への公開範囲が 'none' の間は匿名に返さない(clips/show と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				return [];

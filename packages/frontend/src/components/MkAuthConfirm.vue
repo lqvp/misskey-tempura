@@ -160,20 +160,28 @@ async function init() {
 	const accountIdsToFetch = accounts.map(a => a.id).filter(id => !users.value.has(id));
 
 	if (accountIdsToFetch.length > 0) {
-		const usersRes = await misskeyApi('users/show', {
-			userIds: accountIdsToFetch,
-		});
+		// 保存済みアカウントの token 自体を検証し、失効・凍結・削除・未承認のアカウントは
+		// 認可できない選択肢として表示しない。ログイン日数へ記録される
+		// i endpoint は使わず、表示用の users/show で検証する。
+		const accountResults = await Promise.all(accounts
+			.filter(account => accountIdsToFetch.includes(account.id))
+			.map(async account => {
+				const token = account.token;
+				if (token == null) return null;
+				const usersRes = await misskeyApi('users/show', { userIds: [account.id] }, token).catch(() => null);
+				const user = usersRes?.[0];
+				const isDeleted = user != null && 'isDeleted' in user && user.isDeleted === true;
+				return user?.id === account.id && !user.isSuspended && !isDeleted && user.approved !== false ? { user, token } : null;
+			}));
 
-		for (const user of usersRes) {
+		for (const result of accountResults) {
+			if (result == null) continue;
+			const { user, token } = result;
 			if (users.value.has(user.id)) continue;
-
-			const account = accounts.find(a => a.id === user.id);
-
-			if (!account || account.token == null) continue;
 
 			users.value.set(user.id, {
 				...user,
-				token: account.token,
+				token,
 			});
 		}
 	}
