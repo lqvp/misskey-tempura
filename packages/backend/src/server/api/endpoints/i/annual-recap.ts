@@ -283,13 +283,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			};
 
-			const canShareHighlightNote = async (packed: Packed<'Note'>) => {
+			const canShareHighlightNote = (packed: Packed<'Note'>) => {
 				if (packed.isHidden) return false;
 				if (packed.visibility === 'specified') return false;
 				if (shouldHideNoteByTime(packed.user.makeNotesHiddenBefore, packed.createdAt)) return false;
 				if (!includeFollowers) {
 					if (!['public', 'home'].includes(packed.visibility) || packed.localOnly) return false;
-					return !(await this.noteEntityService.shouldHideNote(packed, null));
 				}
 				return true;
 			};
@@ -308,7 +307,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				if (reactionOverride == null) {
 					const packed = await this.noteEntityService.pack(source, me, { detail: true });
-					if (!await canShareHighlightNote(packed)) return null;
+					if (!canShareHighlightNote(packed)) return null;
 					await sanitizePackedNote(packed);
 					return packed;
 				}
@@ -322,7 +321,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					detail: true,
 					_hint_: { bufferedReactions },
 				});
-				if (!await canShareHighlightNote(packed)) return null;
+				if (!canShareHighlightNote(packed)) return null;
 				await sanitizePackedNote(packed);
 				return packed;
 			};
