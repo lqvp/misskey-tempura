@@ -4,7 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { DataSource, IsNull, LessThan, MoreThan, Not } from 'typeorm';
+import { DataSource, IsNull, LessThan, Not } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, UsersRepository } from '@/models/_.js';
 import { MiUser, MiDriveFile } from '@/models/_.js';
@@ -101,20 +101,22 @@ export class CleanExpiredRemoteFilesProcessorService {
 		this.logger.info('Clean expired remote files...');
 
 		let deletedCount = 0;
-		let cursor: MiDriveFile['id'] | null = null;
 		const userIds = new Set<MiUser['id']>;
 
 		const expireDate = new Date(Date.now() - (cache_days * 24 * 60 * 60 * 1000));
 		while (true) {
+			// 期限切れキャッシュは deleteFileSync(..., true) が isLink=true へ更新するため、
+			// 変換済み行は次回の WHERE から自然に外れる。id cursor で進める必要はなく、
+			// 部分インデックス (cachedAt, id) の順序どおりに先頭8件だけを読む。
 			const files = await this.driveFilesRepository.find({
 				where: {
 					userHost: Not(IsNull()),
 					cachedAt: LessThan(expireDate),
 					isLink: false,
-					...(cursor ? { id: MoreThan(cursor) } : {}),
 				},
 				take: 8,
 				order: {
+					cachedAt: 1,
 					id: 1,
 				},
 			});
@@ -122,8 +124,6 @@ export class CleanExpiredRemoteFilesProcessorService {
 			if (files.length === 0) {
 				break;
 			}
-
-			cursor = files.at(-1)?.id ?? null;
 
 			for (const file of files) {
 				if (file.userId) {

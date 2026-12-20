@@ -189,7 +189,8 @@ export class MiDriveFile {
 	})
 	public requestIp: string | null;
 
-	@Index()
+	// 本番では migration が部分インデックス ("cachedAt", "id") WHERE "userHost" IS NOT NULL AND "isLink" = false を作る。
+	@Index('IDX_DRIVE_FILE_EXPIRED_REMOTE_CACHE', { synchronize: false })
 	@Column('timestamp with time zone', {
 		default: null, nullable: true,
 		comment: 'Cache Timestamp',

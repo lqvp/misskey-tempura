@@ -657,6 +657,127 @@ describe('SearchService', () => {
 		defineSearchNoteTests(() => ctx, { supportsFollowersVisibility: true, sinceIdOrder: 'asc' });
 	});
 
+	describe('sqlPgroonga', () => {
+		let ctx: TestContext;
+		let createdOperator = false;
+
+		beforeAll(async () => {
+			const baseConfig = loadConfig();
+			ctx = await buildContext({
+				...baseConfig,
+				fulltextSearch: {
+					provider: 'sqlPgroonga',
+				},
+			});
+
+			const existingOperators = await ctx.notesRepository.query(
+				"SELECT COUNT(*)::int AS count FROM pg_operator WHERE oprname = '&@~' AND oprleft = 'text'::regtype AND oprright = 'text'::regtype",
+			) as { count: number }[];
+			if (existingOperators[0].count === 0) {
+				// 単体テスト用の疑似 PGroonga 演算子。引用した全語の部分一致を AND で評価する。
+				// 実行計画ではなく、2段階クエリが従来の検索仕様を保つことを検証するためのもの。
+				await ctx.notesRepository.query(`
+					CREATE OR REPLACE FUNCTION pgroonga_test_match(text, text)
+					RETURNS boolean
+					LANGUAGE plpgsql
+					IMMUTABLE
+					AS $func$
+					DECLARE
+						term text;
+						matched boolean := true;
+						has_terms boolean := false;
+					BEGIN
+						IF $1 IS NULL THEN
+							RETURN NULL;
+						END IF;
+						FOR term IN SELECT (regexp_matches($2, '"([^"]*)"', 'g'))[1] LOOP
+							has_terms := true;
+							IF strpos($1, term) = 0 THEN
+								matched := false;
+							END IF;
+						END LOOP;
+						RETURN has_terms AND matched;
+					END;
+					$func$
+				`);
+				await ctx.notesRepository.query(`
+					CREATE OPERATOR &@~ (
+						LEFTARG = text,
+						RIGHTARG = text,
+						FUNCTION = pgroonga_test_match
+					)
+				`);
+				createdOperator = true;
+			}
+		});
+
+		afterAll(async () => {
+			if (createdOperator) {
+				await ctx.notesRepository.query('DROP OPERATOR IF EXISTS &@~ (text, text)');
+				await ctx.notesRepository.query('DROP FUNCTION IF EXISTS pgroonga_test_match(text, text)');
+			}
+			await ctx.app.close();
+		});
+
+		afterEach(async () => {
+			await cleanupContext(ctx);
+		});
+
+		defineSearchNoteTests(() => ctx, { supportsFollowersVisibility: true, sinceIdOrder: 'asc' });
+
+		test('searches with only exclusion words', async () => {
+			const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+
+			const visible = await createNote(ctx, author, { text: 'hello cat', visibility: 'public' });
+			const nullText = await createNote(ctx, author, { text: null, visibility: 'public' });
+			await createNote(ctx, author, { text: 'hello dog', visibility: 'public' });
+
+			const result = await ctx.service.searchNote('-dog', me, { advancedSyntax: true }, { limit: 10 });
+
+			expect(result.map(note => note.id)).toEqual([nullText.id, visible.id]);
+		});
+
+		test('applies excludeWords after OR search', async () => {
+			const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+
+			const cat = await createNote(ctx, author, { text: 'hello cat', visibility: 'public' });
+			const bird = await createNote(ctx, author, { text: 'hello bird', visibility: 'public' });
+			await createNote(ctx, author, { text: 'hello dog', visibility: 'public' });
+
+			const result = await ctx.service.searchNote('cat OR bird OR dog', me, {
+				searchOperator: 'or',
+				excludeWords: ['dog'],
+			}, { limit: 10 });
+
+			expect(result.map(note => note.id)).toEqual([bird.id, cat.id]);
+		});
+
+		test('uses the bounded ordered scan for high-frequency words', async () => {
+			const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+			const idFor = (n: number) => `hp${n.toString().padStart(30, '0')}`;
+
+			await ctx.notesRepository.query(`
+				INSERT INTO note (id, text, "userId", visibility, tags)
+				SELECT 'hp' || lpad(gs::text, 30, '0'), 'highfreq', $1, 'public', '{}'
+				FROM generate_series(1, 10001) AS gs
+			`, [author.id]);
+			// hits が上限を超えたときの ordered scan が、一致しない最新側の行を
+			// またいで履歴方向へ進み続けることを確認する。
+			await ctx.notesRepository.query(`
+				INSERT INTO note (id, text, "userId", visibility, tags)
+				SELECT 'hp' || lpad(gs::text, 30, '0'), 'nomatch', $1, 'public', '{}'
+				FROM generate_series(10002, 12501) AS gs
+			`, [author.id]);
+
+			const result = await ctx.service.searchNote('highfreq', me, {}, { limit: 5 });
+
+			expect(result.map(note => note.id)).toEqual([10001, 10000, 9999, 9998, 9997].map(idFor));
+		}, 20000);
+	});
+
 	describe('meilisearch', () => {
 		let ctx: TestContext;
 		let meilisearch: Meilisearch;

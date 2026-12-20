@@ -107,10 +107,9 @@ export class QueryService {
 		this.generateBlockedHostQueryForNote(query, excludeAuthor);
 		this.generateSuspendedUserQueryForNote(query, excludeAuthor);
 		if (me) {
-			this.generateMutedUserQueryForNotes(query, me, { excludeUserFromMute });
-			this.generateBlockedUserQueryForNotes(query, me);
-			this.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote', excludeUserFromMute });
-			this.generateBlockedUserQueryForNotes(query, me, { noteColumn: 'renote' });
+			const noteAndRenoteColumns = ['note', 'renote'];
+			this.generateMutedUserQueryForNotes(query, me, { noteColumns: noteAndRenoteColumns, excludeUserFromMute });
+			this.generateBlockedUserQueryForNotes(query, me, { noteColumns: noteAndRenoteColumns });
 		}
 	}
 
@@ -132,33 +131,24 @@ export class QueryService {
 		me: { id: MiUser['id'] },
 		{
 			noteColumn = 'note',
+			noteColumns,
 		}: {
 			noteColumn?: string,
+			noteColumns?: string[],
 		} = {},
 	): void {
 		const blockingQuery = this.blockingsRepository.createQueryBuilder('blocking')
 			.select('blocking.blockerId')
 			.where('blocking.blockeeId = :blockeeId', { blockeeId: me.id });
+		const targetColumns = (noteColumns ?? [noteColumn]).flatMap(column => [
+			`${column}."userId"`,
+			`${column}."replyUserId"`,
+			`${column}."renoteUserId"`,
+		]).join(', ');
 
-		// 投稿の作者にブロックされていない かつ
-		// 投稿の返信先の作者にブロックされていない かつ
-		// 投稿の引用元の作者にブロックされていない
-		q
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.userId IS NULL`)
-					.orWhere(`${noteColumn}.userId NOT IN (${ blockingQuery.getQuery() })`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.replyUserId IS NULL`)
-					.orWhere(`${noteColumn}.replyUserId NOT IN (${ blockingQuery.getQuery() })`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.renoteUserId IS NULL`)
-					.orWhere(`${noteColumn}.renoteUserId NOT IN (${ blockingQuery.getQuery() })`);
-			}));
+		// NULL の関連ユーザーは配列の重複判定に一致しないため、従来の IS NULL 許容と同じ結果になる。
+		// 投稿の作者・返信先の作者・引用元の作者のいずれにもブロックされていないことを1条件で確認する。
+		q.andWhere(`NOT (ARRAY[${targetColumns}] && ARRAY(${ blockingQuery.getQuery() }))`);
 
 		q.setParameters(blockingQuery.getParameters());
 	}
@@ -203,9 +193,11 @@ export class QueryService {
 		{
 			excludeUserFromMute,
 			noteColumn = 'note',
+			noteColumns,
 		}: {
 			excludeUserFromMute?: MiUser['id'],
 			noteColumn?: string,
+			noteColumns?: string[],
 		} = {},
 	): void {
 		const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
@@ -219,42 +211,23 @@ export class QueryService {
 		const mutingInstanceQuery = this.userProfilesRepository.createQueryBuilder('user_profile')
 			.select('user_profile.mutedInstances || user_profile.blockedInstances')
 			.where('user_profile.userId = :muterId', { muterId: me.id });
+		const targetNoteColumns = noteColumns ?? [noteColumn];
+		const userColumns = targetNoteColumns.flatMap(column => [
+			`${column}."userId"`,
+			`${column}."replyUserId"`,
+			`${column}."renoteUserId"`,
+		]).join(', ');
+		const hostColumns = targetNoteColumns.flatMap(column => [
+			`${column}."userHost"`,
+			`${column}."replyUserHost"`,
+			`${column}."renoteUserHost"`,
+		]).join(', ');
 
-		// 投稿の作者をミュートしていない かつ
-		// 投稿の返信先の作者をミュートしていない かつ
-		// 投稿の引用元の作者をミュートしていない
-		q
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.userId IS NULL`)
-					.orWhere(`${noteColumn}.userId NOT IN (${ mutingQuery.getQuery() })`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.replyUserId IS NULL`)
-					.orWhere(`${noteColumn}.replyUserId NOT IN (${ mutingQuery.getQuery() })`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.renoteUserId IS NULL`)
-					.orWhere(`${noteColumn}.renoteUserId NOT IN (${ mutingQuery.getQuery() })`);
-			}))
-			// mute instances
-			.andWhere(new Brackets(qb => {
-				qb
-					.andWhere(`${noteColumn}.userHost IS NULL`)
-					.orWhere(`NOT ((${ mutingInstanceQuery.getQuery() })::jsonb ? ${noteColumn}.userHost)`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.replyUserHost IS NULL`)
-					.orWhere(`NOT ((${ mutingInstanceQuery.getQuery() })::jsonb ? ${noteColumn}.replyUserHost)`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.renoteUserHost IS NULL`)
-					.orWhere(`NOT ((${ mutingInstanceQuery.getQuery() })::jsonb ? ${noteColumn}.renoteUserHost)`);
-			}));
+		// NULL の関連ユーザー/ホストは配列の重複判定に一致しないため、従来の IS NULL 許容と同じ結果になる。
+		// 作者・返信先・引用元に対するユーザーミュートとインスタンスミュートをそれぞれ1条件で確認する。
+		q.andWhere(`NOT (ARRAY[${userColumns}] && ARRAY(${ mutingQuery.getQuery() }))`);
+		// user_profile 側の配列が NULL になる異常系でも、従来通り NULL ホストだけを許可する。
+		q.andWhere(`NOT (COALESCE((${ mutingInstanceQuery.getQuery() })::jsonb, to_jsonb(ARRAY[${hostColumns}])) ?| ARRAY[${hostColumns}])`);
 
 		q.setParameters(mutingQuery.getParameters());
 		q.setParameters(mutingInstanceQuery.getParameters());
