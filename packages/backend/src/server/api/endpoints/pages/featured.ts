@@ -43,6 +43,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private pageEntityService: PageEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (me == null && !this.serverSettings.allowAnonymousPagesFeatured) return [];
+
 			// 訪問者への公開範囲が 'none' の間は匿名には空を返す
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				return [];

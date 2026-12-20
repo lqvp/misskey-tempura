@@ -76,6 +76,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (me == null && !this.serverSettings.allowAnonymousClipsNotes) {
+				throw new ApiError(meta.errors.noSuchClip);
+			}
+
 			// 訪問者への公開範囲が 'none' の間は匿名にクリップを返さない(users/show と同じ訪問者ポリシーの扱い)
 			if (me == null && this.serverSettings.ugcVisibilityForVisitor === 'none') {
 				throw new ApiError(meta.errors.noSuchClip);

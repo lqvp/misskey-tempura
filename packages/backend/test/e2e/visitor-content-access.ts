@@ -37,7 +37,15 @@ describe('visitor content access floor (pages/clips/channels/user search)', () =
 		// 最初のサインアップユーザーは管理者になる
 		admin = await signup({ username: 'admin_vca' });
 		// endpoint フラグの既定 off ではなく ugcVisibilityForVisitor の効果を検証する
-		await api('admin/update-meta', { allowAnonymousUserSearch: true }, admin);
+		await api('admin/update-meta', {
+			allowAnonymousUserSearch: true,
+			allowAnonymousPagesShow: true,
+			allowAnonymousPagesFeatured: true,
+			allowAnonymousClipsShow: true,
+			allowAnonymousClipsNotes: true,
+			allowAnonymousChannelsShow: true,
+			allowAnonymousChannelsFeatured: true,
+		}, admin);
 		localUser = await signup({ username: 'vscanlocal' });
 
 		// ユーザー検索の 'local' 限定を確認するためのリモートユーザー

@@ -47,6 +47,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private reversiGameEntityService: ReversiGameEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
+			if (me == null && !this.serverSettings.allowAnonymousReversiShowGame) {
+				throw new ApiError(meta.errors.noSuchGame);
+			}
+
 			const game = await this.reversiService.get(ps.gameId);
 
 			if (game == null) {

@@ -120,6 +120,11 @@ describe('クリップ', () => {
 
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
+		// 公開クリップの匿名参照そのものではなく権限・entity shapeを検証するため有効化する
+		await api('admin/update-meta', {
+			allowAnonymousClipsShow: true,
+			allowAnonymousClipsNotes: true,
+		}, alice);
 		bob = await signup({ username: 'bob' });
 
 		aliceNote = await post(alice, { text: 'test' });
