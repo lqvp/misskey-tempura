@@ -161,13 +161,15 @@ async function init() {
 
 	if (accountIdsToFetch.length > 0) {
 		// 保存済みアカウントの token 自体を検証し、失効済みアカウントは
-		// 認可できない選択肢として表示しない。
+		// 認可できない選択肢として表示しない。ログイン日数へ記録される
+		// i endpoint は使わず、表示用の users/show で検証する。
 		const accountResults = await Promise.all(accounts
 			.filter(account => accountIdsToFetch.includes(account.id))
 			.map(async account => {
 				const token = account.token;
 				if (token == null) return null;
-				const user = await misskeyApi('i', {}, token).catch(() => null);
+				const usersRes = await misskeyApi('users/show', { userIds: [account.id] }, token).catch(() => null);
+				const user = usersRes?.[0];
 				return user?.id === account.id ? { user, token } : null;
 			}));
 
