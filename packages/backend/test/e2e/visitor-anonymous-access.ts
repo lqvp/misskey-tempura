@@ -160,6 +160,15 @@ describe('visitor anonymous access guarantee', () => {
 			assert.ok(!ids.some(id => id?.endsWith(`/notes/${aliceLocalOnlyNote.id}`)));
 		});
 
+		test('hideHomeNotes の作者の outbox DB fallback は公開ノートだけを返す', async () => {
+			const res = await apFetch(`users/${dave.id}/outbox?page=true&since_id=0`);
+			assert.strictEqual(res.status, 200);
+			const body = await res.json() as { orderedItems: { object?: { id?: string } | string }[] };
+			const ids = body.orderedItems.map(item => typeof item.object === 'string' ? item.object : item.object?.id);
+			assert.ok(ids.some(id => id?.endsWith(`/notes/${davePublicNote.id}`)));
+			assert.ok(!ids.some(id => id?.endsWith(`/notes/${daveHomeNote.id}`)));
+		});
+
 		test('featured は public_non_ltl のピン留めノートを含む', async () => {
 			const res = await apFetch(`users/${alice.id}/collections/featured`);
 			assert.strictEqual(res.status, 200);

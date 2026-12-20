@@ -679,6 +679,7 @@ export class ActivityPubServerService {
 		}
 
 		return await qb
+			.innerJoinAndSelect('note.user', 'user')
 			.andWhere('note.localOnly = FALSE')
 			// 配送先を指定したノートは相手ごとに見せるかが変わるので、誰でも取れる outbox には載せない
 			.andWhere('(note.deliveryTargets IS NULL OR NOT jsonb_exists(note.deliveryTargets, \'hosts\'))')
