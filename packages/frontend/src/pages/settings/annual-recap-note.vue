@@ -21,8 +21,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="ti ti-eye-off"></i>
 		{{ i18n.ts._annualRecap.cwContentHidden }}
 	</div>
-	<div v-if="note.text && !cwContentHidden" :class="$style.text">
+	<div v-if="note.text && !cwContentHidden" ref="textElement" :class="$style.text">
 		<MkMfm :text="note.text" :author="note.user" :emojiUrls="note.emojis" :nyaize="'respect'" :plain="depth > 0"/>
+		<span v-if="compact && textClamped" :class="$style.clampEllipsis">…</span>
 	</div>
 
 	<div v-if="visiblePollChoices.length > 0 && !cwContentHidden" :class="$style.poll">
@@ -54,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, onMounted, onUpdated, ref, useTemplateRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 import MkMfm from '@/components/global/MkMfm.js';
 import { i18n } from '@/i18n.js';
@@ -70,6 +71,16 @@ const props = withDefaults(defineProps<{
 
 const files = computed(() => props.note.files ?? []);
 const cwContentHidden = computed(() => props.note.cw != null);
+const textElement = useTemplateRef('textElement');
+const textClamped = ref(false);
+
+function updateTextClamped() {
+	const content = textElement.value?.firstElementChild;
+	textClamped.value = content instanceof HTMLElement && content.scrollHeight > content.clientHeight + 1;
+}
+
+onMounted(updateTextClamped);
+onUpdated(updateTextClamped);
 const visibleFiles = computed(() => {
 	if (props.compact && props.depth > 0) return [];
 	return files.value.filter(file => !file.isSensitive).slice(0, props.compact ? 2 : 4);
@@ -207,9 +218,18 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 }
 
 .text {
+	position: relative;
 	margin-top: 8px;
 	overflow: hidden;
 	overflow-wrap: break-word;
+}
+
+.clampEllipsis {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	padding-left: 24px;
+	background: linear-gradient(to right, transparent, var(--MI_THEME-panel) 45%);
 }
 
 .text > span {
