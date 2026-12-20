@@ -61,12 +61,12 @@ type Ranking = {
 };
 
 type AnnualRecapPayload = {
-	version: 3;
+	version: 4;
 	notesCount: number;
 	activeDays: number;
 	longestStreak: number;
 	months: number[];
-	quarterHoursOfYear: Record<string, number>;
+	minutesOfYear: Record<string, number>;
 	tag: Ranking | null;
 	reactions: Ranking[];
 	receivedReactions: Ranking[];
@@ -92,7 +92,7 @@ type AnnualRecapPayload = {
 };
 
 function isAnnualRecapPayload(payload: unknown): payload is AnnualRecapPayload {
-	return payload != null && typeof payload === 'object' && (payload as { version?: unknown }).version === 3;
+	return payload != null && typeof payload === 'object' && (payload as { version?: unknown }).version === 4;
 }
 
 function normalizeTimeZone(value: string | undefined): string {
@@ -358,10 +358,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					hourCycle: 'h23',
 				});
 				const hourlyPosts = Array<number>(24).fill(0);
-				for (const [quarterHourIndex, count] of Object.entries(payload.quarterHoursOfYear)) {
-					const index = Number(quarterHourIndex);
+				for (const [minuteIndex, count] of Object.entries(payload.minutesOfYear)) {
+					const index = Number(minuteIndex);
 					if (!Number.isInteger(index) || index < 0) continue;
-					const hourTime = yearStart + index * 900000;
+					const hourTime = yearStart + index * 60000;
 					const hour = Number(hourFormatter.formatToParts(hourTime).find(part => part.type === 'hour')?.value);
 					if (Number.isInteger(hour) && hour >= 0 && hour < 24) {
 						hourlyPosts[hour] += count;
@@ -442,17 +442,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					.select('note.id', 'id')
 					.getRawMany<{ id: string }>();
 				const dayCounts = Array<number>(dayStartTimes.length).fill(0);
-				// 30分/45分ずれのタイムゾーンでも現地時間の境界をまたがないよう、UTC15分単位で保持する
-				const quarterHoursOfYear: Record<string, number> = {};
+				// 任意の分単位オフセットのタイムゾーンでも現地時間へ正確に変換できるよう、UTC1分単位で保持する
+				const minutesOfYear: Record<string, number> = {};
 				for (const row of noteIdRows) {
 					const noteTime = this.idService.parse(row.id).date.getTime();
 					const dayIndex = Math.floor((noteTime - yearStart) / 86400000);
 					if (dayIndex >= 0 && dayIndex < dayCounts.length) {
 						dayCounts[dayIndex] += 1;
 					}
-					const quarterHourIndex = Math.floor((noteTime - yearStart) / 900000);
-					if (quarterHourIndex >= 0) {
-						quarterHoursOfYear[String(quarterHourIndex)] = (quarterHoursOfYear[String(quarterHourIndex)] ?? 0) + 1;
+					const minuteIndex = Math.floor((noteTime - yearStart) / 60000);
+					if (minuteIndex >= 0) {
+						minutesOfYear[String(minuteIndex)] = (minutesOfYear[String(minuteIndex)] ?? 0) + 1;
 					}
 				}
 
@@ -624,12 +624,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				const generatedAt = new Date();
 				const payload: AnnualRecapPayload = {
-					version: 3,
+					version: 4,
 					notesCount,
 					activeDays,
 					longestStreak,
 					months,
-					quarterHoursOfYear,
+					minutesOfYear,
 					tag,
 					reactions,
 					receivedReactions,
