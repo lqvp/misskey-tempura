@@ -19,15 +19,11 @@ export class DriveFileExpiredRemoteCacheIndex1797763153014 {
 		} else {
 			await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_DRIVE_FILE_EXPIRED_REMOTE_CACHE" ON "drive_file" ("cachedAt", "id") WHERE "userHost" IS NOT NULL AND "isLink" = false`);
 		}
-
-		const dropConcurrently = isConcurrentIndexMigrationEnabled ? 'CONCURRENTLY' : '';
-		await queryRunner.query(`DROP INDEX ${dropConcurrently} IF EXISTS "IDX_1aeb4c35264aa5537e925fede8"`);
+		// 既存の cachedAt インデックスは残す。削除すると rollback で再構築が必要になり、
+		// migration:revert が開始するトランザクション内では CONCURRENTLY を使えないため。
 	}
 
 	async down(queryRunner) {
-		// TypeORM の migration:revert は per-migration transaction=false を見ずに
-		// トランザクションを開始するため、down では CONCURRENTLY を使えない。
 		await queryRunner.query(`DROP INDEX IF EXISTS "IDX_DRIVE_FILE_EXPIRED_REMOTE_CACHE"`);
-		await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_1aeb4c35264aa5537e925fede8" ON "drive_file" ("cachedAt")`);
 	}
 }
