@@ -27,6 +27,7 @@ type ProxyQuery = {
 	preview?: string;
 	badge?: string;
 	origin?: string;
+	fallback?: string;
 	url?: string;
 };
 
@@ -60,7 +61,10 @@ export class FileServerProxyHandler {
 		if (file.kind === 'not-found') {
 			reply.code(404);
 			reply.header('Cache-Control', 'max-age=86400');
-			return reply.sendFile('/dummy.png', this.assetsPath);
+			if ('fallback' in request.query) {
+				return reply.sendFile('/dummy.png', this.assetsPath);
+			}
+			return;
 		}
 
 		if (file.kind === 'unavailable') {

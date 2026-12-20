@@ -662,6 +662,38 @@ describe('FileServerService', () => {
 			expect(res.headers['content-security-policy']).toBe('default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
 		});
 
+		test('GET /proxy/:url* fallback なしの not-found は空の 404 を返す', async () => {
+			const accessKey = randomString();
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/proxy/any?url=${encodeURIComponent(`${config.url}/files/${accessKey}`)}`,
+				headers: {
+					'user-agent': 'Mozilla/5.0',
+				},
+			});
+
+			expect(res.statusCode).toBe(404);
+			expect(res.headers['cache-control']).toBe('max-age=86400');
+			expect(res.rawPayload.length).toBe(0);
+		});
+
+		test('GET /proxy/:url* fallback ありの not-found はダミー画像を返す', async () => {
+			const accessKey = randomString();
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/proxy/any?url=${encodeURIComponent(`${config.url}/files/${accessKey}`)}&fallback=1`,
+				headers: {
+					'user-agent': 'Mozilla/5.0',
+				},
+			});
+
+			expect(res.statusCode).toBe(404);
+			expect(res.headers['content-type']).toBe('image/png');
+			expect(res.rawPayload).toEqual(dummyBuffer);
+		});
+
 		test('GET /proxy/:url* misskey User-Agent を拒否する', async () => {
 			const res = await fastify.inject({
 				method: 'GET',
