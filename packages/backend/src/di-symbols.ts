@@ -17,6 +17,7 @@ export const DI = {
 	//#region Repositories
 	usersRepository: Symbol('usersRepository'),
 	notesRepository: Symbol('notesRepository'),
+	annualRecapsRepository: Symbol('annualRecapsRepository'),
 	notificationRecordsRepository: Symbol('notificationRecordsRepository'),
 	announcementsRepository: Symbol('announcementsRepository'),
 	announcementRolesRepository: Symbol('announcementRolesRepository'),

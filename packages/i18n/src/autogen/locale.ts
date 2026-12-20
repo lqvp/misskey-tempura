@@ -19457,7 +19457,7 @@ export interface Locale extends ILocale {
          */
         "title": string;
         /**
-         * 1年間の活動を1枚の画像にまとめて共有できます。
+         * 1年間の活動を1枚の画像にまとめて共有できます。集計結果は保存され、再集計するまで再利用されます。
          */
         "description": string;
         /**
@@ -19480,6 +19480,18 @@ export interface Locale extends ILocale {
          * 再試行
          */
         "retry": string;
+        /**
+         * 再集計する
+         */
+        "regenerate": string;
+        /**
+         * 再集計しています…
+         */
+        "regenerating": string;
+        /**
+         * 集計日時
+         */
+        "generatedAt": string;
         /**
          * 年末振り返りは12月10日から12月31日まで利用できます。
          */
@@ -19529,9 +19541,21 @@ export interface Locale extends ILocale {
          */
         "topTag": string;
         /**
+         * 最多投稿日
+         */
+        "busiestDay": string;
+        /**
          * よく使ったリアクション
          */
         "reactionsGiven": string;
+        /**
+         * もらったリアクション
+         */
+        "reactionsReceived": string;
+        /**
+         * もらったリアクション総数
+         */
+        "totalReceivedReactions": string;
         /**
          * 最もリノートされた投稿
          */
@@ -19540,6 +19564,10 @@ export interface Locale extends ILocale {
          * 最もリアクションされた投稿
          */
         "mostReacted": string;
+        /**
+         * 最もリプライされた投稿
+         */
+        "mostReplied": string;
         /**
          * センシティブなメディア{count}件は表示していません
          */

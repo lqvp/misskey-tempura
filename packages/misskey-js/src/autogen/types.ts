@@ -29576,6 +29576,8 @@ export interface operations {
                     statusOnly?: boolean;
                     /** @default false */
                     includeFollowers?: boolean;
+                    /** @default false */
+                    regenerate?: boolean;
                 };
             };
         };
@@ -29603,8 +29605,19 @@ export interface operations {
                                 name: string;
                                 count: number;
                             }[];
+                            receivedReactions: {
+                                name: string;
+                                count: number;
+                            }[];
+                            totalReceivedReactions: number;
+                            busiestDay: {
+                                month: number;
+                                day: number;
+                                count: number;
+                            } | null;
                             mostRenoted: components['schemas']['Note'] | null;
                             mostReacted: components['schemas']['Note'] | null;
+                            mostReplied: components['schemas']['Note'] | null;
                         } | null;
                     };
                 };

@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<article :class="[$style.root, { [$style.embedded]: depth > 0 }]">
+<article :class="[$style.root, { [$style.embedded]: depth > 0, [$style.compact]: compact }]">
 	<header :class="$style.header">
 		<MkAvatar :class="$style.avatar" :user="note.user" :link="false" :preview="false"/>
 		<div :class="$style.account">
@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 
 	<div v-if="note.renote && depth === 0 && !cwContentHidden" :class="$style.quote">
-		<AnnualRecapNote :note="note.renote" :depth="depth + 1"/>
+		<AnnualRecapNote :note="note.renote" :depth="depth + 1" :compact="compact"/>
 	</div>
 </article>
 </template>
@@ -62,8 +62,10 @@ import { i18n } from '@/i18n.js';
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;
 	depth?: number;
+	compact?: boolean;
 }>(), {
 	depth: 0,
+	compact: false,
 });
 
 const files = computed(() => props.note.files ?? []);
@@ -87,6 +89,36 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 	padding: 10px 12px;
 	background: transparent;
 	border-radius: calc(var(--MI-radius) / 1.5);
+}
+
+.compact {
+	padding: 10px 12px;
+}
+
+.compact .avatar {
+	width: 28px;
+	height: 28px;
+}
+
+.compact .text {
+	font-size: 88%;
+	-webkit-line-clamp: 3;
+}
+
+.compact .file {
+	height: 74px;
+}
+
+.compact .filesSingle .file {
+	height: 108px;
+}
+
+.compact .time {
+	font-size: 72%;
+}
+
+.compact .poll {
+	font-size: 86%;
 }
 
 .header {
