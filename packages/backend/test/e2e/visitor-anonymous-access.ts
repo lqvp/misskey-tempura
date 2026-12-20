@@ -315,6 +315,19 @@ describe('visitor anonymous access guarantee', () => {
 			assert.ok(visible.body.some(note => note.id === aliceNote.id));
 		});
 
+		test('users/notes は最新側の hidden note を読み飛ばして古い公開ノートを返す', async () => {
+			const scanUser = await signup({ username: `anonscan${Date.now().toString(36)}` });
+			const visibleNote = await post(scanUser, { text: marker('scan-visible') });
+			for (let i = 0; i < 12; i++) {
+				await post(scanUser, { text: marker(`scan-hidden-${i}`), localOnly: true });
+			}
+
+			const res = await api('users/notes', { userId: scanUser.id, limit: 10 });
+			assert.strictEqual(res.status, 200);
+			assert.ok(res.body.some(note => note.id === visibleNote.id));
+			assert.ok(!res.body.some(note => note.localOnly));
+		});
+
 		test('users/show は hidden note のピン留め ID を返さない', async () => {
 			await api('i/pin', { noteId: carolNote.id }, carol);
 			const res = await api('users/show', { userId: carol.id });

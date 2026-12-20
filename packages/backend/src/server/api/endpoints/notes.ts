@@ -7,8 +7,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
-import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { DI } from '@/di-symbols.js';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
+import { resolveGeneratedDateWindow } from '@/misc/timeline-cursor.js';
+import { IdService } from '@/core/IdService.js';
 
 export const meta = {
 	tags: ['notes'],
@@ -47,51 +49,60 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
-		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
+		private idService: IdService,
+		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.andWhere('note.visibility IN (\'public\', \'public_non_ltl\')')
-				.andWhere('note.localOnly = FALSE')
-				.innerJoinAndSelect('note.user', 'user')
-				.leftJoinAndSelect('note.reply', 'reply')
-				.leftJoinAndSelect('note.renote', 'renote')
-				.leftJoinAndSelect('reply.user', 'replyUser')
-				.leftJoinAndSelect('renote.user', 'renoteUser');
+			const { sinceId, untilId } = resolveGeneratedDateWindow(ps, this.idService);
+			const createQuery = (sinceId: string | null, untilId: string | null) => {
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)
+					.andWhere('note.visibility IN (\'public\', \'public_non_ltl\')')
+					.andWhere('note.localOnly = FALSE')
+					.innerJoinAndSelect('note.user', 'user')
+					.leftJoinAndSelect('note.reply', 'reply')
+					.leftJoinAndSelect('note.renote', 'renote')
+					.leftJoinAndSelect('reply.user', 'replyUser')
+					.leftJoinAndSelect('renote.user', 'renoteUser');
 
-			if (ps.local) {
-				query.andWhere('note.userHost IS NULL');
-			}
+				if (ps.local) {
+					query.andWhere('note.userHost IS NULL');
+				}
 
-			if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
-			this.queryService.generateBlockedHostQueryForNote(query);
-			this.queryService.generateSuspendedUserQueryForNote(query);
+				if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
+				this.queryService.generateBlockedHostQueryForNote(query);
+				this.queryService.generateSuspendedUserQueryForNote(query);
 
-			if (ps.reply !== undefined) {
-				query.andWhere(ps.reply ? 'note.replyId IS NOT NULL' : 'note.replyId IS NULL');
-			}
+				if (ps.reply !== undefined) {
+					query.andWhere(ps.reply ? 'note.replyId IS NOT NULL' : 'note.replyId IS NULL');
+				}
 
-			if (ps.renote !== undefined) {
-				query.andWhere(ps.renote ? 'note.renoteId IS NOT NULL' : 'note.renoteId IS NULL');
-			}
+				if (ps.renote !== undefined) {
+					query.andWhere(ps.renote ? 'note.renoteId IS NOT NULL' : 'note.renoteId IS NULL');
+				}
 
-			if (ps.withFiles !== undefined) {
-				query.andWhere(ps.withFiles ? 'note.fileIds != \'{}\'' : 'note.fileIds = \'{}\'');
-			}
+				if (ps.withFiles !== undefined) {
+					query.andWhere(ps.withFiles ? 'note.fileIds != \'{}\'' : 'note.fileIds = \'{}\'');
+				}
 
-			if (ps.poll !== undefined) {
-				query.andWhere(ps.poll ? 'note.hasPoll = TRUE' : 'note.hasPoll = FALSE');
-			}
+				if (ps.poll !== undefined) {
+					query.andWhere(ps.poll ? 'note.hasPoll = TRUE' : 'note.hasPoll = FALSE');
+				}
 
-			// TODO
-			//if (bot != undefined) {
-			//	query.isBot = bot;
-			//}
+				// TODO
+				//if (bot != undefined) {
+				//	query.isBot = bot;
+				//}
+				return query;
+			};
 
-			const notes = await query.limit(ps.limit).getMany();
-
-			return await this.noteEntityService.packMany(notes, me);
+			return await this.anonymousNoteVisibilityService.scanAndPackVisibleNotes({
+				sinceId,
+				untilId,
+				limit: ps.limit,
+				me,
+				fetchBatch: window => createQuery(window.sinceId ?? null, window.untilId ?? null).limit(window.limit).getMany(),
+			});
 		});
 	}
 }
