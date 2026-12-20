@@ -58,6 +58,7 @@ describe('visitor anonymous access guarantee', () => {
 			federation: 'all',
 			// このファイルは endpoint フラグ自体ではなく、公開設定の効果を検証する。
 			// endpoint フラグの既定 off に隠れないよう、対象だけ先に有効化する。
+			allowAnonymousNotes: true,
 			allowAnonymousReplies: true,
 			allowAnonymousQuotes: true,
 			allowAnonymousRenotes: true,
