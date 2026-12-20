@@ -268,6 +268,9 @@ describe('visitor anonymous access guarantee', () => {
 		});
 
 		test('notes endpoint はサーバーブロック済みホストを limit 適用前に除く', async () => {
+			// 直前に可視ノートを置き、ブロック済みノートを除いた後の1件が
+			// 他の fixture の非公開設定に依存しないようにする
+			const visibleNote = await post(alice, { text: marker('blocked-host-visible-control') });
 			const blockedUser = await signup({ username: 'blocked_notes_user', host: 'blocked-notes.example' });
 			const blockedNote = await post(blockedUser, { text: marker('blocked-host-note') });
 			await api('admin/update-meta', { blockedHosts: ['blocked-notes.example'] }, admin);
@@ -275,6 +278,7 @@ describe('visitor anonymous access guarantee', () => {
 				const res = await api('notes', { limit: 1 });
 				assert.strictEqual(res.status, 200);
 				assert.strictEqual(res.body.length, 1);
+				assert.strictEqual(res.body[0].id, visibleNote.id);
 				assert.notStrictEqual(res.body[0].id, blockedNote.id);
 			} finally {
 				await api('admin/update-meta', { blockedHosts: [] }, admin);
