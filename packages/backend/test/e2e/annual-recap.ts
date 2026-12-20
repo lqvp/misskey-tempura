@@ -10,7 +10,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
-import { MiAccessToken, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
+import { MiAccessToken, MiAnnualRecap, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { genAidx } from '@/misc/id/aidx.js';
 import AnnualRecapEndpoint from '@/server/api/endpoints/i/annual-recap.js';
@@ -281,6 +281,12 @@ describe('Annual recap', () => {
 		try {
 			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
 			const first = await endpoint.exec({}, cacheUser, null);
+			const cacheRows = () => db.getRepository(MiAnnualRecap).findBy({
+				userId: cacheUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			expect(await cacheRows()).toHaveLength(1);
 			await insertNote('2024-01-16T12:00:00Z', {}, cacheUser.id);
 
 			const cached = await endpoint.exec({}, cacheUser, null);
@@ -291,6 +297,7 @@ describe('Annual recap', () => {
 			const regenerated = await endpoint.exec({ regenerate: true }, cacheUser, null);
 			expect(regenerated.stats.notesCount).toBe(first.stats.notesCount + 1);
 			expect(regenerated.asOf).not.toBe(first.asOf);
+			expect(await cacheRows()).toHaveLength(1);
 		} finally {
 			vi.useRealTimers();
 		}
