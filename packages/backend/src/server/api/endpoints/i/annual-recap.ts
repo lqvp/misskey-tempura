@@ -15,6 +15,7 @@ import { QueryService } from '@/core/QueryService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
+import { secureRndstr } from '@/misc/secure-rndstr.js';
 import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -352,15 +353,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			const lockKey = `annual-recap:generate:${me.id}:${year}:${includeFollowers ? 1 : 0}`;
-			const lock = await this.redisClient.set(lockKey, '1', 'PX', ms('5minutes'), 'NX');
+			const lockToken = secureRndstr(16);
+			const lock = await this.redisClient.set(lockKey, lockToken, 'PX', ms('5minutes'), 'NX');
 			if (lock == null) {
-				if (cachedPayload != null && cached != null) {
-					return {
-						available,
-						asOf: cached.generatedAt.toISOString(),
-						stats: await materializePayload(cachedPayload),
-					};
-				}
 				throw new ApiError(meta.errors.generationInProgress);
 			}
 
@@ -580,7 +575,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					stats: await materializePayload(payload),
 				};
 			} finally {
-				await this.redisClient.del(lockKey).catch(() => undefined);
+				await this.redisClient.eval(
+					'if redis.call(\'get\', KEYS[1]) == ARGV[1] then return redis.call(\'del\', KEYS[1]) end return 0',
+					1, lockKey, lockToken,
+				).catch(() => undefined);
 			}
 		});
 	}
