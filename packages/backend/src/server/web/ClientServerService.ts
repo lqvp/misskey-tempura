@@ -41,7 +41,7 @@ import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
 import { escapeValue } from '@/misc/prelude/xml.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isNoteVisibleToAnonymousVisitor, publicLikeNoteVisibilities } from '@/misc/visitor-note-visibility.js';
 import { IdService } from '@/core/IdService.js';
 import { FeedService } from './FeedService.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
@@ -632,7 +632,7 @@ export class ClientServerService {
 			const note = await this.notesRepository.findOne({
 				where: {
 					id: request.params.note,
-					visibility: In(['public', 'public_non_ltl', 'home']),
+					visibility: In([...publicLikeNoteVisibilities]),
 				},
 				relations: {
 					user: true,

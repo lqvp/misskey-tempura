@@ -24,7 +24,8 @@ import type { MiFollowing } from '@/models/Following.js';
 import { countIf } from '@/misc/prelude/array.js';
 import type { MiNote } from '@/models/Note.js';
 import { QueryService } from '@/core/QueryService.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isNoteVisibleToAnonymousVisitor, isPublicLikeNoteVisibility, publicLikeNoteVisibilities } from '@/misc/visitor-note-visibility.js';
+import { systemViewer, unsignedRemoteApViewer, verifiedRemoteApViewer } from '@/misc/viewer-context.js';
 import { IdService } from '@/core/IdService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -476,7 +477,7 @@ export class ActivityPubServerService {
 		const pinnedNotes = (await Promise.all(pinings.map(pining =>
 			this.notesRepository.findOneByOrFail({ id: pining.noteId }))))
 			// 配送先を指定したノートは相手ごとに見せるかが変わるので、誰でも取れる featured には載せない
-			.filter(note => !note.localOnly && ['public', 'public_non_ltl', 'home'].includes(note.visibility) && note.deliveryTargets?.hosts == null)
+			.filter(note => !note.localOnly && isPublicLikeNoteVisibility(note.visibility) && note.deliveryTargets?.hosts == null)
 			.filter(note => !filterAsAnonymous || isNoteVisibleToAnonymousVisitor({
 				note: { visibility: note.visibility, localOnly: note.localOnly, createdAt: this.idService.parse(note.id).date },
 				author: user,
@@ -576,7 +577,7 @@ export class ActivityPubServerService {
 		const partOf = `${this.config.url}/users/${userId}/outbox`;
 
 		if (page) {
-			const visibilities: ('public' | 'public_non_ltl' | 'home')[] = ['public', 'public_non_ltl', 'home'];
+			const visibilities = [...publicLikeNoteVisibilities];
 			const filterSettings = userProfile.outboxFilter;
 			const visibilitiesToShow = visibilities.filter(v => filterSettings?.[v] !== false);
 
@@ -617,7 +618,8 @@ export class ActivityPubServerService {
 				useDbFallback: true,
 				ignoreAuthorFromMute: true,
 				excludePureRenotes: false,
-				skipAnonymousVisibilityFilter: true,
+				// 作者の非表示設定がない場合は、visibility/localOnly/UGC floor は query と前置ゲートで適用済み。
+				viewer: filterAsAnonymous ? unsignedRemoteApViewer : mayHideNotesFromAnonymous ? verifiedRemoteApViewer : systemViewer,
 				noteFilter: noteFilter,
 				dbFallback: getVisibleUserNotesFromDb,
 			}) : await getVisibleUserNotesFromDb(untilId ?? null, sinceId ?? null, limit);
@@ -804,7 +806,7 @@ export class ActivityPubServerService {
 
 			const note = await this.notesRepository.findOneBy({
 				id: request.params.note,
-				visibility: In(['public', 'public_non_ltl', 'home']),
+				visibility: In([...publicLikeNoteVisibilities]),
 				localOnly: false,
 			});
 
@@ -851,7 +853,7 @@ export class ActivityPubServerService {
 			const note = await this.notesRepository.findOneBy({
 				id: request.params.note,
 				userHost: IsNull(),
-				visibility: In(['public', 'public_non_ltl', 'home']),
+				visibility: In([...publicLikeNoteVisibilities]),
 				localOnly: false,
 			});
 

@@ -15,6 +15,7 @@ export type ViewerContext =
 	| { kind: 'system' };
 
 export const anonymousWebViewer: ViewerContext = { kind: 'anonymousWeb' };
+export const verifiedRemoteApViewer: ViewerContext = { kind: 'verifiedRemoteAp' };
 export const unsignedRemoteApViewer: ViewerContext = { kind: 'unsignedRemoteAp' };
 export const systemViewer: ViewerContext = { kind: 'system' };
 
