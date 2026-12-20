@@ -26,18 +26,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<template v-if="showDecoration && !(prefer.s.anonymizeMutedUsers && user.isMuted)">
 		<img
-			v-for="decoration in decorations ?? user.avatarDecorations"
-			:class="[$style.decoration, { [$style.decorationBlink]: getDecorationIsBrink(decoration) }]"
-			:src="getDecorationUrl(decoration)"
+			v-for="item in decorationItems"
+			:key="item.key"
+			:class="[$style.decoration, { [$style.decorationBlink]: getDecorationIsBrink(item.decoration) }]"
+			:src="item.url"
 			:style="{
-				rotate: getDecorationAngle(decoration),
-				scale: getDecorationScale(decoration),
-				translate: getDecorationOffset(decoration),
-				zIndex: getDecorationZIndex(decoration),
+				rotate: getDecorationAngle(item.decoration),
+				scale: getDecorationScale(item.decoration),
+				translate: getDecorationOffset(item.decoration),
+				zIndex: getDecorationZIndex(item.decoration),
 			}"
 			alt=""
 			draggable="false"
 			style="-webkit-user-drag: none;"
+			@error="onDecorationError(item.url)"
 		/>
 	</template>
 </component>
@@ -85,6 +87,23 @@ const emit = defineEmits<{
 }>();
 
 const showDecoration = props.forceShowDecoration || prefer.s.showAvatarDecorations;
+const failedDecorationUrls = ref<Set<string>>(new Set());
+
+const decorationItems = computed(() => {
+	const decorations: (Decoration | DecorationEditorDecoration)[] = props.decorations ?? props.user.avatarDecorations ?? [];
+	return decorations.map((decoration, index) => {
+		const url = getDecorationUrl(decoration);
+		return {
+			key: index,
+			decoration,
+			url,
+		};
+	}).filter(item => item.url !== '' && !failedDecorationUrls.value.has(item.url));
+});
+
+function onDecorationError(url: string) {
+	failedDecorationUrls.value = new Set(failedDecorationUrls.value).add(url);
+}
 
 const bound = computed(() => props.link
 	? { to: userPage(props.user), target: props.target }
@@ -104,7 +123,7 @@ function getDecorationUrl(decoration: Decoration | DecorationEditorDecoration) {
 	if (prefer.s.disableShowingAnimatedImages || prefer.s.dataSaver.avatar) return getStaticImageUrl(decoration.url);
 	// リモートサーバー由来の装飾は相手サーバーの画像URLがそのまま入るため、
 	// rewrite だけだとプロキシを通らず閲覧者のIPが相手サーバーへ漏れる
-	return getProxiedImageUrl(decoration.url, 'avatar');
+	return getProxiedImageUrl(decoration.url, 'avatar', false, true);
 }
 
 function getDecorationAngle(decoration: Decoration | DecorationEditorDecoration) {
