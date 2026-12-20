@@ -107,7 +107,7 @@ describe('Annual recap', () => {
 		const outdatedReactionCountNote = await insertNote('2024-01-02T13:00:00Z', {
 			reactions: { '👍': 3 },
 		});
-		const followersNote = await insertNote('2024-01-03T12:00:00Z', {
+		const followersNote = await insertNote('2024-01-03T12:50:00Z', {
 			visibility: 'followers',
 			tags: ['limited'],
 			renoteCount: 99,
@@ -173,6 +173,12 @@ describe('Annual recap', () => {
 			expect(tokyo.stats.hourlyPosts[21]).toBe(3);
 			expect(tokyo.stats.hourlyPosts[22]).toBe(1);
 			expect(tokyo.stats.hourlyPosts[23]).toBe(1);
+
+			const kolkata = await endpoint.exec({ timeZone: 'Asia/Kolkata' }, author, null);
+			expect(kolkata.asOf).toBe(res.asOf);
+			expect(kolkata.stats.hourlyPosts[17]).toBe(2);
+			expect(kolkata.stats.hourlyPosts[18]).toBe(2);
+			expect(kolkata.stats.hourlyPosts[19]).toBe(1);
 
 			const meta = moduleRef.get(DI.meta) as { enableReactionsBuffering: boolean };
 			const originalEnableReactionsBuffering = meta.enableReactionsBuffering;
