@@ -5,37 +5,11 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import SearchEndpoint from '@/server/api/endpoints/notes/search.js';
-import { Brackets } from 'typeorm';
-import { SearchService, type SearchOpts } from '@/core/SearchService.js';
+import { compilePgroongaTextCondition, SearchService, type SearchOpts } from '@/core/SearchService.js';
 
 async function compile(q: string, opts: SearchOpts) {
-	const parameters: Record<string, string> = {};
-	const conditions: string[] = [];
-	const query: any = {};
-	for (const method of ['innerJoinAndSelect', 'leftJoinAndSelect', 'limit']) {
-		query[method] = () => query;
-	}
-	query.andWhere = (condition: string | Brackets, params: Record<string, string>) => {
-		Object.assign(parameters, params);
-		if (condition instanceof Brackets) {
-			const qb: any = {
-				where: (value: string) => { conditions.push(value); return qb; },
-				orWhere: (value: string) => { conditions.push(value); return qb; },
-			};
-			condition.whereFactory(qb);
-		} else {
-			conditions.push(condition);
-		}
-		return query;
-	};
-	query.getMany = async () => [];
-	const service: SearchService = Object.assign(Object.create(SearchService.prototype), {
-		provider: 'sqlPgroonga', config: { fulltextSearch: { provider: 'sqlPgroonga' } },
-		notesRepository: { createQueryBuilder: () => query },
-		queryService: { makePaginationQuery: () => query, generateVisibilityQuery: vi.fn(), generateBaseNoteFilteringQuery: vi.fn() },
-	});
-	await service.searchNote(q, null, opts, { limit: 10 });
-	return { parameters, conditions };
+	const compiled = compilePgroongaTextCondition(q, opts);
+	return { parameters: compiled.parameters, conditions: [compiled.expression] };
 }
 
 describe('PGroonga search query compilation', () => {
@@ -51,7 +25,7 @@ describe('PGroonga search query compilation', () => {
 		});
 		expect(parameters.pgExclude0).toBe('"fish"');
 		expect(parameters.pgExclude1).toBe('"dog"');
-		expect(conditions).toContain('NOT (note.text &@~ :pgExclude1)');
+		expect(conditions[0]).toContain('NOT (note.text &@~ :pgExclude1)');
 		if (searchOperator === 'or') {
 			expect(parameters.pgQuery0).toBe('"cat"');
 			expect(parameters.pgQuery1).toBe('"bird"');

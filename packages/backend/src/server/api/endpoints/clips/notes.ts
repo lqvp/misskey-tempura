@@ -118,10 +118,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				this.queryService.generateBlockedHostQueryForNote(query);
 				// this.queryService.generateSuspendedUserQueryForNote(query); // To avoid problems with removing notes, ignoring suspended user for now
 				if (me) {
-					this.queryService.generateMutedUserQueryForNotes(query, me);
-					this.queryService.generateBlockedUserQueryForNotes(query, me);
-					this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote' });
-					this.queryService.generateBlockedUserQueryForNotes(query, me, { noteColumn: 'renote' });
+					const noteAndRenoteColumns = ['note', 'renote'];
+					this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumns: noteAndRenoteColumns });
+					this.queryService.generateBlockedUserQueryForNotes(query, me, { noteColumns: noteAndRenoteColumns });
 				}
 
 				if (hasSearchTerms) {
