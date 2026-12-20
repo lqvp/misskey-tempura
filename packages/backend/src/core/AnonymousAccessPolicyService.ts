@@ -3,18 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
-import { DI } from '@/di-symbols.js';
-import type { MiMeta } from '@/models/_.js';
+import { Injectable } from '@nestjs/common';
 import type { AnonymousAccessFlagKey } from '@/misc/anonymous-access-settings.js';
 import { isPrivilegedViewer, viewerContextForLocalUser, type ViewerContext } from '@/misc/viewer-context.js';
+import { MetaService } from '@/core/MetaService.js';
 import { bindThis } from '@/decorators.js';
 
 @Injectable()
 export class AnonymousAccessPolicyService {
 	constructor(
-		@Inject(DI.meta)
-		private meta: MiMeta,
+		private metaService: MetaService,
 	) {
 	}
 
@@ -25,8 +23,9 @@ export class AnonymousAccessPolicyService {
 
 	/** endpoint 個別の匿名公開フラグで、この viewer がアクセスできるかを返す。 */
 	@bindThis
-	public canUseEndpoint(flag: AnonymousAccessFlagKey, viewer: ViewerContext): boolean {
+	public async canUseEndpoint(flag: AnonymousAccessFlagKey, viewer: ViewerContext): Promise<boolean> {
 		if (isPrivilegedViewer(viewer)) return true;
-		return this.meta[flag];
+		// 公開停止はプライバシー制御なので、worker ごとのmeta cacheではなく最新のDB値で判断する。
+		return (await this.metaService.fetch(true))[flag];
 	}
 }

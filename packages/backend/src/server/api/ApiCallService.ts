@@ -684,7 +684,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		if (ep.meta.anonymousAccess != null) {
 			const access = ep.meta.anonymousAccess;
 			const viewer = this.anonymousAccessPolicyService.viewerForLocalUser(user);
-			if (!this.anonymousAccessPolicyService.canUseEndpoint(access.flag, viewer)) {
+			if (!await this.anonymousAccessPolicyService.canUseEndpoint(access.flag, viewer)) {
 				// 従来は executor 内のバリデーション通過後に匿名ゲートへ入っていた。
 				// deny する場合だけ先に同じバリデーションを通し、deny応答とINVALID_PARAMの順序を維持する。
 				if (user == null) {

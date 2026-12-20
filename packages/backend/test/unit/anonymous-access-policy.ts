@@ -64,15 +64,20 @@ describe('anonymous access policy registry', () => {
 });
 
 describe('AnonymousAccessPolicyService', () => {
-	test('匿名系viewerだけをflagで止め、local userと検証済みremote APは通す', () => {
+	test('匿名系viewerだけをflagで止め、local userと検証済みremote APは通す', async () => {
+		let fetchedNoCache = false;
 		const service = new AnonymousAccessPolicyService({
-			allowAnonymousNotes: false,
-		} as MiMeta);
+			fetch: async (noCache = false) => {
+				fetchedNoCache = noCache;
+				return { allowAnonymousNotes: false } as MiMeta;
+			},
+		} as any);
 
-		assert.strictEqual(service.canUseEndpoint('allowAnonymousNotes', { kind: 'anonymousWeb' }), false);
-		assert.strictEqual(service.canUseEndpoint('allowAnonymousNotes', { kind: 'unsignedRemoteAp' }), false);
-		assert.strictEqual(service.canUseEndpoint('allowAnonymousNotes', { kind: 'localUser', userId: 'user' }), true);
-		assert.strictEqual(service.canUseEndpoint('allowAnonymousNotes', { kind: 'verifiedRemoteAp' }), true);
-		assert.strictEqual(service.canUseEndpoint('allowAnonymousNotes', { kind: 'system' }), true);
+		assert.strictEqual(await service.canUseEndpoint('allowAnonymousNotes', { kind: 'anonymousWeb' }), false);
+		assert.strictEqual(fetchedNoCache, true);
+		assert.strictEqual(await service.canUseEndpoint('allowAnonymousNotes', { kind: 'unsignedRemoteAp' }), false);
+		assert.strictEqual(await service.canUseEndpoint('allowAnonymousNotes', { kind: 'localUser', userId: 'user' }), true);
+		assert.strictEqual(await service.canUseEndpoint('allowAnonymousNotes', { kind: 'verifiedRemoteAp' }), true);
+		assert.strictEqual(await service.canUseEndpoint('allowAnonymousNotes', { kind: 'system' }), true);
 	});
 });
