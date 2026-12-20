@@ -192,7 +192,9 @@ export class ChannelEntityService {
 				.then(it => new Set(it.map(it => it.channelId)))
 			: new Set<MiChannel['id']>();
 
-		const pinnedNoteIds = detailed ? [...new Set(channels.flatMap(getPinnedNoteIds))] : [];
+		// 簡易表示でも pinnedNoteIds を返す以上、匿名には hidden note の ID を
+		// 漏らさないようノートの実体は常に取得しておく
+		const pinnedNoteIds = [...new Set(channels.flatMap(getPinnedNoteIds))];
 		const pinnedNotes = pinnedNoteIds.length > 0
 			? await this.notesRepository.find({ where: { id: In(pinnedNoteIds) } })
 				.then(notes => new Map(notes.map(note => [note.id, note])))

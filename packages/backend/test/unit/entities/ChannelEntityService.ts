@@ -48,7 +48,7 @@ describe('ChannelEntityService pinned notes', () => {
 		const result = await service.pack(channel, null, true);
 
 		expect(notes.findBy).toHaveBeenCalledWith({ id: In(pinIds) });
-		expect(result.pinnedNoteIds).toEqual(pinIds);
+		expect(result.pinnedNoteIds).toEqual([firstNote.id, lastNote.id]);
 		expect(result.pinnedNotes?.map(note => note.id)).toEqual([firstNote.id, lastNote.id]);
 	});
 
@@ -62,15 +62,15 @@ describe('ChannelEntityService pinned notes', () => {
 		expect(duplicateResult.pinnedNotes?.map(note => note.id)).toEqual([lastNote.id, firstNote.id]);
 	});
 
-	test('skips fetching pins for summaries', async () => {
+	test('filters pin ids for summaries without embedding notes', async () => {
 		const result = await service.pack(channel);
 		const [batchResult] = await service.packMany([channel]);
 
-		expect(notes.findBy).not.toHaveBeenCalled();
-		expect(notes.find).not.toHaveBeenCalled();
-		expect(noteEntities.packMany).not.toHaveBeenCalled();
-		expect(result.pinnedNoteIds).toEqual(pinIds);
-		expect(batchResult.pinnedNoteIds).toEqual(pinIds);
+		expect(notes.findBy).toHaveBeenCalledWith({ id: In(pinIds) });
+		expect(notes.find).toHaveBeenCalledWith({ where: { id: In(pinIds) } });
+		expect(noteEntities.packMany).toHaveBeenCalledTimes(2);
+		expect(result.pinnedNoteIds).toEqual([firstNote.id, lastNote.id]);
+		expect(batchResult.pinnedNoteIds).toEqual([firstNote.id, lastNote.id]);
 		expect(result.pinnedNotes).toBeUndefined();
 		expect(batchResult.pinnedNotes).toBeUndefined();
 	});
