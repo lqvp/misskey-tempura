@@ -3,10 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import JSON5 from 'json5';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
-import { AnnualRecapImageService } from '@/core/AnnualRecapImageService.js';
+import { AnnualRecapImageService, compileAnnualRecapTheme } from '@/core/AnnualRecapImageService.js';
 import type { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import type { DriveService } from '@/core/DriveService.js';
 import type { HttpRequestService } from '@/core/HttpRequestService.js';
@@ -24,16 +27,29 @@ type FetchRasterImage = (
 	cache: Map<string, Promise<string | null>>,
 ) => Promise<string | null>;
 
+type RenderImage = (input: unknown) => Promise<Buffer>;
+
+function findRepositoryRoot(): string {
+	let directory = process.cwd();
+	while (true) {
+		if (existsSync(resolve(directory, 'packages/frontend-shared/themes/night-pink.json5'))) return directory;
+		const parent = dirname(directory);
+		if (parent === directory) throw new Error('Repository root not found');
+		directory = parent;
+	}
+}
+
 function createService(input: {
 	file: MiDriveFile;
 	objectBody: Buffer;
 	send: ReturnType<typeof vi.fn>;
 	mediaProxy?: string;
 	videoThumbnailGenerator?: string;
+	rootDir?: string;
 }) {
 	const config = {
 		url: 'https://misskey.example',
-		rootDir: '/tmp',
+		rootDir: input.rootDir ?? '/tmp',
 		mediaProxy: input.mediaProxy ?? 'https://misskey.example/proxy',
 		videoThumbnailGenerator: input.videoThumbnailGenerator ?? null,
 	} as Config;
@@ -230,5 +246,78 @@ describe('AnnualRecapImageService', () => {
 		expect(s3GetObject).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
 			Key: file.accessKey,
 		}));
+	});
+	it('compiles Night Pink through the same base dark theme pipeline as the frontend', () => {
+		const rootDir = findRepositoryRoot();
+		const themeDir = resolve(rootDir, 'packages/frontend-shared/themes');
+		const baseTheme = JSON5.parse(readFileSync(resolve(themeDir, '_dark.json5'), 'utf8'));
+		const nightPink = JSON5.parse(readFileSync(resolve(themeDir, 'night-pink.json5'), 'utf8'));
+
+		const compiled = compileAnnualRecapTheme(baseTheme, nightPink);
+
+		expect(compiled).toMatchObject({
+			bg: 'rgb(22, 23, 25)',
+			panel: 'rgb(32, 33, 36)',
+			panelHighlight: 'rgb(39, 40, 44)',
+			fg: 'rgb(216, 188, 191)',
+			fgHighlighted: 'rgb(222, 198, 200)',
+			fgTransparentWeak: 'rgba(216, 188, 191, 0.75)',
+			accent: 'rgb(229, 149, 154)',
+			accentLighten: 'rgb(239, 190, 193)',
+			accentDarken: 'rgb(214, 88, 95)',
+			buttonGradateB: 'rgb(173, 165, 229)',
+		});
+	});
+
+	it('renders recap panels with the compiled Night Pink panel color', async () => {
+		const png = await sharp({
+			create: { width: 2, height: 2, channels: 3, background: '#000000' },
+		}).png().toBuffer();
+		const file = {
+			size: png.length,
+			accessKey: 'prefix/original/object.png',
+			webpublicAccessKey: null,
+			thumbnailAccessKey: null,
+			url: null,
+			webpublicUrl: null,
+			thumbnailUrl: null,
+			uri: null,
+			storedInternal: false,
+		} as MiDriveFile;
+		const { service } = createService({
+			file,
+			objectBody: png,
+			send: vi.fn(),
+			rootDir: findRepositoryRoot(),
+		});
+		const render = (service as unknown as { render: RenderImage }).render.bind(service);
+
+		const rendered = await render({
+			user: { id: 'user-1', username: 'alice', name: null, avatarUrl: null },
+			year: 2024,
+			includeFollowers: false,
+			lang: 'ja-JP',
+			stats: {
+				notesCount: 1,
+				activeDays: 1,
+				longestStreak: 1,
+				months: Array(12).fill(1),
+				hourlyPosts: Array(24).fill(1),
+				tag: null,
+				reactions: [],
+				receivedReactions: [],
+				totalReceivedReactions: 0,
+				busiestDay: null,
+				mostRenoted: null,
+				mostReacted: null,
+				mostReplied: null,
+			},
+		});
+		const pixel = await sharp(rendered)
+			.extract({ left: 1240, top: 420, width: 1, height: 1 })
+			.raw()
+			.toBuffer();
+
+		expect([pixel[0], pixel[1], pixel[2]]).toEqual([32, 33, 36]);
 	});
 });

@@ -10,6 +10,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import sharp from 'sharp';
 import * as mfm from 'mfm-js';
 import { load as loadYaml } from 'js-yaml';
+import JSON5 from 'json5';
+import tinycolor from 'tinycolor2';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import type { MiUser } from '@/models/User.js';
@@ -69,6 +71,99 @@ const WIDTH = 1280;
 const HEIGHT = 720;
 const FONT_FAMILY = 'Noto Sans CJK JP, Noto Sans, Noto Color Emoji, DejaVu Sans, sans-serif';
 const SOURCE_IMAGE_SIZE_LIMIT = 3 * 1024 * 1024;
+const MAX_THEME_REFERENCE_DEPTH = 8;
+
+type ThemeDefinition = {
+	base?: 'dark' | 'light';
+	props: Record<string, string>;
+};
+
+type RecapColors = {
+	background: string;
+	backgroundEnd: string;
+	panel: string;
+	panelHighlight: string;
+	inset: string;
+	text: string;
+	textStrong: string;
+	textMuted: string;
+	accent: string;
+	accentLighten: string;
+	accentDarken: string;
+	accentSoft: string;
+	secondaryAccent: string;
+};
+
+const FALLBACK_RECAP_THEME: Record<string, string> = {
+	bg: '#161719',
+	panel: '#202124',
+	panelHighlight: '#27282c',
+	folderHeaderBg: 'rgba(229, 149, 154, 0.08)',
+	fg: '#d8bcbf',
+	fgHighlighted: '#dec6c8',
+	fgTransparentWeak: 'rgba(216, 188, 191, 0.75)',
+	accent: '#e5959a',
+	accentLighten: '#efbec1',
+	accentDarken: '#d6585f',
+	accentedBg: 'rgba(229, 149, 154, 0.15)',
+	buttonGradateB: '#ada5e5',
+};
+
+function themeReferenceColor(props: Record<string, string>, key: string, stack: string[], depth: number): tinycolor.Instance {
+	if (depth >= MAX_THEME_REFERENCE_DEPTH) throw new Error('Theme reference limit exceeded');
+	if (stack.includes(key)) throw new Error('Theme contains circular references');
+	const nextValue = props[key];
+	if (typeof nextValue !== 'string') throw new Error(`Theme references missing property: ${key}`);
+	return themeColor(props, nextValue, [...stack, key], depth + 1);
+}
+
+function themeColor(props: Record<string, string>, value: string, stack: string[] = [], depth = 0): tinycolor.Instance {
+	if (value.startsWith('@')) return themeReferenceColor(props, value.substring(1), stack, depth);
+	if (!value.startsWith(':')) return tinycolor(value);
+	if (depth >= MAX_THEME_REFERENCE_DEPTH) throw new Error('Theme reference limit exceeded');
+
+	const parts = value.split('<');
+	const func = parts.shift()?.substring(1);
+	const arg = Number.parseFloat(parts.shift() ?? '');
+	if (func == null || !Number.isFinite(arg)) return tinycolor(value);
+	const color = themeColor(props, parts.join('<'), stack, depth + 1);
+	switch (func) {
+		case 'darken': return color.darken(arg);
+		case 'lighten': return color.lighten(arg);
+		case 'alpha': return color.setAlpha(arg);
+		case 'hue': return color.spin(arg);
+		case 'saturate': return color.saturate(arg);
+		default: return color;
+	}
+}
+
+export function compileAnnualRecapTheme(baseTheme: ThemeDefinition, theme: ThemeDefinition): Record<string, string> {
+	const props = { ...baseTheme.props, ...theme.props };
+	return Object.fromEntries(Object.entries(props).map(([key, value]) => {
+		if (value.startsWith('"')) return [key, value.replace(/^"\s*/, '')];
+		return [key, themeColor(props, value).toRgbString()];
+	}));
+}
+
+function createRecapColors(theme: Record<string, string>): RecapColors {
+	const color = (key: string) => theme[key] ?? FALLBACK_RECAP_THEME[key];
+	const background = color('bg');
+	return {
+		background,
+		backgroundEnd: tinycolor(background).darken(3).toRgbString(),
+		panel: color('panel'),
+		panelHighlight: color('panelHighlight'),
+		inset: color('folderHeaderBg'),
+		text: color('fg'),
+		textStrong: color('fgHighlighted'),
+		textMuted: color('fgTransparentWeak'),
+		accent: color('accent'),
+		accentLighten: color('accentLighten'),
+		accentDarken: color('accentDarken'),
+		accentSoft: color('accentedBg'),
+		secondaryAccent: color('buttonGradateB'),
+	};
+}
 
 function readLimitedStream(stream: Readable, maxBytes: number): Promise<Buffer | null> {
 	return new Promise(resolve => {
@@ -209,6 +304,7 @@ function twemojiFileName(char: string): string {
 export class AnnualRecapImageService {
 	private readonly twemojiDir: string;
 	private readonly recapLocaleCache = new Map<string, Promise<Record<string, string>>>;
+	private recapThemeCache: Promise<Record<string, string>> | null = null;
 
 	constructor(
 		@Inject(DI.config)
@@ -254,6 +350,27 @@ export class AnnualRecapImageService {
 		})();
 		this.recapLocaleCache.set(key, promise);
 		return await promise;
+	}
+
+	private async loadRecapTheme(): Promise<Record<string, string>> {
+		if (this.recapThemeCache == null) {
+			this.recapThemeCache = (async () => {
+				try {
+					const themeDir = resolve(this.config.rootDir, 'packages/frontend-shared/themes');
+					const [baseSource, themeSource] = await Promise.all([
+						fs.readFile(resolve(themeDir, '_dark.json5'), 'utf8'),
+						fs.readFile(resolve(themeDir, 'night-pink.json5'), 'utf8'),
+					]);
+					return compileAnnualRecapTheme(
+						JSON5.parse(baseSource) as ThemeDefinition,
+						JSON5.parse(themeSource) as ThemeDefinition,
+					);
+				} catch {
+					return FALLBACK_RECAP_THEME;
+				}
+			})();
+		}
+		return await this.recapThemeCache;
 	}
 
 	private async rasterizeImageBuffer(buffer: Buffer, width: number, height: number, fit: 'cover' | 'contain'): Promise<string> {
@@ -458,7 +575,7 @@ export class AnnualRecapImageService {
 		].join('');
 	}
 
-	private avatarElement(key: string, data: string | null, x: number, y: number, size: number, label: string): string {
+	private avatarElement(key: string, data: string | null, x: number, y: number, size: number, label: string, colors: RecapColors): string {
 		if (data != null) {
 			return [
 				`<clipPath id="avatar-${key}"><circle cx="${x + size / 2}" cy="${y + size / 2}" r="${size / 2}"/></clipPath>`,
@@ -466,16 +583,16 @@ export class AnnualRecapImageService {
 			].join('');
 		}
 		return [
-			`<circle cx="${x + size / 2}" cy="${y + size / 2}" r="${size / 2}" fill="#3a3a46"/>`,
-			textElement(x + size / 2, y + size / 2 + 5, Array.from(label)[0] ?? '?', 14, '#f5f5f5', 700, 'middle'),
+			`<circle cx="${x + size / 2}" cy="${y + size / 2}" r="${size / 2}" fill="${colors.panelHighlight}"/>`,
+			textElement(x + size / 2, y + size / 2 + 5, Array.from(label)[0] ?? '?', 14, colors.textStrong, 700, 'middle'),
 		].join('');
 	}
 
-	private chartBars(values: number[], x: number, y: number, width: number, height: number, color: string, labelEvery = 1): string {
+	private chartBars(values: number[], x: number, y: number, width: number, height: number, color: string, colors: RecapColors, labelEvery = 1): string {
 		const max = Math.max(1, ...values);
 		const gap = values.length > 12 ? 3 : 5;
 		const barWidth = Math.max(2, (width - 20 - gap * (values.length - 1)) / values.length);
-		const parts: string[] = [roundedRect(x, y, width, height, 12, '#ffffff', 0.035)];
+		const parts: string[] = [roundedRect(x, y, width, height, 12, colors.inset)];
 		const bottom = y + height - 24;
 		const usableHeight = height - 42;
 		for (const [index, count] of values.entries()) {
@@ -483,24 +600,24 @@ export class AnnualRecapImageService {
 			const barX = x + 10 + index * (barWidth + gap);
 			parts.push(`<rect x="${barX}" y="${bottom - barHeight}" width="${barWidth}" height="${barHeight}" rx="${Math.min(3, barWidth / 2)}" fill="${color}" fill-opacity="${count === 0 ? 0.18 : 0.9}"/>`);
 			if (index % labelEvery === 0 || index === values.length - 1) {
-				parts.push(textElement(barX + barWidth / 2, y + height - 7, String(index + (values.length === 12 ? 1 : 0)), 9, '#8f94a3', 400, 'middle'));
+				parts.push(textElement(barX + barWidth / 2, y + height - 7, String(index + (values.length === 12 ? 1 : 0)), 9, colors.textMuted, 400, 'middle'));
 			}
 		}
 		return parts.join('');
 	}
 
-	private reactionList(title: string, rankings: Ranking[], images: Map<string, string | null>, x: number, y: number, width: number): string {
-		const parts = [textElement(x, y, title, 14, '#c8ccd6', 700)];
+	private reactionList(title: string, rankings: Ranking[], images: Map<string, string | null>, x: number, y: number, width: number, colors: RecapColors): string {
+		const parts = [textElement(x, y, title, 14, colors.text, 700)];
 		for (const [index, ranking] of rankings.slice(0, 5).entries()) {
 			const itemX = x + index * Math.max(70, width / 5);
 			const image = images.get(ranking.name);
 			if (image != null) {
 				parts.push(`<image href="${image}" x="${itemX}" y="${y + 12}" width="24" height="24"/>`);
 			} else {
-				parts.push(`<circle cx="${itemX + 12}" cy="${y + 24}" r="12" fill="#3a3a46"/>`);
-				parts.push(textElement(itemX + 12, y + 29, '?', 12, '#f5f5f5', 700, 'middle'));
+				parts.push(`<circle cx="${itemX + 12}" cy="${y + 24}" r="12" fill="${colors.panelHighlight}"/>`);
+				parts.push(textElement(itemX + 12, y + 29, '?', 12, colors.textStrong, 700, 'middle'));
 			}
-			parts.push(textElement(itemX + 30, y + 30, `×${ranking.count}`, 12, '#f5f5f5', 700));
+			parts.push(textElement(itemX + 30, y + 30, `×${ranking.count}`, 12, colors.textStrong, 700));
 		}
 		return parts.join('');
 	}
@@ -520,26 +637,27 @@ export class AnnualRecapImageService {
 		cwHiddenLabel: string;
 		sensitiveMediaHiddenTemplate: string;
 		mediaCountTemplate: string;
+		colors: RecapColors;
 	}): string {
 		const { note } = input;
 		const parts = [
-			roundedRect(input.x, input.y, input.width, input.height, 16, '#22222c', 0.96),
-			textElement(input.x + 14, input.y + 24, `${input.title} ×${input.count}`, 13, '#f0b45a', 700),
+			roundedRect(input.x, input.y, input.width, input.height, 16, input.colors.panel),
+			textElement(input.x + 14, input.y + 24, `${input.title} ×${input.count}`, 13, input.colors.accent, 700),
 		];
 		const userName = note.user.name ?? note.user.username;
 		const acct = `@${note.user.username}${note.user.host != null ? `@${note.user.host}` : ''}`;
-		parts.push(this.avatarElement(input.key, input.avatar, input.x + 14, input.y + 38, 32, userName));
-		parts.push(textElement(input.x + 54, input.y + 53, truncateUnits(userName, (input.width - 76) / 12), 12, '#f5f5f5', 700));
-		parts.push(textElement(input.x + 54, input.y + 68, truncateUnits(acct, (input.width - 76) / 10), 10, '#8f94a3'));
+		parts.push(this.avatarElement(input.key, input.avatar, input.x + 14, input.y + 38, 32, userName, input.colors));
+		parts.push(textElement(input.x + 54, input.y + 53, truncateUnits(userName, (input.width - 76) / 12), 12, input.colors.textStrong, 700));
+		parts.push(textElement(input.x + 54, input.y + 68, truncateUnits(acct, (input.width - 76) / 10), 10, input.colors.textMuted));
 
 		const source = note.cw ?? note.text ?? '';
 		const plain = plainMfmText(source);
 		const lines = wrapUnits(plain === '' ? input.noTextLabel : plain, (input.width - 28) / 12.5, note.cw == null ? 4 : 3);
 		for (const [index, line] of lines.entries()) {
-			parts.push(textElement(input.x + 14, input.y + 94 + index * 17, line, 12.5, note.cw == null ? '#e7e9ef' : '#c8ccd6'));
+			parts.push(textElement(input.x + 14, input.y + 94 + index * 17, line, 12.5, note.cw == null ? input.colors.text : input.colors.textMuted));
 		}
 		if (note.cw != null) {
-			parts.push(textElement(input.x + 14, input.y + 145, input.cwHiddenLabel, 10, '#8f94a3'));
+			parts.push(textElement(input.x + 14, input.y + 145, input.cwHiddenLabel, 10, input.colors.textMuted));
 		}
 
 		if (input.media != null) {
@@ -549,8 +667,8 @@ export class AnnualRecapImageService {
 			const sensitiveCount = files.filter(file => file.isSensitive).length;
 			const template = sensitiveCount > 0 ? input.sensitiveMediaHiddenTemplate : input.mediaCountTemplate;
 			const label = template.replace('{count}', String(sensitiveCount > 0 ? sensitiveCount : files.length));
-			parts.push(roundedRect(input.x + 14, input.y + input.height - 82, 116, 68, 10, '#ffffff', 0.06));
-			parts.push(textElement(input.x + 72, input.y + input.height - 42, truncateUnits(label, 11), 11, '#8f94a3', 700, 'middle'));
+			parts.push(roundedRect(input.x + 14, input.y + input.height - 82, 116, 68, 10, input.colors.inset));
+			parts.push(textElement(input.x + 72, input.y + input.height - 42, truncateUnits(label, 11), 11, input.colors.textMuted, 700, 'middle'));
 		}
 
 		const hasMediaSlot = input.media != null || (note.cw == null && (note.files?.length ?? 0) > 0);
@@ -567,8 +685,8 @@ export class AnnualRecapImageService {
 			const quoteName = note.renote.user.name ?? note.renote.user.username;
 			const quoteSource = note.renote.cw ?? note.renote.text ?? '';
 			const quoteText = plainMfmText(quoteSource) || input.noTextLabel;
-			parts.push(roundedRect(footerX, footerY, footerWidth, 17, 6, '#ffffff', 0.045));
-			parts.push(textElement(footerX + 6, footerY + 12, truncateUnits(`${quoteName}: ${quoteText}`, (footerWidth - 12) / 9.5), 9.5, '#c8ccd6'));
+			parts.push(roundedRect(footerX, footerY, footerWidth, 17, 6, input.colors.inset));
+			parts.push(textElement(footerX + 6, footerY + 12, truncateUnits(`${quoteName}: ${quoteText}`, (footerWidth - 12) / 9.5), 9.5, input.colors.textMuted));
 		}
 
 		if (pollChoices.length > 0 && footerWidth >= 120) {
@@ -578,12 +696,12 @@ export class AnnualRecapImageService {
 			for (const [index, choice] of pollChoices.entries()) {
 				const rowY = firstRowY + index * rowStep;
 				const ratio = totalVotes > 0 ? choice.votes / totalVotes : 0;
-				parts.push(roundedRect(footerX, rowY - 11, footerWidth, 16, 6, '#ffffff', 0.045));
+				parts.push(roundedRect(footerX, rowY - 11, footerWidth, 16, 6, input.colors.inset));
 				if (ratio > 0) {
-					parts.push(roundedRect(footerX, rowY - 11, Math.max(4, footerWidth * ratio), 16, 6, '#78a7ff', 0.24));
+					parts.push(roundedRect(footerX, rowY - 11, Math.max(4, footerWidth * ratio), 16, 6, input.colors.accentSoft));
 				}
-				parts.push(textElement(footerX + 7, rowY + 1, truncateUnits(plainMfmText(choice.text), (footerWidth - 58) / 10), 10, '#e7e9ef'));
-				parts.push(textElement(footerX + footerWidth - 7, rowY + 1, String(choice.votes), 10, '#c8ccd6', 700, 'end'));
+				parts.push(textElement(footerX + 7, rowY + 1, truncateUnits(plainMfmText(choice.text), (footerWidth - 58) / 10), 10, input.colors.text));
+				parts.push(textElement(footerX + footerWidth - 7, rowY + 1, String(choice.votes), 10, input.colors.textMuted, 700, 'end'));
 			}
 		}
 
@@ -591,18 +709,22 @@ export class AnnualRecapImageService {
 			const quoteName = note.renote.user.name ?? note.renote.user.username;
 			const quoteSource = note.renote.cw ?? note.renote.text ?? '';
 			const quoteLines = wrapUnits(plainMfmText(quoteSource) || input.noTextLabel, (footerWidth - 20) / 10.5, 2);
-			parts.push(roundedRect(footerX, footerY, footerWidth, 62, 10, '#ffffff', 0.045));
-			parts.push(textElement(footerX + 10, footerY + 17, truncateUnits(quoteName, (footerWidth - 20) / 10), 10, '#8f94a3', 700));
+			parts.push(roundedRect(footerX, footerY, footerWidth, 62, 10, input.colors.inset));
+			parts.push(textElement(footerX + 10, footerY + 17, truncateUnits(quoteName, (footerWidth - 20) / 10), 10, input.colors.textMuted, 700));
 			for (const [index, line] of quoteLines.entries()) {
-				parts.push(textElement(footerX + 10, footerY + 35 + index * 15, line, 10.5, '#c8ccd6'));
+				parts.push(textElement(footerX + 10, footerY + 35 + index * 15, line, 10.5, input.colors.textMuted));
 			}
 		}
 		return parts.join('');
 	}
 
 	private async render(input: RenderImageInput): Promise<Buffer> {
-		const recapLocale = await this.loadRecapLocale(input.lang);
-		const jaRecapLocale = await this.loadRecapLocale('ja-JP');
+		const [recapLocale, jaRecapLocale, recapTheme] = await Promise.all([
+			this.loadRecapLocale(input.lang),
+			this.loadRecapLocale('ja-JP'),
+			this.loadRecapTheme(),
+		]);
+		const colors = createRecapColors(recapTheme);
 		const t = (key: string): string => recapLocale[key] ?? jaRecapLocale[key] ?? key;
 		const cache = new Map<string, Promise<string | null>>();
 		const stats = input.stats;
@@ -647,20 +769,20 @@ export class AnnualRecapImageService {
 		const parts: string[] = [
 			`<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`,
 			'<defs>',
-			'<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17171f"/><stop offset="1" stop-color="#101018"/></linearGradient>',
-			'<linearGradient id="header" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#392b24"/><stop offset="1" stop-color="#293042"/></linearGradient>',
+			`<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${colors.background}"/><stop offset="1" stop-color="${colors.backgroundEnd}"/></linearGradient>`,
+			`<linearGradient id="header" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${colors.accentDarken}" stop-opacity="0.42"/><stop offset="1" stop-color="${colors.secondaryAccent}" stop-opacity="0.32"/></linearGradient>`,
 			'</defs>',
 			`<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#bg)"/>`,
 			roundedRect(24, 24, WIDTH - 48, 96, 20, 'url(#header)'),
-			textElement(46, 63, t('title'), 20, '#f5f5f5', 800),
-			textElement(46, 102, String(input.year), 42, '#f0b45a', 900),
-			this.avatarElement('account', userAvatar, WIDTH - 300, 48, 52, userName),
-			textElement(WIDTH - 236, 72, truncateUnits(userName, 18), 16, '#f5f5f5', 700),
-			textElement(WIDTH - 236, 94, truncateUnits(userAcct, 24), 12, '#b7bbc7'),
+			textElement(46, 63, t('title'), 20, colors.textStrong, 800),
+			textElement(46, 102, String(input.year), 42, colors.accentLighten, 900),
+			this.avatarElement('account', userAvatar, WIDTH - 300, 48, 52, userName, colors),
+			textElement(WIDTH - 236, 72, truncateUnits(userName, 18), 16, colors.textStrong, 700),
+			textElement(WIDTH - 236, 94, truncateUnits(userAcct, 24), 12, colors.textMuted),
 		];
 
 		// 左列: 主要指標と月別投稿数
-		parts.push(roundedRect(24, 136, 350, 300, 16, '#202029', 0.94));
+		parts.push(roundedRect(24, 136, 350, 300, 16, colors.panel));
 		const metrics = [
 			[t('posts'), stats.notesCount],
 			[t('activeDays'), stats.activeDays],
@@ -670,19 +792,19 @@ export class AnnualRecapImageService {
 		for (const [index, [label, value]] of metrics.entries()) {
 			const metricX = 42 + (index % 2) * 160;
 			const metricY = 158 + Math.floor(index / 2) * 72;
-			parts.push(roundedRect(metricX, metricY, 142, 58, 12, '#ffffff', 0.045));
-			parts.push(textElement(metricX + 12, metricY + 28, String(value), 22, '#f5f5f5', 800));
-			parts.push(textElement(metricX + 12, metricY + 47, label, 10.5, '#9da2b0'));
+			parts.push(roundedRect(metricX, metricY, 142, 58, 12, colors.inset));
+			parts.push(textElement(metricX + 12, metricY + 28, String(value), 22, colors.textStrong, 800));
+			parts.push(textElement(metricX + 12, metricY + 47, label, 10.5, colors.textMuted));
 		}
-		parts.push(textElement(42, 314, t('monthlyPosts'), 13, '#c8ccd6', 700));
-		parts.push(this.chartBars(stats.months, 42, 324, 314, 96, '#f0b45a', 1));
+		parts.push(textElement(42, 314, t('monthlyPosts'), 13, colors.text, 700));
+		parts.push(this.chartBars(stats.months, 42, 324, 314, 96, colors.accent, colors, 1));
 
 		// 右列: リアクション、時間帯、小さな facts
-		parts.push(roundedRect(390, 136, 866, 300, 16, '#202029', 0.94));
-		parts.push(this.reactionList(t('reactionsGiven'), stats.reactions, reactionImages, 412, 164, 390));
-		parts.push(this.reactionList(t('reactionsReceived'), stats.receivedReactions, reactionImages, 842, 164, 390));
-		parts.push(textElement(412, 240, t('hourlyPosts'), 13, '#c8ccd6', 700));
-		parts.push(this.chartBars(stats.hourlyPosts, 412, 250, 552, 142, '#78a7ff', 6));
+		parts.push(roundedRect(390, 136, 866, 300, 16, colors.panel));
+		parts.push(this.reactionList(t('reactionsGiven'), stats.reactions, reactionImages, 412, 164, 390, colors));
+		parts.push(this.reactionList(t('reactionsReceived'), stats.receivedReactions, reactionImages, 842, 164, 390, colors));
+		parts.push(textElement(412, 240, t('hourlyPosts'), 13, colors.text, 700));
+		parts.push(this.chartBars(stats.hourlyPosts, 412, 250, 552, 142, colors.secondaryAccent, colors, 6));
 
 		const factX = 986;
 		const factRows = [
@@ -692,9 +814,9 @@ export class AnnualRecapImageService {
 		].filter((row): row is [string, string] => row != null);
 		for (const [index, [label, value]] of factRows.slice(0, 4).entries()) {
 			const rowY = 250 + index * 36;
-			parts.push(roundedRect(factX, rowY, 244, 29, 9, '#ffffff', 0.045));
-			parts.push(textElement(factX + 10, rowY + 19, truncateUnits(label, 12), 10, '#8f94a3'));
-			parts.push(textElement(factX + 234, rowY + 19, truncateUnits(value, 14), 11, '#f5f5f5', 700, 'end'));
+			parts.push(roundedRect(factX, rowY, 244, 29, 9, colors.inset));
+			parts.push(textElement(factX + 10, rowY + 19, truncateUnits(label, 12), 10, colors.textMuted));
+			parts.push(textElement(factX + 234, rowY + 19, truncateUnits(value, 14), 11, colors.textStrong, 700, 'end'));
 		}
 
 		const highlights = [
@@ -738,11 +860,12 @@ export class AnnualRecapImageService {
 					cwHiddenLabel: t('cwContentHidden'),
 					sensitiveMediaHiddenTemplate: t('sensitiveMediaHidden'),
 					mediaCountTemplate: t('mediaCount'),
+					colors,
 				}));
 			}
 		} else {
-			parts.push(roundedRect(24, 452, WIDTH - 48, 244, 16, '#202029', 0.94));
-			parts.push(textElement(WIDTH / 2, 580, t('empty'), 18, '#8f94a3', 700, 'middle'));
+			parts.push(roundedRect(24, 452, WIDTH - 48, 244, 16, colors.panel));
+			parts.push(textElement(WIDTH / 2, 580, t('empty'), 18, colors.textMuted, 700, 'middle'));
 		}
 
 		parts.push('</svg>');
