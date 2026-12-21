@@ -111,6 +111,35 @@ test('empty newer fetches can use a date cursor when enabled', async () => {
 	expect(typeof newerData.sinceDate).toBe('number');
 });
 
+test('newer fetches can trim the list to the retained window', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce(notes(1, 15) as never);
+	api.mockResolvedValueOnce(notes(16, 25) as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	await paginator.fetchNewer({ trim: true });
+	expect(paginator.items.value).toHaveLength(30);
+	expect(paginator.items.value[0].id).toBe('0040');
+	expect(paginator.items.value.at(-1)?.id).toBe('0005');
+	expect(paginator.canFetchOlder.value).toBe(true);
+});
+
+test('newer fetches keep accumulating without trim', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce(notes(1, 15) as never);
+	api.mockResolvedValueOnce(notes(16, 25) as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	await paginator.fetchNewer();
+	expect(paginator.items.value).toHaveLength(40);
+	expect(paginator.items.value[0].id).toBe('0040');
+	expect(paginator.items.value.at(-1)?.id).toBe('0015');
+});
+
 const api = vi.mocked(misskeyApi);
 const rateLimitError = { status: 429, code: 'RATE_LIMIT_EXCEEDED' };
 
