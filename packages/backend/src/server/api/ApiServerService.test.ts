@@ -15,9 +15,20 @@ type RecordedRoute = {
 	url: string;
 };
 
+type TestEndpoint = {
+	name: string;
+	meta: {
+		allowGet?: boolean;
+		requireFile?: boolean;
+	};
+	params: unknown;
+	exec: (...args: unknown[]) => unknown;
+	validateParams: (...args: unknown[]) => unknown;
+};
+
 function createTestContext() {
 	const apiCallService = {
-		handleRequest: vi.fn(async (ep: { name: string }, request: { method: string; query: unknown; body: unknown }, reply: FastifyReply) => {
+		handleRequest: vi.fn(async (ep: TestEndpoint, request: { method: string; query: unknown; body: unknown }, reply: FastifyReply) => {
 			reply.code(200).send({
 				handler: 'request',
 				endpoint: ep.name,
@@ -26,7 +37,7 @@ function createTestContext() {
 				body: request.body,
 			});
 		}),
-		handleMultipartRequest: vi.fn(async (ep: { name: string }, request: { method: string }, reply: FastifyReply) => {
+		handleMultipartRequest: vi.fn(async (ep: TestEndpoint, request: { method: string }, reply: FastifyReply) => {
 			reply.code(200).send({
 				handler: 'multipart',
 				endpoint: ep.name,
