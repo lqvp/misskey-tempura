@@ -10,7 +10,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
-import { MiAccessToken, MiAnnualRecap, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
+import { MiAccessToken, MiAnnualRecap, MiChannel, MiDriveFile, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { genAidx } from '@/misc/id/aidx.js';
 import AnnualRecapEndpoint from '@/server/api/endpoints/i/annual-recap.js';
@@ -340,6 +340,61 @@ describe('Annual recap', () => {
 			await db.getRepository(MiChannel).update(channel.id, { isSensitive: true });
 			const cached = await endpoint.exec({}, channelUser, null);
 			expect(cached.stats.mostRenoted).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('generates, reuses, marks stale, and regenerates the server-side image artifact', async () => {
+		const imageAccount = await signup({ username: 'recap_image_user' });
+		const imageUser = await db.getRepository(MiUser).findOneByOrFail({ id: imageAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', { reactions: { '👍': 1 } }, imageUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const first = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, imageUser, null);
+			expect(first.image).not.toBeNull();
+			expect(first.image.stale).toBe(false);
+			expect(first.image.timeZone).toBe('UTC');
+			expect(first.image.file).toMatchObject({
+				type: 'image/png',
+				name: 'annual-recap-2024.png',
+			});
+			expect(first.image.file.properties).toMatchObject({ width: 1280, height: 720 });
+
+			const recapRow = await db.getRepository(MiAnnualRecap).findOneByOrFail({
+				userId: imageUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			expect(recapRow.imageFileId).toBe(first.image.file.id);
+			expect(recapRow.imageGeneratedAt?.toISOString()).toBe(first.image.generatedAt);
+			expect(recapRow.imageStatsGeneratedAt?.toISOString()).toBe(first.asOf);
+			expect(recapRow.imageTimeZone).toBe('UTC');
+			const storedFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: first.image.file.id });
+			expect(storedFile.userId).toBe(imageUser.id);
+			expect(storedFile.properties).toMatchObject({ width: 1280, height: 720 });
+
+			const reused = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, imageUser, null);
+			expect(reused.image.file.id).toBe(first.image.file.id);
+			expect(reused.image.generatedAt).toBe(first.image.generatedAt);
+
+			const tokyo = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(tokyo.image.file.id).toBe(first.image.file.id);
+			expect(tokyo.image.stale).toBe(true);
+
+			vi.setSystemTime(new Date('2024-12-15T00:00:01Z'));
+			const regenerated = await endpoint.exec({ regenerateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(regenerated.image.timeZone).toBe('Asia/Tokyo');
+			expect(regenerated.image.stale).toBe(false);
+			expect(regenerated.image.generatedAt).not.toBe(first.image.generatedAt);
+
+			vi.setSystemTime(new Date('2024-12-16T00:00:00Z'));
+			const statsRegenerated = await endpoint.exec({ regenerate: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(statsRegenerated.image.stale).toBe(true);
+
+			const artifactRefreshed = await endpoint.exec({ generateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(artifactRefreshed.image.stale).toBe(false);
 		} finally {
 			vi.useRealTimers();
 		}

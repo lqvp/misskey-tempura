@@ -5,6 +5,7 @@
 
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn, Unique } from 'typeorm';
 import { id } from './util/id.js';
+import { MiDriveFile } from './DriveFile.js';
 import { MiUser } from './User.js';
 
 @Entity('annual_recap')
@@ -36,4 +37,32 @@ export class MiAnnualRecap {
 
 	@Column('jsonb')
 	public payload: Record<string, unknown>;
+
+	@Column({
+		...id(),
+		nullable: true,
+	})
+	public imageFileId: MiDriveFile['id'] | null;
+
+	@ManyToOne(() => MiDriveFile, {
+		onDelete: 'SET NULL',
+	})
+	@JoinColumn()
+	public imageFile: MiDriveFile | null;
+
+	@Column('timestamp with time zone', {
+		nullable: true,
+	})
+	public imageGeneratedAt: Date | null;
+
+	@Column('timestamp with time zone', {
+		nullable: true,
+	})
+	public imageStatsGeneratedAt: Date | null;
+
+	@Column('varchar', {
+		length: 64,
+		nullable: true,
+	})
+	public imageTimeZone: string | null;
 }
