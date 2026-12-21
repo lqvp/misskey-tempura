@@ -502,7 +502,10 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			if (generation !== this.conditionalRoleUserIdsCacheGeneration) continue;
 			if (Number.isFinite(result.validUntil) && Date.now() >= result.validUntil) continue;
 			this.conditionalRoleUserIdsCache.set(roleId, result);
-			if (generation !== this.conditionalRoleUserIdsCacheGeneration) continue;
+			if (generation !== this.conditionalRoleUserIdsCacheGeneration) {
+				this.conditionalRoleUserIdsCache.delete(roleId);
+				continue;
+			}
 			return result.userIds;
 		}
 		// 世代変更や失効が連続した場合は、古い結果を返さず呼び出し元へエラーを返す
