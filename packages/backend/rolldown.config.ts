@@ -1,6 +1,7 @@
 import { defineConfig } from 'rolldown';
 import { version as summalyVersion } from '@misskey-dev/summaly';
 import type { ExternalOption } from 'rolldown';
+import { asciiChunkPlugin } from './lib/ascii-chunk.ts';
 import { backendDevServerPlugin } from './lib/backend-dev-server.ts';
 import { bullmqEsmPlugin } from './lib/bullmq-esm.ts';
 import { esmShimPlugin } from './lib/esm-shim.ts';
@@ -86,6 +87,7 @@ export default defineConfig((args) => {
 				esmShimPlugin(),
 				(isWatchMode ? backendDevServerPlugin() : undefined),
 				(isWatchMode ? undefined : bullmqEsmPlugin()),
+				(!isWatchMode && !isE2E ? asciiChunkPlugin() : undefined),
 			],
 			transform: {
 				define,
