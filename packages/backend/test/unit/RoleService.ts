@@ -891,6 +891,28 @@ describe('RoleService', () => {
 			expect(u2role.some(r => r.id === role2.id)).toBe(true);
 		});
 
+		test('条件ロールの roleAssignedTo 否定は実際のアサインで判定する', async () => {
+			const [user1, user2, manualRole] = await Promise.all([
+				createUser(),
+				createUser(),
+				createRole({ name: 'manual role' }),
+			]);
+			const condRole = await createConditionalRole({
+				id: aidx(),
+				type: 'not',
+				value: {
+					id: aidx(),
+					type: 'roleAssignedTo',
+					roleId: manualRole.id,
+				},
+			});
+			await roleService.assign(user2.id, manualRole.id);
+
+			const ids = await roleService.getRoleUserIds(condRole.id);
+			expect(ids).toContain(user1.id);
+			expect(ids).not.toContain(user2.id);
+		});
+
 		test('ローカルユーザのみ', async () => {
 			const [user1, user2] = await Promise.all([
 				createUser({ host: null }),

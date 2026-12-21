@@ -448,6 +448,24 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const assignedUserIds = assigns.map(assign => assign.userId);
 
 		const matchedCondUserIds = role.target === 'conditional' ? await this.conditionalRoleUserIdsCache.fetch(roleId, (async () => {
+			const roleAssignedToIds = this.collectRoleAssignedToIds(role.condFormula);
+			const assignedRolesByUserId = new Map<string, MiRole[]>();
+			if (roleAssignedToIds.size > 0) {
+				const roles = await this.getRoles();
+				const rolesById = new Map(roles.map(r => [r.id, r]));
+				const roleAssignments = await Promise.all([...roleAssignedToIds].map(id => this.getRoleAssigns(id)));
+				for (const assign of roleAssignments.flat()) {
+					const assignedRole = rolesById.get(assign.roleId);
+					if (assignedRole == null) continue;
+					const current = assignedRolesByUserId.get(assign.userId);
+					if (current == null) {
+						assignedRolesByUserId.set(assign.userId, [assignedRole]);
+					} else {
+						current.push(assignedRole);
+					}
+				}
+			}
+
 			// evalCond が参照するカラムだけを取得し、キャッシュにはユーザー実体ではなく ID のみ保持する
 			const users = await this.usersRepository.find({
 				where: { host: IsNull() },
@@ -466,10 +484,29 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					lastActiveDate: true,
 				},
 			});
-			return users.filter(u => this.evalCond(u, [role], role.condFormula)).map(u => u.id);
+			return users.filter(u => this.evalCond(u, assignedRolesByUserId.get(u.id) ?? [], role.condFormula)).map(u => u.id);
 		})) : [];
 
 		return [...assignedUserIds, ...matchedCondUserIds];
+	}
+
+	@bindThis
+	private collectRoleAssignedToIds(value: RoleCondFormulaValue, ids = new Set<string>()): Set<string> {
+		switch (value.type) {
+			case 'and':
+			case 'or':
+				for (const child of value.values) this.collectRoleAssignedToIds(child, ids);
+				break;
+			case 'not':
+				this.collectRoleAssignedToIds(value.value, ids);
+				break;
+			case 'roleAssignedTo':
+				ids.add(value.roleId);
+				break;
+			default:
+				break;
+		}
+		return ids;
 	}
 
 	@bindThis
