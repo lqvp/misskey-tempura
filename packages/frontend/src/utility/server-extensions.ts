@@ -25,41 +25,41 @@ export async function fetchServerExtensions(force = false): Promise<ServerExtens
 	return response;
 }
 
-function applyServerExtensionCss(css: string): void {
-	const existing = window.document.head.querySelector<HTMLStyleElement>('style[data-server-extension-css]');
-	if (css.length === 0) {
-		existing?.remove();
-		return;
-	}
+type ServerExtensionCssEntry = Pick<ServerExtension, 'id' | 'source'>;
 
-	const style = existing ?? window.document.createElement('style');
-	style.dataset.serverExtensionCss = 'true';
-	style.textContent = css;
+function applyServerExtensionCss(entries: ServerExtensionCssEntry[]): void {
+	window.document.head.querySelectorAll<HTMLStyleElement>('style[data-server-extension-css]').forEach(style => style.remove());
 
-	if (existing == null) {
-		const userCustomCss = window.document.head.querySelector('style[data-user-custom-css]');
+	const userCustomCss = window.document.head.querySelector('style[data-user-custom-css]');
+	for (const entry of entries) {
+		const style = window.document.createElement('style');
+		style.dataset.serverExtensionCss = 'true';
+		style.dataset.serverExtensionId = entry.id;
+		style.textContent = entry.source;
 		window.document.head.insertBefore(style, userCustomCss);
 	}
 }
 
 export function syncServerExtensionCss(extensions: ServerExtension[] = serverExtensions.value): void {
 	if (isSafeMode) {
-		applyServerExtensionCss('');
+		applyServerExtensionCss([]);
 		return;
 	}
 
 	const enabledIds = prefer.r.serverExtensionCssOptIns.value;
-	const css = extensions
+	const entries = extensions
 		.filter(extension => extension.type === 'css' && enabledIds[extension.id] === true)
-		.map(extension => `/* ${extension.name} v${extension.version} */\n${extension.source}`)
-		.join('\n\n');
+		.map(extension => ({
+			id: extension.id,
+			source: extension.source,
+		}));
 
-	if (css.length === 0) {
+	if (entries.length === 0) {
 		miLocalStorage.removeItem('serverExtensionCss');
 	} else {
-		miLocalStorage.setItem('serverExtensionCss', css);
+		miLocalStorage.setItem('serverExtensionCss', JSON.stringify(entries));
 	}
-	applyServerExtensionCss(css);
+	applyServerExtensionCss(entries);
 }
 
 export async function refreshServerExtensions(): Promise<ServerExtension[]> {

@@ -263,10 +263,23 @@ document.addEventListener('DOMContentLoaded', async () => {
 		const serverExtensionCss = localStorage.getItem('serverExtensionCss');
 		if (serverExtensionCss && serverExtensionCss.length > 0) {
 			await systemd.startSync('Apply server extension CSS', () => {
-				const style = document.createElement('style');
-				style.dataset.serverExtensionCss = 'true';
-				style.textContent = serverExtensionCss;
-				document.head.appendChild(style);
+				let entries = [];
+				try {
+					const parsed = JSON.parse(serverExtensionCss);
+					if (Array.isArray(parsed)) {
+						entries = parsed.filter(entry => entry != null && typeof entry.id === 'string' && typeof entry.source === 'string');
+					}
+				} catch {
+					entries = [{ id: 'legacy', source: serverExtensionCss }];
+				}
+
+				for (const entry of entries) {
+					const style = document.createElement('style');
+					style.dataset.serverExtensionCss = 'true';
+					style.dataset.serverExtensionId = entry.id;
+					style.textContent = entry.source;
+					document.head.appendChild(style);
+				}
 			});
 		}
 
