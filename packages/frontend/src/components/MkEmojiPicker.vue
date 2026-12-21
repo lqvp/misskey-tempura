@@ -432,7 +432,12 @@ function computeButtonTitle(ev: PointerEvent): void {
 	});
 }
 
+function cancelPendingDone(): void {
+	deferredDoneQuery = null;
+}
+
 function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, ev?: PointerEvent) {
+	cancelPendingDone();
 	const el = ev && (ev.currentTarget ?? ev.target) as HTMLElement | null | undefined;
 	if (el && prefer.s.animation) {
 		const rect = el.getBoundingClientRect();
@@ -458,6 +463,7 @@ function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, 
 }
 
 function input(): void {
+	cancelPendingDone();
 	// Using custom input event instead of v-model to respond immediately on
 	// Android, where composition happens on all languages
 	// (v-model does not update during composition)
@@ -541,6 +547,7 @@ onUnmounted(() => {
 defineExpose({
 	focus,
 	reset,
+	cancelPendingDone,
 });
 </script>
 
