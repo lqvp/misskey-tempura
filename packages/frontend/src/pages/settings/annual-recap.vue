@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton primary :disabled="sharing || generating || image.stale" @click="share">
 						<i class="ti ti-share"></i> {{ i18n.ts._annualRecap.share }}
 					</MkButton>
-					<a class="_button" :class="$style.download" :href="image.file.url" :download="fileName">
+					<a class="_button" :class="$style.download" :href="image.downloadUrl" :download="fileName">
 						<i class="ti ti-download"></i> {{ i18n.ts._annualRecap.download }}
 					</a>
 					<MkButton :disabled="generating || sharing" @click="generateServerImage(true)">
@@ -94,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -117,6 +117,10 @@ const imageRegenerateRequested = ref(false);
 const sharing = ref(false);
 const recap = ref<Misskey.entities.IAnnualRecapResponse | null>(null);
 let loadGeneration = 0;
+
+onBeforeUnmount(() => {
+	loadGeneration += 1;
+});
 
 const stats = computed(() => recap.value?.stats ?? null);
 const image = computed(() => recap.value?.image ?? null);
