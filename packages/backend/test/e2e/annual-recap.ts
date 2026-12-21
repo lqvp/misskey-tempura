@@ -380,6 +380,13 @@ describe('Annual recap', () => {
 			expect(reused.image.file.id).toBe(first.image.file.id);
 			expect(reused.image.generatedAt).toBe(first.image.generatedAt);
 
+			const limited = await endpoint.exec({ includeFollowers: true, generateImage: true, timeZone: 'UTC' }, imageUser, null);
+			expect(limited.image.file.id).not.toBe(first.image.file.id);
+			const limitedStoredFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: limited.image.file.id });
+			expect(limitedStoredFile.md5).toBe(storedFile.md5);
+			expect(limitedStoredFile.isSensitive).toBe(true);
+			expect((await db.getRepository(MiDriveFile).findOneByOrFail({ id: first.image.file.id })).isSensitive).toBe(false);
+
 			const tokyo = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
 			expect(tokyo.image.file.id).toBe(first.image.file.id);
 			expect(tokyo.image.stale).toBe(true);

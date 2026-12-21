@@ -585,6 +585,7 @@ export class AnnualRecapImageService {
 				name: `annual-recap-${input.year}.png`,
 				comment: caption,
 				sensitive: input.includeFollowers,
+				force: true,
 			});
 		} finally {
 			cleanup();
