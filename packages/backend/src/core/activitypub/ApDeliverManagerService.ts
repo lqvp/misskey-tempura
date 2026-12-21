@@ -4,7 +4,6 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { IsNull, Not, In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { FollowingsRepository } from '@/models/_.js';
 import type { MiLocalUser, MiRemoteUser, MiUser } from '@/models/User.js';
@@ -44,6 +43,11 @@ const isSelectiveFollowers = (recipe: IRecipe): recipe is ISelectiveFollowersRec
 
 const isDirect = (recipe: IRecipe): recipe is IDirectRecipe =>
 	recipe.type === 'Direct';
+
+type FollowerInboxRow = {
+	inbox: string | null;
+	isShared: boolean;
+};
 
 class DeliverManager {
 	private actor: ThinUser;
@@ -128,6 +132,40 @@ class DeliverManager {
 		this.recipes.push(recipe);
 	}
 
+	private async fetchDistinctFollowerInboxes(deliveryTargets: DeliveryTargets | null = null): Promise<FollowerInboxRow[]> {
+		if (deliveryTargets?.mode === 'include' && deliveryTargets.hosts.length === 0) return [];
+
+		const inboxExpression = 'COALESCE("following"."followerSharedInbox", "following"."followerInbox")';
+		const query = this.followingsRepository.createQueryBuilder('following')
+			.select(inboxExpression, 'inbox')
+			.addSelect('BOOL_OR(("following"."followerSharedInbox" IS NOT NULL))', 'isShared')
+			.where('"following"."followeeId" = :followeeId', { followeeId: this.actor.id })
+			.andWhere('"following"."followerHost" IS NOT NULL')
+			.groupBy(inboxExpression);
+
+		if (deliveryTargets != null && deliveryTargets.hosts.length > 0) {
+			if (deliveryTargets.mode === 'include') {
+				query.andWhere('"following"."followerHost" IN (:...targetHosts)', { targetHosts: deliveryTargets.hosts });
+			} else {
+				query.andWhere('"following"."followerHost" NOT IN (:...targetHosts)', { targetHosts: deliveryTargets.hosts });
+			}
+		}
+
+		return await query.getRawMany<FollowerInboxRow>();
+	}
+
+	private addFollowerInboxes(followers: FollowerInboxRow[], inboxes: Map<string, boolean>): void {
+		for (const following of followers) {
+			if (following.inbox === null) {
+				this.logger.warn('inbox is null, skipping delivery', {
+					actorId: this.actor.id,
+				});
+				continue;
+			}
+			inboxes.set(following.inbox, following.isShared);
+		}
+	}
+
 	/**
 	 * Execute delivers
 	 */
@@ -143,67 +181,11 @@ class DeliverManager {
 		if (this.recipes.some(r => isSelectiveFollowers(r))) {
 			const recipe = this.recipes.find(r => isSelectiveFollowers(r)) as ISelectiveFollowersRecipe;
 			const deliveryTargets = normalizeDeliveryTargets(recipe.deliveryTargets);
-
-			const whereClause: any = {
-				followeeId: this.actor.id,
-				followerHost: Not(IsNull()),
-			};
-
-			if (deliveryTargets) {
-				if (deliveryTargets.mode === 'include' && deliveryTargets.hosts.length > 0) {
-					whereClause.followerHost = In(deliveryTargets.hosts);
-				} else if (deliveryTargets.mode === 'exclude' && deliveryTargets.hosts.length > 0) {
-					whereClause.followerHost = Not(In(deliveryTargets.hosts));
-				}
-			}
-
-			const followers = deliveryTargets?.mode === 'include' && deliveryTargets.hosts.length === 0 ? [] : await this.followingsRepository.find({
-				where: whereClause,
-				select: {
-					followerSharedInbox: true,
-					followerInbox: true,
-				},
-			});
-
-			for (const following of followers) {
-				const inbox = following.followerSharedInbox ?? following.followerInbox;
-				if (inbox === null) {
-					this.logger.warn('inbox is null, skipping delivery', {
-						followerSharedInbox: following.followerSharedInbox,
-						followerInbox: following.followerInbox,
-						actorId: this.actor.id,
-					});
-					continue;
-				}
-				inboxes.set(inbox, following.followerSharedInbox != null);
-			}
+			const followers = await this.fetchDistinctFollowerInboxes(deliveryTargets);
+			this.addFollowerInboxes(followers, inboxes);
 		} else if (this.recipes.some(r => isFollowers(r))) {
-			// followers deliver
-			// TODO: SELECT DISTINCT ON ("followerSharedInbox") "followerSharedInbox" みたいな問い合わせにすればよりパフォーマンス向上できそう
-			// ただ、sharedInboxがnullなリモートユーザーも稀におり、その対応ができなさそう？
-			const followers = await this.followingsRepository.find({
-				where: {
-					followeeId: this.actor.id,
-					followerHost: Not(IsNull()),
-				},
-				select: {
-					followerSharedInbox: true,
-					followerInbox: true,
-				},
-			});
-
-			for (const following of followers) {
-				const inbox = following.followerSharedInbox ?? following.followerInbox;
-				if (inbox === null) {
-					this.logger.warn('inbox is null, skipping delivery', {
-						followerSharedInbox: following.followerSharedInbox,
-						followerInbox: following.followerInbox,
-						actorId: this.actor.id,
-					});
-					continue;
-				}
-				inboxes.set(inbox, following.followerSharedInbox != null);
-			}
+			const followers = await this.fetchDistinctFollowerInboxes();
+			this.addFollowerInboxes(followers, inboxes);
 		}
 
 		for (const recipe of this.recipes.filter(isDirect)) {

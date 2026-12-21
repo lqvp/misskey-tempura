@@ -248,25 +248,8 @@ export class FileInfoService {
 					.format('image2')
 					.output(join(outDir, '%d.png'))
 					.outputOptions(['-vsync', '0']); // 可変フレームレートにすることで穴埋めをさせない
-				// 判定対象フレームを選定して正規化済みバッファとして集め、外部サービスへまとめて送る。
-				const frameBuffers: Buffer[] = [];
-				let frameIndex = 0;
-				let targetIndex = 0;
-				let nextIndex = 1;
-				for await (const path of this.asyncIterateFrames(outDir, command)) {
-					try {
-						const index = frameIndex++;
-						if (index !== targetIndex) {
-							continue;
-						}
-						targetIndex = nextIndex;
-						nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
-						frameBuffers.push(await fs.promises.readFile(path));
-					} finally {
-						fs.promises.unlink(path);
-					}
-				}
-				const predictions = await this.sensitiveMediaDetectionService.detectSensitiveMany(frameBuffers);
+				// 判定対象フレームを逐次読み込み、チャンク送信分だけを保持して外部サービスへ送る。
+				const predictions = await this.sensitiveMediaDetectionService.detectSensitiveMany(this.iterateSelectedFrameBuffers(outDir, command));
 				const results = predictions.filter((x): x is Prediction[] => x != null).map(x => judgePrediction(x));
 				// 判定に成功したフレームが 0 件のとき（接続先未設定・通信失敗等）は、
 				// Math.ceil(0) との比較が 0 >= 0 で真になり全動画がセンシティブ扱いになってしまうため、
@@ -301,35 +284,64 @@ export class FileInfoService {
 		return [sensitive, porn];
 	}
 
+	private async *iterateSelectedFrameBuffers(cwd: string, command: FFmpeg.FfmpegCommand): AsyncGenerator<Buffer, void> {
+		let frameIndex = 0;
+		let targetIndex = 0;
+		let nextIndex = 1;
+		for await (const path of this.asyncIterateFrames(cwd, command)) {
+			try {
+				const index = frameIndex++;
+				if (index !== targetIndex) {
+					continue;
+				}
+				targetIndex = nextIndex;
+				nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
+				yield await fs.promises.readFile(path);
+			} finally {
+				fs.promises.unlink(path);
+			}
+		}
+	}
+
 	private async *asyncIterateFrames(cwd: string, command: FFmpeg.FfmpegCommand): AsyncGenerator<string, void> {
 		const watcher = new FSWatcher({
 			cwd,
 		});
 		let finished = false;
-		command.once('end', () => {
-			finished = true;
-			watcher.close();
+		let ffmpegError: Error | null = null;
+		const terminalState = new Promise<'end' | 'error'>((resolve) => {
+			command.once('end', () => {
+				finished = true;
+				watcher.close();
+				resolve('end');
+			});
+			command.once('error', (err: Error) => {
+				ffmpegError = err;
+				watcher.close();
+				resolve('error');
+			});
 		});
 		command.run();
 		for (let i = 1; true; i++) { // eslint-disable-line @typescript-eslint/no-unnecessary-condition
 			const current = `${i}.png`;
 			const next = `${i + 1}.png`;
 			const framePath = join(cwd, current);
+			if (ffmpegError != null) throw ffmpegError;
 			if (await this.exists(join(cwd, next))) {
 				yield framePath;
 			} else if (!finished) { // eslint-disable-line @typescript-eslint/no-unnecessary-condition
 				watcher.add(next);
-				await new Promise<void>((resolve, reject) => {
+				const nextFrameAdded = new Promise<'add'>((resolve) => {
 					watcher.on('add', function onAdd(path) {
 						if (path === next) { // 次フレームの書き出しが始まっているなら、現在フレームの書き出しは終わっている
 							watcher.unwatch(current);
 							watcher.off('add', onAdd);
-							resolve();
+							resolve('add');
 						}
 					});
-					command.once('end', resolve); // 全てのフレームを処理し終わったなら、最終フレームである現在フレームの書き出しは終わっている
-					command.once('error', reject);
 				});
+				await Promise.race([nextFrameAdded, terminalState]);
+				if (ffmpegError != null) throw ffmpegError;
 				yield framePath;
 			} else if (await this.exists(framePath)) {
 				yield framePath;

@@ -7,7 +7,10 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { fileURLToPath } from 'node:url';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
@@ -33,7 +36,7 @@ describe('FileInfoService', () => {
 		delete fi.porn;
 
 		return fi;
-	}
+	};
 
 	beforeAll(async () => {
 		app = await Test.createTestingModule({
@@ -307,6 +310,30 @@ describe('FileInfoService', () => {
 					ext: 'webm',
 				},
 			});
+		});
+	});
+
+	describe('VIDEO', () => {
+		test('FFmpeg 終了エラーをフレーム読み込みへ伝える', async () => {
+			const dir = mkdtempSync(join(tmpdir(), 'file-info-frames-'));
+			const command = new EventEmitter() as EventEmitter & { run: () => void };
+			command.run = () => {};
+			writeFileSync(join(dir, '1.png'), 'one');
+			writeFileSync(join(dir, '2.png'), 'two');
+
+			try {
+				const iterator = (fileInfoService as unknown as {
+					asyncIterateFrames: (cwd: string, command: EventEmitter & { run: () => void }) => AsyncGenerator<string>;
+				}).asyncIterateFrames(dir, command);
+				const first = await iterator.next();
+				assert.strictEqual(first.value, join(dir, '1.png'));
+
+				const error = new Error('ffmpeg failed');
+				command.emit('error', error);
+				await assert.rejects(iterator.next(), (err: unknown) => err === error);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
 		});
 	});
 });

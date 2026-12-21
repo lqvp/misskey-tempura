@@ -132,6 +132,45 @@ describe('SensitiveMediaDetectionService', () => {
 		expect(res.every(x => x != null)).toBe(true);
 	});
 
+	test('AsyncIterable: チャンク分割と結果順序を保つ', async () => {
+		sendMock.mockResolvedValue(okResponse([
+			{ success: true, predictions: neutral() },
+			{ success: true, predictions: neutral() },
+		]));
+		const svc = makeService({ sensitiveMediaDetectionMaxImagesPerRequest: 2 });
+
+		async function* frames() {
+			yield buf('a');
+			yield buf('b');
+			yield buf('c');
+			yield buf('d');
+			yield buf('e');
+		}
+
+		const res = await svc.detectSensitiveMany(frames());
+
+		expect(sendMock).toHaveBeenCalledTimes(3);
+		expect(res).toHaveLength(5);
+		expect(res.every(x => x != null)).toBe(true);
+	});
+
+	test('AsyncIterable: 接続先未設定なら入力を消費しない', async () => {
+		let pulled = 0;
+
+		async function* frames() {
+			pulled++;
+			yield buf('a');
+		}
+
+		const svc = makeService({ sensitiveMediaDetectionApiUrl: null });
+
+		const res = await svc.detectSensitiveMany(frames());
+
+		expect(res).toEqual([]);
+		expect(pulled).toBe(0);
+		expect(sendMock).not.toHaveBeenCalled();
+	});
+
 	test('APIキー設定時のみ Authorization: Bearer を付与する', async () => {
 		sendMock.mockResolvedValue(okResponse([{ success: true, predictions: neutral() }]));
 

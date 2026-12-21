@@ -1204,6 +1204,67 @@ describe('RoleService', () => {
 			expect(actual2.some(r => r.id === role.id)).toBe(true);
 			expect(actual3.some(r => r.id === role.id)).toBe(true);
 		});
+
+		test('条件ロールメンバーは必要カラムだけを取得し ID キャッシュを使う', async () => {
+			const [matchingUser, otherUser] = await Promise.all([
+				createUser({ isBot: true }),
+				createUser({ isBot: false }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+			const findSpy = vi.spyOn(usersRepository, 'find');
+
+			const ids = await roleService.getRoleUserIds(role.id);
+			const cachedIds = await roleService.getRoleUserIds(role.id);
+
+			expect(ids).toContain(matchingUser.id);
+			expect(ids).not.toContain(otherUser.id);
+			expect(cachedIds).toEqual(ids);
+			const users = await roleService.getRoleUsers(role.id);
+			expect(users.find(user => user.id === matchingUser.id)?.username).toBe(matchingUser.username);
+			expect(findSpy).toHaveBeenCalledTimes(1);
+			expect(findSpy.mock.calls[0][0]).toEqual(expect.objectContaining({
+				where: { host: expect.anything() },
+				select: expect.objectContaining({
+					id: true,
+					host: true,
+					isSuspended: true,
+					suspiciousLoginDetectedAt: true,
+					isLocked: true,
+					isBot: true,
+					isCat: true,
+					isExplorable: true,
+					followersCount: true,
+					followingCount: true,
+					notesCount: true,
+					lastActiveDate: true,
+				}),
+			}));
+			expect(findSpy.mock.calls[0][0]?.select).not.toHaveProperty('username');
+		});
+
+		test('物理削除された条件ロールメンバーは getRoleUsers から除外する', async () => {
+			const [deletedUser, activeUser] = await Promise.all([
+				createUser({ isBot: true }),
+				createUser({ isBot: true }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+
+			const ids = await roleService.getRoleUserIds(role.id);
+			expect(ids).toContain(deletedUser.id);
+			expect(ids).toContain(activeUser.id);
+
+			await usersRepository.delete(deletedUser.id);
+
+			const users = await roleService.getRoleUsers(role.id);
+			expect(users.some(user => user.id === deletedUser.id)).toBe(false);
+			expect(users.some(user => user.id === activeUser.id)).toBe(true);
+		});
 	});
 
 	describe('assign', () => {

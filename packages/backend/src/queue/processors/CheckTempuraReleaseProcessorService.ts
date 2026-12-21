@@ -54,8 +54,8 @@ export class CheckTempuraReleaseProcessorService implements OnApplicationBootstr
 	private async getAdministratorRecipients() {
 		const roles = await this.roleService.getRoles();
 		const administratorRoles = roles.filter(role => permissionGroupSatisfiesModerationRequirement(role.permissionGroup, 'administrator'));
-		const roleUsers = await Promise.all(administratorRoles.map(role => this.roleService.getRoleUsers(role.id)));
-		const ids = new Set(roleUsers.flat().map(user => user.id));
+		const roleUserIds = await Promise.all(administratorRoles.map(role => this.roleService.getRoleUserIds(role.id)));
+		const ids = new Set(roleUserIds.flat());
 		if (this.meta.rootUserId != null) ids.add(this.meta.rootUserId);
 
 		return ids.size > 0 ? await this.usersRepository.findBy({ id: In([...ids]) }) : [];
