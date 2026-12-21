@@ -161,11 +161,16 @@ export class AnnouncementService implements OnModuleInit {
 
 			const roleIds = values.roleIds;
 
-			await this.announcementRolesRepository.insert(roleIds.map(roleId => ({
-				id: this.idService.gen(),
-				announcementId: announcement.id,
-				roleId: roleId,
-			})).flat());
+			try {
+				await this.announcementRolesRepository.insert(roleIds.map(roleId => ({
+					id: this.idService.gen(),
+					announcementId: announcement.id,
+					roleId: roleId,
+				})).flat());
+			} catch (err) {
+				await this.rollbackAnnouncement(announcement);
+				throw err;
+			}
 
 			if (announcement.isActive) {
 				try {
@@ -178,11 +183,7 @@ export class AnnouncementService implements OnModuleInit {
 						}
 					}
 				} catch (err) {
-					await this.announcementRolesRepository.delete({ announcementId: announcement.id });
-					await this.announcementsRepository.delete(announcement.id);
-					if (announcement.autoArchiveAt != null) {
-						await this.queueService.clearAnnouncementArchive(announcement.id, announcement.autoArchiveAt);
-					}
+					await this.rollbackAnnouncement(announcement);
 					throw err;
 				}
 			}
@@ -215,6 +216,15 @@ export class AnnouncementService implements OnModuleInit {
 			raw: announcement,
 			packed: packed,
 		};
+	}
+
+	@bindThis
+	private async rollbackAnnouncement(announcement: MiAnnouncement): Promise<void> {
+		await this.announcementRolesRepository.delete({ announcementId: announcement.id });
+		await this.announcementsRepository.delete(announcement.id);
+		if (announcement.autoArchiveAt != null) {
+			await this.queueService.clearAnnouncementArchive(announcement.id, announcement.autoArchiveAt);
+		}
 	}
 
 	@bindThis

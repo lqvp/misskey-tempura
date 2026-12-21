@@ -276,6 +276,25 @@ describe('AnnouncementService', () => {
 			}
 		});
 
+		test('ロール紐付けの保存に失敗した場合はお知らせを保存しない', async () => {
+			const me = await createUser();
+			const announcementRolesRepository = app.get<AnnouncementRolesRepository>(DI.announcementRolesRepository);
+			const insertSpy = vi.spyOn(announcementRolesRepository, 'insert').mockRejectedValueOnce(new Error('role insert failed'));
+
+			try {
+				await expect(announcementService.create({
+					title: 'Title',
+					text: 'Text',
+					isRoleSpecified: true,
+					roleIds: ['role1'],
+				}, me)).rejects.toThrow('role insert failed');
+
+				expect(await announcementsRepository.count()).toBe(0);
+			} finally {
+				insertSpy.mockRestore();
+			}
+		});
+
 		test('過去の自動アーカイブ日時を指定するとアーカイブ済みで作成される', async () => {
 			const me = await createUser();
 			const result = await announcementService.create({
