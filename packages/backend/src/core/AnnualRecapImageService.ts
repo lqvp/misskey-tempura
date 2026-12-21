@@ -387,8 +387,41 @@ export class AnnualRecapImageService {
 			parts.push(textElement(input.x + 72, input.y + input.height - 42, truncateUnits(label, 11), 11, '#8f94a3', 700, 'middle'));
 		}
 
-		if (note.renote != null) {
-			parts.push(textElement(input.x + input.width - 14, input.y + input.height - 18, input.quoteIncludedLabel, 10, '#8f94a3', 400, 'end'));
+		const hasMediaSlot = input.media != null || (note.cw == null && (note.files?.length ?? 0) > 0);
+		const footerX = hasMediaSlot ? input.x + 142 : input.x + 14;
+		const footerWidth = input.x + input.width - 14 - footerX;
+		const footerY = input.y + input.height - 78;
+		const canShowContent = note.cw == null;
+		const allPollChoices = canShowContent ? (note.poll?.choices ?? []) : [];
+		const pollChoices = allPollChoices.slice(0, 3);
+
+		if (pollChoices.length > 0 && footerWidth >= 120) {
+			const totalVotes = allPollChoices.reduce((total, choice) => total + choice.votes, 0);
+			for (const [index, choice] of pollChoices.entries()) {
+				const rowY = footerY + 13 + index * 20;
+				const ratio = totalVotes > 0 ? choice.votes / totalVotes : 0;
+				parts.push(roundedRect(footerX, rowY - 11, footerWidth, 16, 6, '#ffffff', 0.045));
+				if (ratio > 0) {
+					parts.push(roundedRect(footerX, rowY - 11, Math.max(4, footerWidth * ratio), 16, 6, '#78a7ff', 0.24));
+				}
+				parts.push(textElement(footerX + 7, rowY + 1, truncateUnits(plainMfmText(choice.text), (footerWidth - 58) / 10), 10, '#e7e9ef'));
+				parts.push(textElement(footerX + footerWidth - 7, rowY + 1, String(choice.votes), 10, '#c8ccd6', 700, 'end'));
+			}
+		}
+
+		if (canShowContent && note.renote != null && footerWidth >= 120) {
+			if (pollChoices.length === 0) {
+				const quoteName = note.renote.user.name ?? note.renote.user.username;
+				const quoteSource = note.renote.cw ?? note.renote.text ?? '';
+				const quoteLines = wrapUnits(plainMfmText(quoteSource) || input.noTextLabel, (footerWidth - 20) / 10.5, 2);
+				parts.push(roundedRect(footerX, footerY, footerWidth, 62, 10, '#ffffff', 0.045));
+				parts.push(textElement(footerX + 10, footerY + 17, truncateUnits(quoteName, (footerWidth - 20) / 10), 10, '#8f94a3', 700));
+				for (const [index, line] of quoteLines.entries()) {
+					parts.push(textElement(footerX + 10, footerY + 35 + index * 15, line, 10.5, '#c8ccd6'));
+				}
+			} else {
+				parts.push(textElement(input.x + input.width - 14, input.y + input.height - 18, input.quoteIncludedLabel, 10, '#8f94a3', 400, 'end'));
+			}
 		}
 		return parts.join('');
 	}
