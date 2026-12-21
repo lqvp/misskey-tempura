@@ -115,11 +115,6 @@ export class AnnouncementService implements OnModuleInit {
 
 	@bindThis
 	public async create(values: Partial<MiAnnouncement & { roleIds: MiRole['id'][] }>, moderator?: MiUser): Promise<{ raw: MiAnnouncement; packed: Packed<'Announcement'> }> {
-		const isActive = values.isActive ?? (values.autoArchiveAt == null || values.autoArchiveAt > new Date());
-		const roleUserIds = !values.userId && values.isRoleSpecified === true && values.roleIds != null && isActive
-			? new Set((await Promise.all(values.roleIds.map(roleId => this.roleService.getRoleUserIds(roleId)))).flat())
-			: null;
-
 		const announcement = await this.announcementsRepository.insertOne({
 			id: this.idService.gen(),
 			updatedAt: null,
@@ -134,7 +129,7 @@ export class AnnouncementService implements OnModuleInit {
 			userId: values.userId,
 			isRoleSpecified: values.isRoleSpecified ?? false,
 			autoArchiveAt: values.autoArchiveAt ?? null,
-			isActive,
+			isActive: values.isActive ?? (values.autoArchiveAt == null || values.autoArchiveAt > new Date()),
 		});
 
 		const packed = await this.announcementEntityService.pack(announcement);
@@ -166,17 +161,29 @@ export class AnnouncementService implements OnModuleInit {
 
 			const roleIds = values.roleIds;
 
-			this.announcementRolesRepository.insert(roleIds.map(roleId => ({
+			await this.announcementRolesRepository.insert(roleIds.map(roleId => ({
 				id: this.idService.gen(),
 				announcementId: announcement.id,
 				roleId: roleId,
 			})).flat());
 
 			if (announcement.isActive) {
-				for (const userId of roleUserIds ?? []) {
-					this.globalEventService.publishMainStream(userId, 'announcementCreated', {
-						announcement: packed,
-					});
+				try {
+					const userIds = new Set((await Promise.all(roleIds.map(roleId => this.roleService.getRoleUserIds(roleId)))).flat());
+					if (announcement.autoArchiveAt == null || announcement.autoArchiveAt > new Date()) {
+						for (const userId of userIds) {
+							this.globalEventService.publishMainStream(userId, 'announcementCreated', {
+								announcement: packed,
+							});
+						}
+					}
+				} catch (err) {
+					await this.announcementRolesRepository.delete({ announcementId: announcement.id });
+					await this.announcementsRepository.delete(announcement.id);
+					if (announcement.autoArchiveAt != null) {
+						await this.queueService.clearAnnouncementArchive(announcement.id, announcement.autoArchiveAt);
+					}
+					throw err;
 				}
 			}
 

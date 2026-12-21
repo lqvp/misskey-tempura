@@ -258,16 +258,22 @@ describe('AnnouncementService', () => {
 
 		test('ロール対象者の取得に失敗した場合はお知らせを保存しない', async () => {
 			const me = await createUser();
+			const announcementRolesRepository = app.get<AnnouncementRolesRepository>(DI.announcementRolesRepository);
+			const insertSpy = vi.spyOn(announcementRolesRepository, 'insert').mockResolvedValue(undefined as never);
 			roleService.getRoleUserIds.mockRejectedValueOnce(new Error('role lookup failed'));
 
-			await expect(announcementService.create({
-				title: 'Title',
-				text: 'Text',
-				isRoleSpecified: true,
-				roleIds: ['role1'],
-			}, me)).rejects.toThrow('role lookup failed');
+			try {
+				await expect(announcementService.create({
+					title: 'Title',
+					text: 'Text',
+					isRoleSpecified: true,
+					roleIds: ['role1'],
+				}, me)).rejects.toThrow('role lookup failed');
 
-			expect(await announcementsRepository.count()).toBe(0);
+				expect(await announcementsRepository.count()).toBe(0);
+			} finally {
+				insertSpy.mockRestore();
+			}
 		});
 
 		test('過去の自動アーカイブ日時を指定するとアーカイブ済みで作成される', async () => {
