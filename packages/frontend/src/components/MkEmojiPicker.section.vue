@@ -90,7 +90,11 @@ const shown = ref(!!props.initialShown);
 function computeButtonTitle(ev: PointerEvent): void {
 	const elm = ev.target as HTMLElement;
 	const emoji = elm.dataset.emoji as string;
-	elm.title = getEmojiName(emoji);
+	void getEmojiName(emoji).then(name => {
+		elm.title = name;
+	}).catch(() => {
+		elm.title = emoji;
+	});
 }
 
 function nestedChosen(emoji: string, ev: PointerEvent) {

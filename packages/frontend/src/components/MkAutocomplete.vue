@@ -44,10 +44,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts">
-import { markRaw, ref, useTemplateRef, computed, onUpdated, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
+import { markRaw, ref, shallowRef, useTemplateRef, computed, onUpdated, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import sanitizeHtml from 'sanitize-html';
-import { emojilist, getEmojiName } from '@@/js/emojilist.js';
+import { loadEmojilist } from '@@/js/emojilist.js';
 import { char2twemojiFilePath, char2fluentEmojiFilePath } from '@@/js/emoji-base.js';
 import { MFM_TAGS, MFM_PARAMS } from '@@/js/const.js';
 import type { EmojiDef } from '@/utility/search-emoji.js';
@@ -95,11 +95,24 @@ export type CompleteInfo = {
 	},
 };
 
-const lib = emojilist.filter(x => x.category !== 'flags');
+const unicodeEmojiData = shallowRef<Awaited<ReturnType<typeof loadEmojilist>> | null>(null);
+let unicodeEmojiDataLoading = false;
+
+function ensureUnicodeEmojiData() {
+	if (unicodeEmojiDataLoading) return;
+	unicodeEmojiDataLoading = true;
+	void loadEmojilist().then(data => {
+		unicodeEmojiData.value = data;
+	}).catch(() => {
+		unicodeEmojiDataLoading = false;
+	});
+}
 
 const unicodeEmojiDB = computed(() => {
 	//#region Unicode Emoji
 	const char2path = prefer.r.emojiStyle.value === 'twemoji' ? char2twemojiFilePath : char2fluentEmojiFilePath;
+	const data = unicodeEmojiData.value;
+	const lib = data?.emojilist.filter(x => x.category !== 'flags') ?? [];
 
 	const unicodeEmojiDB: EmojiDef[] = lib.map(x => ({
 		emoji: x.char,
@@ -113,7 +126,7 @@ const unicodeEmojiDB = computed(() => {
 				unicodeEmojiDB.push({
 					emoji: emoji,
 					name: k,
-					aliasOf: getEmojiName(emoji),
+					aliasOf: data?.getEmojiName(emoji) ?? emoji,
 					url: char2path(emoji),
 				});
 			}
@@ -159,7 +172,6 @@ const emojiDb = computed(() => {
 
 export default {
 	emojiDb,
-	emojilist,
 };
 </script>
 
@@ -195,6 +207,16 @@ const mfmTags = ref<string[]>([]);
 const mfmParams = ref<string[]>([]);
 const select = ref(-1);
 const zIndex = os.claimZIndex('high');
+
+if (props.type === 'emoji' || props.type === 'emojiComplete') {
+	ensureUnicodeEmojiData();
+}
+
+watch(unicodeEmojiDB, () => {
+	nextTick(() => {
+		exec();
+	});
+});
 
 function completeMfmParam(param: string) {
 	if (props.type !== 'mfmParam') throw new Error('Invalid type');

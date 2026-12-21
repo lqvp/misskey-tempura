@@ -18,9 +18,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, onMounted, useTemplateRef, watch } from 'vue';
+import { computed, inject, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { getUnicodeEmojiOrNull } from '@@/js/emojilist.js';
+import type { UnicodeEmojiDef } from '@@/js/emojilist.js';
 import { getEmojiNameFromReaction, isLocalCustomEmojiReaction, normalizeReactionForCompare } from '@@/js/emoji-name.js';
 import MkCustomEmojiDetailedDialog from './MkCustomEmojiDetailedDialog.vue';
 import type { MenuItem } from '@/types/menu';
@@ -63,6 +64,17 @@ const buttonEl = useTemplateRef('buttonEl');
 
 const emojiName = computed(() => getEmojiNameFromReaction(props.reaction));
 
+const unicodeEmoji = shallowRef<UnicodeEmojiDef | null>(null);
+let unicodeEmojiLoadVersion = 0;
+watch(() => props.reaction, (reaction) => {
+	const version = ++unicodeEmojiLoadVersion;
+	unicodeEmoji.value = null;
+	if (reaction.includes(':')) return;
+	void getUnicodeEmojiOrNull(reaction).then(emoji => {
+		if (version === unicodeEmojiLoadVersion) unicodeEmoji.value = emoji;
+	}).catch(() => {});
+}, { immediate: true });
+
 const isLocalCustomEmoji = computed(() => isLocalCustomEmojiReaction(props.reaction));
 
 function getReactionName(reaction: string, formated = false) {
@@ -81,7 +93,7 @@ const isReacted = computed(() => {
 const canToggle = computed(() => {
 	if ($i == null) return false;
 	if (isReacted.value) return true;
-	const emoji = customEmojisMap.get(emojiName.value) ?? getUnicodeEmojiOrNull(props.reaction);
+	const emoji = customEmojisMap.get(emojiName.value) ?? unicodeEmoji.value;
 	const permissionTarget = emoji ?? props.reaction;
 	if (!checkReactionPermissions($i, props.note, permissionTarget)) return false;
 
@@ -106,7 +118,7 @@ function emitReacted(userId: Misskey.entities.User['id']) {
 	let emoji: { name: string; url: string } | undefined;
 	if (isLocal.value) {
 		emoji = customEmojisMap.get(emojiName.value);
-		if (emoji == null && getUnicodeEmojiOrNull(props.reaction) == null) return;
+		if (emoji == null && unicodeEmoji.value == null) return;
 	} else {
 		// ローカルに無いリモート絵文字はノートに付いている絵文字情報を使う
 		const name = props.reaction.replace(/^:|:$/g, '');

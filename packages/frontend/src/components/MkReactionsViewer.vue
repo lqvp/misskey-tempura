@@ -171,17 +171,37 @@ function onMockToggleReaction(emoji: string, count: number) {
 	emit('mockUpdateMyReaction', emoji, (count - _reactions.value[i][1]));
 }
 
+const unicodeEmojiSupport = ref(new Map<string, boolean>());
+const unicodeEmojiSupportVersion = ref(0);
+
+function isUnicodeEmojiSupported(reaction: string): boolean {
+	if (reaction.includes(':')) return false;
+	const cached = unicodeEmojiSupport.value.get(reaction);
+	if (cached != null) return cached;
+
+	void isSupportedEmoji(reaction).then(supported => {
+		if (unicodeEmojiSupport.value.has(reaction)) return;
+		const next = new Map(unicodeEmojiSupport.value);
+		next.set(reaction, supported);
+		unicodeEmojiSupport.value = next;
+		unicodeEmojiSupportVersion.value++;
+	}).catch(() => {});
+
+	// 実在する Unicode リアクションの並びが遅延ロード中に逆転しないよう、確定までは利用可能扱いにする
+	return true;
+}
+
 function canReact(reaction: string) {
 	if (!$i) return false;
 	// TODO: CheckPermissions
 	return isLocalCustomEmojiReaction(reaction)
 		? customEmojisMap.has(getEmojiNameFromReaction(reaction))
-		: isSupportedEmoji(reaction);
+		: isUnicodeEmojiSupported(reaction);
 }
 
 let isInitialReactionSet = false;
 
-watch(() => props.reactions, (newSource) => {
+function updateReactions(newSource: Misskey.entities.Note['reactions']) {
 	if (!isInitialReactionSet) {
 		initialReactions.value = new Set(Object.keys(newSource));
 		isInitialReactionSet = true;
@@ -219,7 +239,10 @@ watch(() => props.reactions, (newSource) => {
 	}
 
 	_reactions.value = newReactions;
-}, { immediate: true, deep: true });
+}
+
+watch(() => props.reactions, updateReactions, { immediate: true, deep: true });
+watch(unicodeEmojiSupportVersion, () => updateReactions(props.reactions));
 </script>
 
 <style lang="scss" module>

@@ -11,7 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, inject } from 'vue';
-import { colorizeEmoji, getEmojiName } from '@@/js/emojilist.js';
+import { colorizeEmoji } from '@@/js/emoji-colorize.js';
+import { getEmojiName } from '@@/js/emojilist.js';
 import { char2fluentEmojiFilePath, char2twemojiFilePath } from '@@/js/emoji-base.js';
 import type { MenuItem } from '@/types/menu.js';
 import * as os from '@/os.js';
@@ -41,7 +42,12 @@ const shouldMute = computed(() => isMuted.value && !props.ignoreMuted);
 
 // Searching from an array with 2000 items for every emoji felt like too energy-consuming, so I decided to do it lazily on pointerenter
 function computeTitle(event: PointerEvent): void {
-	(event.target as HTMLElement).title = getEmojiName(props.emoji);
+	const target = event.target as HTMLElement;
+	void getEmojiName(props.emoji).then(name => {
+		target.title = name;
+	}).catch(() => {
+		target.title = props.emoji;
+	});
 }
 
 function mute() {
