@@ -496,7 +496,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const cached = this.conditionalRoleUserIdsCache.get(roleId);
 		if (cached != null && Date.now() < cached.validUntil) return cached.userIds;
 
-		for (let attempt = 0; attempt < 3; attempt++) {
+		for (let attempt = 0; attempt < 5; attempt++) {
 			const generation = this.conditionalRoleUserIdsCacheGeneration;
 			const result = await this.computeConditionalRoleUserIds(role);
 			if (generation !== this.conditionalRoleUserIdsCacheGeneration) continue;
@@ -505,10 +505,8 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			if (generation !== this.conditionalRoleUserIdsCacheGeneration) continue;
 			return result.userIds;
 		}
-		// 世代変更や失効が連続した場合でも無限ループにせず、最終結果を返す
-		const result = await this.computeConditionalRoleUserIds(role);
-		this.conditionalRoleUserIdsCache.set(roleId, result);
-		return result.userIds;
+		// 世代変更や失効が連続した場合は、古い結果を返さず呼び出し元へエラーを返す
+		throw new Error('Failed to compute conditional role user ids: cache was invalidated repeatedly');
 	}
 
 	@bindThis
