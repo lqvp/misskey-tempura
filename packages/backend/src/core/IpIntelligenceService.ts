@@ -165,6 +165,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	/** 更新処理を直列化する */
 	private running: Promise<void> = Promise.resolve();
 	private diskDataLoaded = false;
+	private inspectionDiskDataUsers = 0;
 
 	constructor(
 		@Inject(DI.config)
@@ -402,6 +403,30 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 			if (this.diskDataLoaded) return;
 			if (!opts.force && !this.isEnabled()) return;
 			await this.loadAllFromDiskAndMarkLoaded();
+		});
+	}
+
+	/** 無効時の診断では共有キャッシュへ残さず、再診断時にファイル更新を読み直せるようにする */
+	@bindThis
+	public async withDiskDataForInspection<T>(fn: () => T): Promise<T> {
+		this.inspectionDiskDataUsers++;
+		try {
+			await this.ensureDiskLoaded({ force: true });
+			return fn();
+		} finally {
+			this.inspectionDiskDataUsers--;
+			if (this.inspectionDiskDataUsers === 0) {
+				await this.releaseIfDisabledAndUnused();
+			}
+		}
+	}
+
+	private releaseIfDisabledAndUnused(): Promise<void> {
+		return this.serialize(async () => {
+			if (!this.isEnabled() && this.inspectionDiskDataUsers === 0) {
+				this.sources.clear();
+				this.diskDataLoaded = false;
+			}
 		});
 	}
 

@@ -121,6 +121,31 @@ describe('IpIntelligenceService', () => {
 			}
 		});
 
+		test('inspection reloads updated files and releases data while disabled', async () => {
+			const dataDir = join(tmpDir, 'inspection-reload');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '192.0.2.1\n');
+
+			const app = await createService({ dataDir, autoUpdate: false });
+			try {
+				const svc = app.get(IpIntelligenceService);
+
+				await svc.withDiskDataForInspection(() => {
+					expect(svc.lookup('192.0.2.1', {}).tor).toBe(true);
+					expect(svc.lookup('171.25.193.25', {}).tor).toBe(false);
+				});
+				expect((svc as any).sources.size).toBe(0);
+
+				fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '171.25.193.25\n');
+				await svc.withDiskDataForInspection(() => {
+					expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+				});
+				expect((svc as any).sources.size).toBe(0);
+			} finally {
+				await app.close();
+			}
+		});
+
 		test('ensureDiskLoaded waits for the lazy load started by metaUpdated', async () => {
 			const dataDir = join(tmpDir, 'lazy-race');
 			fs.mkdirSync(dataDir, { recursive: true });

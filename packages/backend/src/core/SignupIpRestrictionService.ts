@@ -249,21 +249,22 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 		evaluation: SignupIpEvaluationResult;
 		sources: ReturnType<IpIntelligenceService['getStatus']>;
 	}> {
-		await this.ipIntelligenceService.ensureDiskLoaded({ force: true });
-		const policy = { ...this.getPolicyConfig(), enabled: true };
-		const intel = this.ipIntelligenceService.lookup(ip, {});
-		const effectiveIntel = countryOverride ? { ...intel, country: countryOverride.toUpperCase() } : intel;
-		const evaluation = evaluateSignupIpPolicy(effectiveIntel, policy, {
-			ip,
-			inviteKind,
-			allowlistRangeSet: this.getAllowlistRangeSet(),
-			sourceAvailability: this.getSourceAvailability(ip),
+		return this.ipIntelligenceService.withDiskDataForInspection(() => {
+			const policy = { ...this.getPolicyConfig(), enabled: true };
+			const intel = this.ipIntelligenceService.lookup(ip, {});
+			const effectiveIntel = countryOverride ? { ...intel, country: countryOverride.toUpperCase() } : intel;
+			const evaluation = evaluateSignupIpPolicy(effectiveIntel, policy, {
+				ip,
+				inviteKind,
+				allowlistRangeSet: this.getAllowlistRangeSet(),
+				sourceAvailability: this.getSourceAvailability(ip),
+			});
+			return {
+				intel: effectiveIntel,
+				evaluation,
+				sources: this.ipIntelligenceService.getStatus(),
+			};
 		});
-		return {
-			intel: effectiveIntel,
-			evaluation,
-			sources: this.ipIntelligenceService.getStatus(),
-		};
 	}
 
 	@bindThis
