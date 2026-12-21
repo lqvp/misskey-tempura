@@ -48,7 +48,7 @@ export function syncServerExtensionCss(extensions: ServerExtension[] = serverExt
 		return;
 	}
 
-	const enabledIds = prefer.s.serverExtensionCssOptIns;
+	const enabledIds = prefer.r.serverExtensionCssOptIns.value;
 	const css = extensions
 		.filter(extension => extension.type === 'css' && enabledIds[extension.id] === true)
 		.map(extension => `/* ${extension.name} v${extension.version} */\n${extension.source}`)
@@ -69,11 +69,11 @@ export async function refreshServerExtensions(): Promise<ServerExtension[]> {
 }
 
 export function isServerExtensionCssEnabled(extensionId: string): boolean {
-	return prefer.s.serverExtensionCssOptIns[extensionId] === true;
+	return prefer.r.serverExtensionCssOptIns.value[extensionId] === true;
 }
 
 export function setServerExtensionCssEnabled(extensionId: string, enabled: boolean): void {
-	const next = { ...prefer.s.serverExtensionCssOptIns };
+	const next = { ...prefer.r.serverExtensionCssOptIns.value };
 	if (enabled) {
 		next[extensionId] = true;
 	} else {
@@ -84,7 +84,7 @@ export function setServerExtensionCssEnabled(extensionId: string, enabled: boole
 }
 
 export function findServerExtensionPluginInstall(extensionId: string) {
-	return prefer.s.plugins.find(plugin => plugin.serverExtension?.id === extensionId) ?? null;
+	return prefer.r.plugins.value.find(plugin => plugin.serverExtension?.id === extensionId) ?? null;
 }
 
 export function hasServerExtensionPluginUpdate(extension: ServerExtension): boolean {
