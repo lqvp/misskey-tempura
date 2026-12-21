@@ -378,7 +378,7 @@ export class AnnualRecapImageService {
 
 		if (input.media != null) {
 			parts.push(this.imageElement(`media-${input.key}`, input.media, input.x + 14, input.y + input.height - 82, 116, 68, 10));
-		} else if ((note.files?.length ?? 0) > 0) {
+		} else if (note.cw == null && (note.files?.length ?? 0) > 0) {
 			const files = note.files!;
 			const sensitiveCount = files.filter(file => file.isSensitive).length;
 			const template = sensitiveCount > 0 ? input.sensitiveMediaHiddenTemplate : input.mediaCountTemplate;
@@ -435,6 +435,7 @@ export class AnnualRecapImageService {
 		const userName = input.user.name ?? input.user.username;
 		const userAcct = `@${input.user.username}`;
 		const mediaUrl = (note: Packed<'Note'> | null) => {
+			if (note?.cw != null) return null;
 			const file = note?.files?.find(candidate => !candidate.isSensitive && (candidate.type.startsWith('image/') || candidate.type.startsWith('video/')));
 			if (file == null) return null;
 			if (file.type.startsWith('video/')) return file.thumbnailUrl ?? null;
