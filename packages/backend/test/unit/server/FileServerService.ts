@@ -430,7 +430,7 @@ describe('FileServerService', () => {
 			const sendSpy = vi.spyOn(httpRequestService, 'send').mockResolvedValue(new NodeFetchResponse(dummyBuffer, {
 				status: 200,
 				headers: {
-					'content-type': 'image/png',
+					'content-type': 'application/octet-stream',
 				},
 			}) as any);
 			meta.useObjectStorage = true;

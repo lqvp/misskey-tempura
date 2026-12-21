@@ -65,12 +65,6 @@ export class FileServerDriveDownloadHandler {
 			return null;
 		}
 
-		const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() ?? null;
-		if (contentType != null && contentType !== file.type) {
-			discardResponseBody(response);
-			return null;
-		}
-
 		return {
 			body: limitStream(response.body, file.size),
 			contentLength: file.size,
