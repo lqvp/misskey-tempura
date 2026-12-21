@@ -5,6 +5,7 @@
 
 import { Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import * as Bull from 'bullmq';
+import * as Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { baseQueueOptions, QUEUE } from '@/queue/const.js';
@@ -36,28 +37,45 @@ export type ScheduledNoteDeleteQueue = Bull.Queue<ScheduledNoteDeleteJobData>;
 export type BackfillQueue = Bull.Queue<Record<string, unknown>>;
 export type LlmQueue = Bull.Queue<LlmJobData>;
 
-function createQueue<T extends object>(queueName: string, config: Config): Bull.Queue<T> {
-	return new Bull.Queue<T>(queueName, baseQueueOptions(config, queueName));
+export const SHARED_QUEUE_PRODUCER_CONNECTION = 'queue:sharedProducerConnection';
+
+function createQueue<T extends object>(queueName: string, config: Config, connection?: Redis.Redis): Bull.Queue<T> {
+	const options = baseQueueOptions(config, queueName);
+	if (connection != null) options.connection = connection;
+	return new Bull.Queue<T>(queueName, options);
 }
 
-const $system: Provider = {
-	provide: 'queue:system',
-	useFactory: (config: Config) => createQueue<Record<string, unknown>>(QUEUE.SYSTEM, config),
+const $sharedProducerConnection: Provider = {
+	provide: SHARED_QUEUE_PRODUCER_CONNECTION,
+	useFactory: (config: Config) => new Redis.Redis({
+		...config.redisForJobQueue,
+		keyPrefix: undefined,
+	}),
 	inject: [DI.config],
 };
 
-const $endedPollNotification: Provider = {
-	provide: 'queue:endedPollNotification',
-	useFactory: (config: Config) => createQueue<EndedPollNotificationJobData>(QUEUE.ENDED_POLL_NOTIFICATION, config),
-	inject: [DI.config],
-};
+function createSharedQueueProvider<T extends object>(provide: string, queueName: string): Provider {
+	return {
+		provide,
+		useFactory: (config: Config, connection: Redis.Redis) => createQueue<T>(queueName, config, connection),
+		inject: [DI.config, SHARED_QUEUE_PRODUCER_CONNECTION],
+	};
+}
 
-const $postScheduledNote: Provider = {
-	provide: 'queue:postScheduledNote',
-	useFactory: (config: Config) => createQueue<PostScheduledNoteJobData>(QUEUE.POST_SCHEDULED_NOTE, config),
-	inject: [DI.config],
-};
+const $system = createSharedQueueProvider<Record<string, unknown>>('queue:system', QUEUE.SYSTEM);
+const $endedPollNotification = createSharedQueueProvider<EndedPollNotificationJobData>('queue:endedPollNotification', QUEUE.ENDED_POLL_NOTIFICATION);
+const $postScheduledNote = createSharedQueueProvider<PostScheduledNoteJobData>('queue:postScheduledNote', QUEUE.POST_SCHEDULED_NOTE);
+const $db = createSharedQueueProvider<Record<string, unknown>>('queue:db', QUEUE.DB);
+const $relationship = createSharedQueueProvider<RelationshipJobData>('queue:relationship', QUEUE.RELATIONSHIP);
+const $objectStorage = createSharedQueueProvider<Record<string, unknown>>('queue:objectStorage', QUEUE.OBJECT_STORAGE);
+const $userWebhookDeliver = createSharedQueueProvider<UserWebhookDeliverJobData>('queue:userWebhookDeliver', QUEUE.USER_WEBHOOK_DELIVER);
+const $systemWebhookDeliver = createSharedQueueProvider<SystemWebhookDeliverJobData>('queue:systemWebhookDeliver', QUEUE.SYSTEM_WEBHOOK_DELIVER);
+const $llm = createSharedQueueProvider<LlmJobData>('queue:llm', QUEUE.LLM);
+const $scheduledNoteDeleted = createSharedQueueProvider<ScheduledNoteDeleteJobData>('queue:scheduledNoteDelete', QUEUE.SCHEDULED_NOTE_DELETE);
+const $backfill = createSharedQueueProvider<Record<string, unknown>>('queue:backfill', QUEUE.BACKFILL);
+const $truncateAccount = createSharedQueueProvider<object>('queue:truncateAccount', QUEUE.TRUNCATE_ACCOUNT);
 
+// deliver/inbox はバースト投入時の Head-of-Line Blocking を避けるため共有接続に含めない
 const $deliver: Provider = {
 	provide: 'queue:deliver',
 	useFactory: (config: Config) => createQueue<DeliverJobData>(QUEUE.DELIVER, config),
@@ -70,64 +88,11 @@ const $inbox: Provider = {
 	inject: [DI.config],
 };
 
-const $db: Provider = {
-	provide: 'queue:db',
-	useFactory: (config: Config) => createQueue<Record<string, unknown>>(QUEUE.DB, config),
-	inject: [DI.config],
-};
-
-const $relationship: Provider = {
-	provide: 'queue:relationship',
-	useFactory: (config: Config) => createQueue<RelationshipJobData>(QUEUE.RELATIONSHIP, config),
-	inject: [DI.config],
-};
-
-const $objectStorage: Provider = {
-	provide: 'queue:objectStorage',
-	useFactory: (config: Config) => createQueue<Record<string, unknown>>(QUEUE.OBJECT_STORAGE, config),
-	inject: [DI.config],
-};
-
-const $userWebhookDeliver: Provider = {
-	provide: 'queue:userWebhookDeliver',
-	useFactory: (config: Config) => createQueue<UserWebhookDeliverJobData>(QUEUE.USER_WEBHOOK_DELIVER, config),
-	inject: [DI.config],
-};
-
-const $systemWebhookDeliver: Provider = {
-	provide: 'queue:systemWebhookDeliver',
-	useFactory: (config: Config) => createQueue<SystemWebhookDeliverJobData>(QUEUE.SYSTEM_WEBHOOK_DELIVER, config),
-	inject: [DI.config],
-};
-
-const $llm: Provider = {
-	provide: 'queue:llm',
-	useFactory: (config: Config) => createQueue<LlmJobData>(QUEUE.LLM, config),
-	inject: [DI.config],
-};
-
-const $scheduledNoteDeleted: Provider = {
-	provide: 'queue:scheduledNoteDelete',
-	useFactory: (config: Config) => createQueue<ScheduledNoteDeleteJobData>(QUEUE.SCHEDULED_NOTE_DELETE, config),
-	inject: [DI.config],
-};
-
-const $backfill: Provider = {
-	provide: 'queue:backfill',
-	useFactory: (config: Config) => createQueue<Record<string, unknown>>(QUEUE.BACKFILL, config),
-	inject: [DI.config],
-};
-
-const $truncateAccount: Provider = {
-	provide: 'queue:truncateAccount',
-	useFactory: (config: Config) => createQueue(QUEUE.TRUNCATE_ACCOUNT, config),
-	inject: [DI.config],
-};
-
 @Module({
 	imports: [
 	],
 	providers: [
+		$sharedProducerConnection,
 		$system,
 		$endedPollNotification,
 		$postScheduledNote,
@@ -162,6 +127,7 @@ const $truncateAccount: Provider = {
 })
 export class QueueModule implements OnApplicationShutdown {
 	constructor(
+		@Inject(SHARED_QUEUE_PRODUCER_CONNECTION) private sharedProducerConnection: Redis.Redis,
 		@Inject('queue:system') public systemQueue: SystemQueue,
 		@Inject('queue:endedPollNotification') public endedPollNotificationQueue: EndedPollNotificationQueue,
 		@Inject('queue:postScheduledNote') public postScheduledNoteQueue: PostScheduledNoteQueue,
@@ -198,6 +164,10 @@ export class QueueModule implements OnApplicationShutdown {
 			this.llmQueue.close(),
 			this.truncateAccountQueue.close(),
 		]);
+		// BullMQ は外部から渡した接続を close しないため、全 queue を閉じてから解放する
+		if (this.sharedProducerConnection.status !== 'end') {
+			await this.sharedProducerConnection.quit();
+		}
 	}
 
 	async onApplicationShutdown(signal: string): Promise<void> {
