@@ -29708,6 +29708,7 @@ export interface operations {
                             /** Format: date-time */
                             generatedAt: string;
                             timeZone: string;
+                            downloadUrl: string;
                             stale: boolean;
                         } | null;
                     };

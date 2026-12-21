@@ -8,18 +8,21 @@ import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import ms from 'ms';
 import { DI } from '@/di-symbols.js';
-import type { AnnualRecapsRepository, DriveFilesRepository, MiNote, NotesRepository, UserProfilesRepository } from '@/models/_.js';
+import type { Config } from '@/config.js';
+import type { AnnualRecapsRepository, DriveFilesRepository, MiDriveFile, MiNote, NotesRepository, UserProfilesRepository } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { MiAnnualRecap } from '@/models/AnnualRecap.js';
 import { MiNoteReaction } from '@/models/NoteReaction.js';
 import { AnnualRecapImageService } from '@/core/AnnualRecapImageService.js';
 import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
+import { DriveService } from '@/core/DriveService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
+import { appendQuery, query } from '@/misc/prelude/url.js';
 import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -72,6 +75,7 @@ const imageSchema = {
 		},
 		generatedAt: { type: 'string', format: 'date-time', optional: false, nullable: false },
 		timeZone: { type: 'string', optional: false, nullable: false },
+		downloadUrl: { type: 'string', optional: false, nullable: false },
 		stale: { type: 'boolean', optional: false, nullable: false },
 	},
 } as const;
@@ -255,6 +259,9 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+		@Inject(DI.config)
+		private config: Config,
+
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
@@ -271,6 +278,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private redisClient: Redis.Redis,
 
 		private annualRecapImageService: AnnualRecapImageService,
+		private driveService: DriveService,
 		private driveFileEntityService: DriveFileEntityService,
 		private idService: IdService,
 		private queryService: QueryService,
@@ -494,12 +502,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					},
 				};
 			};
-			const hashableImageStats = (stats: MaterializedStats) => ({
+			const hashableImageStats = (stats: MaterializedStats, lang: string | null) => ({
 				account: {
 					name: me.name,
 					username: me.username,
 					avatarUrl: me.avatarUrl,
 				},
+				lang,
 				notesCount: stats.notesCount,
 				activeDays: stats.activeDays,
 				longestStreak: stats.longestStreak,
@@ -515,6 +524,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				mostReplied: hashableHighlight(stats.mostReplied),
 			});
 
+			const imageDownloadUrl = (file: MiDriveFile) => {
+				if (file.accessKey != null && file.storedInternal) return `${this.config.url}/files/${file.accessKey}`;
+				return appendQuery(`${this.config.url}/proxy/image.webp`, query({ url: file.url, origin: '1' }));
+			};
+
 			const packImageArtifact = async (recap: MiAnnualRecap, currentImageStatsHash: string) => {
 				if (recap.imageFileId == null || recap.imageGeneratedAt == null || recap.imageStatsGeneratedAt == null || recap.imageStatsHash == null || recap.imageTimeZone == null) return null;
 				const file = await this.driveFilesRepository.findOneBy({ id: recap.imageFileId });
@@ -523,11 +537,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					file: await this.driveFileEntityService.pack(file, { self: true }),
 					generatedAt: recap.imageGeneratedAt.toISOString(),
 					timeZone: recap.imageTimeZone,
+					downloadUrl: imageDownloadUrl(file),
 					stale: recap.imageStatsGeneratedAt.getTime() < recap.generatedAt.getTime() || recap.imageStatsHash !== currentImageStatsHash || recap.imageTimeZone !== timeZone,
 				};
 			};
 
-			const generateImageArtifact = async (recap: MiAnnualRecap, stats: MaterializedStats, currentImageStatsHash: string) => {
+			const generateImageArtifact = async (recap: MiAnnualRecap, payload: AnnualRecapPayload, stats: MaterializedStats, currentImageStatsHash: string, lang: string | null) => {
 				if (stats.notesCount === 0 && stats.reactions.length === 0 && stats.totalReceivedReactions === 0) {
 					throw new ApiError(meta.errors.noAnnualRecapActivity);
 				}
@@ -551,7 +566,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				imageLockRenewal.unref();
 
 				try {
-					const profile = await this.userProfilesRepository.findOneBy({ userId: me.id });
+					const avatarFile = me.avatarId == null ? null : await this.driveFilesRepository.findOneBy({ id: me.avatarId });
 					let file;
 					try {
 						file = await this.annualRecapImageService.generate({
@@ -559,20 +574,49 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 							stats,
 							year,
 							includeFollowers,
-							lang: profile?.lang ?? null,
+							lang,
+							avatarFileUrl: avatarFile == null ? null : (avatarFile.webpublicUrl ?? avatarFile.url),
 						});
 					} catch {
 						throw new ApiError(meta.errors.imageGenerationFailed);
 					}
 
+					const [latestStats, latestProfile] = await Promise.all([
+						materializePayload(payload),
+						this.userProfilesRepository.findOneBy({ userId: me.id }),
+					]);
+					const latestImageStatsHash = imageStatsHash(hashableImageStats(latestStats, latestProfile?.lang ?? null));
 					const imageGeneratedAt = new Date();
-					await this.annualRecapsRepository.update({ id: recap.id }, {
-						imageFileId: file.id,
-						imageGeneratedAt,
-						imageStatsGeneratedAt: recap.generatedAt,
-						imageStatsHash: currentImageStatsHash,
-						imageTimeZone: timeZone,
-					});
+					let updated = false;
+					try {
+						const updateResult = await this.annualRecapsRepository.createQueryBuilder()
+							.update(MiAnnualRecap)
+							.set({
+								imageFileId: file.id,
+								imageGeneratedAt,
+								imageStatsGeneratedAt: recap.generatedAt,
+								imageStatsHash: currentImageStatsHash,
+								imageTimeZone: timeZone,
+							})
+							.where('id = :id AND ("imageGeneratedAt" IS NULL OR "imageGeneratedAt" <= :imageGeneratedAt)', {
+								id: recap.id,
+								imageGeneratedAt,
+							})
+							.execute();
+						updated = (updateResult.affected ?? 0) > 0;
+					} catch {
+						await this.driveService.deleteFileImmediately(file, false, me).catch(() => undefined);
+						throw new ApiError(meta.errors.imageGenerationFailed);
+					}
+
+					if (!updated) {
+						await this.driveService.deleteFileImmediately(file, false, me).catch(() => undefined);
+						const newerRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recap.id });
+						const newerArtifact = await packImageArtifact(newerRecap, currentImageStatsHash);
+						if (newerArtifact != null) return newerArtifact;
+						throw new ApiError(meta.errors.imageGenerationFailed);
+					}
+
 					recap.imageFileId = file.id;
 					recap.imageGeneratedAt = imageGeneratedAt;
 					recap.imageStatsGeneratedAt = recap.generatedAt;
@@ -583,7 +627,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						file: await this.driveFileEntityService.pack(file, { self: true }),
 						generatedAt: imageGeneratedAt.toISOString(),
 						timeZone,
-						stale: currentRecap.generatedAt.getTime() > recap.generatedAt.getTime(),
+						downloadUrl: imageDownloadUrl(file),
+						stale: currentRecap.generatedAt.getTime() > recap.generatedAt.getTime() || latestImageStatsHash !== currentImageStatsHash,
 					};
 				} finally {
 					clearInterval(imageLockRenewal);
@@ -594,21 +639,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			};
 
-			const resolveImageArtifact = async (recap: MiAnnualRecap, stats: MaterializedStats, currentImageStatsHash: string) => {
+			const resolveImageArtifact = async (recap: MiAnnualRecap, payload: AnnualRecapPayload, stats: MaterializedStats, currentImageStatsHash: string, lang: string | null) => {
 				const existing = await packImageArtifact(recap, currentImageStatsHash);
 				if (ps.generateImage !== true && ps.regenerateImage !== true) return existing;
 				if (existing != null && !existing.stale && ps.regenerateImage !== true) return existing;
-				return await generateImageArtifact(recap, stats, currentImageStatsHash);
+				return await generateImageArtifact(recap, payload, stats, currentImageStatsHash, lang);
 			};
 
 			const createResponse = async (recap: MiAnnualRecap, payload: AnnualRecapPayload) => {
-				const stats = await materializePayload(payload);
-				const currentImageStatsHash = imageStatsHash(hashableImageStats(stats));
+				const [stats, profile] = await Promise.all([
+					materializePayload(payload),
+					this.userProfilesRepository.findOneBy({ userId: me.id }),
+				]);
+				const lang = profile?.lang ?? null;
+				const currentImageStatsHash = imageStatsHash(hashableImageStats(stats, lang));
 				return {
 					available,
 					asOf: recap.generatedAt.toISOString(),
 					stats,
-					image: await resolveImageArtifact(recap, stats, currentImageStatsHash),
+					image: await resolveImageArtifact(recap, payload, stats, currentImageStatsHash, lang),
 				};
 			};
 

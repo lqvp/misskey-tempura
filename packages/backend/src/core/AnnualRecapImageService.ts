@@ -51,6 +51,7 @@ type RenderImageInput = {
 	year: number;
 	includeFollowers: boolean;
 	lang: string | null;
+	avatarFileUrl?: string | null;
 };
 
 type SimpleMfmNode = {
@@ -453,12 +454,18 @@ export class AnnualRecapImageService {
 			if (file.type.startsWith('video/')) return file.thumbnailUrl ?? null;
 			return file.thumbnailUrl ?? file.url ?? null;
 		};
+		const avatarUrl = (note: Packed<'Note'> | null) => {
+			if (note == null) return null;
+			if (note.user.id === input.user.id) return input.avatarFileUrl ?? note.user.avatarUrl;
+			return note.user.avatarUrl;
+		};
+		const accountAvatarUrl = input.avatarFileUrl ?? input.user.avatarUrl;
 
 		const [userAvatar, mostRenotedAvatar, mostReactedAvatar, mostRepliedAvatar, mostRenotedMedia, mostReactedMedia, mostRepliedMedia] = await Promise.all([
-			this.fetchRasterImage(input.user.avatarUrl, 52, 52, 'cover', cache),
-			this.fetchRasterImage(stats.mostRenoted?.user.avatarUrl, 32, 32, 'cover', cache),
-			this.fetchRasterImage(stats.mostReacted?.user.avatarUrl, 32, 32, 'cover', cache),
-			this.fetchRasterImage(stats.mostReplied?.user.avatarUrl, 32, 32, 'cover', cache),
+			this.fetchRasterImage(accountAvatarUrl, 52, 52, 'cover', cache),
+			this.fetchRasterImage(avatarUrl(stats.mostRenoted), 32, 32, 'cover', cache),
+			this.fetchRasterImage(avatarUrl(stats.mostReacted), 32, 32, 'cover', cache),
+			this.fetchRasterImage(avatarUrl(stats.mostReplied), 32, 32, 'cover', cache),
 			this.fetchRasterImage(mediaUrl(stats.mostRenoted), 116, 68, 'cover', cache),
 			this.fetchRasterImage(mediaUrl(stats.mostReacted), 116, 68, 'cover', cache),
 			this.fetchRasterImage(mediaUrl(stats.mostReplied), 116, 68, 'cover', cache),
