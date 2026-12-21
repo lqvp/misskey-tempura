@@ -144,10 +144,12 @@ function plainMfmText(source: string): string {
 			case 'mention': return typeof node.props?.acct === 'string' ? node.props.acct : '';
 			case 'url': return typeof node.props?.url === 'string' ? node.props.url : '';
 			case 'link': return node.children != null ? walk(node.children) : (typeof node.props?.url === 'string' ? node.props.url : '');
+			case 'inlineCode': return typeof node.props?.code === 'string' ? node.props.code : '';
+			case 'blockCode': return typeof node.props?.code === 'string' ? `${node.props.code}\n` : '';
+			case 'mathInline': return typeof node.props?.formula === 'string' ? node.props.formula : '';
+			case 'mathBlock': return typeof node.props?.formula === 'string' ? `${node.props.formula}\n` : '';
+			case 'search': return typeof node.props?.content === 'string' ? node.props.content : '';
 			case 'quote':
-			case 'search':
-			case 'codeBlock':
-			case 'mathBlock':
 			case 'center': return `${node.children != null ? walk(node.children) : ''}\n`;
 			default: return node.children != null ? walk(node.children) : '';
 		}
