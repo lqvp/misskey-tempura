@@ -1244,6 +1244,27 @@ describe('RoleService', () => {
 			}));
 			expect(findSpy.mock.calls[0][0]?.select).not.toHaveProperty('username');
 		});
+
+		test('物理削除された条件ロールメンバーは getRoleUsers から除外する', async () => {
+			const [deletedUser, activeUser] = await Promise.all([
+				createUser({ isBot: true }),
+				createUser({ isBot: true }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+
+			const ids = await roleService.getRoleUserIds(role.id);
+			expect(ids).toContain(deletedUser.id);
+			expect(ids).toContain(activeUser.id);
+
+			await usersRepository.delete(deletedUser.id);
+
+			const users = await roleService.getRoleUsers(role.id);
+			expect(users.some(user => user.id === deletedUser.id)).toBe(false);
+			expect(users.some(user => user.id === activeUser.id)).toBe(true);
+		});
 	});
 
 	describe('assign', () => {

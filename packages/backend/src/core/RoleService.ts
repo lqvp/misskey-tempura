@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { In, IsNull } from 'typeorm';
+import { EntityNotFoundError, In, IsNull } from 'typeorm';
 import { ModuleRef } from '@nestjs/core';
 import type {
 	MiMeta,
@@ -475,7 +475,15 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	@bindThis
 	public async getRoleUsers(roleId: MiRole['id']) : Promise<MiUser[]> {
 		const userIds = await this.getRoleUserIds(roleId);
-		return await Promise.all(userIds.map(userId => this.cacheService.findUserById(userId)));
+		const users = await Promise.all(userIds.map(async userId => {
+			try {
+				return await this.cacheService.findUserById(userId);
+			} catch (err) {
+				if (err instanceof EntityNotFoundError) return null;
+				throw err;
+			}
+		}));
+		return users.filter((user): user is MiUser => user != null);
 	}
 
 	/**
