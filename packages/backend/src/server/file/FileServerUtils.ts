@@ -6,6 +6,7 @@
 import * as fs from 'node:fs';
 import { FILE_TYPE_BROWSERSAFE } from '@/const.js';
 import { contentDisposition } from '@/misc/content-disposition.js';
+import { StatusError } from '@/misc/status-error.js';
 import type { IImageStreamable } from '@/core/ImageProcessingService.js';
 import type { FastifyReply } from 'fastify';
 
@@ -20,28 +21,77 @@ export type RangeStream = {
  * Range リクエストに対応したストリームを作成する
  */
 export function createRangeStream(rangeHeader: string, size: number, path: string): RangeStream {
-	const parts = rangeHeader.replace(/bytes=/, '').split('-');
-	let start: number;
-	let end: number;
-	if (parts[0] === '') {
-		const suffixLength = parseInt(parts[1], 10);
-		start = Number.isFinite(suffixLength) ? Math.max(size - suffixLength, 0) : 0;
-		end = size - 1;
-	} else {
-		start = parseInt(parts[0], 10);
-		end = parts[1] ? parseInt(parts[1], 10) : size - 1;
-		if (end >= size) {
-			end = size - 1;
-		}
+	if (!Number.isFinite(size) || size <= 0) {
+		throw new StatusError('Range Not Satisfiable', 416);
 	}
-	const chunksize = end - start + 1;
 
-	return {
-		stream: fs.createReadStream(path, { start, end }),
-		start,
-		end,
-		chunksize,
-	};
+	const match = /^bytes=(.+)$/i.exec(rangeHeader.trim());
+	if (match == null) {
+		throw new StatusError('Range Not Satisfiable', 416);
+	}
+
+	for (const spec of match[1].split(',').map(part => part.trim()).filter(part => part !== '')) {
+		const parts = spec.split('-');
+		if (parts.length !== 2) {
+			throw new StatusError('Range Not Satisfiable', 416);
+		}
+		const [startText, endText] = parts;
+
+		if (startText === '') {
+			if (!/^\d+$/.test(endText)) {
+				throw new StatusError('Range Not Satisfiable', 416);
+			}
+			const suffixLength = Number.parseInt(endText, 10);
+			if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
+				throw new StatusError('Range Not Satisfiable', 416);
+			}
+			const start = Math.max(size - suffixLength, 0);
+			const end = size - 1;
+			return {
+				stream: fs.createReadStream(path, { start, end }),
+				start,
+				end,
+				chunksize: end - start + 1,
+			};
+		}
+
+		if (!/^\d+$/.test(startText)) {
+			throw new StatusError('Range Not Satisfiable', 416);
+		}
+		const start = Number.parseInt(startText, 10);
+		if (!Number.isSafeInteger(start)) {
+			throw new StatusError('Range Not Satisfiable', 416);
+		}
+		if (start >= size) {
+			// 複数範囲のうち満たせないものは次の指定へ進む
+			continue;
+		}
+
+		let end: number;
+		if (endText === '') {
+			end = size - 1;
+		} else {
+			if (!/^\d+$/.test(endText)) {
+				throw new StatusError('Range Not Satisfiable', 416);
+			}
+			end = Number.parseInt(endText, 10);
+			if (!Number.isSafeInteger(end) || end < start) {
+				throw new StatusError('Range Not Satisfiable', 416);
+			}
+			if (end >= size) {
+				end = size - 1;
+			}
+		}
+
+		return {
+			stream: fs.createReadStream(path, { start, end }),
+			start,
+			end,
+			chunksize: end - start + 1,
+		};
+	}
+
+	throw new StatusError('Range Not Satisfiable', 416);
 }
 
 /**

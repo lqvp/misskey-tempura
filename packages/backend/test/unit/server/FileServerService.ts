@@ -571,6 +571,37 @@ describe('FileServerService', () => {
 				meta.objectStorageBucket = null;
 			}
 		});
+
+		test('object storage取得が例外になるとき500をno-storeで返す', async () => {
+			const accessKey = 'legacy/original/denied.png';
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				name: 'annual-recap-2024.png',
+				size: dummySize,
+			});
+			await insertRecapImageReference(fileId);
+			const getObjectSpy = vi.spyOn(s3Service, 'getObject').mockRejectedValue(Object.assign(new Error('denied'), { name: 'AccessDenied' }));
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockRejectedValue(new Error('unavailable'));
+			meta.useObjectStorage = true;
+			meta.objectStorageBucket = 'bucket';
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/recap/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(500);
+				expect(res.headers['cache-control']).toBe('no-store');
+			} finally {
+				getObjectSpy.mockRestore();
+				sendSpy.mockRestore();
+				meta.useObjectStorage = false;
+				meta.objectStorageBucket = null;
+			}
+		});
 	});
 
 	describe('GET /files/:key', () => {
@@ -709,6 +740,31 @@ describe('FileServerService', () => {
 			expect(res.statusCode).toBe(206);
 			expect(res.headers['content-range']).toBe(`bytes ${dummySize - 4}-${dummySize - 1}/${dummySize}`);
 			expect(res.headers['content-length']).toBe('4');
+		});
+
+		test.each([
+			`bytes=${dummySize}-`,
+			'bytes=10-6',
+			'bytes=-0',
+			'bytes=abc-',
+		])('GET /files/:key 不正なRange %s は416を返す', async (range) => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range,
+				},
+			});
+
+			expect(res.statusCode).toBe(416);
 		});
 
 		/** Content-Range の総量と範囲は、応答対象のサムネイルのバイト列に基づく。 */
