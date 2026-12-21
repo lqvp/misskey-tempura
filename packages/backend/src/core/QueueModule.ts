@@ -45,12 +45,20 @@ function createQueue<T extends object>(queueName: string, config: Config, connec
 	return new Bull.Queue<T>(queueName, options);
 }
 
+export function createSharedProducerConnection(redisForJobQueue: Config['redisForJobQueue']): Redis.Redis {
+	const { url, ...redisOptions } = redisForJobQueue;
+	const options: Redis.RedisOptions = {
+		...redisOptions,
+		keyPrefix: undefined,
+		// BullMQ が自分で接続を作るときと同じ再試行間隔に合わせる
+		retryStrategy: redisOptions.retryStrategy ?? ((times: number) => Math.max(Math.min(Math.exp(times), 20000), 1000)),
+	};
+	return url != null ? new Redis.Redis(url, options) : new Redis.Redis(options);
+}
+
 const $sharedProducerConnection: Provider = {
 	provide: SHARED_QUEUE_PRODUCER_CONNECTION,
-	useFactory: (config: Config) => new Redis.Redis({
-		...config.redisForJobQueue,
-		keyPrefix: undefined,
-	}),
+	useFactory: (config: Config) => createSharedProducerConnection(config.redisForJobQueue),
 	inject: [DI.config],
 };
 

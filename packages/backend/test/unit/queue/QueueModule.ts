@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as Redis from 'ioredis';
 import { GlobalModule } from '@/GlobalModule.js';
-import { QueueModule, SHARED_QUEUE_PRODUCER_CONNECTION } from '@/core/QueueModule.js';
+import { createSharedProducerConnection, QueueModule, SHARED_QUEUE_PRODUCER_CONNECTION } from '@/core/QueueModule.js';
 
 function clientOf(queue: object): unknown {
 	return (queue as any).backend.connection._client;
@@ -54,6 +54,44 @@ describe('QueueModule', () => {
 		expect(clientOf(queues.deliverQueue)).not.toBe(sharedClient);
 		expect(clientOf(queues.inboxQueue)).not.toBe(sharedClient);
 		expect(clientOf(queues.deliverQueue)).not.toBe(clientOf(queues.inboxQueue));
+	});
+
+	test('shared producer connection honors redis url and BullMQ reconnect cadence', () => {
+		const connection = createSharedProducerConnection({
+			url: 'redis://example.com:6380/2',
+			host: 'ignored.example.com',
+			port: 6379,
+			pass: '',
+			keyPrefix: 'ignored:',
+			protocol: 2,
+			lazyConnect: true,
+		});
+		try {
+			expect(connection.options.host).toBe('example.com');
+			expect(connection.options.port).toBe(6380);
+			expect(connection.options.db).toBe(2);
+			expect(connection.options.keyPrefix).toBe('');
+			expect(connection.options.retryStrategy?.(1)).toBe(1000);
+			expect(connection.options.retryStrategy?.(10)).toBe(20000);
+		} finally {
+			connection.disconnect();
+		}
+	});
+
+	test('shared producer connection keeps a configured retry strategy', () => {
+		const retryStrategy = () => null;
+		const connection = createSharedProducerConnection({
+			host: 'example.com',
+			port: 6379,
+			pass: '',
+			lazyConnect: true,
+			retryStrategy,
+		});
+		try {
+			expect(connection.options.retryStrategy).toBe(retryStrategy);
+		} finally {
+			connection.disconnect();
+		}
 	});
 
 	test('closes every queue before quitting the shared producer connection', async () => {
