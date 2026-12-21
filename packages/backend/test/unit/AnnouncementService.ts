@@ -39,6 +39,7 @@ describe('AnnouncementService', () => {
 	let globalEventService: Mocked<GlobalEventService>;
 	let moderationLogService: Mocked<ModerationLogService>;
 	let queueService: Mocked<QueueService>;
+	let roleService: Mocked<RoleService>;
 
 	function createUser(data: Partial<MiUser> = {}) {
 		const un = secureRndstr(16);
@@ -86,6 +87,7 @@ describe('AnnouncementService', () => {
 						getUserRoles: vi.fn(async () => []),
 						getRoles: vi.fn(async () => []),
 						getRoleUsers: vi.fn(async () => []),
+						getRoleUserIds: vi.fn(async () => []),
 					};
 				} else if (token === ModerationLogService) {
 					return {
@@ -106,6 +108,7 @@ describe('AnnouncementService', () => {
 		globalEventService = app.get<GlobalEventService>(GlobalEventService) as Mocked<GlobalEventService>;
 		moderationLogService = app.get<ModerationLogService>(ModerationLogService) as Mocked<ModerationLogService>;
 		queueService = app.get<QueueService>(QueueService) as Mocked<QueueService>;
+		roleService = app.get<RoleService>(RoleService) as Mocked<RoleService>;
 	});
 
 	afterEach(async () => {
@@ -225,6 +228,25 @@ describe('AnnouncementService', () => {
 			expect(globalEventService.publishMainStream.mock.lastCall![1]).toBe('announcementCreated');
 			expect((globalEventService.publishMainStream.mock.lastCall![2] as any).announcement).toBe(result.packed);
 			expect(moderationLogService.log).toHaveBeenCalled();
+		});
+
+		test('ロール指定では全ロールのユーザーIDへ配信する', async () => {
+			const me = await createUser();
+			roleService.getRoleUserIds.mockImplementation(async (roleId) => {
+				if (roleId === 'role1') return ['user1', 'user2'];
+				if (roleId === 'role2') return ['user2', 'user3'];
+				return [];
+			});
+
+			await announcementService.create({
+				title: 'Title',
+				text: 'Text',
+				isRoleSpecified: true,
+				roleIds: ['role1', 'role2'],
+			}, me);
+
+			expect(roleService.getRoleUsers).not.toHaveBeenCalled();
+			expect(globalEventService.publishMainStream.mock.calls.map(call => call[0])).toEqual(['user1', 'user2', 'user3']);
 		});
 
 		test('過去の自動アーカイブ日時を指定するとアーカイブ済みで作成される', async () => {
