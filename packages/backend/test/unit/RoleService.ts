@@ -913,6 +913,25 @@ describe('RoleService', () => {
 			expect(ids).not.toContain(user2.id);
 		});
 
+		test('roleAssignedTo のアサイン失効後はキャッシュから除外する', async () => {
+			const [user, manualRole] = await Promise.all([
+				createUser(),
+				createRole({ name: 'manual role' }),
+			]);
+			const condRole = await createConditionalRole({
+				id: aidx(),
+				type: 'roleAssignedTo',
+				roleId: manualRole.id,
+			});
+			await roleService.assign(user.id, manualRole.id, new Date(Date.now() + 1000));
+
+			expect(await roleService.getRoleUserIds(condRole.id)).toContain(user.id);
+
+			clock.tick(1001);
+
+			expect(await roleService.getRoleUserIds(condRole.id)).not.toContain(user.id);
+		});
+
 		test('ローカルユーザのみ', async () => {
 			const [user1, user2] = await Promise.all([
 				createUser({ host: null }),

@@ -179,7 +179,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	private rolesCache: MemorySingleCache<MiRole[]>;
 	private roleAssignmentByUserIdCache: MemoryKVCache<MiRoleAssignment[]>;
 	private roleAssignmentByRoleIdCache: MemoryKVCache<MiRoleAssignment[]>;
-	private conditionalRoleUserIdsCache: MemoryKVCache<MiUser['id'][]>;
+	private conditionalRoleUserIdsCache: MemoryKVCache<{ userIds: MiUser['id'][]; validUntil: number }>;
 	private notificationService: NotificationService;
 
 	public static AlreadyAssignedError = class extends Error {};
@@ -219,7 +219,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5, 10000); // 5m
 		this.roleAssignmentByRoleIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 60 * 1, 1000);
-		this.conditionalRoleUserIdsCache = new MemoryKVCache<MiUser['id'][]>(1000 * 60 * 60 * 1, 500);
+		this.conditionalRoleUserIdsCache = new MemoryKVCache<{ userIds: MiUser['id'][]; validUntil: number }>(1000 * 60 * 60 * 1, 500);
 
 		this.redisForSub.on('message', this.onMessage);
 	}
@@ -258,6 +258,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 							};
 						}
 					}
+					this.clearConditionalRoleUserIdsCache();
 					break;
 				}
 				case 'roleDeleted': {
@@ -265,6 +266,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					if (cached) {
 						this.rolesCache.set(cached.filter(x => x.id !== body.id));
 					}
+					this.clearConditionalRoleUserIdsCache();
 					break;
 				}
 				case 'userRoleAssigned': {
@@ -286,6 +288,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 							role: null, // joinなカラムは通常取ってこないので
 						});
 					}
+					this.clearConditionalRoleUserIdsCache();
 					break;
 				}
 				case 'userRoleUnassigned': {
@@ -297,6 +300,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					if (roleCached) {
 						this.roleAssignmentByRoleIdCache.set(body.roleId, roleCached.filter(x => x.id !== body.id));
 					}
+					this.clearConditionalRoleUserIdsCache();
 					break;
 				}
 				default:
@@ -447,14 +451,18 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const assigns = await this.getRoleAssigns(roleId);
 		const assignedUserIds = assigns.map(assign => assign.userId);
 
-		const matchedCondUserIds = role.target === 'conditional' ? await this.conditionalRoleUserIdsCache.fetch(roleId, (async () => {
+		const matchedCondUserIds = role.target === 'conditional' ? (await this.conditionalRoleUserIdsCache.fetch(roleId, (async () => {
 			const roleAssignedToIds = this.collectRoleAssignedToIds(role.condFormula);
 			const assignedRolesByUserId = new Map<string, MiRole[]>();
+			let validUntil = Infinity;
 			if (roleAssignedToIds.size > 0) {
 				const roles = await this.getRoles();
 				const rolesById = new Map(roles.map(r => [r.id, r]));
 				const roleAssignments = await Promise.all([...roleAssignedToIds].map(id => this.getRoleAssigns(id)));
 				for (const assign of roleAssignments.flat()) {
+					if (assign.expiresAt != null) {
+						validUntil = Math.min(validUntil, assign.expiresAt.getTime());
+					}
 					const assignedRole = rolesById.get(assign.roleId);
 					if (assignedRole == null) continue;
 					const current = assignedRolesByUserId.get(assign.userId);
@@ -484,8 +492,11 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					lastActiveDate: true,
 				},
 			});
-			return users.filter(u => this.evalCond(u, assignedRolesByUserId.get(u.id) ?? [], role.condFormula)).map(u => u.id);
-		})) : [];
+			return {
+				userIds: users.filter(u => this.evalCond(u, assignedRolesByUserId.get(u.id) ?? [], role.condFormula)).map(u => u.id),
+				validUntil,
+			};
+		}), (cached) => Date.now() < cached.validUntil)).userIds : [];
 
 		return [...assignedUserIds, ...matchedCondUserIds];
 	}
@@ -507,6 +518,13 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 				break;
 		}
 		return ids;
+	}
+
+	@bindThis
+	private clearConditionalRoleUserIdsCache(): void {
+		for (const [roleId] of this.conditionalRoleUserIdsCache.entries) {
+			this.conditionalRoleUserIdsCache.delete(roleId);
+		}
 	}
 
 	@bindThis
