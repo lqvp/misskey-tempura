@@ -20,8 +20,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInfo>{{ i18n.ts._serverExtensions.cssAutoUpdateDescription }}</MkInfo>
 				<MkFolder v-for="extension in cssExtensions" :key="extension.id">
 					<template #icon><i class="ti ti-css3"></i></template>
-					<template #label><SearchLabel>{{ extension.name }}</SearchLabel></template>
-					<template #caption><SearchText>{{ extension.description ?? '' }}</SearchText></template>
+					<template #label>{{ extension.name }}</template>
+					<template #caption>{{ extension.description ?? '' }}</template>
 					<template #suffix>
 						<span v-if="extension.featured" :class="$style.badge">{{ i18n.ts.featured }}</span>
 					</template>
@@ -54,8 +54,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInfo>{{ i18n.ts._serverExtensions.pluginManualUpdateDescription }}</MkInfo>
 				<MkFolder v-for="extension in pluginExtensions" :key="extension.id">
 					<template #icon><i class="ti ti-plug"></i></template>
-					<template #label><SearchLabel>{{ extension.name }}</SearchLabel></template>
-					<template #caption><SearchText>{{ extension.description ?? '' }}</SearchText></template>
+					<template #label>{{ extension.name }}</template>
+					<template #caption>{{ extension.description ?? '' }}</template>
 					<template #suffix>
 						<span v-if="extension.featured" :class="$style.badge">{{ i18n.ts.featured }}</span>
 					</template>
