@@ -49,8 +49,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkStreamingNotesTimeline src="local"/>
 		</div>
 	</div>
-	<div v-if="instance.entranceShowStats || instance.clientOptions.showActivitiesForVisitor !== false" :class="$style.panel">
-		<XActiveUsersChart/>
+	<div v-if="instance.entranceShowStats || instance.clientOptions.showActivitiesForVisitor !== false" v-appear="onChartAppear" :class="$style.panel">
+		<XActiveUsersChart v-if="showChart"/>
 	</div>
 </div>
 </template>
@@ -72,6 +72,11 @@ import { openInstanceMenu } from '@/ui/_common_/common.js';
 const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
 
 const stats = ref<Misskey.entities.StatsResponse | null>(null);
+const showChart = ref(false);
+
+function onChartAppear() {
+	showChart.value = true;
+}
 
 if (instance.entranceShowStats || instance.clientOptions.showActivitiesForVisitor !== false) {
 	misskeyApi('stats', {}).then((res) => {
