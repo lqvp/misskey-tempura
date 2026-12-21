@@ -163,6 +163,7 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 		recordLog?: boolean;
 	}): Promise<SignupIpRestrictionOutcome> {
 		const policy = this.getPolicyConfig();
+		if (policy.enabled) await this.ipIntelligenceService.ensureDiskLoaded();
 		// 登録制限は拒否・承認制送りに使うため、クライアントが偽装できる cf-ipcountry を採用しない。
 		// login risk 側では補助情報としてヘッダーを使うが、ここでは接続元 IP のローカル判定だけを使う
 		const intel = this.ipIntelligenceService.lookup(params.ip, {});
@@ -243,11 +244,12 @@ export class SignupIpRestrictionService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public dryRun(ip: string, inviteKind: SignupIpInviteBypassTarget | null, countryOverride?: string | null): {
+	public async dryRun(ip: string, inviteKind: SignupIpInviteBypassTarget | null, countryOverride?: string | null): Promise<{
 		intel: ReturnType<IpIntelligenceService['lookup']>;
 		evaluation: SignupIpEvaluationResult;
 		sources: ReturnType<IpIntelligenceService['getStatus']>;
-	} {
+	}> {
+		await this.ipIntelligenceService.ensureDiskLoaded({ force: true });
 		const policy = { ...this.getPolicyConfig(), enabled: true };
 		const intel = this.ipIntelligenceService.lookup(ip, {});
 		const effectiveIntel = countryOverride ? { ...intel, country: countryOverride.toUpperCase() } : intel;

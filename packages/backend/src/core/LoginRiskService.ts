@@ -116,6 +116,7 @@ export class LoginRiskService {
 			}
 
 			await this.ensureSecret();
+			await this.ipIntelligenceService.ensureDiskLoaded();
 			const intel = this.ipIntelligenceService.lookup(ip, p.headers);
 			const prefix = getIpPrefix(ip);
 			const prefixHash = prefix != null ? this.hmac(prefix) : null;
@@ -174,6 +175,7 @@ export class LoginRiskService {
 			if (normalized == null || isPrivateOrLoopbackIp(normalized)) return null;
 
 			await this.ensureSecret();
+			await this.ipIntelligenceService.ensureDiskLoaded();
 			const intel = this.ipIntelligenceService.lookup(normalized, headers);
 			const prefix = getIpPrefix(normalized);
 			return {

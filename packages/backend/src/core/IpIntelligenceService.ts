@@ -164,6 +164,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	private sources = new Map<IpIntelSourceName, LoadedSource>();
 	/** 更新処理を直列化する */
 	private running: Promise<void> = Promise.resolve();
+	private diskDataLoaded = false;
 
 	constructor(
 		@Inject(DI.config)
@@ -279,11 +280,12 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		return this.serialize(async () => {
 			if (!this.isEnabled()) {
 				this.sources.clear();
+				this.diskDataLoaded = false;
 				return;
 			}
 
 			if (!this.config.loginRisk.autoUpdate) {
-				await this.loadAllFromDisk();
+				await this.loadAllFromDiskAndMarkLoaded();
 				// 他のプロセスにも再読み込みさせる
 				this.globalEventService.publishInternalEvent('ipIntelligenceUpdated', {});
 				return;
@@ -323,12 +325,13 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	private async syncWithRemoteVersionsInner(): Promise<void> {
 		if (!this.isEnabled()) {
 			this.sources.clear();
+			this.diskDataLoaded = false;
 			return;
 		}
 
 		// autoUpdate=false では Redis に版が記録されないので、ファイルを読み直すだけにする
 		if (!this.config.loginRisk.autoUpdate) {
-			await this.loadAllFromDisk();
+			await this.loadAllFromDiskAndMarkLoaded();
 			return;
 		}
 
@@ -391,10 +394,26 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		return next;
 	}
 
+	/** 判定前に保存済みデータの初回ロードを待つ。管理画面の診断だけ force で無効時も読めるようにする */
+	@bindThis
+	public ensureDiskLoaded(opts: { force?: boolean } = {}): Promise<void> {
+		if (this.diskDataLoaded) return Promise.resolve();
+		return this.serialize(async () => {
+			if (this.diskDataLoaded) return;
+			if (!opts.force && !this.isEnabled()) return;
+			await this.loadAllFromDiskAndMarkLoaded();
+		});
+	}
+
+	private async loadAllFromDiskAndMarkLoaded(): Promise<void> {
+		await this.loadAllFromDisk();
+		this.diskDataLoaded = true;
+	}
+
 	private loadAllFromDiskIfEnabled(): Promise<void> {
 		return this.serialize(async () => {
 			if (!this.isEnabled()) return;
-			await this.loadAllFromDisk();
+			await this.loadAllFromDiskAndMarkLoaded();
 		});
 	}
 
@@ -408,7 +427,10 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 
 	private releaseIfDisabled(): Promise<void> {
 		return this.serialize(async () => {
-			if (!this.isEnabled()) this.sources.clear();
+			if (!this.isEnabled()) {
+				this.sources.clear();
+				this.diskDataLoaded = false;
+			}
 		});
 	}
 

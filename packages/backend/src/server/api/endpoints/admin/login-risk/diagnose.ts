@@ -71,6 +71,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me, token, file, cleanup, ip, headers) => {
 			const h = headers ?? {};
 			const clientIp = ip ?? '';
+			await this.ipIntelligenceService.ensureDiskLoaded({ force: true });
 
 			return {
 				ip: clientIp,

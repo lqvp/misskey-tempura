@@ -103,6 +103,44 @@ describe('IpIntelligenceService', () => {
 			}
 		});
 
+		test('ensureDiskLoaded loads disk data on demand while disabled', async () => {
+			const dataDir = join(tmpDir, 'inspection-load');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '171.25.193.25\n');
+
+			const app = await createService({ dataDir, autoUpdate: false });
+			try {
+				const svc = app.get(IpIntelligenceService);
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(false);
+
+				await svc.ensureDiskLoaded({ force: true });
+
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+			} finally {
+				await app.close();
+			}
+		});
+
+		test('ensureDiskLoaded waits for the lazy load started by metaUpdated', async () => {
+			const dataDir = join(tmpDir, 'lazy-race');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '171.25.193.25\n');
+
+			const app = await createService({ dataDir, autoUpdate: false });
+			try {
+				const svc = app.get(IpIntelligenceService);
+				const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+
+				setIpIntelligenceEnabled(app, true);
+				redisForSub.emit('message', 'internal', metaUpdatedMessage(false, true));
+				await svc.ensureDiskLoaded();
+
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+			} finally {
+				await app.close();
+			}
+		});
+
 		test('loads lazily when enabled and releases data when disabled', async () => {
 			const dataDir = join(tmpDir, 'lazy-enabled');
 			fs.mkdirSync(dataDir, { recursive: true });
