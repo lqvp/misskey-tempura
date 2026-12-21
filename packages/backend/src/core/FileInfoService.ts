@@ -307,30 +307,40 @@ export class FileInfoService {
 			cwd,
 		});
 		let finished = false;
-		command.once('end', () => {
-			finished = true;
-			watcher.close();
+		let ffmpegError: Error | null = null;
+		const terminalState = new Promise<'end' | 'error'>((resolve) => {
+			command.once('end', () => {
+				finished = true;
+				watcher.close();
+				resolve('end');
+			});
+			command.once('error', (err: Error) => {
+				ffmpegError = err;
+				watcher.close();
+				resolve('error');
+			});
 		});
 		command.run();
 		for (let i = 1; true; i++) { // eslint-disable-line @typescript-eslint/no-unnecessary-condition
 			const current = `${i}.png`;
 			const next = `${i + 1}.png`;
 			const framePath = join(cwd, current);
+			if (ffmpegError != null) throw ffmpegError;
 			if (await this.exists(join(cwd, next))) {
 				yield framePath;
 			} else if (!finished) { // eslint-disable-line @typescript-eslint/no-unnecessary-condition
 				watcher.add(next);
-				await new Promise<void>((resolve, reject) => {
+				const nextFrameAdded = new Promise<'add'>((resolve) => {
 					watcher.on('add', function onAdd(path) {
 						if (path === next) { // 次フレームの書き出しが始まっているなら、現在フレームの書き出しは終わっている
 							watcher.unwatch(current);
 							watcher.off('add', onAdd);
-							resolve();
+							resolve('add');
 						}
 					});
-					command.once('end', resolve); // 全てのフレームを処理し終わったなら、最終フレームである現在フレームの書き出しは終わっている
-					command.once('error', reject);
 				});
+				await Promise.race([nextFrameAdded, terminalState]);
+				if (ffmpegError != null) throw ffmpegError;
 				yield framePath;
 			} else if (await this.exists(framePath)) {
 				yield framePath;
