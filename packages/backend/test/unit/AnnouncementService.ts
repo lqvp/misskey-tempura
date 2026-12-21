@@ -14,6 +14,7 @@ import { AnnouncementService } from '@/core/AnnouncementService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
 import type {
 	AnnouncementReadsRepository,
+	AnnouncementRolesRepository,
 	AnnouncementsRepository,
 	MiAnnouncement,
 	MiUser,
@@ -232,21 +233,27 @@ describe('AnnouncementService', () => {
 
 		test('ロール指定では全ロールのユーザーIDへ配信する', async () => {
 			const me = await createUser();
+			const announcementRolesRepository = app.get<AnnouncementRolesRepository>(DI.announcementRolesRepository);
+			const insertSpy = vi.spyOn(announcementRolesRepository, 'insert').mockResolvedValue(undefined as never);
 			roleService.getRoleUserIds.mockImplementation(async (roleId) => {
 				if (roleId === 'role1') return ['user1', 'user2'];
 				if (roleId === 'role2') return ['user2', 'user3'];
 				return [];
 			});
 
-			await announcementService.create({
-				title: 'Title',
-				text: 'Text',
-				isRoleSpecified: true,
-				roleIds: ['role1', 'role2'],
-			}, me);
+			try {
+				await announcementService.create({
+					title: 'Title',
+					text: 'Text',
+					isRoleSpecified: true,
+					roleIds: ['role1', 'role2'],
+				}, me);
 
-			expect(roleService.getRoleUsers).not.toHaveBeenCalled();
-			expect(globalEventService.publishMainStream.mock.calls.map(call => call[0])).toEqual(['user1', 'user2', 'user3']);
+				expect(roleService.getRoleUsers).not.toHaveBeenCalled();
+				expect(globalEventService.publishMainStream.mock.calls.map(call => call[0])).toEqual(['user1', 'user2', 'user3']);
+			} finally {
+				insertSpy.mockRestore();
+			}
 		});
 
 		test('過去の自動アーカイブ日時を指定するとアーカイブ済みで作成される', async () => {
