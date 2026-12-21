@@ -649,7 +649,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 				const lockedCachedPayload = lockedCached != null && isAnnualRecapPayload(lockedCached.payload) ? lockedCached.payload : null;
 				if (!regenerate && lockedCached != null && lockedCachedPayload != null) {
-					return await createResponse(lockedCached, lockedCachedPayload);
+					// finallyで統計ロックを解放してから画像生成へ進むよう、Promiseをawaitしない
+					return createResponse(lockedCached, lockedCachedPayload);
 				}
 
 				const nextYearStart = Date.UTC(year + 1, 0, 1);
@@ -879,7 +880,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 				const savedRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recapId });
 
-				return await createResponse(savedRecap, payload);
+				// finallyで統計ロックを解放してから画像生成へ進むよう、Promiseをawaitしない
+				return createResponse(savedRecap, payload);
 			} finally {
 				clearInterval(lockRenewal);
 				await this.redisClient.eval(

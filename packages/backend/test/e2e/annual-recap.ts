@@ -5,9 +5,11 @@
 
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import * as Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { AnnualRecapImageService } from '@/core/AnnualRecapImageService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
 import { MiAccessToken, MiAnnualRecap, MiChannel, MiDriveFile, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
@@ -413,6 +415,44 @@ describe('Annual recap', () => {
 			const hiddenArtifactRefreshed = await endpoint.exec({ generateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
 			expect(hiddenArtifactRefreshed.image.stale).toBe(false);
 		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('releases the stats lock before rendering the server-side image', async () => {
+		const lockAccount = await signup({ username: 'recap_img_lock' });
+		const lockUser = await db.getRepository(MiUser).findOneByOrFail({ id: lockAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, lockUser.id);
+
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		const redisClient = moduleRef.get(DI.redis) as Redis.Redis;
+		const originalGenerate = imageService.generate;
+		let notifyRenderingStarted!: () => void;
+		let finishRendering!: () => void;
+		const renderingStarted = new Promise<void>(resolve => {
+			notifyRenderingStarted = resolve;
+		});
+		const renderingCanFinish = new Promise<void>(resolve => {
+			finishRendering = resolve;
+		});
+		const generateSpy = vi.spyOn(imageService, 'generate').mockImplementationOnce(async input => {
+			notifyRenderingStarted();
+			await renderingCanFinish;
+			return await originalGenerate(input);
+		});
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const pending = endpoint.exec({ generateImage: true, timeZone: 'UTC' }, lockUser, null);
+			await renderingStarted;
+			await expect(redisClient.get(`annual-recap:generate:${lockUser.id}:2024:0`)).resolves.toBeNull();
+			finishRendering();
+			const res = await pending;
+			expect(res.image).not.toBeNull();
+			expect(res.image.stale).toBe(false);
+		} finally {
+			finishRendering();
+			generateSpy.mockRestore();
 			vi.useRealTimers();
 		}
 	});
