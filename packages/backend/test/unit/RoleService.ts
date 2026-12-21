@@ -932,6 +932,15 @@ describe('RoleService', () => {
 			expect(await roleService.getRoleUserIds(condRole.id)).not.toContain(user.id);
 		});
 
+		test('不正な condFormula でも getRoleUserIds が例外を出さない', async () => {
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'and',
+			} as RoleCondFormulaValue);
+
+			expect(await roleService.getRoleUserIds(role.id)).toEqual([]);
+		});
+
 		test('ローカルユーザのみ', async () => {
 			const [user1, user2] = await Promise.all([
 				createUser({ host: null }),
