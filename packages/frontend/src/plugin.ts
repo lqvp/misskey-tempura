@@ -432,8 +432,7 @@ async function launchPlugin(id: Plugin['installId']): Promise<void> {
 	systemLog('Starting plugin...');
 
 	if (plugin.serverExtension != null && !hasValidServerExtensionPluginToken(plugin) && !canOpenPluginAuthorizationDialog()) {
-		systemLog('Plugin authorization is required. Enable it again from the plugin settings.', true);
-		prefer.commit('plugins', prefer.s.plugins.map(x => x.installId === plugin.installId ? { ...x, active: false } : x));
+		systemLog('Plugin authorization is required. Reload it from the plugin settings.', true);
 		return;
 	}
 
