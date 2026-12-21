@@ -21,10 +21,18 @@ export type RangeStream = {
  */
 export function createRangeStream(rangeHeader: string, size: number, path: string): RangeStream {
 	const parts = rangeHeader.replace(/bytes=/, '').split('-');
-	const start = parseInt(parts[0], 10);
-	let end = parts[1] ? parseInt(parts[1], 10) : size - 1;
-	if (end > size) {
+	let start: number;
+	let end: number;
+	if (parts[0] === '') {
+		const suffixLength = parseInt(parts[1], 10);
+		start = Number.isFinite(suffixLength) ? Math.max(size - suffixLength, 0) : 0;
 		end = size - 1;
+	} else {
+		start = parseInt(parts[0], 10);
+		end = parts[1] ? parseInt(parts[1], 10) : size - 1;
+		if (end >= size) {
+			end = size - 1;
+		}
 	}
 	const chunksize = end - start + 1;
 

@@ -667,6 +667,50 @@ describe('FileServerService', () => {
 			expect(res.headers['content-length']).toBe(String(dummySize));
 		});
 
+		test('GET /files/:key Range の終端がちょうどファイルサイズでも補正する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range: `bytes=0-${dummySize}`,
+				},
+			});
+
+			expect(res.statusCode).toBe(206);
+			expect(res.headers['content-range']).toBe(`bytes 0-${dummySize - 1}/${dummySize}`);
+			expect(res.headers['content-length']).toBe(String(dummySize));
+		});
+
+		test('GET /files/:key Range の末尾指定を配信する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range: 'bytes=-4',
+				},
+			});
+
+			expect(res.statusCode).toBe(206);
+			expect(res.headers['content-range']).toBe(`bytes ${dummySize - 4}-${dummySize - 1}/${dummySize}`);
+			expect(res.headers['content-length']).toBe('4');
+		});
+
 		/** Content-Range の総量と範囲は、応答対象のサムネイルのバイト列に基づく。 */
 		test('GET /files/:key thumbnail の Range で部分配信する', async () => {
 			const accessKey = randomString();
