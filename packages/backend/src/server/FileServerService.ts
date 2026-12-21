@@ -78,6 +78,7 @@ export class FileServerService {
 			this.driveFilesRepository,
 			this.internalStorageService,
 			this.s3Service,
+			this.httpRequestService,
 		);
 		this.proxyHandler = new FileServerProxyHandler(
 			this.config,

@@ -10,6 +10,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, expect, test, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import sharp from 'sharp';
+import { Response as NodeFetchResponse } from 'node-fetch';
 import { DataSource, type Repository } from 'typeorm';
 import { initTestDb, randomString } from '../../utils.js';
 import type { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
@@ -93,6 +94,7 @@ describe('FileServerService', () => {
 	let remoteFlatPngUrl: string;
 	let meta: MiMeta;
 	let s3Service: S3Service;
+	let httpRequestService: HttpRequestService;
 	const storedPaths: string[] = [];
 	let createdFallbackAssets = false;
 	let fallbackAssetsDir = '';
@@ -159,7 +161,7 @@ describe('FileServerService', () => {
 			detectSensitiveMany: async (sources: Buffer[]) => sources.map(() => null),
 		} as unknown as SensitiveMediaDetectionService;
 		const fileInfoService = new FileInfoService(sensitiveMediaDetectionService, loggerService);
-		const httpRequestService = new HttpRequestService(config);
+		httpRequestService = new HttpRequestService(config);
 		s3Service = new S3Service(httpRequestService);
 		meta = { useObjectStorage: false, objectStorageBucket: null } as MiMeta;
 		const downloadService = new DownloadService(config, httpRequestService, loggerService);
@@ -325,6 +327,54 @@ describe('FileServerService', () => {
 			expect(res.headers['content-disposition'] ?? '').toContain('annual-recap-2024.png');
 			expect(res.headers['content-length']).toBe(String(dummySize));
 			expect(res.rawPayload).toEqual(dummyBuffer);
+		});
+
+		test('object storage原本を読めないとき保存済みURLから配信する', async () => {
+			const accessKey = 'legacy/original/object.png';
+			const storedUrl = 'https://cdn.example/legacy/original/object.png';
+			await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				uri: storedUrl,
+				name: 'annual-recap-2024.png',
+				size: dummySize,
+			});
+			const getObjectSpy = vi.spyOn(s3Service, 'getObject').mockRejectedValue(Object.assign(new Error('denied'), { name: 'AccessDenied' }));
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockResolvedValue(new NodeFetchResponse(dummyBuffer, {
+				status: 200,
+				headers: {
+					'content-type': 'image/png',
+					'content-length': String(dummySize),
+				},
+			}) as any);
+			meta.useObjectStorage = true;
+			meta.objectStorageBucket = 'new-bucket';
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(200);
+				expect(res.headers['content-type']).toBe('image/png');
+				expect(res.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
+				expect(res.headers['content-length']).toBe(String(dummySize));
+				expect(res.rawPayload).toEqual(dummyBuffer);
+				expect(sendSpy).toHaveBeenCalledExactlyOnceWith(storedUrl, expect.objectContaining({
+					method: 'GET',
+					isLocalAddressAllowed: true,
+					redirect: 'manual',
+				}), expect.objectContaining({
+					throwErrorWhenResponseNotOk: false,
+				}));
+			} finally {
+				getObjectSpy.mockRestore();
+				sendSpy.mockRestore();
+				meta.useObjectStorage = false;
+				meta.objectStorageBucket = null;
+			}
 		});
 
 		test('object storageの原本をスラッシュを含むkeyで配信する', async () => {

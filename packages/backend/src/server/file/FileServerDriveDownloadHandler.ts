@@ -6,9 +6,11 @@
 import { Readable } from 'node:stream';
 import type { MiMeta } from '@/models/Meta.js';
 import type { DriveFilesRepository } from '@/models/_.js';
+import type { MiDriveFile } from '@/models/DriveFile.js';
 import { contentDisposition } from '@/misc/content-disposition.js';
 import { InternalStorageService } from '@/core/InternalStorageService.js';
 import { S3Service } from '@/core/S3Service.js';
+import { HttpRequestService, discardResponseBody } from '@/core/HttpRequestService.js';
 import { getSafeContentType, handleRangeRequest } from './FileServerUtils.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -18,7 +20,40 @@ export class FileServerDriveDownloadHandler {
 		private driveFilesRepository: DriveFilesRepository,
 		private internalStorageService: InternalStorageService,
 		private s3Service: S3Service,
+		private httpRequestService: HttpRequestService,
 	) {}
+
+	private async fetchStoredObject(file: MiDriveFile) {
+		if (file.userHost != null || file.url == null) return null;
+
+		let response;
+		try {
+			response = await this.httpRequestService.send(file.url, {
+				method: 'GET',
+				timeout: 300_000,
+				size: 0,
+				isLocalAddressAllowed: true,
+				redirect: 'manual',
+			}, {
+				throwErrorWhenResponseNotOk: false,
+				validators: [],
+			});
+		} catch {
+			return null;
+		}
+
+		if (response.status !== 200 || !(response.body instanceof Readable)) {
+			discardResponseBody(response);
+			return null;
+		}
+
+		const contentLength = Number(response.headers.get('content-length'));
+		return {
+			body: response.body,
+			contentType: response.headers.get('content-type')?.split(';')[0]?.trim() ?? null,
+			contentLength: Number.isFinite(contentLength) && contentLength >= 0 ? contentLength : file.size,
+		};
+	}
 
 	public async handle(request: FastifyRequest<{ Params: { '*': string } }>, reply: FastifyReply) {
 		const key = request.params['*'];
@@ -46,25 +81,38 @@ export class FileServerDriveDownloadHandler {
 		}
 
 		let object;
+		let objectError: unknown = null;
 		try {
 			object = await this.s3Service.getObject(this.meta, {
 				Bucket: this.meta.objectStorageBucket,
 				Key: key,
 			});
 		} catch (err) {
-			if (['NoSuchKey', 'NoSuchBucket', 'NotFound'].includes((err as { name?: string }).name ?? '')) {
+			objectError = err;
+		}
+
+		if (object?.Body instanceof Readable) {
+			if (object.ContentType != null) reply.header('Content-Type', getSafeContentType(object.ContentType));
+			reply.header('Content-Length', object.ContentLength ?? file.size);
+			return reply.send(object.Body);
+		}
+
+		const storedObject = await this.fetchStoredObject(file);
+		if (storedObject != null) {
+			if (storedObject.contentType != null) reply.header('Content-Type', getSafeContentType(storedObject.contentType));
+			reply.header('Content-Length', storedObject.contentLength);
+			return reply.send(storedObject.body);
+		}
+
+		if (objectError != null) {
+			if (['NoSuchKey', 'NoSuchBucket', 'NotFound'].includes((objectError as { name?: string }).name ?? '')) {
 				reply.code(404);
 				return;
 			}
-			throw err;
+			throw objectError;
 		}
 
-		if (!(object.Body instanceof Readable)) {
-			reply.code(502);
-			return;
-		}
-		if (object.ContentType != null) reply.header('Content-Type', getSafeContentType(object.ContentType));
-		reply.header('Content-Length', object.ContentLength ?? file.size);
-		return reply.send(object.Body);
+		reply.code(502);
+		return;
 	}
 }
