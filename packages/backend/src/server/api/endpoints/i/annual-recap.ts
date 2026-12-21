@@ -22,7 +22,6 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
-import { appendQuery, query } from '@/misc/prelude/url.js';
 import type { DeliveryTargets } from '@/misc/delivery-targets.js';
 import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -526,7 +525,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const imageDownloadUrl = (file: MiDriveFile) => {
 				if (file.accessKey != null && file.storedInternal) return `${this.config.url}/files/${file.accessKey}`;
-				return appendQuery(`${this.config.url}/proxy/image.webp`, query({ url: file.url, origin: '1' }));
+				return file.url;
 			};
 
 			const packImageArtifact = async (recap: MiAnnualRecap, currentImageStatsHash: string) => {

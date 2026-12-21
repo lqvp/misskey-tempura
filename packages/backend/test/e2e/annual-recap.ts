@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { AnnualRecapImageService } from '@/core/AnnualRecapImageService.js';
+import { DriveService } from '@/core/DriveService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
@@ -353,9 +354,12 @@ describe('Annual recap', () => {
 		const imageUser = await db.getRepository(MiUser).findOneByOrFail({ id: imageAccount.id }) as MiLocalUser;
 		const imageNote = await insertNote('2024-01-15T12:00:00Z', { reactions: { '👍': 1 }, renoteCount: 2 }, imageUser.id);
 
+		const driveService = moduleRef.get(DriveService);
+		const addFileSpy = vi.spyOn(driveService, 'addFile');
 		try {
 			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
 			const first = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, imageUser, null);
+			expect(addFileSpy).toHaveBeenCalledWith(expect.objectContaining({ contentDispositionType: 'attachment' }));
 			expect(first.image).not.toBeNull();
 			expect(first.image.stale).toBe(false);
 			expect(first.image.timeZone).toBe('UTC');
@@ -430,10 +434,9 @@ describe('Annual recap', () => {
 				url: 'https://object-storage.example/annual-recap.png',
 			});
 			const objectStorageDownload = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
-			expect(objectStorageDownload.image.downloadUrl).toContain('/proxy/image.webp');
-			expect(objectStorageDownload.image.downloadUrl).toContain('origin=1');
-			expect(objectStorageDownload.image.downloadUrl).toContain(encodeURIComponent('https://object-storage.example/annual-recap.png'));
+			expect(objectStorageDownload.image.downloadUrl).toBe('https://object-storage.example/annual-recap.png');
 		} finally {
+			addFileSpy.mockRestore();
 			vi.useRealTimers();
 		}
 	});
