@@ -86,7 +86,6 @@ describe('AnnouncementService', () => {
 						getUserRoles: vi.fn(async () => []),
 						getRoles: vi.fn(async () => []),
 						getRoleUsers: vi.fn(async () => []),
-						getRoleUserIds: vi.fn(async () => []),
 					};
 				} else if (token === ModerationLogService) {
 					return {
