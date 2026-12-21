@@ -34,8 +34,8 @@ describe('Emoji', () => {
 	});
 
 	describe('Emoji list', () => {
-		test('Should get the name of the heart', () => {
-			assert.strictEqual(getEmojiName('\u2764'), 'heart');
+		test('Should get the name of the heart', async () => {
+			assert.strictEqual(await getEmojiName('\u2764'), 'heart');
 		});
 	});
 });

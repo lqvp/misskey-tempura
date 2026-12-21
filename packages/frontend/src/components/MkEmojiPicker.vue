@@ -102,9 +102,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ child.value || i18n.ts.other }}
 			</XSection>
 		</div>
-		<div v-once class="group">
+		<div class="group">
 			<header class="_acrylic">{{ i18n.ts.emoji }}</header>
-			<XSection v-for="category in categories" :key="category" :emojis="emojiCharByCategory.get(category) ?? []" :hasChildSection="false" @chosen="chosen">{{ category }}</XSection>
+			<XSection v-for="category in categories" :key="category" :emojis="emojiData?.emojiCharByCategory.get(category) ?? []" :hasChildSection="false" @chosen="chosen">{{ category }}</XSection>
 		</div>
 	</div>
 	<div class="tabs">
@@ -117,14 +117,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, useTemplateRef, computed, watch, onMounted } from 'vue';
+import { ref, shallowRef, useTemplateRef, computed, watch, onMounted, onUnmounted } from 'vue';
 import * as Misskey from 'misskey-js';
 import {
-	emojilist,
-	emojiCharByCategory,
+	loadEmojilist,
 	unicodeEmojiCategories as categories,
 	getEmojiName,
-	getUnicodeEmoji,
 } from '@@/js/emojilist.js';
 import type {
 	UnicodeEmojiDef,
@@ -189,6 +187,14 @@ const q = ref<string>('');
 const searchResultCustom = ref<Misskey.entities.EmojiSimple[]>([]);
 const searchResultUnicode = ref<UnicodeEmojiDef[]>([]);
 const tab = ref<'index' | 'custom' | 'unicode' | 'tags'>('index');
+const emojiData = shallowRef<Awaited<ReturnType<typeof loadEmojilist>> | null>(null);
+let pickerDisposed = false;
+let deferredDoneQuery: string | null = null;
+
+void loadEmojilist().then(data => {
+	emojiData.value = data;
+	search(false);
+}).catch(() => {});
 
 const customEmojiFolderRoot = computed(() => {
 	const root: CustomEmojiFolderTree = { value: '', category: '', children: [] };
@@ -243,8 +249,8 @@ function parseQuery(query: string): { positive: string[]; negative: NegativeToke
 	return { positive, negative };
 }
 
-watch(q, () => {
-	if (emojisEl.value) emojisEl.value.scrollTop = 0;
+function search(resetScroll = true) {
+	if (resetScroll && emojisEl.value) emojisEl.value.scrollTop = 0;
 
 	if (q.value === '') {
 		searchResultCustom.value = [];
@@ -305,7 +311,7 @@ watch(q, () => {
 
 	const searchUnicode = () => {
 		const max = 100;
-		const emojis = emojilist;
+		const emojis = emojiData.value?.emojilist ?? [];
 		const matches = new Set<UnicodeEmojiDef>();
 
 		const exactMatch = emojis.find(emoji => emoji.name === newQ);
@@ -371,7 +377,9 @@ watch(q, () => {
 
 	searchResultCustom.value = Array.from(searchCustom());
 	searchResultUnicode.value = Array.from(searchUnicode());
-});
+}
+
+watch(q, () => search());
 
 function canReact(emoji: Misskey.entities.EmojiSimple | UnicodeEmojiDef | string): boolean {
 	return !props.targetNote || checkReactionPermissions($i!, props.targetNote, emoji);
@@ -409,7 +417,7 @@ function getDef(emoji: string): string | Misskey.entities.EmojiSimple | UnicodeE
 		const name = emoji.replaceAll(':', '');
 		return customEmojisMap.get(name) ?? emoji;
 	} else {
-		return getUnicodeEmoji(emoji);
+		return emojiData.value?.getUnicodeEmoji(emoji) ?? { char: emoji, name: emoji, category: 'symbols' } as UnicodeEmojiDef;
 	}
 }
 
@@ -417,10 +425,19 @@ function getDef(emoji: string): string | Misskey.entities.EmojiSimple | UnicodeE
 function computeButtonTitle(ev: PointerEvent): void {
 	const elm = ev.target as HTMLElement;
 	const emoji = elm.dataset.emoji as string;
-	elm.title = getEmojiName(emoji);
+	void getEmojiName(emoji).then(name => {
+		elm.title = name;
+	}).catch(() => {
+		elm.title = emoji;
+	});
+}
+
+function cancelPendingDone(): void {
+	deferredDoneQuery = null;
 }
 
 function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, ev?: PointerEvent) {
+	cancelPendingDone();
 	const el = ev && (ev.currentTarget ?? ev.target) as HTMLElement | null | undefined;
 	if (el && prefer.s.animation) {
 		const rect = el.getBoundingClientRect();
@@ -446,6 +463,7 @@ function chosen(emoji: string | Misskey.entities.EmojiSimple | UnicodeEmojiDef, 
 }
 
 function input(): void {
+	cancelPendingDone();
 	// Using custom input event instead of v-model to respond immediately on
 	// Android, where composition happens on all languages
 	// (v-model does not update during composition)
@@ -464,7 +482,7 @@ function onKeydown(ev: KeyboardEvent) {
 	if (ev.key === 'Enter') {
 		ev.preventDefault();
 		ev.stopPropagation();
-		done();
+		done(undefined, true);
 	}
 	if (ev.key === 'Escape') {
 		ev.preventDefault();
@@ -473,7 +491,7 @@ function onKeydown(ev: KeyboardEvent) {
 	}
 }
 
-function done(query?: string): boolean | void {
+function done(query?: string, waitForEmojiData = false): boolean | void {
 	if (query == null) query = q.value;
 	if (query == null || typeof query !== 'string') return;
 
@@ -483,7 +501,22 @@ function done(query?: string): boolean | void {
 		chosen(exactMatchCustom);
 		return true;
 	}
-	const exactMatchUnicode = emojilist.find(emoji => emoji.char === q2 || emoji.name === q2);
+	if (emojiData.value == null) {
+		if (!waitForEmojiData) return false;
+		if (deferredDoneQuery != null) return true;
+
+		const pendingQuery = query;
+		deferredDoneQuery = pendingQuery;
+		void loadEmojilist().then(() => {
+			if (!pickerDisposed && deferredDoneQuery === pendingQuery && q.value === pendingQuery) {
+				done(pendingQuery, true);
+			}
+		}).catch(() => {}).finally(() => {
+			if (deferredDoneQuery === pendingQuery) deferredDoneQuery = null;
+		});
+		return true;
+	}
+	const exactMatchUnicode = emojiData.value.emojilist.find(emoji => emoji.char === q2 || emoji.name === q2);
 	if (exactMatchUnicode) {
 		chosen(exactMatchUnicode);
 		return true;
@@ -507,9 +540,14 @@ onMounted(() => {
 	focus();
 });
 
+onUnmounted(() => {
+	pickerDisposed = true;
+});
+
 defineExpose({
 	focus,
 	reset,
+	cancelPendingDone,
 });
 </script>
 
