@@ -19,13 +19,14 @@ export class RedisKVCache<T> {
 		opts: {
 			lifetime: RedisKVCache<T>['lifetime'];
 			memoryCacheLifetime: number;
+			memoryCacheLimit?: number;
 			fetcher: RedisKVCache<T>['fetcher'];
 			toRedisConverter: RedisKVCache<T>['toRedisConverter'];
 			fromRedisConverter: RedisKVCache<T>['fromRedisConverter'];
 		},
 	) {
 		this.lifetime = opts.lifetime;
-		this.memoryCache = new MemoryKVCache(opts.memoryCacheLifetime);
+		this.memoryCache = new MemoryKVCache(opts.memoryCacheLifetime, opts.memoryCacheLimit ?? 3000);
 		this.fetcher = opts.fetcher;
 		this.toRedisConverter = opts.toRedisConverter;
 		this.fromRedisConverter = opts.fromRedisConverter;
@@ -224,12 +225,10 @@ export class MemoryKVCache<T> {
 		}
 
 		if (this.limit !== Infinity) {
-			this.gc();
-
 			// 挿入順を更新して LRU を保つため、同一キーは一度削除する
 			this.cache.delete(key);
 
-			while (this.cache.size >= this.limit) {
+			if (this.cache.size >= this.limit) {
 				const oldestKey = this.cache.keys().next().value;
 				if (oldestKey == null) {
 					throw new Error('Cache is empty but size exceeds the limit');
