@@ -256,6 +256,20 @@ describe('AnnouncementService', () => {
 			}
 		});
 
+		test('ロール対象者の取得に失敗した場合はお知らせを保存しない', async () => {
+			const me = await createUser();
+			roleService.getRoleUserIds.mockRejectedValueOnce(new Error('role lookup failed'));
+
+			await expect(announcementService.create({
+				title: 'Title',
+				text: 'Text',
+				isRoleSpecified: true,
+				roleIds: ['role1'],
+			}, me)).rejects.toThrow('role lookup failed');
+
+			expect(await announcementsRepository.count()).toBe(0);
+		});
+
 		test('過去の自動アーカイブ日時を指定するとアーカイブ済みで作成される', async () => {
 			const me = await createUser();
 			const result = await announcementService.create({

@@ -115,6 +115,11 @@ export class AnnouncementService implements OnModuleInit {
 
 	@bindThis
 	public async create(values: Partial<MiAnnouncement & { roleIds: MiRole['id'][] }>, moderator?: MiUser): Promise<{ raw: MiAnnouncement; packed: Packed<'Announcement'> }> {
+		const isActive = values.isActive ?? (values.autoArchiveAt == null || values.autoArchiveAt > new Date());
+		const roleUserIds = !values.userId && values.isRoleSpecified === true && values.roleIds != null && isActive
+			? new Set((await Promise.all(values.roleIds.map(roleId => this.roleService.getRoleUserIds(roleId)))).flat())
+			: null;
+
 		const announcement = await this.announcementsRepository.insertOne({
 			id: this.idService.gen(),
 			updatedAt: null,
@@ -129,7 +134,7 @@ export class AnnouncementService implements OnModuleInit {
 			userId: values.userId,
 			isRoleSpecified: values.isRoleSpecified ?? false,
 			autoArchiveAt: values.autoArchiveAt ?? null,
-			isActive: values.isActive ?? (values.autoArchiveAt == null || values.autoArchiveAt > new Date()),
+			isActive,
 		});
 
 		const packed = await this.announcementEntityService.pack(announcement);
@@ -168,8 +173,7 @@ export class AnnouncementService implements OnModuleInit {
 			})).flat());
 
 			if (announcement.isActive) {
-				const userIds = new Set((await Promise.all(roleIds.map(roleId => this.roleService.getRoleUserIds(roleId)))).flat());
-				for (const userId of userIds) {
+				for (const userId of roleUserIds ?? []) {
 					this.globalEventService.publishMainStream(userId, 'announcementCreated', {
 						announcement: packed,
 					});
