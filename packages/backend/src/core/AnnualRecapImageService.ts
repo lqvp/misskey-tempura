@@ -420,7 +420,7 @@ export class AnnualRecapImageService {
 					parts.push(textElement(footerX + 10, footerY + 35 + index * 15, line, 10.5, '#c8ccd6'));
 				}
 			} else {
-				parts.push(textElement(input.x + input.width - 14, input.y + input.height - 18, input.quoteIncludedLabel, 10, '#8f94a3', 400, 'end'));
+				parts.push(textElement(input.x + input.width - 14, input.y + 24, input.quoteIncludedLabel, 10, '#8f94a3', 400, 'end'));
 			}
 		}
 		return parts.join('');
