@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #footer>
 						<div class="_buttons">
-							<MkButton v-if="serverPluginHasUpdate(plugin)" primary :disabled="updatingInstallIds.includes(plugin.installId)" @click="update(plugin)"><i class="ti ti-refresh"></i> {{ i18n.ts.update }}</MkButton>
+							<MkButton v-if="serverPluginHasUpdate(plugin)" primary :disabled="isSafeMode || updatingInstallIds.includes(plugin.installId)" @click="update(plugin)"><i class="ti ti-refresh"></i> {{ i18n.ts.update }}</MkButton>
 							<MkButton :disabled="!plugin.active" @click="reload(plugin)"><i class="ti ti-refresh"></i> {{ i18n.ts.reload }}</MkButton>
 							<MkButton danger @click="uninstall(plugin)"><i class="ti ti-trash"></i> {{ i18n.ts.uninstall }}</MkButton>
 							<MkButton v-if="plugin.config" style="margin-left: auto;" @click="config(plugin)"><i class="ti ti-settings"></i> {{ i18n.ts.settings }}</MkButton>
