@@ -126,8 +126,12 @@ function wrapUnits(value: string, maxUnits: number, maxLines: number): string[] 
 	return lines;
 }
 
+function sanitizeXmlText(value: string): string {
+	return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
+}
+
 function textElement(x: number, y: number, value: string, size: number, fill: string, weight = 400, anchor = 'start'): string {
-	return `<text x="${x}" y="${y}" font-family="${FONT_FAMILY}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${escapeXml(value)}</text>`;
+	return `<text x="${x}" y="${y}" font-family="${FONT_FAMILY}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${escapeXml(sanitizeXmlText(value))}</text>`;
 }
 
 function roundedRect(x: number, y: number, width: number, height: number, radius: number, fill: string, opacity = 1): string {
