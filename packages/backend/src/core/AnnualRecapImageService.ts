@@ -119,6 +119,7 @@ function themeReferenceColor(props: Record<string, string>, key: string, stack: 
 
 function themeColor(props: Record<string, string>, value: string, stack: string[] = [], depth = 0): tinycolor.Instance {
 	if (value.startsWith('@')) return themeReferenceColor(props, value.substring(1), stack, depth);
+	if (value.startsWith('$')) return themeReferenceColor(props, value, stack, depth);
 	if (!value.startsWith(':')) return tinycolor(value);
 	if (depth >= MAX_THEME_REFERENCE_DEPTH) throw new Error('Theme reference limit exceeded');
 
@@ -139,7 +140,7 @@ function themeColor(props: Record<string, string>, value: string, stack: string[
 
 export function compileAnnualRecapTheme(baseTheme: ThemeDefinition, theme: ThemeDefinition): Record<string, string> {
 	const props = { ...baseTheme.props, ...theme.props };
-	return Object.fromEntries(Object.entries(props).map(([key, value]) => {
+	return Object.fromEntries(Object.entries(props).filter(([key]) => !key.startsWith('$')).map(([key, value]) => {
 		if (value.startsWith('"')) return [key, value.replace(/^"\s*/, '')];
 		return [key, themeColor(props, value).toRgbString()];
 	}));
@@ -346,7 +347,8 @@ export class AnnualRecapImageService {
 				this.readLocaleFile('en-US'),
 				lang == null ? Promise.resolve({}) : this.readLocaleFile(lang),
 			]);
-			return { ...ja, ...en, ...exact };
+			const fallback = key === 'ja-JP' ? ja : { ...ja, ...en };
+			return { ...fallback, ...exact };
 		})();
 		this.recapLocaleCache.set(key, promise);
 		return await promise;
@@ -428,34 +430,60 @@ export class AnnualRecapImageService {
 		}
 	}
 
+	private async findDriveFileByAccessKey(key: string): Promise<{ file: MiDriveFile; accessKey: string } | null> {
+		if (key === '') return null;
+		const keyMatches = [
+			{ where: { webpublicAccessKey: key } },
+			{ where: { thumbnailAccessKey: key } },
+			{ where: { accessKey: key } },
+		] as const;
+		for (const match of keyMatches) {
+			const file = await this.driveFilesRepository.findOne({ where: match.where });
+			if (file != null) return { file, accessKey: key };
+		}
+		return null;
+	}
+
+	private getObjectStorageBaseUrl(instanceUrl: URL): URL | null {
+		const baseUrl = this.meta.objectStorageBaseUrl
+			?? (this.meta.objectStorageEndpoint != null
+				? `${this.meta.objectStorageUseSSL ? 'https' : 'http'}://${this.meta.objectStorageEndpoint}${this.meta.objectStoragePort ? `:${this.meta.objectStoragePort}` : ''}/${this.meta.objectStorageBucket}`
+				: null);
+		if (baseUrl == null || baseUrl === '') return null;
+		try {
+			return new URL(baseUrl, instanceUrl);
+		} catch {
+			return null;
+		}
+	}
+
 	private async findDriveFileForUrl(url: URL, instanceUrl: URL): Promise<{ file: MiDriveFile; accessKey: string } | null> {
 		try {
 			if (url.origin === instanceUrl.origin && url.pathname.startsWith('/files/') && !url.pathname.startsWith('/files/download/')) {
 				const key = this.decodeAccessKeyPath(url.pathname.slice('/files/'.length));
-				if (key != null && key !== '') {
-					const keyMatches = [
-						{ where: { webpublicAccessKey: key } },
-						{ where: { thumbnailAccessKey: key } },
-						{ where: { accessKey: key } },
-					] as const;
-					for (const match of keyMatches) {
-						const file = await this.driveFilesRepository.findOne({ where: match.where });
-						if (file != null) return { file, accessKey: key };
+				if (key != null) {
+					const found = await this.findDriveFileByAccessKey(key);
+					if (found != null) return found;
+				}
+			}
+
+			const objectStorageBaseUrl = this.getObjectStorageBaseUrl(instanceUrl);
+			if (objectStorageBaseUrl != null) {
+				const basePath = objectStorageBaseUrl.pathname.replace(/\/$/, '');
+				if (url.origin === objectStorageBaseUrl.origin && (basePath === '' || url.pathname.startsWith(`${basePath}/`))) {
+					const key = this.decodeAccessKeyPath(url.pathname.slice(basePath.length).replace(/^\/+/, ''));
+					if (key != null) {
+						const found = await this.findDriveFileByAccessKey(key);
+						if (found != null) return found;
 					}
 				}
 			}
 
-			const href = url.href;
-			const directMatches = [
-				{ where: { uri: href }, accessKey: (file: MiDriveFile) => file.accessKey },
-				{ where: { webpublicUrl: href }, accessKey: (file: MiDriveFile) => file.webpublicAccessKey },
-				{ where: { thumbnailUrl: href }, accessKey: (file: MiDriveFile) => file.thumbnailAccessKey },
-				{ where: { url: href }, accessKey: (file: MiDriveFile) => file.accessKey },
-			] as const;
-			for (const match of directMatches) {
-				const file = await this.driveFilesRepository.findOne({ where: match.where });
-				const accessKey = file == null ? null : match.accessKey(file);
-				if (file != null && accessKey != null) return { file, accessKey };
+			// リモート素材は uri が索引付き。webpublicUrl/thumbnailUrl/url は索引が無いので
+			// 通常の描画経路では引かない（大量のフルスキャンを避ける）。
+			if (url.origin !== instanceUrl.origin) {
+				const file = await this.driveFilesRepository.findOne({ where: { uri: url.href, isSensitive: false, isLink: false } });
+				if (file != null && file.accessKey != null) return { file, accessKey: file.accessKey };
 			}
 			return null;
 		} catch {
@@ -464,6 +492,7 @@ export class AnnualRecapImageService {
 	}
 
 	private async readDriveFileBuffer(file: MiDriveFile, accessKey: string): Promise<Buffer | null> {
+		if (file.isSensitive) return null;
 		if (accessKey === file.accessKey && (file.size <= 0 || file.size > SOURCE_IMAGE_SIZE_LIMIT)) return null;
 
 		if (file.storedInternal) {

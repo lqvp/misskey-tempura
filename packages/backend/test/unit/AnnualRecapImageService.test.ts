@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import JSON5 from 'json5';
@@ -56,6 +57,7 @@ function createService(input: {
 	const meta = {
 		useObjectStorage: true,
 		objectStorageBucket: 'bucket',
+		objectStorageBaseUrl: 'http://minio:9000/bucket',
 	} as MiMeta;
 	const driveFilesRepository = {
 		findOne: vi.fn(async ({ where }: { where: Record<string, string> }) => {
@@ -104,7 +106,7 @@ describe('AnnualRecapImageService', () => {
 			storedInternal: false,
 		} as MiDriveFile;
 		const send = vi.fn();
-		const { service, s3GetObject } = createService({ file, objectBody: png, send });
+		const { service, findOne, s3GetObject } = createService({ file, objectBody: png, send });
 		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
 		const proxied = `https://misskey.example/proxy/avatar.webp?url=${encodeURIComponent(file.webpublicUrl!)}`;
 
@@ -115,7 +117,68 @@ describe('AnnualRecapImageService', () => {
 			Bucket: 'bucket',
 			Key: 'prefix/webpublic/object.webp',
 		}));
+		expect(findOne).toHaveBeenNthCalledWith(1, { where: { webpublicAccessKey: 'prefix/webpublic/object.webp' } });
 		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('uses Japanese labels for null language even when en-US has recap translations', async () => {
+		const rootDir = mkdtempSync(resolve(tmpdir(), 'recap-locale-'));
+		try {
+			mkdirSync(resolve(rootDir, 'locales'));
+			writeFileSync(resolve(rootDir, 'locales', 'ja-JP.yml'), '_annualRecap:\n  title: "日本語のタイトル"\n');
+			writeFileSync(resolve(rootDir, 'locales', 'en-US.yml'), '_annualRecap:\n  title: "English title"\n');
+			const file = {
+				size: 1,
+				accessKey: 'prefix/original/object.png',
+				webpublicAccessKey: null,
+				thumbnailAccessKey: null,
+				url: 'http://minio:9000/bucket/prefix/original/object.png',
+				webpublicUrl: null,
+				thumbnailUrl: null,
+				uri: null,
+				storedInternal: false,
+			} as MiDriveFile;
+			const { service } = createService({ file, objectBody: Buffer.alloc(0), send: vi.fn(), rootDir });
+			const loadRecapLocale = (service as unknown as { loadRecapLocale: (lang: string | null) => Promise<Record<string, string>> }).loadRecapLocale.bind(service);
+
+			expect((await loadRecapLocale(null)).title).toBe('日本語のタイトル');
+			expect((await loadRecapLocale('ja-JP')).title).toBe('日本語のタイトル');
+			expect((await loadRecapLocale('en-US')).title).toBe('English title');
+		} finally {
+			rmSync(rootDir, { recursive: true, force: true });
+		}
+	});
+
+	it('does not read sensitive cached drive files when rendering', async () => {
+		const png = await sharp({
+			create: { width: 2, height: 2, channels: 3, background: '#00ffff' },
+		}).png().toBuffer();
+		const file = {
+			size: png.length,
+			accessKey: 'prefix/original/sensitive.png',
+			webpublicAccessKey: null,
+			thumbnailAccessKey: null,
+			url: 'http://minio:9000/bucket/prefix/original/sensitive.png',
+			webpublicUrl: null,
+			thumbnailUrl: null,
+			uri: 'https://remote.example/media/sensitive.png',
+			storedInternal: false,
+			isSensitive: true,
+			isLink: false,
+		} as MiDriveFile;
+		const send = vi.fn(async () => ({
+			headers: new Headers({ 'content-type': 'image/png' }),
+			arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
+		}));
+		const { service, s3GetObject } = createService({ file, objectBody: png, send });
+		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
+		const proxied = `https://misskey.example/proxy/static.webp?url=${encodeURIComponent(file.uri!)}`;
+
+		const rasterized = await fetchRasterImage(proxied, 116, 68, 'cover', new Map());
+
+		expect(rasterized).toMatch(/^data:image\/png;base64,/);
+		expect(s3GetObject).not.toHaveBeenCalled();
+		expect(send).toHaveBeenCalled();
 	});
 
 	it('resolves proxied remote media through the cached object storage object', async () => {
@@ -267,6 +330,17 @@ describe('AnnualRecapImageService', () => {
 			accentDarken: 'rgb(214, 88, 95)',
 			buttonGradateB: 'rgb(173, 165, 229)',
 		});
+	});
+
+	it('resolves theme constants like the frontend compiler', () => {
+		const compiled = compileAnnualRecapTheme(
+			{ props: { bg: '#000000', $accent: '#ff0000' } },
+			{ props: { accent: '$accent', panel: ':lighten<10<@bg' } },
+		);
+
+		expect(compiled.accent).toBe('rgb(255, 0, 0)');
+		expect(compiled.panel).toMatch(/^rgb\(/);
+		expect(compiled).not.toHaveProperty('$accent');
 	});
 
 	it('renders recap panels with the compiled Night Pink panel color', async () => {
