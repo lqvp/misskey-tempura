@@ -395,10 +395,22 @@ export class AnnualRecapImageService {
 		const allPollChoices = canShowContent ? (note.poll?.choices ?? []) : [];
 		const pollChoices = [...allPollChoices].sort((a, b) => b.votes - a.votes).slice(0, 3);
 
+		const hasQuote = canShowContent && note.renote != null && footerWidth >= 120;
+		const compactQuote = hasQuote && pollChoices.length > 0;
+		if (compactQuote && note.renote != null) {
+			const quoteName = note.renote.user.name ?? note.renote.user.username;
+			const quoteSource = note.renote.cw ?? note.renote.text ?? '';
+			const quoteText = plainMfmText(quoteSource) || input.noTextLabel;
+			parts.push(roundedRect(footerX, footerY, footerWidth, 17, 6, '#ffffff', 0.045));
+			parts.push(textElement(footerX + 6, footerY + 12, truncateUnits(`${quoteName}: ${quoteText}`, (footerWidth - 12) / 9.5), 9.5, '#c8ccd6'));
+		}
+
 		if (pollChoices.length > 0 && footerWidth >= 120) {
 			const totalVotes = allPollChoices.reduce((total, choice) => total + choice.votes, 0);
+			const firstRowY = footerY + (compactQuote ? 30 : 13);
+			const rowStep = compactQuote ? 17 : 20;
 			for (const [index, choice] of pollChoices.entries()) {
-				const rowY = footerY + 13 + index * 20;
+				const rowY = firstRowY + index * rowStep;
 				const ratio = totalVotes > 0 ? choice.votes / totalVotes : 0;
 				parts.push(roundedRect(footerX, rowY - 11, footerWidth, 16, 6, '#ffffff', 0.045));
 				if (ratio > 0) {
@@ -409,18 +421,14 @@ export class AnnualRecapImageService {
 			}
 		}
 
-		if (canShowContent && note.renote != null && footerWidth >= 120) {
-			if (pollChoices.length === 0) {
-				const quoteName = note.renote.user.name ?? note.renote.user.username;
-				const quoteSource = note.renote.cw ?? note.renote.text ?? '';
-				const quoteLines = wrapUnits(plainMfmText(quoteSource) || input.noTextLabel, (footerWidth - 20) / 10.5, 2);
-				parts.push(roundedRect(footerX, footerY, footerWidth, 62, 10, '#ffffff', 0.045));
-				parts.push(textElement(footerX + 10, footerY + 17, truncateUnits(quoteName, (footerWidth - 20) / 10), 10, '#8f94a3', 700));
-				for (const [index, line] of quoteLines.entries()) {
-					parts.push(textElement(footerX + 10, footerY + 35 + index * 15, line, 10.5, '#c8ccd6'));
-				}
-			} else {
-				parts.push(textElement(input.x + input.width - 14, input.y + 24, input.quoteIncludedLabel, 10, '#8f94a3', 400, 'end'));
+		if (hasQuote && !compactQuote && note.renote != null) {
+			const quoteName = note.renote.user.name ?? note.renote.user.username;
+			const quoteSource = note.renote.cw ?? note.renote.text ?? '';
+			const quoteLines = wrapUnits(plainMfmText(quoteSource) || input.noTextLabel, (footerWidth - 20) / 10.5, 2);
+			parts.push(roundedRect(footerX, footerY, footerWidth, 62, 10, '#ffffff', 0.045));
+			parts.push(textElement(footerX + 10, footerY + 17, truncateUnits(quoteName, (footerWidth - 20) / 10), 10, '#8f94a3', 700));
+			for (const [index, line] of quoteLines.entries()) {
+				parts.push(textElement(footerX + 10, footerY + 35 + index * 15, line, 10.5, '#c8ccd6'));
 			}
 		}
 		return parts.join('');
