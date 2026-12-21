@@ -45,13 +45,17 @@ function createQueue<T extends object>(queueName: string, config: Config, connec
 	return new Bull.Queue<T>(queueName, options);
 }
 
-export function createSharedProducerConnection(redisForJobQueue: Config['redisForJobQueue']): Redis.Redis {
+type SharedProducerRedisOptions = Omit<Config['redisForJobQueue'], 'retryStrategy'> & {
+	retryStrategy?: Config['redisForJobQueue']['retryStrategy'] | null;
+};
+
+export function createSharedProducerConnection(redisForJobQueue: SharedProducerRedisOptions): Redis.Redis {
 	const { url, ...redisOptions } = redisForJobQueue;
 	const options: Redis.RedisOptions = {
 		...redisOptions,
 		keyPrefix: undefined,
 		// BullMQ が自分で接続を作るときと同じ再試行間隔に合わせる
-		retryStrategy: redisOptions.retryStrategy ?? ((times: number) => Math.max(Math.min(Math.exp(times), 20000), 1000)),
+		retryStrategy: redisOptions.retryStrategy === undefined ? (times: number) => Math.max(Math.min(Math.exp(times), 20000), 1000) : redisOptions.retryStrategy,
 	};
 	return url != null ? new Redis.Redis(url, options) : new Redis.Redis(options);
 }

@@ -78,6 +78,21 @@ describe('QueueModule', () => {
 		}
 	});
 
+	test('shared producer connection preserves disabled reconnection', () => {
+		const connection = createSharedProducerConnection({
+			host: 'example.com',
+			port: 6379,
+			pass: '',
+			lazyConnect: true,
+			retryStrategy: null,
+		});
+		try {
+			expect(connection.options.retryStrategy).toBeNull();
+		} finally {
+			connection.disconnect();
+		}
+	});
+
 	test('shared producer connection keeps a configured retry strategy', () => {
 		const retryStrategy = () => null;
 		const connection = createSharedProducerConnection({
