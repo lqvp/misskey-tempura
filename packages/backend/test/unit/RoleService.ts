@@ -891,6 +891,56 @@ describe('RoleService', () => {
 			expect(u2role.some(r => r.id === role2.id)).toBe(true);
 		});
 
+		test('条件ロールの roleAssignedTo 否定は実際のアサインで判定する', async () => {
+			const [user1, user2, manualRole] = await Promise.all([
+				createUser(),
+				createUser(),
+				createRole({ name: 'manual role' }),
+			]);
+			const condRole = await createConditionalRole({
+				id: aidx(),
+				type: 'not',
+				value: {
+					id: aidx(),
+					type: 'roleAssignedTo',
+					roleId: manualRole.id,
+				},
+			});
+			await roleService.assign(user2.id, manualRole.id);
+
+			const ids = await roleService.getRoleUserIds(condRole.id);
+			expect(ids).toContain(user1.id);
+			expect(ids).not.toContain(user2.id);
+		});
+
+		test('roleAssignedTo のアサイン失効後はキャッシュから除外する', async () => {
+			const [user, manualRole] = await Promise.all([
+				createUser(),
+				createRole({ name: 'manual role' }),
+			]);
+			const condRole = await createConditionalRole({
+				id: aidx(),
+				type: 'roleAssignedTo',
+				roleId: manualRole.id,
+			});
+			await roleService.assign(user.id, manualRole.id, new Date(Date.now() + 1000));
+
+			expect(await roleService.getRoleUserIds(condRole.id)).toContain(user.id);
+
+			clock.tick(1001);
+
+			expect(await roleService.getRoleUserIds(condRole.id)).not.toContain(user.id);
+		});
+
+		test('不正な condFormula でも getRoleUserIds が例外を出さない', async () => {
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'and',
+			} as RoleCondFormulaValue);
+
+			expect(await roleService.getRoleUserIds(role.id)).toEqual([]);
+		});
+
 		test('ローカルユーザのみ', async () => {
 			const [user1, user2] = await Promise.all([
 				createUser({ host: null }),

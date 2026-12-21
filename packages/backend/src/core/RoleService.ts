@@ -179,7 +179,8 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	private rolesCache: MemorySingleCache<MiRole[]>;
 	private roleAssignmentByUserIdCache: MemoryKVCache<MiRoleAssignment[]>;
 	private roleAssignmentByRoleIdCache: MemoryKVCache<MiRoleAssignment[]>;
-	private conditionalRoleUserIdsCache: MemoryKVCache<MiUser['id'][]>;
+	private conditionalRoleUserIdsCache: MemoryKVCache<{ userIds: MiUser['id'][]; validUntil: number }>;
+	private conditionalRoleUserIdsCacheGeneration = 0;
 	private notificationService: NotificationService;
 
 	public static AlreadyAssignedError = class extends Error {};
@@ -219,7 +220,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5, 10000); // 5m
 		this.roleAssignmentByRoleIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 60 * 1, 1000);
-		this.conditionalRoleUserIdsCache = new MemoryKVCache<MiUser['id'][]>(1000 * 60 * 60 * 1, 500);
+		this.conditionalRoleUserIdsCache = new MemoryKVCache<{ userIds: MiUser['id'][]; validUntil: number }>(1000 * 60 * 60 * 1, 500);
 
 		this.redisForSub.on('message', this.onMessage);
 	}
@@ -258,6 +259,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 							};
 						}
 					}
+					this.clearConditionalRoleUserIdsCache();
 					break;
 				}
 				case 'roleDeleted': {
@@ -265,6 +267,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					if (cached) {
 						this.rolesCache.set(cached.filter(x => x.id !== body.id));
 					}
+					this.clearConditionalRoleUserIdsCache();
 					break;
 				}
 				case 'userRoleAssigned': {
@@ -286,6 +289,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 							role: null, // joinなカラムは通常取ってこないので
 						});
 					}
+					this.clearConditionalRoleUserIdsCache();
 					break;
 				}
 				case 'userRoleUnassigned': {
@@ -297,6 +301,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					if (roleCached) {
 						this.roleAssignmentByRoleIdCache.set(body.roleId, roleCached.filter(x => x.id !== body.id));
 					}
+					this.clearConditionalRoleUserIdsCache();
 					break;
 				}
 				default:
@@ -447,29 +452,112 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const assigns = await this.getRoleAssigns(roleId);
 		const assignedUserIds = assigns.map(assign => assign.userId);
 
-		const matchedCondUserIds = role.target === 'conditional' ? await this.conditionalRoleUserIdsCache.fetch(roleId, (async () => {
-			// evalCond が参照するカラムだけを取得し、キャッシュにはユーザー実体ではなく ID のみ保持する
-			const users = await this.usersRepository.find({
-				where: { host: IsNull() },
-				select: {
-					id: true,
-					host: true,
-					isSuspended: true,
-					suspiciousLoginDetectedAt: true,
-					isLocked: true,
-					isBot: true,
-					isCat: true,
-					isExplorable: true,
-					followersCount: true,
-					followingCount: true,
-					notesCount: true,
-					lastActiveDate: true,
-				},
-			});
-			return users.filter(u => this.evalCond(u, [role], role.condFormula)).map(u => u.id);
-		})) : [];
+		const matchedCondUserIds = role.target === 'conditional' ? await this.getConditionalRoleUserIds(roleId, role) : [];
 
 		return [...assignedUserIds, ...matchedCondUserIds];
+	}
+
+	@bindThis
+	private collectRoleAssignedToIds(value: RoleCondFormulaValue, ids = new Set<string>()): Set<string> {
+		try {
+			if (value == null) return ids;
+			switch (value.type) {
+				case 'and':
+				case 'or':
+					if (Array.isArray(value.values)) {
+						for (const child of value.values) this.collectRoleAssignedToIds(child, ids);
+					}
+					break;
+				case 'not':
+					if (value.value != null) this.collectRoleAssignedToIds(value.value, ids);
+					break;
+				case 'roleAssignedTo':
+					if (typeof value.roleId === 'string') ids.add(value.roleId);
+					break;
+				default:
+					break;
+			}
+		} catch {
+			// 不正な condFormula は evalCond 側で false として扱うため、収集時も例外にしない
+		}
+		return ids;
+	}
+
+	@bindThis
+	private clearConditionalRoleUserIdsCache(): void {
+		this.conditionalRoleUserIdsCacheGeneration++;
+		for (const [roleId] of this.conditionalRoleUserIdsCache.entries) {
+			this.conditionalRoleUserIdsCache.delete(roleId);
+		}
+	}
+
+	@bindThis
+	private async getConditionalRoleUserIds(roleId: MiRole['id'], role: MiRole): Promise<MiUser['id'][]> {
+		const cached = this.conditionalRoleUserIdsCache.get(roleId);
+		if (cached != null && Date.now() < cached.validUntil) return cached.userIds;
+
+		for (let attempt = 0; attempt < 5; attempt++) {
+			const generation = this.conditionalRoleUserIdsCacheGeneration;
+			const result = await this.computeConditionalRoleUserIds(role);
+			if (generation !== this.conditionalRoleUserIdsCacheGeneration) continue;
+			if (Number.isFinite(result.validUntil) && Date.now() >= result.validUntil) continue;
+			this.conditionalRoleUserIdsCache.set(roleId, result);
+			if (generation !== this.conditionalRoleUserIdsCacheGeneration) {
+				this.conditionalRoleUserIdsCache.delete(roleId);
+				continue;
+			}
+			return result.userIds;
+		}
+		// 世代変更や失効が連続した場合は、古い結果を返さず呼び出し元へエラーを返す
+		throw new Error('Failed to compute conditional role user ids: cache was invalidated repeatedly');
+	}
+
+	@bindThis
+	private async computeConditionalRoleUserIds(role: MiRole): Promise<{ userIds: MiUser['id'][]; validUntil: number }> {
+		const roleAssignedToIds = this.collectRoleAssignedToIds(role.condFormula);
+		const assignedRolesByUserId = new Map<string, MiRole[]>();
+		let validUntil = Infinity;
+		if (roleAssignedToIds.size > 0) {
+			const roles = await this.getRoles();
+			const rolesById = new Map(roles.map(r => [r.id, r]));
+			const roleAssignments = await Promise.all([...roleAssignedToIds].map(id => this.getRoleAssigns(id)));
+			for (const assign of roleAssignments.flat()) {
+				if (assign.expiresAt != null) {
+					validUntil = Math.min(validUntil, assign.expiresAt.getTime());
+				}
+				const assignedRole = rolesById.get(assign.roleId);
+				if (assignedRole == null) continue;
+				const current = assignedRolesByUserId.get(assign.userId);
+				if (current == null) {
+					assignedRolesByUserId.set(assign.userId, [assignedRole]);
+				} else {
+					current.push(assignedRole);
+				}
+			}
+		}
+
+		// evalCond が参照するカラムだけを取得し、キャッシュにはユーザー実体ではなく ID のみ保持する
+		const users = await this.usersRepository.find({
+			where: { host: IsNull() },
+			select: {
+				id: true,
+				host: true,
+				isSuspended: true,
+				suspiciousLoginDetectedAt: true,
+				isLocked: true,
+				isBot: true,
+				isCat: true,
+				isExplorable: true,
+				followersCount: true,
+				followingCount: true,
+				notesCount: true,
+				lastActiveDate: true,
+			},
+		});
+		return {
+			userIds: users.filter(u => this.evalCond(u, assignedRolesByUserId.get(u.id) ?? [], role.condFormula)).map(u => u.id),
+			validUntil,
+		};
 	}
 
 	@bindThis
