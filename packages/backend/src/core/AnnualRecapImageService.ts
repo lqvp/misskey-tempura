@@ -313,30 +313,32 @@ export class AnnualRecapImageService {
 
 	private async findDriveFileForUrl(url: URL, instanceUrl: URL): Promise<{ file: MiDriveFile; accessKey: string } | null> {
 		try {
+			if (url.origin === instanceUrl.origin && url.pathname.startsWith('/files/') && !url.pathname.startsWith('/files/download/')) {
+				const key = this.decodeAccessKeyPath(url.pathname.slice('/files/'.length));
+				if (key != null && key !== '') {
+					const keyMatches = [
+						{ where: { webpublicAccessKey: key } },
+						{ where: { thumbnailAccessKey: key } },
+						{ where: { accessKey: key } },
+					] as const;
+					for (const match of keyMatches) {
+						const file = await this.driveFilesRepository.findOne({ where: match.where });
+						if (file != null) return { file, accessKey: key };
+					}
+				}
+			}
+
 			const href = url.href;
 			const directMatches = [
+				{ where: { uri: href }, accessKey: (file: MiDriveFile) => file.accessKey },
 				{ where: { webpublicUrl: href }, accessKey: (file: MiDriveFile) => file.webpublicAccessKey },
 				{ where: { thumbnailUrl: href }, accessKey: (file: MiDriveFile) => file.thumbnailAccessKey },
 				{ where: { url: href }, accessKey: (file: MiDriveFile) => file.accessKey },
-				{ where: { uri: href }, accessKey: (file: MiDriveFile) => file.accessKey },
 			] as const;
 			for (const match of directMatches) {
 				const file = await this.driveFilesRepository.findOne({ where: match.where });
 				const accessKey = file == null ? null : match.accessKey(file);
 				if (file != null && accessKey != null) return { file, accessKey };
-			}
-
-			if (url.origin !== instanceUrl.origin || !url.pathname.startsWith('/files/') || url.pathname.startsWith('/files/download/')) return null;
-			const accessKey = this.decodeAccessKeyPath(url.pathname.slice('/files/'.length));
-			if (accessKey == null || accessKey === '') return null;
-			const keyMatches = [
-				{ where: { webpublicAccessKey: accessKey } },
-				{ where: { thumbnailAccessKey: accessKey } },
-				{ where: { accessKey } },
-			] as const;
-			for (const match of keyMatches) {
-				const file = await this.driveFilesRepository.findOne({ where: match.where });
-				if (file != null) return { file, accessKey };
 			}
 			return null;
 		} catch {

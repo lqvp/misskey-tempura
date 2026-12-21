@@ -43,16 +43,8 @@ function createService(input: {
 	} as MiMeta;
 	const driveFilesRepository = {
 		findOne: vi.fn(async ({ where }: { where: Record<string, string> }) => {
-			const value = Object.values(where)[0];
-			return [
-				input.file.webpublicUrl,
-				input.file.thumbnailUrl,
-				input.file.url,
-				input.file.uri,
-				input.file.webpublicAccessKey,
-				input.file.thumbnailAccessKey,
-				input.file.accessKey,
-			].includes(value) ? input.file : null;
+			const [column, value] = Object.entries(where)[0];
+			return input.file[column as keyof MiDriveFile] === value ? input.file : null;
 		}),
 	} as unknown as DriveFilesRepository;
 	const s3Service = {
@@ -74,6 +66,7 @@ function createService(input: {
 	);
 	return {
 		service,
+		findOne: driveFilesRepository.findOne as unknown as ReturnType<typeof vi.fn>,
 		s3GetObject: s3Service.getObject as ReturnType<typeof vi.fn>,
 	};
 }
@@ -210,5 +203,32 @@ describe('AnnualRecapImageService', () => {
 		expect(send).toHaveBeenCalledWith(proxied, expect.objectContaining({
 			isLocalAddressAllowed: false,
 		}), expect.anything());
+	});
+	it('resolves same-origin file URLs through indexed access keys before direct URL columns', async () => {
+		const png = await sharp({
+			create: { width: 2, height: 2, channels: 3, background: '#ff00ff' },
+		}).png().toBuffer();
+		const file = {
+			size: png.length,
+			accessKey: 'prefix/original/object.png',
+			webpublicAccessKey: null,
+			thumbnailAccessKey: null,
+			url: 'https://misskey.example/files/prefix/original/object.png',
+			webpublicUrl: null,
+			thumbnailUrl: null,
+			uri: null,
+			storedInternal: false,
+		} as MiDriveFile;
+		const send = vi.fn();
+		const { service, findOne, s3GetObject } = createService({ file, objectBody: png, send });
+		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
+
+		const rasterized = await fetchRasterImage(file.url, 116, 68, 'cover', new Map());
+
+		expect(rasterized).toMatch(/^data:image\/png;base64,/);
+		expect(findOne).toHaveBeenNthCalledWith(1, { where: { webpublicAccessKey: file.accessKey } });
+		expect(s3GetObject).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+			Key: file.accessKey,
+		}));
 	});
 });
