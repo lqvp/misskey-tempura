@@ -393,7 +393,7 @@ export class AnnualRecapImageService {
 		const footerY = input.y + input.height - 78;
 		const canShowContent = note.cw == null;
 		const allPollChoices = canShowContent ? (note.poll?.choices ?? []) : [];
-		const pollChoices = allPollChoices.slice(0, 3);
+		const pollChoices = [...allPollChoices].sort((a, b) => b.votes - a.votes).slice(0, 3);
 
 		if (pollChoices.length > 0 && footerWidth >= 120) {
 			const totalVotes = allPollChoices.reduce((total, choice) => total + choice.votes, 0);
