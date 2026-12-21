@@ -168,9 +168,9 @@ export class AnnouncementService implements OnModuleInit {
 			})).flat());
 
 			if (announcement.isActive) {
-				const users = new Set(...(await Promise.all(roleIds.map(async (roleId) => await this.roleService.getRoleUsers(roleId)).flat())));
-				users.forEach(async (user) => {
-					this.globalEventService.publishMainStream(user.id, 'announcementCreated', {
+				const userIds = new Set((await Promise.all(roleIds.map(async (roleId) => await this.roleService.getRoleUserIds(roleId)))).flat());
+				userIds.forEach(userId => {
+					this.globalEventService.publishMainStream(userId, 'announcementCreated', {
 						announcement: packed,
 					});
 				});

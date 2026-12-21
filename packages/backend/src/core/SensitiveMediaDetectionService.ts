@@ -94,17 +94,18 @@ export class SensitiveMediaDetectionService {
 	/**
 	 * 複数の正規化済み画像をまとめて外部サービスに送る。
 	 * maxImagesPerRequest 枚ごとにチャンク分割して順次送信し、送信順を保った結果配列を返す。
+	 * AsyncIterable を渡した場合はチャンク分だけを逐次保持する。判定サービスが無効な場合は入力を消費せず空配列を返す。
 	 * 接続先未設定・通信失敗・タイムアウト時は該当分を null（= 非センシティブ扱い）にしてフォールバックする
 	 * （API 呼び出し失敗時はセンシティブではない判定とする方針: misskey-dev/misskey#16804）。
 	 */
 	@bindThis
-	public async detectSensitiveMany(sources: Buffer[]): Promise<(Prediction[] | null)[]> {
-		if (sources.length === 0) return [];
+	public async detectSensitiveMany(sources: Iterable<Buffer> | AsyncIterable<Buffer>): Promise<(Prediction[] | null)[]> {
+		if (Array.isArray(sources) && sources.length === 0) return [];
 
 		const baseUrl = this.meta.sensitiveMediaDetectionApiUrl;
 		if (baseUrl == null || baseUrl.trim() === '') {
-			// 接続先が未設定なら検出不能。全件 null（非センシティブ扱い）を返す。
-			return sources.map(() => null);
+			// 同期入力では従来どおり入力件数分の null を返す。非同期入力は判定不能なら読み込み自体を省略できる。
+			return Symbol.asyncIterator in sources ? [] : Array.from(sources, () => null);
 		}
 
 		const apiKey = this.meta.sensitiveMediaDetectionApiKey;
@@ -117,12 +118,19 @@ export class SensitiveMediaDetectionService {
 			url = new URL(DETECT_IMAGES_PATH, base).href;
 		} catch {
 			this.logger.warn(`invalid sensitiveMediaDetectionApiUrl: ${baseUrl}`);
-			return sources.map(() => null);
+			return Symbol.asyncIterator in sources ? [] : Array.from(sources, () => null);
 		}
 
 		const results: (Prediction[] | null)[] = [];
-		for (let i = 0; i < sources.length; i += chunkSize) {
-			const chunk = sources.slice(i, i + chunkSize);
+		let chunk: Buffer[] = [];
+		for await (const source of sources) {
+			chunk.push(source);
+			if (chunk.length >= chunkSize) {
+				results.push(...await this.detectChunk(url, apiKey, timeout, chunk));
+				chunk = [];
+			}
+		}
+		if (chunk.length > 0) {
 			results.push(...await this.detectChunk(url, apiKey, timeout, chunk));
 		}
 		return results;

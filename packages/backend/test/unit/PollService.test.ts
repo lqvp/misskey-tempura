@@ -40,6 +40,19 @@ describe('PollService.deliverQuestionUpdate', () => {
 	const replied = { id: 'replied', host: 'replied.example.com', inbox: repliedInbox, sharedInbox: null } as MiUser;
 	const remoteUsers = [mentioned, quoted, replied];
 
+	function createFollowingInboxQueryBuilder(rows: { inbox: string; isShared: boolean }[]) {
+		return {
+			select: vi.fn().mockReturnThis(),
+			addSelect: vi.fn().mockReturnThis(),
+			where: vi.fn().mockReturnThis(),
+			andWhere: vi.fn().mockReturnThis(),
+			groupBy: vi.fn().mockReturnThis(),
+			getRawMany: vi.fn(async () => rows),
+		};
+	}
+
+	let followingInboxQueryBuilder: ReturnType<typeof createFollowingInboxQueryBuilder>;
+
 	const baseNote = {
 		id: 'note',
 		userId: author.id,
@@ -83,9 +96,10 @@ describe('PollService.deliverQuestionUpdate', () => {
 
 		users.findOneBy.mockResolvedValue(author);
 		users.findBy.mockImplementation((async (where: { id: FindOperator<string[]> }) => remoteUsers.filter(u => where.id.value.includes(u.id))) as never);
-		followings.find.mockResolvedValue([
-			{ followerSharedInbox: null, followerInbox },
-		] as Awaited<ReturnType<FollowingsRepository['find']>>);
+		followingInboxQueryBuilder = createFollowingInboxQueryBuilder([
+			{ inbox: followerInbox, isShared: false },
+		]);
+		followings.createQueryBuilder.mockReturnValue(followingInboxQueryBuilder as never);
 		userEntity.isLocalUser.mockImplementation(((u: MiUser) => u.host == null) as never);
 		renderer.renderNote.mockResolvedValue({} as never);
 		renderer.renderUpdate.mockReturnValue(activity as never);
@@ -116,7 +130,7 @@ describe('PollService.deliverQuestionUpdate', () => {
 		await service.deliverQuestionUpdate('note');
 
 		expect(users.findBy).toHaveBeenCalledWith({ id: In([mentioned.id]), host: Not(IsNull()) });
-		expect(followings.find).not.toHaveBeenCalled();
+		expect(followings.createQueryBuilder).not.toHaveBeenCalled();
 		expect(deliveredInboxes()).toEqual([mentionedInbox]);
 		expect(relay.deliverToRelays).not.toHaveBeenCalled();
 	});
@@ -160,9 +174,10 @@ describe('PollService.deliverQuestionUpdate', () => {
 
 		await service.deliverQuestionUpdate('note');
 
-		expect(followings.find).toHaveBeenCalledWith(expect.objectContaining({
-			where: expect.objectContaining({ followerHost: In(deliveryTargets.hosts) }),
-		}));
+		expect(followingInboxQueryBuilder.andWhere).toHaveBeenCalledWith(
+			'"following"."followerHost" IN (:...targetHosts)',
+			{ targetHosts: deliveryTargets.hosts },
+		);
 		expect(relay.deliverToRelays).toHaveBeenCalledExactlyOnceWith(author, activity, deliveryTargets);
 	});
 

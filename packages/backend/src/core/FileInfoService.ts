@@ -248,25 +248,8 @@ export class FileInfoService {
 					.format('image2')
 					.output(join(outDir, '%d.png'))
 					.outputOptions(['-vsync', '0']); // 可変フレームレートにすることで穴埋めをさせない
-				// 判定対象フレームを選定して正規化済みバッファとして集め、外部サービスへまとめて送る。
-				const frameBuffers: Buffer[] = [];
-				let frameIndex = 0;
-				let targetIndex = 0;
-				let nextIndex = 1;
-				for await (const path of this.asyncIterateFrames(outDir, command)) {
-					try {
-						const index = frameIndex++;
-						if (index !== targetIndex) {
-							continue;
-						}
-						targetIndex = nextIndex;
-						nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
-						frameBuffers.push(await fs.promises.readFile(path));
-					} finally {
-						fs.promises.unlink(path);
-					}
-				}
-				const predictions = await this.sensitiveMediaDetectionService.detectSensitiveMany(frameBuffers);
+				// 判定対象フレームを逐次読み込み、チャンク送信分だけを保持して外部サービスへ送る。
+				const predictions = await this.sensitiveMediaDetectionService.detectSensitiveMany(this.iterateSelectedFrameBuffers(outDir, command));
 				const results = predictions.filter((x): x is Prediction[] => x != null).map(x => judgePrediction(x));
 				// 判定に成功したフレームが 0 件のとき（接続先未設定・通信失敗等）は、
 				// Math.ceil(0) との比較が 0 >= 0 で真になり全動画がセンシティブ扱いになってしまうため、
@@ -298,6 +281,25 @@ export class FileInfoService {
 		}
 
 		return [sensitive, porn];
+	}
+
+	private async *iterateSelectedFrameBuffers(cwd: string, command: FFmpeg.FfmpegCommand): AsyncGenerator<Buffer, void> {
+		let frameIndex = 0;
+		let targetIndex = 0;
+		let nextIndex = 1;
+		for await (const path of this.asyncIterateFrames(cwd, command)) {
+			try {
+				const index = frameIndex++;
+				if (index !== targetIndex) {
+					continue;
+				}
+				targetIndex = nextIndex;
+				nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
+				yield await fs.promises.readFile(path);
+			} finally {
+				fs.promises.unlink(path);
+			}
+		}
 	}
 
 	private async *asyncIterateFrames(cwd: string, command: FFmpeg.FfmpegCommand): AsyncGenerator<string, void> {

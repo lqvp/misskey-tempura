@@ -179,7 +179,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	private rolesCache: MemorySingleCache<MiRole[]>;
 	private roleAssignmentByUserIdCache: MemoryKVCache<MiRoleAssignment[]>;
 	private roleAssignmentByRoleIdCache: MemoryKVCache<MiRoleAssignment[]>;
-	private conditionalRoleUserIdsCache: MemoryKVCache<MiUser[]>;
+	private conditionalRoleUserIdsCache: MemoryKVCache<MiUser['id'][]>;
 	private notificationService: NotificationService;
 
 	public static AlreadyAssignedError = class extends Error {};
@@ -219,7 +219,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
 		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
 		this.roleAssignmentByRoleIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 60 * 1);
-		this.conditionalRoleUserIdsCache = new MemoryKVCache<MiUser[]>(1000 * 60 * 60 * 1);
+		this.conditionalRoleUserIdsCache = new MemoryKVCache<MiUser['id'][]>(1000 * 60 * 60 * 1);
 
 		this.redisForSub.on('message', this.onMessage);
 	}
@@ -441,26 +441,41 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
-	public async getRoleUsers(roleId: MiRole['id']) : Promise<MiUser[]> {
+	public async getRoleUserIds(roleId: MiRole['id']): Promise<MiUser['id'][]> {
 		const role = (await this.getRoles()).find(r => r.id === roleId);
 		if (role == null) return [];
 		const assigns = await this.getRoleAssigns(roleId);
-		const assignedUsers = (await Promise.all(assigns.map(async assign => {
-			const user = await this.cacheService.findUserById(assign.userId);
-			return user;
-		})));
+		const assignedUserIds = assigns.map(assign => assign.userId);
 
-		const matchedCondUsers = role.target === 'conditional' ? await (async () => {
-			// このロールにマッチする条件を持ったユーザーを取得
-			return await this.conditionalRoleUserIdsCache.fetch(roleId, (async () => {
-				// TODO: 全件取得は重いので、条件に合致するユーザーを取得するようにする
-				// 現状はユーザー情報から判定しているため、ロール側からユーザーを取得するのが難しい
-				// せめてローカルユーザーのみを対象にするようにした
-				const users = (await this.usersRepository.findBy({ host: IsNull() })).filter((u) => this.evalCond(u, [role], role.condFormula));
-				return users;
-			}));
-		})() : [] as MiUser[];
-		return [...assignedUsers, ...matchedCondUsers];
+		const matchedCondUserIds = role.target === 'conditional' ? await this.conditionalRoleUserIdsCache.fetch(roleId, (async () => {
+			// evalCond が参照するカラムだけを取得し、キャッシュにはユーザー実体ではなく ID のみ保持する
+			const users = await this.usersRepository.find({
+				where: { host: IsNull() },
+				select: {
+					id: true,
+					host: true,
+					isSuspended: true,
+					suspiciousLoginDetectedAt: true,
+					isLocked: true,
+					isBot: true,
+					isCat: true,
+					isExplorable: true,
+					followersCount: true,
+					followingCount: true,
+					notesCount: true,
+					lastActiveDate: true,
+				},
+			});
+			return users.filter(u => this.evalCond(u, [role], role.condFormula)).map(u => u.id);
+		})) : [];
+
+		return [...assignedUserIds, ...matchedCondUserIds];
+	}
+
+	@bindThis
+	public async getRoleUsers(roleId: MiRole['id']) : Promise<MiUser[]> {
+		const userIds = await this.getRoleUserIds(roleId);
+		return await Promise.all(userIds.map(userId => this.cacheService.findUserById(userId)));
 	}
 
 	/**
