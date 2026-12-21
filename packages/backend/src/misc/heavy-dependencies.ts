@@ -9,6 +9,12 @@ let nodemailer: ReturnType<typeof importNodemailer> | undefined;
 let sanitizeHtml: ReturnType<typeof importSanitizeHtml> | undefined;
 let got: ReturnType<typeof importGot> | undefined;
 let libStorage: ReturnType<typeof importLibStorage> | undefined;
+let sharp: ReturnType<typeof importSharp> | undefined;
+let sharpBmp: ReturnType<typeof importSharpBmp> | undefined;
+let s3Client: ReturnType<typeof importS3Client> | undefined;
+let smithyNodeHttpHandler: ReturnType<typeof importSmithyNodeHttpHandler> | undefined;
+let meilisearch: ReturnType<typeof importMeilisearch> | undefined;
+let mmdbLib: ReturnType<typeof importMmdbLib> | undefined;
 
 function importNodemailer() {
 	return import('nodemailer');
@@ -62,4 +68,54 @@ async function importWebAuthn() {
 // WebAuthn/certificate helpers add ~0.43 MiB of bundled code; neither worker nor server needs them at idle.
 export function loadWebAuthn() {
 	return webAuthn ??= importWebAuthn();
+}
+
+function importSharp() {
+	return import('sharp');
+}
+
+// Image conversion is only needed when media is actually processed.
+export function loadSharp() {
+	return sharp ??= importSharp();
+}
+
+function importSharpBmp() {
+	return import('@misskey-dev/sharp-read-bmp');
+}
+
+// sharp-read-bmp statically imports sharp, so it must be deferred together with sharp.
+export function loadSharpBmp() {
+	return sharpBmp ??= importSharpBmp();
+}
+
+function importS3Client() {
+	return import('@aws-sdk/client-s3');
+}
+
+export function loadS3Client() {
+	return s3Client ??= importS3Client();
+}
+
+function importSmithyNodeHttpHandler() {
+	return import('@smithy/node-http-handler');
+}
+
+export function loadSmithyNodeHttpHandler() {
+	return smithyNodeHttpHandler ??= importSmithyNodeHttpHandler();
+}
+
+function importMeilisearch() {
+	return import('meilisearch');
+}
+
+export function loadMeilisearch() {
+	return meilisearch ??= importMeilisearch();
+}
+
+function importMmdbLib() {
+	return import('mmdb-lib');
+}
+
+export function loadMmdbLib() {
+	return mmdbLib ??= importMmdbLib();
 }
