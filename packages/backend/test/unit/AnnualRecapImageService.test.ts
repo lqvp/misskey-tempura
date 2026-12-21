@@ -173,4 +173,42 @@ describe('AnnualRecapImageService', () => {
 		expect(rasterized).toMatch(/^data:image\/png;base64,/);
 		expect(send).toHaveBeenCalledWith(thumbnailUrl, expect.anything(), expect.anything());
 	});
+
+	it('fetches uncached external media through the configured external media proxy', async () => {
+		const png = await sharp({
+			create: { width: 2, height: 2, channels: 3, background: '#ffff00' },
+		}).png().toBuffer();
+		const file = {
+			size: png.length,
+			accessKey: 'prefix/original/other.png',
+			webpublicAccessKey: null,
+			thumbnailAccessKey: null,
+			url: 'http://minio:9000/bucket/prefix/original/other.png',
+			webpublicUrl: null,
+			thumbnailUrl: null,
+			uri: null,
+			storedInternal: false,
+		} as MiDriveFile;
+		const send = vi.fn(async () => ({
+			headers: new Headers({ 'content-type': 'image/png' }),
+			arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
+		}));
+		const { service, s3GetObject } = createService({
+			file,
+			objectBody: png,
+			send,
+			mediaProxy: 'https://media.example',
+		});
+		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
+		const originUrl = 'https://remote.example/media/uncached.png';
+		const proxied = `https://media.example/image.webp?url=${encodeURIComponent(originUrl)}`;
+
+		const rasterized = await fetchRasterImage(proxied, 116, 68, 'cover', new Map());
+
+		expect(rasterized).toMatch(/^data:image\/png;base64,/);
+		expect(s3GetObject).not.toHaveBeenCalled();
+		expect(send).toHaveBeenCalledWith(proxied, expect.objectContaining({
+			isLocalAddressAllowed: false,
+		}), expect.anything());
+	});
 });

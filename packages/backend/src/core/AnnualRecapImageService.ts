@@ -268,6 +268,17 @@ export class AnnualRecapImageService {
 		return `data:image/png;base64,${raster.toString('base64')}`;
 	}
 
+	private isConfiguredMediaProxyUrl(url: URL, instanceUrl: URL): boolean {
+		try {
+			const mediaProxyUrl = new URL(this.config.mediaProxy, instanceUrl);
+			const proxyPath = mediaProxyUrl.pathname.replace(/\/$/, '');
+			return url.origin === mediaProxyUrl.origin && (proxyPath === '' || url.pathname.startsWith(`${proxyPath}/`));
+		} catch {
+			// config.mediaProxy は常にURLだが、不正でも描画を失敗させない
+			return false;
+		}
+	}
+
 	private unwrapMediaProxyUrl(url: URL, instanceUrl: URL): URL {
 		const innerUrl = url.searchParams.get('url');
 		if (innerUrl == null) return url;
@@ -282,14 +293,7 @@ export class AnnualRecapImageService {
 			}
 		}
 
-		let isMediaProxy = url.origin === instanceUrl.origin && url.pathname.startsWith('/proxy/');
-		try {
-			const mediaProxyUrl = new URL(this.config.mediaProxy, instanceUrl);
-			const proxyPath = mediaProxyUrl.pathname.replace(/\/$/, '');
-			isMediaProxy = isMediaProxy || (url.origin === mediaProxyUrl.origin && (proxyPath === '' || url.pathname.startsWith(`${proxyPath}/`)));
-		} catch {
-			// config.mediaProxy は常にURLだが、不正でも描画を失敗させない
-		}
+		const isMediaProxy = (url.origin === instanceUrl.origin && url.pathname.startsWith('/proxy/')) || this.isConfiguredMediaProxyUrl(url, instanceUrl);
 		if (!isMediaProxy) return url;
 
 		try {
@@ -391,10 +395,15 @@ export class AnnualRecapImageService {
 					}
 				}
 
-				const response = await this.httpRequestService.send(url.href, {
+				// 外部media proxy向けのURLは、保存済み素材から解決できない場合でもproxy経由で取得する。
+				// 同一オリジンの/proxyは再帰防止のため展開後のURLだけを使う。
+				const fetchUrl = url.href !== originalUrl.href && originalUrl.origin !== instanceUrl.origin && this.isConfiguredMediaProxyUrl(originalUrl, instanceUrl)
+					? originalUrl
+					: url;
+				const response = await this.httpRequestService.send(fetchUrl.href, {
 					timeout: 3500,
 					size: SOURCE_IMAGE_SIZE_LIMIT,
-					isLocalAddressAllowed: url.origin === instanceUrl.origin,
+					isLocalAddressAllowed: fetchUrl.origin === instanceUrl.origin,
 				}, {
 					throwErrorWhenResponseNotOk: true,
 				});
