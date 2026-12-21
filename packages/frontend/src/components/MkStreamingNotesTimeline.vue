@@ -346,6 +346,7 @@ if (!store.s.realtimeMode) {
 	useInterval(async () => {
 		paginator.fetchNewer({
 			toQueue: !isTop() || isPausingUpdate,
+			trim: true,
 		});
 	}, POLLING_INTERVAL, {
 		immediate: false,
@@ -355,6 +356,7 @@ if (!store.s.realtimeMode) {
 	useGlobalEvent('notePosted', (note) => {
 		paginator.fetchNewer({
 			toQueue: !isTop() || isPausingUpdate,
+			trim: true,
 		});
 	});
 }

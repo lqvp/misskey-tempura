@@ -94,6 +94,7 @@ if (!store.s.realtimeMode) {
 	useInterval(async () => {
 		paginator.fetchNewer({
 			toQueue: false,
+			trim: true,
 		});
 	}, POLLING_INTERVAL, {
 		immediate: false,
