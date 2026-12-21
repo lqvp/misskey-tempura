@@ -117,7 +117,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, shallowRef, useTemplateRef, computed, watch, onMounted } from 'vue';
+import { ref, shallowRef, useTemplateRef, computed, watch, onMounted, onUnmounted } from 'vue';
 import * as Misskey from 'misskey-js';
 import {
 	loadEmojilist,
@@ -188,6 +188,8 @@ const searchResultCustom = ref<Misskey.entities.EmojiSimple[]>([]);
 const searchResultUnicode = ref<UnicodeEmojiDef[]>([]);
 const tab = ref<'index' | 'custom' | 'unicode' | 'tags'>('index');
 const emojiData = shallowRef<Awaited<ReturnType<typeof loadEmojilist>> | null>(null);
+let pickerDisposed = false;
+let deferredDoneQuery: string | null = null;
 
 void loadEmojilist().then(data => {
 	emojiData.value = data;
@@ -474,7 +476,7 @@ function onKeydown(ev: KeyboardEvent) {
 	if (ev.key === 'Enter') {
 		ev.preventDefault();
 		ev.stopPropagation();
-		done();
+		done(undefined, true);
 	}
 	if (ev.key === 'Escape') {
 		ev.preventDefault();
@@ -483,7 +485,7 @@ function onKeydown(ev: KeyboardEvent) {
 	}
 }
 
-function done(query?: string): boolean | void {
+function done(query?: string, waitForEmojiData = false): boolean | void {
 	if (query == null) query = q.value;
 	if (query == null || typeof query !== 'string') return;
 
@@ -493,7 +495,22 @@ function done(query?: string): boolean | void {
 		chosen(exactMatchCustom);
 		return true;
 	}
-	const exactMatchUnicode = emojiData.value?.emojilist.find(emoji => emoji.char === q2 || emoji.name === q2);
+	if (emojiData.value == null) {
+		if (!waitForEmojiData) return false;
+		if (deferredDoneQuery != null) return true;
+
+		const pendingQuery = query;
+		deferredDoneQuery = pendingQuery;
+		void loadEmojilist().then(() => {
+			if (!pickerDisposed && deferredDoneQuery === pendingQuery && q.value === pendingQuery) {
+				done(pendingQuery, true);
+			}
+		}).catch(() => {}).finally(() => {
+			if (deferredDoneQuery === pendingQuery) deferredDoneQuery = null;
+		});
+		return true;
+	}
+	const exactMatchUnicode = emojiData.value.emojilist.find(emoji => emoji.char === q2 || emoji.name === q2);
 	if (exactMatchUnicode) {
 		chosen(exactMatchUnicode);
 		return true;
@@ -515,6 +532,10 @@ function settings() {
 
 onMounted(() => {
 	focus();
+});
+
+onUnmounted(() => {
+	pickerDisposed = true;
 });
 
 defineExpose({
