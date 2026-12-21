@@ -19825,6 +19825,10 @@ export interface Locale extends ILocale {
          */
         "monthlyPosts": string;
         /**
+         * 時間帯別の投稿数
+         */
+        "hourlyPosts": string;
+        /**
          * よく使ったハッシュタグ
          */
         "topTag": string;
@@ -19832,6 +19836,14 @@ export interface Locale extends ILocale {
          * 最多投稿日
          */
         "busiestDay": string;
+        /**
+         * よく投稿する時間帯
+         */
+        "mostActiveHour": string;
+        /**
+         * {hour}時台 ×{count}
+         */
+        "mostActiveHourValue": ParameterizedString<"hour" | "count">;
         /**
          * よく使ったリアクション
          */

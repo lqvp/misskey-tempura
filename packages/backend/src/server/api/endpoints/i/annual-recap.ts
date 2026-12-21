@@ -61,11 +61,12 @@ type Ranking = {
 };
 
 type AnnualRecapPayload = {
-	version: 1;
+	version: 4;
 	notesCount: number;
 	activeDays: number;
 	longestStreak: number;
 	months: number[];
+	minutesOfYear: Record<string, number>;
 	tag: Ranking | null;
 	reactions: Ranking[];
 	receivedReactions: Ranking[];
@@ -91,7 +92,17 @@ type AnnualRecapPayload = {
 };
 
 function isAnnualRecapPayload(payload: unknown): payload is AnnualRecapPayload {
-	return payload != null && typeof payload === 'object' && (payload as { version?: unknown }).version === 1;
+	return payload != null && typeof payload === 'object' && (payload as { version?: unknown }).version === 4;
+}
+
+function normalizeTimeZone(value: string | undefined): string {
+	if (value == null || value === '') return 'UTC';
+	try {
+		new Intl.DateTimeFormat('en-US', { timeZone: value });
+		return value;
+	} catch {
+		return 'UTC';
+	}
 }
 
 export const meta = {
@@ -134,6 +145,14 @@ export const meta = {
 						nullable: false,
 						items: integerSchema,
 					},
+					hourlyPosts: {
+						type: 'array',
+						optional: false,
+						nullable: false,
+						minItems: 24,
+						maxItems: 24,
+						items: integerSchema,
+					},
 					tag: {
 						...rankingSchema,
 						nullable: true,
@@ -167,6 +186,7 @@ export const paramDef = {
 		statusOnly: { type: 'boolean', default: false },
 		includeFollowers: { type: 'boolean', default: false },
 		regenerate: { type: 'boolean', default: false },
+		timeZone: { type: 'string', maxLength: 64 },
 	},
 	required: [],
 } as const;
@@ -200,6 +220,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const year = now.getUTCFullYear();
 			const includeFollowers = ps.includeFollowers === true;
 			const regenerate = ps.regenerate === true;
+			const timeZone = normalizeTimeZone(ps.timeZone);
 			const yearStart = Date.UTC(year, 0, 1);
 			const upperTime = this.idService.isSecondPrecision()
 				? Math.floor(nowTime / 1000) * 1000 + 1000
@@ -331,12 +352,28 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const mostRenotedCandidate = payload.mostRenoted == null ? null : await this.notesRepository.findOneBy({ id: payload.mostRenoted.noteId });
 				const mostReactedCandidate = payload.mostReacted == null ? null : await this.notesRepository.findOneBy({ id: payload.mostReacted.noteId });
 				const mostRepliedCandidate = payload.mostReplied == null ? null : await this.notesRepository.findOneBy({ id: payload.mostReplied.noteId });
+				const hourFormatter = new Intl.DateTimeFormat('en-US', {
+					timeZone,
+					hour: '2-digit',
+					hourCycle: 'h23',
+				});
+				const hourlyPosts = Array<number>(24).fill(0);
+				for (const [minuteIndex, count] of Object.entries(payload.minutesOfYear)) {
+					const index = Number(minuteIndex);
+					if (!Number.isInteger(index) || index < 0) continue;
+					const hourTime = yearStart + index * 60000;
+					const hour = Number(hourFormatter.formatToParts(hourTime).find(part => part.type === 'hour')?.value);
+					if (Number.isInteger(hour) && hour >= 0 && hour < 24) {
+						hourlyPosts[hour] += count;
+					}
+				}
 
 				return {
 					notesCount: payload.notesCount,
 					activeDays: payload.activeDays,
 					longestStreak: payload.longestStreak,
 					months: payload.months,
+					hourlyPosts,
 					tag: payload.tag,
 					reactions: payload.reactions,
 					receivedReactions: payload.receivedReactions,
@@ -401,21 +438,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				for (let time = yearStart; time < nextYearStart; time += 86400000) {
 					dayStartTimes.push(time);
 				}
-				const dayCases = dayStartTimes.map((start, index) => {
-					const end = index + 1 < dayStartTimes.length ? dayStartTimes[index + 1] : nextYearStart;
-					return `WHEN note.id >= '${this.idService.genMinimum(start)}' AND note.id < '${this.idService.genMinimum(end)}' THEN ${index}`;
-				}).join(' ');
-				const dayCase = `CASE ${dayCases} END`;
-				const dayRows = await countableNotesQuery()
-					.select(dayCase, 'dayIndex')
-					.addSelect('COUNT(note.id)', 'count')
-					.groupBy(dayCase)
-					.getRawMany<{ dayIndex: number | string | null; count: number | string }>();
-
+				const noteIdRows = await countableNotesQuery()
+					.select('note.id', 'id')
+					.getRawMany<{ id: string }>();
 				const dayCounts = Array<number>(dayStartTimes.length).fill(0);
-				for (const row of dayRows) {
-					if (row.dayIndex == null) continue;
-					dayCounts[Number(row.dayIndex)] = Number(row.count);
+				// 任意の分単位オフセットのタイムゾーンでも現地時間へ正確に変換できるよう、UTC1分単位で保持する
+				const minutesOfYear: Record<string, number> = {};
+				for (const row of noteIdRows) {
+					const noteTime = this.idService.parse(row.id).date.getTime();
+					const dayIndex = Math.floor((noteTime - yearStart) / 86400000);
+					if (dayIndex >= 0 && dayIndex < dayCounts.length) {
+						dayCounts[dayIndex] += 1;
+					}
+					const minuteIndex = Math.floor((noteTime - yearStart) / 60000);
+					if (minuteIndex >= 0) {
+						minutesOfYear[String(minuteIndex)] = (minutesOfYear[String(minuteIndex)] ?? 0) + 1;
+					}
 				}
 
 				const months = Array<number>(12).fill(0);
@@ -586,11 +624,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				const generatedAt = new Date();
 				const payload: AnnualRecapPayload = {
-					version: 1,
+					version: 4,
 					notesCount,
 					activeDays,
 					longestStreak,
 					months,
+					minutesOfYear,
 					tag,
 					reactions,
 					receivedReactions,

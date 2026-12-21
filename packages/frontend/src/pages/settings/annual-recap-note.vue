@@ -21,12 +21,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="ti ti-eye-off"></i>
 		{{ i18n.ts._annualRecap.cwContentHidden }}
 	</div>
-	<div v-if="note.text && !cwContentHidden" :class="$style.text">
+	<div v-if="note.text && !cwContentHidden" ref="textElement" :class="$style.text">
 		<MkMfm :text="note.text" :author="note.user" :emojiUrls="note.emojis" :nyaize="'respect'" :plain="depth > 0"/>
+		<span v-if="compact && textClamped" :class="$style.clampEllipsis">…</span>
 	</div>
 
-	<div v-if="note.poll && !cwContentHidden" :class="$style.poll">
-		<div v-for="choice in note.poll.choices" :key="choice.text" :class="$style.pollChoice">
+	<div v-if="visiblePollChoices.length > 0 && !cwContentHidden" :class="$style.poll">
+		<div v-for="choice in visiblePollChoices" :key="choice.text" :class="$style.pollChoice">
 			<div :class="$style.pollMeter" :style="{ width: `${pollTotal > 0 ? (choice.votes / pollTotal) * 100 : 0}%` }"></div>
 			<MkMfm :class="$style.pollText" :text="choice.text" :author="note.user" :nyaize="'respect'" :plain="true"/>
 			<span :class="$style.pollVotes">{{ choice.votes }}</span>
@@ -54,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref, useTemplateRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 import MkMfm from '@/components/global/MkMfm.js';
 import { i18n } from '@/i18n.js';
@@ -70,8 +71,32 @@ const props = withDefaults(defineProps<{
 
 const files = computed(() => props.note.files ?? []);
 const cwContentHidden = computed(() => props.note.cw != null);
-const visibleFiles = computed(() => files.value.filter(file => !file.isSensitive).slice(0, 4));
-const sensitiveFileCount = computed(() => files.value.filter(file => file.isSensitive).length);
+const textElement = useTemplateRef('textElement');
+const textClamped = ref(false);
+
+function updateTextClamped() {
+	const content = textElement.value?.firstElementChild;
+	textClamped.value = content instanceof HTMLElement && content.scrollHeight > content.clientHeight + 1;
+}
+
+onMounted(() => {
+	updateTextClamped();
+	window.document.fonts.addEventListener('loadingdone', updateTextClamped);
+});
+onUpdated(updateTextClamped);
+onBeforeUnmount(() => {
+	window.document.fonts.removeEventListener('loadingdone', updateTextClamped);
+});
+const visibleFiles = computed(() => {
+	if (props.compact && props.depth > 0) return [];
+	return files.value.filter(file => !file.isSensitive).slice(0, props.compact ? 2 : 4);
+});
+const sensitiveFileCount = computed(() => props.compact && props.depth > 0 ? 0 : files.value.filter(file => file.isSensitive).length);
+const visiblePollChoices = computed(() => {
+	if (props.compact && props.depth > 0) return [];
+	const choices = props.note.poll?.choices ?? [];
+	return props.compact ? choices.slice(0, 3) : choices;
+});
 const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice) => total + choice.votes, 0) ?? 0);
 </script>
 
@@ -95,6 +120,10 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 	padding: 10px 12px;
 }
 
+.compact.embedded {
+	padding: 8px 10px;
+}
+
 .compact .avatar {
 	width: 28px;
 	height: 28px;
@@ -102,6 +131,9 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 
 .compact .text {
 	font-size: 88%;
+}
+
+.compact .text > span {
 	-webkit-line-clamp: 3;
 }
 
@@ -110,7 +142,20 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 }
 
 .compact .filesSingle .file {
-	height: 108px;
+	height: 88px;
+}
+
+.compact .cw > span {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.compact .quote {
+	margin-top: 8px;
+	max-height: 76px;
+	overflow: hidden;
 }
 
 .compact .time {
@@ -174,16 +219,33 @@ const pollTotal = computed(() => props.note.poll?.choices.reduce((total, choice)
 	font-weight: bold;
 }
 
+.compact .cw {
+	margin-top: 8px;
+}
+
 .text {
+	position: relative;
 	margin-top: 8px;
 	overflow: hidden;
 	overflow-wrap: break-word;
+}
+
+.clampEllipsis {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	padding-left: 24px;
+	background: linear-gradient(to right, transparent, var(--MI_THEME-panel) 45%);
+}
+
+.text > span {
 	display: -webkit-box;
+	overflow: hidden;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 6;
 }
 
-.embedded .text {
+.embedded .text > span {
 	-webkit-line-clamp: 3;
 	font-size: 92%;
 }

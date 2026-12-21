@@ -61,7 +61,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>{{ i18n.ts._annualRecap.activeDays }}: {{ stats.activeDays }}</div>
 					<div>{{ i18n.ts._annualRecap.longestStreak }}: {{ stats.longestStreak }}</div>
 					<div>{{ i18n.ts._annualRecap.monthlyPosts }}: {{ monthlyPostsText }}</div>
+					<div>{{ i18n.ts._annualRecap.hourlyPosts }}: {{ hourlyPostsText }}</div>
 					<div v-if="stats.busiestDay">{{ i18n.ts._annualRecap.busiestDay }}: {{ stats.busiestDay.month }}/{{ stats.busiestDay.day }} ×{{ stats.busiestDay.count }}</div>
+					<div v-if="mostActiveHour">{{ i18n.ts._annualRecap.mostActiveHour }}: {{ i18n.tsx._annualRecap.mostActiveHourValue({ hour: mostActiveHour.hour, count: mostActiveHour.count }) }}</div>
 					<div v-if="stats.tag">{{ i18n.ts._annualRecap.topTag }}: #{{ stats.tag.name }} ×{{ stats.tag.count }}</div>
 					<div v-if="stats.reactions.length > 0">{{ i18n.ts._annualRecap.reactionsGiven }}: {{ reactionsText }}</div>
 					<div>{{ i18n.ts._annualRecap.totalReceivedReactions }}: {{ stats.totalReceivedReactions }}</div>
@@ -94,95 +96,111 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</header>
 
-		<div :class="[$style.cardBody, { [$style.cardBodySingle]: !hasMainColumnContent }]">
-			<aside :class="$style.sideColumn">
-				<section :class="$style.metrics">
-					<div :class="$style.metric">
-						<div :class="$style.metricValue">{{ stats.notesCount }}</div>
-						<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.posts }}</div>
-					</div>
-					<div :class="$style.metric">
-						<div :class="$style.metricValue">{{ stats.activeDays }}</div>
-						<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.activeDays }}</div>
-					</div>
-					<div :class="$style.metric">
-						<div :class="$style.metricValue">{{ stats.longestStreak }}</div>
-						<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.longestStreak }}</div>
-					</div>
-					<div :class="$style.metric">
-						<div :class="$style.metricValue">{{ stats.totalReceivedReactions }}</div>
-						<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.reactionsReceived }}</div>
-					</div>
-				</section>
-
-				<section :class="$style.cardSection">
-					<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.monthlyPosts }}</h2>
-					<div :class="$style.chart">
-						<div v-for="(count, index) in stats.months" :key="index" :class="$style.chartColumn">
-							<div :class="$style.chartBarArea"><div :class="[$style.chartBar, { [$style.chartBarEmpty]: count === 0 }]" :style="{ height: `${(count / maxMonthCount) * 100}%` }"></div></div>
-							<div :class="$style.chartMonth">{{ index + 1 }}</div>
+		<div :class="$style.cardBody">
+			<div :class="$style.cardTop">
+				<aside :class="$style.sideColumn">
+					<section :class="$style.metrics">
+						<div :class="$style.metric">
+							<div :class="$style.metricValue">{{ stats.notesCount }}</div>
+							<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.posts }}</div>
 						</div>
-					</div>
-				</section>
-
-				<div :class="$style.factList">
-					<section v-if="stats.busiestDay" :class="[$style.cardSection, $style.fact]">
-						<h2 :class="$style.factLabel">{{ i18n.ts._annualRecap.busiestDay }}</h2>
-						<div :class="$style.factValue">{{ stats.busiestDay.month }}/{{ stats.busiestDay.day }} <span>×{{ stats.busiestDay.count }}</span></div>
+						<div :class="$style.metric">
+							<div :class="$style.metricValue">{{ stats.activeDays }}</div>
+							<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.activeDays }}</div>
+						</div>
+						<div :class="$style.metric">
+							<div :class="$style.metricValue">{{ stats.longestStreak }}</div>
+							<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.longestStreak }}</div>
+						</div>
+						<div :class="$style.metric">
+							<div :class="$style.metricValue">{{ stats.totalReceivedReactions }}</div>
+							<div :class="$style.metricLabel">{{ i18n.ts._annualRecap.reactionsReceived }}</div>
+						</div>
 					</section>
-					<section v-if="stats.tag" :class="[$style.cardSection, $style.fact]">
-						<h2 :class="$style.factLabel">{{ i18n.ts._annualRecap.topTag }}</h2>
-						<div :class="[$style.factValue, $style.tagValue]">#{{ stats.tag.name }} <span>×{{ stats.tag.count }}</span></div>
-					</section>
-				</div>
-			</aside>
 
-			<main v-if="hasMainColumnContent" :class="$style.mainColumn">
-				<div :class="$style.reactionColumns">
-					<section v-if="stats.reactions.length > 0" :class="[$style.cardSection, $style.reactionSection]">
-						<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.reactionsGiven }}</h2>
-						<div :class="$style.reactionList">
-							<div v-for="reaction in stats.reactions" :key="reaction.name" :class="$style.reactionItem">
-								<MkReactionIcon :reaction="reaction.name" :class="$style.reactionIcon"/>
-								<span>×{{ reaction.count }}</span>
+					<section :class="[$style.cardSection, $style.monthlySection]">
+						<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.monthlyPosts }}</h2>
+						<div :class="$style.chart">
+							<div v-for="(count, index) in stats.months" :key="index" :class="$style.chartColumn">
+								<div :class="$style.chartBarArea"><div :class="[$style.chartBar, { [$style.chartBarEmpty]: count === 0 }]" :style="{ height: `${(count / maxMonthCount) * 100}%` }"></div></div>
+								<div :class="$style.chartMonth">{{ index + 1 }}</div>
 							</div>
 						</div>
 					</section>
-					<section v-if="stats.receivedReactions.length > 0" :class="[$style.cardSection, $style.reactionSection]">
-						<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.reactionsReceived }}</h2>
-						<div :class="$style.reactionList">
-							<div v-for="reaction in stats.receivedReactions" :key="reaction.name" :class="$style.reactionItem">
-								<MkReactionIcon :reaction="reaction.name" :class="$style.reactionIcon"/>
-								<span>×{{ reaction.count }}</span>
+				</aside>
+
+				<main :class="$style.activityColumn">
+					<div v-if="stats.reactions.length > 0 || stats.receivedReactions.length > 0" :class="$style.reactionColumns">
+						<section v-if="stats.reactions.length > 0" :class="[$style.cardSection, $style.reactionSection]">
+							<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.reactionsGiven }}</h2>
+							<div :class="$style.reactionList">
+								<div v-for="reaction in stats.reactions" :key="reaction.name" :class="$style.reactionItem">
+									<MkReactionIcon :reaction="reaction.name" :class="$style.reactionIcon"/>
+									<span>×{{ reaction.count }}</span>
+								</div>
+							</div>
+						</section>
+						<section v-if="stats.receivedReactions.length > 0" :class="[$style.cardSection, $style.reactionSection]">
+							<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.reactionsReceived }}</h2>
+							<div :class="$style.reactionList">
+								<div v-for="reaction in stats.receivedReactions" :key="reaction.name" :class="$style.reactionItem">
+									<MkReactionIcon :reaction="reaction.name" :class="$style.reactionIcon"/>
+									<span>×{{ reaction.count }}</span>
+								</div>
+							</div>
+						</section>
+					</div>
+
+					<section :class="[$style.cardSection, $style.hourlySection]">
+						<h2 :class="$style.sectionTitle">{{ i18n.ts._annualRecap.hourlyPosts }}</h2>
+						<div :class="$style.hourlyChart">
+							<div v-for="(count, index) in hourlyPosts" :key="index" :class="$style.hourlyColumn">
+								<div :class="$style.hourlyBarArea"><div :class="[$style.hourlyBar, { [$style.hourlyBarEmpty]: count === 0 }]" :style="{ height: `${(count / maxHourlyCount) * 100}%` }"></div></div>
+								<div :class="$style.hourLabel">{{ index % 6 === 0 || index === 23 ? index : '' }}</div>
 							</div>
 						</div>
 					</section>
-				</div>
 
-				<div :class="$style.highlights">
-					<section v-if="stats.mostRenoted" :class="[$style.cardSection, $style.highlight]">
-						<h2 :class="$style.sectionTitle">
-							{{ i18n.ts._annualRecap.mostRenoted }}
-							<span :class="$style.sectionCount">×{{ stats.mostRenoted.renoteCount }}</span>
-						</h2>
-						<AnnualRecapNote :note="stats.mostRenoted" compact :class="$style.highlightNote"/>
-					</section>
-					<section v-if="stats.mostReacted" :class="[$style.cardSection, $style.highlight]">
-						<h2 :class="$style.sectionTitle">
-							{{ i18n.ts._annualRecap.mostReacted }}
-							<span :class="$style.sectionCount">×{{ stats.mostReacted.reactionCount }}</span>
-						</h2>
-						<AnnualRecapNote :note="stats.mostReacted" compact :class="$style.highlightNote"/>
-					</section>
-					<section v-if="stats.mostReplied" :class="[$style.cardSection, $style.highlight]">
-						<h2 :class="$style.sectionTitle">
-							{{ i18n.ts._annualRecap.mostReplied }}
-							<span :class="$style.sectionCount">×{{ stats.mostReplied.repliesCount }}</span>
-						</h2>
-						<AnnualRecapNote :note="stats.mostReplied" compact :class="$style.highlightNote"/>
-					</section>
-				</div>
-			</main>
+					<div v-if="stats.busiestDay || stats.tag || mostActiveHour" :class="$style.factList">
+						<section v-if="stats.busiestDay" :class="[$style.cardSection, $style.fact]">
+							<h2 :class="$style.factLabel">{{ i18n.ts._annualRecap.busiestDay }}</h2>
+							<div :class="$style.factValue">{{ stats.busiestDay.month }}/{{ stats.busiestDay.day }} <span>×{{ stats.busiestDay.count }}</span></div>
+						</section>
+						<section v-if="mostActiveHour" :class="[$style.cardSection, $style.fact]">
+							<h2 :class="$style.factLabel">{{ i18n.ts._annualRecap.mostActiveHour }}</h2>
+							<div :class="$style.factValue">{{ i18n.tsx._annualRecap.mostActiveHourValue({ hour: mostActiveHour.hour, count: mostActiveHour.count }) }}</div>
+						</section>
+						<section v-if="stats.tag" :class="[$style.cardSection, $style.fact]">
+							<h2 :class="$style.factLabel">{{ i18n.ts._annualRecap.topTag }}</h2>
+							<div :class="[$style.factValue, $style.tagValue]">#{{ stats.tag.name }} <span>×{{ stats.tag.count }}</span></div>
+						</section>
+					</div>
+				</main>
+			</div>
+
+			<div v-if="hasHighlights" :class="$style.highlights">
+				<section v-if="stats.mostRenoted" :class="[$style.cardSection, $style.highlight]">
+					<h2 :class="$style.sectionTitle">
+						{{ i18n.ts._annualRecap.mostRenoted }}
+						<span :class="$style.sectionCount">×{{ stats.mostRenoted.renoteCount }}</span>
+					</h2>
+					<AnnualRecapNote :note="stats.mostRenoted" compact :class="$style.highlightNote"/>
+				</section>
+				<section v-if="stats.mostReacted" :class="[$style.cardSection, $style.highlight]">
+					<h2 :class="$style.sectionTitle">
+						{{ i18n.ts._annualRecap.mostReacted }}
+						<span :class="$style.sectionCount">×{{ stats.mostReacted.reactionCount }}</span>
+					</h2>
+					<AnnualRecapNote :note="stats.mostReacted" compact :class="$style.highlightNote"/>
+				</section>
+				<section v-if="stats.mostReplied" :class="[$style.cardSection, $style.highlight]">
+					<h2 :class="$style.sectionTitle">
+						{{ i18n.ts._annualRecap.mostReplied }}
+						<span :class="$style.sectionCount">×{{ stats.mostReplied.repliesCount }}</span>
+					</h2>
+					<AnnualRecapNote :note="stats.mostReplied" compact :class="$style.highlightNote"/>
+				</section>
+			</div>
 		</div>
 	</div>
 </div>
@@ -223,14 +241,28 @@ const stats = computed(() => recap.value?.stats ?? null);
 const available = computed(() => recap.value?.available ?? false);
 const year = computed(() => recap.value == null ? new Date().getUTCFullYear() : new Date(recap.value.asOf).getUTCFullYear());
 const maxMonthCount = computed(() => Math.max(1, ...(stats.value?.months ?? [1])));
+const hourlyPosts = computed(() => stats.value?.hourlyPosts ?? Array<number>(24).fill(0));
+const maxHourlyCount = computed(() => Math.max(1, ...hourlyPosts.value));
+const mostActiveHour = computed(() => {
+	let hour = -1;
+	let count = 0;
+	for (const [index, value] of hourlyPosts.value.entries()) {
+		if (value > count) {
+			hour = index;
+			count = value;
+		}
+	}
+	return hour < 0 ? null : { hour, count };
+});
 const hasActivity = computed(() => stats.value != null && (stats.value.notesCount > 0 || stats.value.reactions.length > 0 || stats.value.totalReceivedReactions > 0));
-const hasMainColumnContent = computed(() => stats.value != null && (stats.value.reactions.length > 0 || stats.value.receivedReactions.length > 0 || stats.value.mostRenoted != null || stats.value.mostReacted != null || stats.value.mostReplied != null));
+const hasHighlights = computed(() => stats.value != null && (stats.value.mostRenoted != null || stats.value.mostReacted != null || stats.value.mostReplied != null));
 const fileName = computed(() => `annual-recap-${year.value}.png`);
 
 type RecapStats = NonNullable<Misskey.entities.IAnnualRecapResponse['stats']>;
 type RecapNote = NonNullable<RecapStats['mostRenoted']>;
 
 const monthlyPostsText = computed(() => stats.value?.months.map((count, index) => `${index + 1}: ${count}`).join(', ') ?? '');
+const hourlyPostsText = computed(() => stats.value?.hourlyPosts.map((count, index) => `${index}: ${count}`).join(', ') ?? '');
 const reactionsText = computed(() => stats.value?.reactions.map(reaction => `${reaction.name} ×${reaction.count}`).join(', ') ?? '');
 const receivedReactionsText = computed(() => stats.value?.receivedReactions.map(reaction => `${reaction.name} ×${reaction.count}`).join(', ') ?? '');
 const imageAlt = computed(() => {
@@ -258,6 +290,7 @@ async function generateImage(generation = loadGeneration) {
 	try {
 		await nextTick();
 		await window.document.fonts.ready;
+		await nextTick();
 		if (generation !== loadGeneration) return;
 		const blob = await captureElementAsPng(captureTarget.value, 1280);
 		if (generation !== loadGeneration) return;
@@ -283,6 +316,7 @@ async function load(regenerateStats = false) {
 		const res = await misskeyApi('i/annual-recap', {
 			includeFollowers: includeFollowers.value,
 			regenerate: regenerateStats,
+			timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 		});
 		if (generation !== loadGeneration) return;
 		clearImage();
@@ -527,43 +561,35 @@ definePage(() => ({
 }
 
 .cardBody {
-	display: grid;
-	grid-template-columns: 360px minmax(0, 1fr);
-	gap: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
 	flex: 1;
 	min-height: 0;
 	margin-top: 16px;
 }
 
-.cardBodySingle {
-	grid-template-columns: minmax(0, 1fr);
-
-	.sideColumn {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		align-items: start;
-	}
-
-	.metrics {
-		grid-column: 1 / -1;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-	}
-
-	.chart {
-		height: 260px;
-	}
-
-	.factList {
-		align-content: start;
-	}
+.cardTop {
+	display: grid;
+	grid-template-columns: 360px minmax(0, 1fr);
+	gap: 16px;
+	flex: 1;
+	min-height: 0;
 }
 
 .sideColumn,
-.mainColumn {
+.activityColumn {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
 	min-width: 0;
+	min-height: 0;
+}
+
+.monthlySection {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
 	min-height: 0;
 }
 
@@ -621,10 +647,11 @@ definePage(() => ({
 
 .chart {
 	display: grid;
-	grid-template-columns: repeat(12, 1fr);
+	grid-template-columns: repeat(12, minmax(0, 1fr));
 	align-items: end;
 	gap: 5px;
-	height: 128px;
+	flex: 1;
+	min-height: 120px;
 	padding: 10px 10px 6px;
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);
@@ -664,7 +691,9 @@ definePage(() => ({
 
 .factList {
 	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 	gap: 8px;
+	flex-shrink: 0;
 }
 
 .fact {
@@ -729,16 +758,69 @@ definePage(() => ({
 	font-size: 120%;
 }
 
-.highlights {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-	gap: 12px;
+.hourlySection {
+	display: flex;
 	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	padding: 10px 11px;
+	background: var(--MI_THEME-panel);
+	border-radius: var(--MI-radius);
+}
+
+.hourlyChart {
+	display: grid;
+	grid-template-columns: repeat(24, minmax(0, 1fr));
+	align-items: end;
+	gap: 3px;
+	flex: 1;
+	min-height: 72px;
+}
+
+.hourlyColumn {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	height: 100%;
+	min-width: 0;
+}
+
+.hourlyBarArea {
+	display: flex;
+	align-items: end;
+	width: 100%;
+	flex: 1;
+}
+
+.hourlyBar {
+	width: 100%;
+	min-height: 3px;
+	border-radius: 4px 4px 0 0;
+	background: var(--MI_THEME-accent);
+}
+
+.hourlyBarEmpty {
+	min-height: 0;
+}
+
+.hourLabel {
+	margin-top: 4px;
+	min-height: 1em;
+	color: color-mix(in srgb, var(--MI_THEME-fg) 60%, transparent);
+	font-size: 68%;
+}
+
+.highlights {
+	display: flex;
+	gap: 12px;
+	height: 252px;
+	flex-shrink: 0;
 	min-height: 0;
 }
 
 .highlight {
 	display: flex;
+	flex: 1 1 0;
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;

@@ -104,10 +104,10 @@ describe('Annual recap', () => {
 			tags: ['alpha'],
 			renoteCount: 4,
 		});
-		const outdatedReactionCountNote = await insertNote('2024-01-02T13:00:00Z', {
+		const outdatedReactionCountNote = await insertNote('2024-01-02T13:21:00Z', {
 			reactions: { '👍': 3 },
 		});
-		const followersNote = await insertNote('2024-01-03T12:00:00Z', {
+		const followersNote = await insertNote('2024-01-03T12:50:00Z', {
 			visibility: 'followers',
 			tags: ['limited'],
 			renoteCount: 99,
@@ -162,6 +162,32 @@ describe('Annual recap', () => {
 			expect(res.stats.mostReacted.reactions).toEqual({ '👍': 1, '❤️': 1, ':testlocal@.:': 1 });
 			expect(res.stats.mostRenoted.deliveryTargets).toBeUndefined();
 			expect(res.stats.mostReacted.myReaction).toBeUndefined();
+			expect(res.stats.hourlyPosts).toHaveLength(24);
+			expect(res.stats.hourlyPosts[12]).toBe(3);
+			expect(res.stats.hourlyPosts[13]).toBe(1);
+			expect(res.stats.hourlyPosts[14]).toBe(1);
+			expect(res.stats.hourlyPosts.reduce((total: number, count: number) => total + count, 0)).toBe(5);
+
+			vi.setSystemTime(new Date('2024-12-15T00:00:01Z'));
+			const tokyo = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, author, null);
+			expect(tokyo.asOf).toBe(res.asOf);
+			expect(tokyo.stats.hourlyPosts[21]).toBe(3);
+			expect(tokyo.stats.hourlyPosts[22]).toBe(1);
+			expect(tokyo.stats.hourlyPosts[23]).toBe(1);
+
+			vi.setSystemTime(new Date('2024-12-15T00:00:02Z'));
+			const kolkata = await endpoint.exec({ timeZone: 'Asia/Kolkata' }, author, null);
+			expect(kolkata.asOf).toBe(res.asOf);
+			expect(kolkata.stats.hourlyPosts[17]).toBe(2);
+			expect(kolkata.stats.hourlyPosts[18]).toBe(2);
+			expect(kolkata.stats.hourlyPosts[19]).toBe(1);
+
+			vi.setSystemTime(new Date('2024-12-15T00:00:03Z'));
+			const customOffset = await endpoint.exec({ timeZone: '+05:40' }, author, null);
+			expect(customOffset.asOf).toBe(res.asOf);
+			expect(customOffset.stats.hourlyPosts[17]).toBe(2);
+			expect(customOffset.stats.hourlyPosts[18]).toBe(1);
+			expect(customOffset.stats.hourlyPosts[19]).toBe(2);
 
 			const meta = moduleRef.get(DI.meta) as { enableReactionsBuffering: boolean };
 			const originalEnableReactionsBuffering = meta.enableReactionsBuffering;
