@@ -95,7 +95,7 @@ export class FileServerDriveDownloadHandler {
 		}
 
 		reply.header('Content-Type', getSafeContentType(file.type));
-		reply.header('Content-Disposition', contentDisposition('attachment', file.name));
+		reply.header('Content-Disposition', contentDisposition('inline', file.name));
 
 		if (file.storedInternal) {
 			if (!/^[a-zA-Z0-9._-]+$/.test(file.accessKey) || file.accessKey === '.' || file.accessKey === '..') {

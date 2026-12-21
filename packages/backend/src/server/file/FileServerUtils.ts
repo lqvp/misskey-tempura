@@ -42,9 +42,10 @@ export function createRangeStream(rangeHeader: string, size: number, path: strin
 				throw new StatusError('Range Not Satisfiable', 416);
 			}
 			const suffixLength = Number.parseInt(endText, 10);
-			if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
+			if (!Number.isSafeInteger(suffixLength)) {
 				throw new StatusError('Range Not Satisfiable', 416);
 			}
+			if (suffixLength === 0) continue;
 			const start = Math.max(size - suffixLength, 0);
 			const end = size - 1;
 			return {
@@ -126,7 +127,7 @@ export function handleRangeRequest(
 	path: string,
 ): fs.ReadStream {
 	reply.header('Accept-Ranges', 'bytes');
-	if (rangeHeader && size > 0) {
+	if (rangeHeader) {
 		const { stream, start, end, chunksize } = createRangeStream(rangeHeader, size, path);
 		reply.header('Content-Range', `bytes ${start}-${end}/${size}`);
 		reply.header('Content-Length', chunksize);

@@ -337,7 +337,7 @@ describe('FileServerService', () => {
 	});
 
 	describe('GET /files/download/recap/*', () => {
-		test('内蔵ストレージの年末振り返り画像をattachmentで配信する', async () => {
+		test('内蔵ストレージの年末振り返り画像をinlineで配信する', async () => {
 			const accessKey = randomString();
 			writeInternalFile(accessKey);
 			const fileId = await insertDriveFile({
@@ -355,7 +355,7 @@ describe('FileServerService', () => {
 
 			expect(res.statusCode).toBe(200);
 			expect(res.headers['content-type']).toBe('image/png');
-			expect(res.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
+			expect(res.headers['content-disposition'] ?? '').toMatch(/^inline;/);
 			expect(res.headers['content-disposition'] ?? '').toContain('annual-recap-2024.png');
 			expect(res.headers['cache-control']).toBe('private, max-age=31536000, immutable');
 			expect(res.headers['content-length']).toBe(String(dummySize));
@@ -446,7 +446,7 @@ describe('FileServerService', () => {
 
 				expect(res.statusCode).toBe(200);
 				expect(res.headers['content-type']).toBe('image/png');
-				expect(res.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
+				expect(res.headers['content-disposition'] ?? '').toMatch(/^inline;/);
 				expect(res.headers['content-length']).toBe(String(dummySize));
 				expect(res.rawPayload).toEqual(dummyBuffer);
 				expect(sendSpy).toHaveBeenCalledExactlyOnceWith(storedUrl, expect.objectContaining({
@@ -525,7 +525,7 @@ describe('FileServerService', () => {
 
 				expect(res.statusCode).toBe(200);
 				expect(res.headers['content-type']).toBe('image/png');
-				expect(res.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
+				expect(res.headers['content-disposition'] ?? '').toMatch(/^inline;/);
 				expect(res.headers['content-length']).toBe(String(dummySize));
 				expect(res.rawPayload).toEqual(dummyBuffer);
 				expect(getObjectSpy).toHaveBeenCalledExactlyOnceWith(meta, {
@@ -765,6 +765,28 @@ describe('FileServerService', () => {
 			});
 
 			expect(res.statusCode).toBe(416);
+		});
+
+		test('GET /files/:key ゼロ長suffixの後ろにある有効なRangeを配信する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range: 'bytes=-0,0-3',
+				},
+			});
+
+			expect(res.statusCode).toBe(206);
+			expect(res.headers['content-range']).toBe(`bytes 0-3/${dummySize}`);
+			expect(res.headers['content-length']).toBe('4');
 		});
 
 		/** Content-Range の総量と範囲は、応答対象のサムネイルのバイト列に基づく。 */
