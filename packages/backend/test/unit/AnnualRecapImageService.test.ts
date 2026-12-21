@@ -278,7 +278,7 @@ describe('AnnualRecapImageService', () => {
 			accessKey: 'prefix/original/object.png',
 			webpublicAccessKey: null,
 			thumbnailAccessKey: null,
-			url: null,
+			url: 'http://minio:9000/bucket/prefix/original/object.png',
 			webpublicUrl: null,
 			thumbnailUrl: null,
 			uri: null,
