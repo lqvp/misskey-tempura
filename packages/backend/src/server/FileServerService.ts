@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import { resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Config } from '@/config.js';
-import type { DriveFilesRepository } from '@/models/_.js';
+import type { AnnualRecapsRepository, DriveFilesRepository } from '@/models/_.js';
 import type { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
 import { StatusError } from '@/misc/status-error.js';
@@ -50,6 +50,9 @@ export class FileServerService {
 		@Inject(DI.driveFilesRepository)
 		private driveFilesRepository: DriveFilesRepository,
 
+		@Inject(DI.annualRecapsRepository)
+		private annualRecapsRepository: AnnualRecapsRepository,
+
 		private fileInfoService: FileInfoService,
 		private downloadService: DownloadService,
 		private imageProcessingService: ImageProcessingService,
@@ -76,6 +79,7 @@ export class FileServerService {
 		this.driveDownloadHandler = new FileServerDriveDownloadHandler(
 			this.meta,
 			this.driveFilesRepository,
+			this.annualRecapsRepository,
 			this.internalStorageService,
 			this.s3Service,
 			this.httpRequestService,
@@ -112,7 +116,7 @@ export class FileServerService {
 				return reply.send(file);
 			});
 
-			fastify.get<{ Params: { '*': string; } }>('/files/download/*', async (request, reply) => {
+			fastify.get<{ Params: { '*': string; } }>('/files/download/recap/*', async (request, reply) => {
 				return await this.driveDownloadHandler.handle(request, reply)
 					.catch(err => this.errorHandler(request, reply, err));
 			});

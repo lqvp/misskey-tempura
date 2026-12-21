@@ -364,7 +364,7 @@ describe('Annual recap', () => {
 				name: 'annual-recap-2024.png',
 			});
 			expect(first.image.file.properties).toMatchObject({ width: 1280, height: 720 });
-			expect(first.image.downloadUrl).toContain('/files/download/');
+			expect(new URL(first.image.downloadUrl).pathname).toMatch(/^\/files\/download\/recap\/.+/);
 
 			const recapRow = await db.getRepository(MiAnnualRecap).findOneByOrFail({
 				userId: imageUser.id,
@@ -435,7 +435,8 @@ describe('Annual recap', () => {
 			});
 			const objectStorageDownload = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
 			const objectStoredFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: hiddenArtifactRefreshed.image.file.id });
-			expect(new URL(objectStorageDownload.image.downloadUrl).pathname).toBe(`/files/download/${objectStoredFile.accessKey}`);
+			const objectKey = objectStoredFile.accessKey!.split('/').map(encodeURIComponent).join('/');
+			expect(new URL(objectStorageDownload.image.downloadUrl).pathname).toBe(`/files/download/recap/${objectKey}`);
 		} finally {
 			vi.useRealTimers();
 		}

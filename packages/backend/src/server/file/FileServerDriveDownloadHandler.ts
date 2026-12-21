@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Readable } from 'node:stream';
+import { pipeline, Readable, Transform } from 'node:stream';
 import type { MiMeta } from '@/models/Meta.js';
-import type { DriveFilesRepository } from '@/models/_.js';
+import type { AnnualRecapsRepository, DriveFilesRepository } from '@/models/_.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { contentDisposition } from '@/misc/content-disposition.js';
 import { InternalStorageService } from '@/core/InternalStorageService.js';
@@ -14,10 +14,28 @@ import { HttpRequestService, discardResponseBody } from '@/core/HttpRequestServi
 import { getSafeContentType, handleRangeRequest } from './FileServerUtils.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+const MAX_RECAP_IMAGE_SIZE = 16 * 1024 * 1024;
+
+function limitStream(stream: Readable, maxBytes: number): Readable {
+	let bytes = 0;
+	const limiter = new Transform({
+		transform(chunk: Buffer, _encoding, callback) {
+			bytes += chunk.length;
+			if (bytes > maxBytes) {
+				callback(new Error('Stored object exceeds the recorded file size'));
+				return;
+			}
+			callback(null, chunk);
+		},
+	});
+	return pipeline(stream, limiter, () => {});
+}
+
 export class FileServerDriveDownloadHandler {
 	constructor(
 		private meta: MiMeta,
 		private driveFilesRepository: DriveFilesRepository,
+		private annualRecapsRepository: AnnualRecapsRepository,
 		private internalStorageService: InternalStorageService,
 		private s3Service: S3Service,
 		private httpRequestService: HttpRequestService,
@@ -30,8 +48,8 @@ export class FileServerDriveDownloadHandler {
 		try {
 			response = await this.httpRequestService.send(file.url, {
 				method: 'GET',
-				timeout: 300_000,
-				size: 0,
+				timeout: 60_000,
+				size: file.size,
 				isLocalAddressAllowed: true,
 				redirect: 'manual',
 			}, {
@@ -47,28 +65,36 @@ export class FileServerDriveDownloadHandler {
 			return null;
 		}
 
-		const contentLengthHeader = response.headers.get('content-length');
-		const contentLength = contentLengthHeader == null ? NaN : Number(contentLengthHeader);
+		const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() ?? null;
+		if (contentType != null && contentType !== file.type) {
+			discardResponseBody(response);
+			return null;
+		}
+
 		return {
-			body: response.body,
-			contentType: response.headers.get('content-type')?.split(';')[0]?.trim() ?? null,
-			contentLength: Number.isFinite(contentLength) && contentLength >= 0 ? contentLength : file.size,
+			body: limitStream(response.body, file.size),
+			contentLength: file.size,
 		};
 	}
 
 	private async sendStoredObject(file: MiDriveFile, reply: FastifyReply) {
 		const storedObject = await this.fetchStoredObject(file);
 		if (storedObject == null) return null;
-		if (storedObject.contentType != null) reply.header('Content-Type', getSafeContentType(storedObject.contentType));
 		reply.header('Content-Length', storedObject.contentLength);
 		return reply.send(storedObject.body);
 	}
 
 	public async handle(request: FastifyRequest<{ Params: { '*': string } }>, reply: FastifyReply) {
 		const key = request.params['*'];
+		// accessKey is the random capability used by file URLs; the recap reference scopes this route to generated images.
 		const file = key === '' ? null : await this.driveFilesRepository.findOneBy({ accessKey: key });
-		if (file == null) {
+		const recap = file == null ? null : await this.annualRecapsRepository.findOneBy({ imageFileId: file.id });
+		if (recap == null || file == null || file.accessKey == null || file.type !== 'image/png') {
 			reply.code(404);
+			return;
+		}
+		if (file.size <= 0 || file.size > MAX_RECAP_IMAGE_SIZE) {
+			reply.code(413);
 			return;
 		}
 
@@ -77,11 +103,11 @@ export class FileServerDriveDownloadHandler {
 		reply.header('Content-Disposition', contentDisposition('attachment', file.name));
 
 		if (file.storedInternal) {
-			if (!/^[a-zA-Z0-9._-]+$/.test(key) || key === '.' || key === '..') {
+			if (!/^[a-zA-Z0-9._-]+$/.test(file.accessKey) || file.accessKey === '.' || file.accessKey === '..') {
 				reply.code(404);
 				return;
 			}
-			return handleRangeRequest(reply, request.headers.range as string | undefined, file.size, this.internalStorageService.resolvePath(key));
+			return handleRangeRequest(reply, request.headers.range as string | undefined, file.size, this.internalStorageService.resolvePath(file.accessKey));
 		}
 
 		if (file.isLink) {
@@ -101,14 +127,14 @@ export class FileServerDriveDownloadHandler {
 		try {
 			object = await this.s3Service.getObject(this.meta, {
 				Bucket: this.meta.objectStorageBucket,
-				Key: key,
+				Key: file.accessKey,
+				Range: `bytes=0-${file.size - 1}`,
 			});
 		} catch (err) {
 			objectError = err;
 		}
 
 		if (object?.Body instanceof Readable) {
-			if (object.ContentType != null) reply.header('Content-Type', getSafeContentType(object.ContentType));
 			reply.header('Content-Length', object.ContentLength ?? file.size);
 			return reply.send(object.Body);
 		}
