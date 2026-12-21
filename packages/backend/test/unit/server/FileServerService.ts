@@ -357,6 +357,7 @@ describe('FileServerService', () => {
 			expect(res.headers['content-type']).toBe('image/png');
 			expect(res.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
 			expect(res.headers['content-disposition'] ?? '').toContain('annual-recap-2024.png');
+			expect(res.headers['cache-control']).toBe('private, max-age=31536000, immutable');
 			expect(res.headers['content-length']).toBe(String(dummySize));
 			expect(res.rawPayload).toEqual(dummyBuffer);
 		});
@@ -376,6 +377,7 @@ describe('FileServerService', () => {
 			});
 
 			expect(res.statusCode).toBe(404);
+			expect(res.headers['cache-control']).toBe('no-store');
 		});
 
 		test('PNGでないファイルは年末振り返り画像として配信しない', async () => {
@@ -533,6 +535,38 @@ describe('FileServerService', () => {
 				});
 			} finally {
 				getObjectSpy.mockRestore();
+				meta.useObjectStorage = false;
+				meta.objectStorageBucket = null;
+			}
+		});
+
+		test('object storage原本も保存済みURLも読めないとき404をno-storeで返す', async () => {
+			const accessKey = 'legacy/original/missing.png';
+			const storedUrl = 'https://cdn.example/legacy/original/missing.png';
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				uri: storedUrl,
+				size: dummySize,
+			});
+			await insertRecapImageReference(fileId);
+			const getObjectSpy = vi.spyOn(s3Service, 'getObject').mockRejectedValue(Object.assign(new Error('missing'), { name: 'NoSuchKey' }));
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockRejectedValue(new Error('unavailable'));
+			meta.useObjectStorage = true;
+			meta.objectStorageBucket = 'bucket';
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/recap/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(404);
+				expect(res.headers['cache-control']).toBe('no-store');
+			} finally {
+				getObjectSpy.mockRestore();
+				sendSpy.mockRestore();
 				meta.useObjectStorage = false;
 				meta.objectStorageBucket = null;
 			}

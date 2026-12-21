@@ -74,11 +74,13 @@ export class FileServerDriveDownloadHandler {
 	private async sendStoredObject(file: MiDriveFile, reply: FastifyReply) {
 		const storedObject = await this.fetchStoredObject(file);
 		if (storedObject == null) return null;
+		reply.header('Cache-Control', 'private, max-age=31536000, immutable');
 		reply.header('Content-Length', storedObject.contentLength);
 		return reply.send(storedObject.body);
 	}
 
 	public async handle(request: FastifyRequest<{ Params: { '*': string } }>, reply: FastifyReply) {
+		reply.header('Cache-Control', 'no-store');
 		const key = request.params['*'];
 		// accessKey is the random capability used by file URLs; the recap reference scopes this route to generated images.
 		const file = key === '' ? null : await this.driveFilesRepository.findOneBy({ accessKey: key });
@@ -93,7 +95,6 @@ export class FileServerDriveDownloadHandler {
 		}
 
 		reply.header('Content-Type', getSafeContentType(file.type));
-		reply.header('Cache-Control', 'private, max-age=31536000, immutable');
 		reply.header('Content-Disposition', contentDisposition('attachment', file.name));
 
 		if (file.storedInternal) {
@@ -101,6 +102,7 @@ export class FileServerDriveDownloadHandler {
 				reply.code(404);
 				return;
 			}
+			reply.header('Cache-Control', 'private, max-age=31536000, immutable');
 			return handleRangeRequest(reply, request.headers.range as string | undefined, file.size, this.internalStorageService.resolvePath(file.accessKey));
 		}
 
@@ -129,6 +131,7 @@ export class FileServerDriveDownloadHandler {
 		}
 
 		if (object?.Body instanceof Readable) {
+			reply.header('Cache-Control', 'private, max-age=31536000, immutable');
 			reply.header('Content-Length', object.ContentLength ?? file.size);
 			return reply.send(object.Body);
 		}
