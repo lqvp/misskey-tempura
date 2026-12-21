@@ -269,6 +269,12 @@ describe('ApiServerService wildcard routing', () => {
 			expect(encodedSlashRes.statusCode).toBe(404);
 			expect(ctx.apiCallService.handleRequest).not.toHaveBeenCalled();
 			expect(ctx.apiCallService.handleMultipartRequest).not.toHaveBeenCalled();
+
+			// Static routes must also not accept a percent-encoded trailing slash.
+			const staticEncodedSlashRes = await app.inject({ method, url: '/api/signup%2F' });
+			expect(staticEncodedSlashRes.statusCode).toBe(404);
+			expect(ctx.apiCallService.handleRequest).not.toHaveBeenCalled();
+			expect(ctx.apiCallService.handleMultipartRequest).not.toHaveBeenCalled();
 		}
 	});
 
