@@ -265,7 +265,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 			await systemd.startSync('Apply server extension CSS', () => {
 				const style = document.createElement('style');
 				style.dataset.serverExtensionCss = 'true';
-				style.innerHTML = serverExtensionCss;
+				style.textContent = serverExtensionCss;
 				document.head.appendChild(style);
 			});
 		}
@@ -275,7 +275,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 			await systemd.startSync('Apply custom CSS', () => {
 				const style = document.createElement('style');
 				style.dataset.userCustomCss = 'true';
-				style.innerHTML = customCss;
+				style.textContent = customCss;
 				document.head.appendChild(style);
 			});
 		}
