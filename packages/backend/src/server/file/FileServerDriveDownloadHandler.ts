@@ -58,11 +58,10 @@ export class FileServerDriveDownloadHandler {
 
 	private async sendStoredObject(file: MiDriveFile, reply: FastifyReply) {
 		const storedObject = await this.fetchStoredObject(file);
-		if (storedObject == null) return false;
+		if (storedObject == null) return null;
 		if (storedObject.contentType != null) reply.header('Content-Type', getSafeContentType(storedObject.contentType));
 		reply.header('Content-Length', storedObject.contentLength);
-		reply.send(storedObject.body);
-		return true;
+		return reply.send(storedObject.body);
 	}
 
 	public async handle(request: FastifyRequest<{ Params: { '*': string } }>, reply: FastifyReply) {
@@ -91,7 +90,8 @@ export class FileServerDriveDownloadHandler {
 		}
 
 		if (!this.meta.useObjectStorage || this.meta.objectStorageBucket == null) {
-			if (await this.sendStoredObject(file, reply)) return;
+			const storedReply = await this.sendStoredObject(file, reply);
+			if (storedReply != null) return storedReply;
 			reply.code(204);
 			return;
 		}
@@ -113,7 +113,8 @@ export class FileServerDriveDownloadHandler {
 			return reply.send(object.Body);
 		}
 
-		if (await this.sendStoredObject(file, reply)) return;
+		const storedReply = await this.sendStoredObject(file, reply);
+		if (storedReply != null) return storedReply;
 
 		if (objectError != null) {
 			if (['NoSuchKey', 'NoSuchBucket', 'NotFound'].includes((objectError as { name?: string }).name ?? '')) {
