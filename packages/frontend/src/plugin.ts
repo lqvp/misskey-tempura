@@ -184,13 +184,11 @@ function canOpenPluginAuthorizationDialog(): boolean {
 export async function authorizePlugin(plugin: Plugin, force = false) {
 	if (plugin.permissions == null || plugin.permissions.length === 0) return;
 
+	let replacedToken: string | null = null;
 	if (!force && Object.hasOwn(store.s.pluginTokens, plugin.installId)) {
 		if (plugin.serverExtension == null) return;
 		if (hasValidServerExtensionPluginToken(plugin)) return;
-
-		const oldToken = store.s.pluginTokens[plugin.installId];
-		deletePluginToken(plugin.installId);
-		await revokeTokenSilently(oldToken);
+		replacedToken = store.s.pluginTokens[plugin.installId];
 	}
 
 	const token = await new Promise<string>((res, rej) => {
@@ -219,6 +217,9 @@ export async function authorizePlugin(plugin: Plugin, force = false) {
 	});
 
 	setPluginToken(plugin.installId, token, plugin.permissions);
+	if (replacedToken != null && replacedToken !== token) {
+		await revokeTokenSilently(replacedToken);
+	}
 }
 
 export async function installPlugin(code: string, meta?: AiScriptPluginMeta, serverExtension?: ServerExtensionPluginOrigin) {
