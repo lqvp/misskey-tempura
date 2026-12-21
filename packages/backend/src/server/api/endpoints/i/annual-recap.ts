@@ -475,7 +475,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					url: file.url,
 				})),
 				poll: note.poll == null ? null : {
-					choices: note.poll.choices.slice(0, 3).map(choice => ({
+					choices: note.poll.choices.map(choice => ({
 						text: choice.text,
 						votes: choice.votes,
 					})),
