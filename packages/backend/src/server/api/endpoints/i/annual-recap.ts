@@ -456,39 +456,43 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			type MaterializedStats = Awaited<ReturnType<typeof materializePayload>>;
 
-			const hashableHighlight = (note: Packed<'Note'> | null) => note == null ? null : {
-				cw: note.cw,
-				text: note.text,
-				renoteCount: note.renoteCount,
-				reactionCount: note.reactionCount,
-				repliesCount: note.repliesCount,
-				user: {
-					name: note.user.name,
-					username: note.user.username,
-					host: note.user.host,
-					avatarUrl: note.user.avatarUrl,
-				},
-				files: (note.files ?? []).map(file => ({
-					type: file.type,
-					isSensitive: file.isSensitive,
-					thumbnailUrl: file.thumbnailUrl,
-					url: file.url,
-				})),
-				poll: note.poll == null ? null : {
-					choices: note.poll.choices.map(choice => ({
-						text: choice.text,
-						votes: choice.votes,
-					})),
-				},
-				renote: note.renote == null ? null : {
-					cw: note.renote.cw,
-					text: note.renote.text,
+			const hashableHighlight = (note: Packed<'Note'> | null) => {
+				if (note == null) return null;
+				const canShowContent = note.cw == null;
+				return {
+					cw: note.cw,
+					text: canShowContent ? note.text : null,
+					renoteCount: note.renoteCount,
+					reactionCount: note.reactionCount,
+					repliesCount: note.repliesCount,
 					user: {
-						name: note.renote.user.name,
-						username: note.renote.user.username,
-						host: note.renote.user.host,
+						name: note.user.name,
+						username: note.user.username,
+						host: note.user.host,
+						avatarUrl: note.user.avatarUrl,
 					},
-				},
+					files: canShowContent ? (note.files ?? []).map(file => ({
+						type: file.type,
+						isSensitive: file.isSensitive,
+						thumbnailUrl: file.thumbnailUrl,
+						url: file.url,
+					})) : [],
+					poll: !canShowContent || note.poll == null ? null : {
+						choices: note.poll.choices.map(choice => ({
+							text: choice.text,
+							votes: choice.votes,
+						})),
+					},
+					renote: !canShowContent || note.renote == null ? null : {
+						cw: note.renote.cw,
+						text: note.renote.cw == null ? note.renote.text : null,
+						user: {
+							name: note.renote.user.name,
+							username: note.renote.user.username,
+							host: note.renote.user.host,
+						},
+					},
+				};
 			};
 			const hashableImageStats = (stats: MaterializedStats) => ({
 				account: {
