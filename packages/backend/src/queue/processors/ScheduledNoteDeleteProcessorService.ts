@@ -80,7 +80,13 @@ export class ScheduledNoteDeleteProcessorService {
 						this.logger.info(`Skipped deleting file ${file.id}: referenced by ${referencedCount} other note(s)`);
 						continue;
 					}
-					const recapReferencedCount = await this.annualRecapsRepository.countBy({ imageFileId: file.id });
+					let recapReferencedCount: number;
+					try {
+						recapReferencedCount = await this.annualRecapsRepository.countBy({ imageFileId: file.id });
+					} catch {
+						this.logger.warn(`Failed to check annual recap reference for file ${file.id}; skipping deletion`);
+						continue;
+					}
 					if (recapReferencedCount > 0) {
 						this.logger.info(`Skipped deleting file ${file.id}: referenced by annual recap`);
 						continue;

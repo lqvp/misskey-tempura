@@ -545,6 +545,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			};
 
 			const generateImageArtifact = async (recap: MiAnnualRecap, payload: AnnualRecapPayload, stats: MaterializedStats, currentImageStatsHash: string, lang: string | null) => {
+				if (me.movedToUri) {
+					throw new ApiError({
+						message: 'You have moved your account.',
+						code: 'YOUR_ACCOUNT_MOVED',
+						id: '56f20ec9-fd06-4fa5-841b-edd6d7d4fa31',
+						httpStatusCode: 403,
+					});
+				}
 				if (stats.notesCount === 0 && stats.reactions.length === 0 && stats.totalReceivedReactions === 0) {
 					throw new ApiError(meta.errors.noAnnualRecapActivity);
 				}
@@ -578,6 +586,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 							includeFollowers,
 							lang,
 							avatarFileUrl: avatarFile == null ? null : (avatarFile.webpublicUrl ?? avatarFile.url),
+							avatarFileId: avatarFile == null ? null : avatarFile.id,
 						});
 					} catch {
 						throw new ApiError(meta.errors.imageGenerationFailed);
@@ -623,6 +632,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 								.execute();
 							updated = (updateResult.affected ?? 0) > 0;
 						} catch {
+							// UPDATEの成否が確定していない。読み取りレプリカの遅延で登録済みファイルを
+							// 誤って削除しないよう、このファイルは残す。
+							fileRegistered = true;
 							await discardGeneratedFile();
 							throw new ApiError(meta.errors.imageGenerationFailed);
 						}

@@ -59,6 +59,7 @@ type RenderImageInput = {
 	includeFollowers: boolean;
 	lang: string | null;
 	avatarFileUrl?: string | null;
+	avatarFileId?: string | null;
 };
 
 type SimpleMfmNode = {
@@ -457,8 +458,29 @@ export class AnnualRecapImageService {
 		}
 	}
 
-	private async findDriveFileForUrl(url: URL, instanceUrl: URL): Promise<{ file: MiDriveFile; accessKey: string } | null> {
+	private getAccessKeyForDriveFile(file: MiDriveFile, url: URL, instanceUrl: URL): string | null {
+		if (url.origin === instanceUrl.origin && url.pathname.startsWith('/files/') && !url.pathname.startsWith('/files/download/')) {
+			const key = this.decodeAccessKeyPath(url.pathname.slice('/files/'.length));
+			if (key != null && key !== '') return key;
+		}
+		const href = url.href;
+		if (file.uri != null && href === file.uri) return file.accessKey;
+		if (file.webpublicUrl != null && href === file.webpublicUrl) return file.webpublicAccessKey;
+		if (file.thumbnailUrl != null && href === file.thumbnailUrl) return file.thumbnailAccessKey;
+		if (href === file.url) return file.accessKey;
+		return null;
+	}
+
+	private async findDriveFileForUrl(url: URL, instanceUrl: URL, driveFileId?: string | null): Promise<{ file: MiDriveFile; accessKey: string } | null> {
 		try {
+			if (driveFileId != null) {
+				const file = await this.driveFilesRepository.findOne({ where: { id: driveFileId } });
+				if (file != null) {
+					const accessKey = this.getAccessKeyForDriveFile(file, url, instanceUrl);
+					if (accessKey != null) return { file, accessKey };
+				}
+			}
+
 			if (url.origin === instanceUrl.origin && url.pathname.startsWith('/files/') && !url.pathname.startsWith('/files/download/')) {
 				const key = this.decodeAccessKeyPath(url.pathname.slice('/files/'.length));
 				if (key != null) {
@@ -482,7 +504,7 @@ export class AnnualRecapImageService {
 			// リモート素材は uri が索引付き。webpublicUrl/thumbnailUrl/url は索引が無いので
 			// 通常の描画経路では引かない（大量のフルスキャンを避ける）。
 			if (url.origin !== instanceUrl.origin) {
-				const file = await this.driveFilesRepository.findOne({ where: { uri: url.href, isSensitive: false, isLink: false } });
+				const file = await this.driveFilesRepository.findOne({ where: { uri: url.href, isLink: false } });
 				if (file != null && file.accessKey != null) return { file, accessKey: file.accessKey };
 			}
 			return null;
@@ -522,9 +544,9 @@ export class AnnualRecapImageService {
 		}
 	}
 
-	private async fetchRasterImage(imageUrl: string | null | undefined, width: number, height: number, fit: 'cover' | 'contain', cache: Map<string, Promise<string | null>>): Promise<string | null> {
+	private async fetchRasterImage(imageUrl: string | null | undefined, width: number, height: number, fit: 'cover' | 'contain', cache: Map<string, Promise<string | null>>, driveFileId?: string | null): Promise<string | null> {
 		if (imageUrl == null || imageUrl.trim() === '') return null;
-		const key = `${imageUrl}:${width}x${height}:${fit}`;
+		const key = `${imageUrl}:${driveFileId ?? ''}:${width}x${height}:${fit}`;
 		const cached = cache.get(key);
 		if (cached != null) return await cached;
 
@@ -535,8 +557,9 @@ export class AnnualRecapImageService {
 				const url = this.unwrapMediaProxyUrl(originalUrl, instanceUrl);
 				if (!['http:', 'https:'].includes(url.protocol)) return null;
 
-				const driveFile = await this.findDriveFileForUrl(url, instanceUrl);
+				const driveFile = await this.findDriveFileForUrl(url, instanceUrl, driveFileId);
 				if (driveFile != null) {
+					if (driveFile.file.isSensitive) return null;
 					const storedBuffer = await this.readDriveFileBuffer(driveFile.file, driveFile.accessKey);
 					if (storedBuffer != null) {
 						return await this.rasterizeImageBuffer(storedBuffer, width, height, fit);
@@ -763,24 +786,30 @@ export class AnnualRecapImageService {
 			if (note?.cw != null) return null;
 			const file = note?.files?.find(candidate => !candidate.isSensitive && (candidate.type.startsWith('image/') || candidate.type.startsWith('video/')));
 			if (file == null) return null;
-			if (file.type.startsWith('video/')) return file.thumbnailUrl ?? null;
-			return file.thumbnailUrl ?? file.url ?? null;
+			const url = file.type.startsWith('video/') ? file.thumbnailUrl ?? null : file.thumbnailUrl ?? file.url ?? null;
+			return url == null ? null : { url, fileId: file.id };
 		};
 		const avatarUrl = (note: Packed<'Note'> | null) => {
 			if (note == null) return null;
-			if (note.user.id === input.user.id) return input.avatarFileUrl ?? note.user.avatarUrl;
-			return note.user.avatarUrl;
+			if (note.user.id === input.user.id) return { url: input.avatarFileUrl ?? note.user.avatarUrl, fileId: input.avatarFileId ?? null };
+			return { url: note.user.avatarUrl, fileId: null };
 		};
-		const accountAvatarUrl = input.avatarFileUrl ?? input.user.avatarUrl;
+		const accountAvatar = { url: input.avatarFileUrl ?? input.user.avatarUrl, fileId: input.avatarFileId ?? null };
+		const mostRenotedAvatarSource = avatarUrl(stats.mostRenoted);
+		const mostReactedAvatarSource = avatarUrl(stats.mostReacted);
+		const mostRepliedAvatarSource = avatarUrl(stats.mostReplied);
+		const mostRenotedMediaSource = mediaUrl(stats.mostRenoted);
+		const mostReactedMediaSource = mediaUrl(stats.mostReacted);
+		const mostRepliedMediaSource = mediaUrl(stats.mostReplied);
 
 		const [userAvatar, mostRenotedAvatar, mostReactedAvatar, mostRepliedAvatar, mostRenotedMedia, mostReactedMedia, mostRepliedMedia] = await Promise.all([
-			this.fetchRasterImage(accountAvatarUrl, 52, 52, 'cover', cache),
-			this.fetchRasterImage(avatarUrl(stats.mostRenoted), 32, 32, 'cover', cache),
-			this.fetchRasterImage(avatarUrl(stats.mostReacted), 32, 32, 'cover', cache),
-			this.fetchRasterImage(avatarUrl(stats.mostReplied), 32, 32, 'cover', cache),
-			this.fetchRasterImage(mediaUrl(stats.mostRenoted), 116, 68, 'cover', cache),
-			this.fetchRasterImage(mediaUrl(stats.mostReacted), 116, 68, 'cover', cache),
-			this.fetchRasterImage(mediaUrl(stats.mostReplied), 116, 68, 'cover', cache),
+			this.fetchRasterImage(accountAvatar.url, 52, 52, 'cover', cache, accountAvatar.fileId),
+			this.fetchRasterImage(mostRenotedAvatarSource?.url, 32, 32, 'cover', cache, mostRenotedAvatarSource?.fileId),
+			this.fetchRasterImage(mostReactedAvatarSource?.url, 32, 32, 'cover', cache, mostReactedAvatarSource?.fileId),
+			this.fetchRasterImage(mostRepliedAvatarSource?.url, 32, 32, 'cover', cache, mostRepliedAvatarSource?.fileId),
+			this.fetchRasterImage(mostRenotedMediaSource?.url, 116, 68, 'cover', cache, mostRenotedMediaSource?.fileId),
+			this.fetchRasterImage(mostReactedMediaSource?.url, 116, 68, 'cover', cache, mostReactedMediaSource?.fileId),
+			this.fetchRasterImage(mostRepliedMediaSource?.url, 116, 68, 'cover', cache, mostRepliedMediaSource?.fileId),
 		]);
 
 		const reactionNames = [...new Set([...stats.reactions, ...stats.receivedReactions].slice(0, 10).map(ranking => ranking.name))];

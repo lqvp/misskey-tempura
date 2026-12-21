@@ -26,6 +26,7 @@ type FetchRasterImage = (
 	height: number,
 	fit: 'cover' | 'contain',
 	cache: Map<string, Promise<string | null>>,
+	driveFileId?: string | null,
 ) => Promise<string | null>;
 
 type RenderImage = (input: unknown) => Promise<Buffer>;
@@ -149,7 +150,7 @@ describe('AnnualRecapImageService', () => {
 		}
 	});
 
-	it('does not read sensitive cached drive files when rendering', async () => {
+	it('does not render sensitive cached drive files', async () => {
 		const png = await sharp({
 			create: { width: 2, height: 2, channels: 3, background: '#00ffff' },
 		}).png().toBuffer();
@@ -176,9 +177,40 @@ describe('AnnualRecapImageService', () => {
 
 		const rasterized = await fetchRasterImage(proxied, 116, 68, 'cover', new Map());
 
-		expect(rasterized).toMatch(/^data:image\/png;base64,/);
+		expect(rasterized).toBeNull();
 		expect(s3GetObject).not.toHaveBeenCalled();
-		expect(send).toHaveBeenCalled();
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('reads a note attachment by drive file id after the object storage public URL changes', async () => {
+		const png = await sharp({
+			create: { width: 2, height: 2, channels: 3, background: '#ff00ff' },
+		}).png().toBuffer();
+		const file = {
+			id: 'file-1',
+			size: png.length,
+			accessKey: 'prefix/original/object.png',
+			webpublicAccessKey: null,
+			thumbnailAccessKey: null,
+			url: 'https://old-cdn.example/bucket/prefix/original/object.png',
+			webpublicUrl: null,
+			thumbnailUrl: null,
+			uri: null,
+			storedInternal: false,
+			isSensitive: false,
+			isLink: false,
+		} as MiDriveFile;
+		const send = vi.fn();
+		const { service, s3GetObject } = createService({ file, objectBody: png, send });
+		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
+
+		const rasterized = await fetchRasterImage(file.url, 116, 68, 'cover', new Map(), file.id);
+
+		expect(rasterized).toMatch(/^data:image\/png;base64,/);
+		expect(s3GetObject).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+			Key: file.accessKey,
+		}));
+		expect(send).not.toHaveBeenCalled();
 	});
 
 	it('resolves proxied remote media through the cached object storage object', async () => {
