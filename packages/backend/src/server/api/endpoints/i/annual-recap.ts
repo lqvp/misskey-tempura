@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import ms from 'ms';
@@ -113,6 +114,24 @@ type AnnualRecapPayload = {
 
 function isAnnualRecapPayload(payload: unknown): payload is AnnualRecapPayload {
 	return payload != null && typeof payload === 'object' && (payload as { version?: unknown }).version === 4;
+}
+
+function stableStringify(value: unknown): string {
+	if (Array.isArray(value)) {
+		return `[${value.map(item => stableStringify(item)).join(',')}]`;
+	}
+	if (value != null && typeof value === 'object') {
+		return `{${Object.entries(value as Record<string, unknown>)
+			.filter(([, entry]) => entry !== undefined)
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([key, entry]) => `${JSON.stringify(key)}:${stableStringify(entry)}`)
+			.join(',')}}`;
+	}
+	return JSON.stringify(value) ?? 'null';
+}
+
+function imageStatsHash(stats: unknown): string {
+	return createHash('sha256').update(stableStringify(stats)).digest('hex');
 }
 
 function normalizeTimeZone(value: string | undefined): string {
@@ -437,19 +456,74 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			type MaterializedStats = Awaited<ReturnType<typeof materializePayload>>;
 
-			const packImageArtifact = async (recap: MiAnnualRecap) => {
-				if (recap.imageFileId == null || recap.imageGeneratedAt == null || recap.imageStatsGeneratedAt == null || recap.imageTimeZone == null) return null;
+			const hashableHighlight = (note: Packed<'Note'> | null) => note == null ? null : {
+				cw: note.cw,
+				text: note.text,
+				renoteCount: note.renoteCount,
+				reactionCount: note.reactionCount,
+				repliesCount: note.repliesCount,
+				user: {
+					name: note.user.name,
+					username: note.user.username,
+					host: note.user.host,
+					avatarUrl: note.user.avatarUrl,
+				},
+				files: (note.files ?? []).map(file => ({
+					type: file.type,
+					isSensitive: file.isSensitive,
+					thumbnailUrl: file.thumbnailUrl,
+					url: file.url,
+				})),
+				poll: note.poll == null ? null : {
+					choices: note.poll.choices.slice(0, 3).map(choice => ({
+						text: choice.text,
+						votes: choice.votes,
+					})),
+				},
+				renote: note.renote == null ? null : {
+					cw: note.renote.cw,
+					text: note.renote.text,
+					user: {
+						name: note.renote.user.name,
+						username: note.renote.user.username,
+						host: note.renote.user.host,
+					},
+				},
+			};
+			const hashableImageStats = (stats: MaterializedStats) => ({
+				account: {
+					name: me.name,
+					username: me.username,
+					avatarUrl: me.avatarUrl,
+				},
+				notesCount: stats.notesCount,
+				activeDays: stats.activeDays,
+				longestStreak: stats.longestStreak,
+				months: stats.months,
+				hourlyPosts: stats.hourlyPosts,
+				tag: stats.tag,
+				reactions: stats.reactions,
+				receivedReactions: stats.receivedReactions,
+				totalReceivedReactions: stats.totalReceivedReactions,
+				busiestDay: stats.busiestDay,
+				mostRenoted: hashableHighlight(stats.mostRenoted),
+				mostReacted: hashableHighlight(stats.mostReacted),
+				mostReplied: hashableHighlight(stats.mostReplied),
+			});
+
+			const packImageArtifact = async (recap: MiAnnualRecap, currentImageStatsHash: string) => {
+				if (recap.imageFileId == null || recap.imageGeneratedAt == null || recap.imageStatsGeneratedAt == null || recap.imageStatsHash == null || recap.imageTimeZone == null) return null;
 				const file = await this.driveFilesRepository.findOneBy({ id: recap.imageFileId });
 				if (file == null) return null;
 				return {
 					file: await this.driveFileEntityService.pack(file, { self: true }),
 					generatedAt: recap.imageGeneratedAt.toISOString(),
 					timeZone: recap.imageTimeZone,
-					stale: recap.imageStatsGeneratedAt.getTime() < recap.generatedAt.getTime() || recap.imageTimeZone !== timeZone,
+					stale: recap.imageStatsGeneratedAt.getTime() < recap.generatedAt.getTime() || recap.imageStatsHash !== currentImageStatsHash || recap.imageTimeZone !== timeZone,
 				};
 			};
 
-			const generateImageArtifact = async (recap: MiAnnualRecap, stats: MaterializedStats) => {
+			const generateImageArtifact = async (recap: MiAnnualRecap, stats: MaterializedStats, currentImageStatsHash: string) => {
 				if (stats.notesCount === 0 && stats.reactions.length === 0 && stats.totalReceivedReactions === 0) {
 					throw new ApiError(meta.errors.noAnnualRecapActivity);
 				}
@@ -492,11 +566,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						imageFileId: file.id,
 						imageGeneratedAt,
 						imageStatsGeneratedAt: recap.generatedAt,
+						imageStatsHash: currentImageStatsHash,
 						imageTimeZone: timeZone,
 					});
 					recap.imageFileId = file.id;
 					recap.imageGeneratedAt = imageGeneratedAt;
 					recap.imageStatsGeneratedAt = recap.generatedAt;
+					recap.imageStatsHash = currentImageStatsHash;
 					recap.imageTimeZone = timeZone;
 					const currentRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recap.id });
 					return {
@@ -514,20 +590,21 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			};
 
-			const resolveImageArtifact = async (recap: MiAnnualRecap, stats: MaterializedStats) => {
-				const existing = await packImageArtifact(recap);
+			const resolveImageArtifact = async (recap: MiAnnualRecap, stats: MaterializedStats, currentImageStatsHash: string) => {
+				const existing = await packImageArtifact(recap, currentImageStatsHash);
 				if (ps.generateImage !== true && ps.regenerateImage !== true) return existing;
 				if (existing != null && !existing.stale && ps.regenerateImage !== true) return existing;
-				return await generateImageArtifact(recap, stats);
+				return await generateImageArtifact(recap, stats, currentImageStatsHash);
 			};
 
 			const createResponse = async (recap: MiAnnualRecap, payload: AnnualRecapPayload) => {
 				const stats = await materializePayload(payload);
+				const currentImageStatsHash = imageStatsHash(hashableImageStats(stats));
 				return {
 					available,
 					asOf: recap.generatedAt.toISOString(),
 					stats,
-					image: await resolveImageArtifact(recap, stats),
+					image: await resolveImageArtifact(recap, stats, currentImageStatsHash),
 				};
 			};
 

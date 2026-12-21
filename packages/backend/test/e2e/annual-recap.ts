@@ -348,7 +348,7 @@ describe('Annual recap', () => {
 	test('generates, reuses, marks stale, and regenerates the server-side image artifact', async () => {
 		const imageAccount = await signup({ username: 'recap_image_user' });
 		const imageUser = await db.getRepository(MiUser).findOneByOrFail({ id: imageAccount.id }) as MiLocalUser;
-		await insertNote('2024-01-15T12:00:00Z', { reactions: { '👍': 1 } }, imageUser.id);
+		const imageNote = await insertNote('2024-01-15T12:00:00Z', { reactions: { '👍': 1 }, renoteCount: 2 }, imageUser.id);
 
 		try {
 			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
@@ -370,6 +370,7 @@ describe('Annual recap', () => {
 			expect(recapRow.imageFileId).toBe(first.image.file.id);
 			expect(recapRow.imageGeneratedAt?.toISOString()).toBe(first.image.generatedAt);
 			expect(recapRow.imageStatsGeneratedAt?.toISOString()).toBe(first.asOf);
+			expect(recapRow.imageStatsHash).toMatch(/^[0-9a-f]{64}$/);
 			expect(recapRow.imageTimeZone).toBe('UTC');
 			const storedFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: first.image.file.id });
 			expect(storedFile.userId).toBe(imageUser.id);
@@ -395,6 +396,15 @@ describe('Annual recap', () => {
 
 			const artifactRefreshed = await endpoint.exec({ generateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
 			expect(artifactRefreshed.image.stale).toBe(false);
+
+			await db.getRepository(MiNote).update(imageNote.id, { visibility: 'specified' });
+			const hiddenHighlight = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(hiddenHighlight.stats.mostRenoted).toBeNull();
+			expect(hiddenHighlight.image.stale).toBe(true);
+
+			vi.setSystemTime(new Date('2024-12-16T00:00:01Z'));
+			const hiddenArtifactRefreshed = await endpoint.exec({ generateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(hiddenArtifactRefreshed.image.stale).toBe(false);
 		} finally {
 			vi.useRealTimers();
 		}

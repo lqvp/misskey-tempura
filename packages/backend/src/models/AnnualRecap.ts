@@ -64,5 +64,11 @@ export class MiAnnualRecap {
 		length: 64,
 		nullable: true,
 	})
+	public imageStatsHash: string | null;
+
+	@Column('varchar', {
+		length: 64,
+		nullable: true,
+	})
 	public imageTimeZone: string | null;
 }
