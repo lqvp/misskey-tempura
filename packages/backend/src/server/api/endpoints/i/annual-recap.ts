@@ -20,6 +20,7 @@ import { DriveService } from '@/core/DriveService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
+import { SystemDriveFileService } from '@/core/SystemDriveFileService.js';
 import { normalizeDeliveryTargets } from '@/misc/delivery-targets.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import type { DeliveryTargets } from '@/misc/delivery-targets.js';
@@ -278,6 +279,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private annualRecapImageService: AnnualRecapImageService,
 		private driveService: DriveService,
+		private systemDriveFileService: SystemDriveFileService,
 		private driveFileEntityService: DriveFileEntityService,
 		private idService: IdService,
 		private queryService: QueryService,
@@ -586,6 +588,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					const discardGeneratedFile = async () => {
 						if (fileRegistered || fileDiscarded) return;
 						fileDiscarded = true;
+						// Driveへ作成済みのファイルは、登録失敗の判定後に別画面から添付・参照され得る。
+						// 参照確認に失敗した場合も利用者データを消さないように残す。
+						const [recapReferences, driveReferences] = await Promise.all([
+							this.annualRecapsRepository.countBy({ imageFileId: file.id }).catch(() => 1),
+							this.systemDriveFileService.isSystemFileReferenced(file).catch(() => true),
+						]);
+						if (recapReferences > 0 || driveReferences) return;
 						await this.driveService.deleteFileSync(file, false, me).catch(() => undefined);
 					};
 

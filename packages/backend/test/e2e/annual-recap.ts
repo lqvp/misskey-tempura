@@ -622,6 +622,47 @@ describe('Annual recap', () => {
 		}
 	});
 
+	test('keeps a generated image that was referenced before post-generation cleanup', async () => {
+		const referencedAccount = await signup({ username: 'recap_referenced' });
+		const referencedUser = await db.getRepository(MiUser).findOneByOrFail({ id: referencedAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, referencedUser.id);
+
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		const userProfilesRepository = moduleRef.get(DI.userProfilesRepository);
+		const originalGenerate = imageService.generate.bind(imageService);
+		const originalFindOneBy = userProfilesRepository.findOneBy.bind(userProfilesRepository);
+		let generatedFileId: string | null = null;
+		const generateSpy = vi.spyOn(imageService, 'generate').mockImplementation(async input => {
+			const file = await originalGenerate(input);
+			generatedFileId = file.id;
+			await insertNote('2024-01-15T13:00:00Z', { fileIds: [file.id] }, referencedUser.id);
+			return file;
+		});
+		const profileSpy = vi.spyOn(userProfilesRepository, 'findOneBy').mockImplementation(where => {
+			if (generatedFileId != null) return Promise.reject(new Error('profile lookup failed'));
+			return originalFindOneBy(where);
+		});
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			await expect(endpoint.exec({ generateImage: true, timeZone: 'UTC' }, referencedUser, null)).rejects.toMatchObject({
+				code: 'ANNUAL_RECAP_IMAGE_GENERATION_FAILED',
+			});
+			expect(generatedFileId).not.toBeNull();
+			expect(await db.getRepository(MiDriveFile).findOneBy({ id: generatedFileId! })).not.toBeNull();
+			const recap = await db.getRepository(MiAnnualRecap).findOneByOrFail({
+				userId: referencedUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			expect(recap.imageFileId).toBeNull();
+		} finally {
+			generateSpy.mockRestore();
+			profileSpy.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
 	test('reuses the cached aggregate until regeneration is requested', async () => {
 		const cacheAccount = await signup({ username: 'recap_cache_user' });
 		const cacheUser = await db.getRepository(MiUser).findOneByOrFail({ id: cacheAccount.id }) as MiLocalUser;
