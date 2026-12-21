@@ -7,13 +7,13 @@ import { URL } from 'node:url';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { Injectable } from '@nestjs/common';
-import { DeleteObjectCommand, ListObjectsCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsCommand, S3Client } from '@aws-sdk/client-s3';
 import { NodeHttpHandler, NodeHttpHandlerOptions } from '@smithy/node-http-handler';
 import type { MiMeta } from '@/models/Meta.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { loadLibStorage } from '@/misc/heavy-dependencies.js';
 import { bindThis } from '@/decorators.js';
-import type { DeleteObjectCommandInput, ListObjectsCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
+import type { DeleteObjectCommandInput, GetObjectCommandInput, ListObjectsCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
 
 @Injectable()
 export class S3Service {
@@ -69,6 +69,12 @@ export class S3Service {
 				? 500 * 1024 * 1024
 				: 8 * 1024 * 1024,
 		}).done();
+	}
+
+	@bindThis
+	public getObject(meta: MiMeta, input: GetObjectCommandInput) {
+		const client = this.getS3Client(meta);
+		return client.send(new GetObjectCommand(input));
 	}
 
 	@bindThis

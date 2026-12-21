@@ -524,8 +524,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			const imageDownloadUrl = (file: MiDriveFile) => {
-				if (file.accessKey != null && file.storedInternal) return `${this.config.url}/files/${file.accessKey}`;
-				return file.url;
+				if (file.accessKey == null) return file.url;
+				const key = file.accessKey.split('/').map(encodeURIComponent).join('/');
+				return `${this.config.url}/files/download/${key}`;
 			};
 
 			const packImageArtifact = async (recap: MiAnnualRecap, currentImageStatsHash: string) => {

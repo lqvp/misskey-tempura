@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { AnnualRecapImageService } from '@/core/AnnualRecapImageService.js';
-import { DriveService } from '@/core/DriveService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
@@ -18,7 +17,7 @@ import { MiAccessToken, MiAnnualRecap, MiChannel, MiDriveFile, MiNote, MiNoteRea
 import type { MiLocalUser } from '@/models/User.js';
 import { genAidx } from '@/misc/id/aidx.js';
 import AnnualRecapEndpoint from '@/server/api/endpoints/i/annual-recap.js';
-import { api, initTestDb, signup, uploadFile } from '../utils.js';
+import { api, initTestDb, relativeFetch, signup, uploadFile } from '../utils.js';
 
 describe('Annual recap', () => {
 	let moduleRef: TestingModule;
@@ -354,12 +353,9 @@ describe('Annual recap', () => {
 		const imageUser = await db.getRepository(MiUser).findOneByOrFail({ id: imageAccount.id }) as MiLocalUser;
 		const imageNote = await insertNote('2024-01-15T12:00:00Z', { reactions: { '👍': 1 }, renoteCount: 2 }, imageUser.id);
 
-		const driveService = moduleRef.get(DriveService);
-		const addFileSpy = vi.spyOn(driveService, 'addFile');
 		try {
 			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
 			const first = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, imageUser, null);
-			expect(addFileSpy).toHaveBeenCalledWith(expect.objectContaining({ contentDispositionType: 'attachment' }));
 			expect(first.image).not.toBeNull();
 			expect(first.image.stale).toBe(false);
 			expect(first.image.timeZone).toBe('UTC');
@@ -368,7 +364,7 @@ describe('Annual recap', () => {
 				name: 'annual-recap-2024.png',
 			});
 			expect(first.image.file.properties).toMatchObject({ width: 1280, height: 720 });
-			expect(first.image.downloadUrl).toContain('/files/');
+			expect(first.image.downloadUrl).toContain('/files/download/');
 
 			const recapRow = await db.getRepository(MiAnnualRecap).findOneByOrFail({
 				userId: imageUser.id,
@@ -383,6 +379,10 @@ describe('Annual recap', () => {
 			const storedFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: first.image.file.id });
 			expect(storedFile.userId).toBe(imageUser.id);
 			expect(storedFile.properties).toMatchObject({ width: 1280, height: 720 });
+			const downloadResponse = await relativeFetch(new URL(first.image.downloadUrl).pathname);
+			expect(downloadResponse.status).toBe(200);
+			expect(downloadResponse.headers.get('content-disposition')).toContain('attachment');
+			expect((await downloadResponse.arrayBuffer()).byteLength).toBe(storedFile.size);
 
 			const reused = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, imageUser, null);
 			expect(reused.image.file.id).toBe(first.image.file.id);
@@ -434,9 +434,9 @@ describe('Annual recap', () => {
 				url: 'https://object-storage.example/annual-recap.png',
 			});
 			const objectStorageDownload = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
-			expect(objectStorageDownload.image.downloadUrl).toBe('https://object-storage.example/annual-recap.png');
+			const objectStoredFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: hiddenArtifactRefreshed.image.file.id });
+			expect(new URL(objectStorageDownload.image.downloadUrl).pathname).toBe(`/files/download/${objectStoredFile.accessKey}`);
 		} finally {
-			addFileSpy.mockRestore();
 			vi.useRealTimers();
 		}
 	});

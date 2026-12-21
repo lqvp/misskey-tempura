@@ -69,8 +69,6 @@ type AddFileArgs = {
 	sensitive?: boolean | null;
 	/** Extension to force */
 	ext?: string | null;
-	/** Content-Disposition type for the object-storage original */
-	contentDispositionType?: 'inline' | 'attachment';
 
 	requestIp?: string | null;
 	requestHeaders?: Record<string, string> | null;
@@ -159,7 +157,7 @@ export class DriveService {
 	 * @param isRemoteFile is Remote file or Local File (Serafuku Custom)
 	 */
 	@bindThis
-	private async save(file: MiDriveFile, path: string, name: string, type: string, hash: string, size: number, isRemoteFile = false, contentDispositionType: 'inline' | 'attachment' = 'inline'): Promise<MiDriveFile> {
+	private async save(file: MiDriveFile, path: string, name: string, type: string, hash: string, size: number, isRemoteFile = false): Promise<MiDriveFile> {
 	// thunbnail, webpublic を必要なら生成
 		const alts = await this.generateAlts(path, type, !file.uri);
 
@@ -200,7 +198,7 @@ export class DriveService {
 			//#region Uploads
 			this.registerLogger.info(`uploading original: ${key}`);
 			const uploads = [
-				this.upload(key, fs.createReadStream(path), type, null, name, contentDispositionType),
+				this.upload(key, fs.createReadStream(path), type, null, name),
 			];
 
 			if (alts.webpublic) {
@@ -407,7 +405,7 @@ export class DriveService {
 	 * Upload to ObjectStorage
 	 */
 	@bindThis
-	private async upload(key: string, stream: fs.ReadStream | Buffer, type: string, ext?: string | null, filename?: string, contentDispositionType: 'inline' | 'attachment' = 'inline') {
+	private async upload(key: string, stream: fs.ReadStream | Buffer, type: string, ext?: string | null, filename?: string) {
 		if (type === 'image/apng') type = 'image/png';
 		if (!FILE_TYPE_BROWSERSAFE.includes(type)) type = 'application/octet-stream';
 
@@ -420,7 +418,7 @@ export class DriveService {
 		} as PutObjectCommandInput;
 
 		if (filename) params.ContentDisposition = contentDisposition(
-			contentDispositionType,
+			'inline',
 			// 拡張子からContent-Typeを設定してそうな挙動を示すオブジェクトストレージ (upcloud?) も存在するので、
 			// 許可されているファイル形式でしか拡張子をつけない
 			ext ? correctFilename(filename, ext) : filename,
@@ -490,7 +488,6 @@ export class DriveService {
 		url = null,
 		uri = null,
 		sensitive = null,
-		contentDispositionType = 'inline',
 		requestIp = null,
 		requestHeaders = null,
 		ext = null,
@@ -686,7 +683,7 @@ export class DriveService {
 			}
 		} else {
 			const isRemoteFile = (user && this.userEntityService.isRemoteUser(user)) ?? false;
-			file = await (this.save(file, path, detectedName, info.type.mime, info.md5, info.size, isRemoteFile, contentDispositionType));
+			file = await (this.save(file, path, detectedName, info.type.mime, info.md5, info.size, isRemoteFile));
 		}
 
 		this.registerLogger.succ(`drive file has been created ${file.id}`);

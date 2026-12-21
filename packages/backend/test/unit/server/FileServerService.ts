@@ -5,6 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { Readable } from 'node:stream';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, expect, test, beforeAll, afterAll, afterEach, vi } from 'vitest';
@@ -20,8 +21,10 @@ import { InternalStorageService } from '@/core/InternalStorageService.js';
 import { IdService } from '@/core/IdService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { VideoProcessingService } from '@/core/VideoProcessingService.js';
+import { S3Service } from '@/core/S3Service.js';
 import { loadConfig, type Config } from '@/config.js';
 import { MiDriveFile } from '@/models/DriveFile.js';
+import type { MiMeta } from '@/models/Meta.js';
 import { FileServerService } from '@/server/FileServerService.js';
 import { FileServerFileResolver } from '@/server/file/FileServerFileResolver.js';
 
@@ -88,6 +91,8 @@ describe('FileServerService', () => {
 	let remoteSvgUrl: string;
 	let remoteTextUrl: string;
 	let remoteFlatPngUrl: string;
+	let meta: MiMeta;
+	let s3Service: S3Service;
 	const storedPaths: string[] = [];
 	let createdFallbackAssets = false;
 	let fallbackAssetsDir = '';
@@ -155,6 +160,8 @@ describe('FileServerService', () => {
 		} as unknown as SensitiveMediaDetectionService;
 		const fileInfoService = new FileInfoService(sensitiveMediaDetectionService, loggerService);
 		const httpRequestService = new HttpRequestService(config);
+		s3Service = new S3Service(httpRequestService);
+		meta = { useObjectStorage: false, objectStorageBucket: null } as MiMeta;
 		const downloadService = new DownloadService(config, httpRequestService, loggerService);
 		const imageProcessingService = new ImageProcessingService();
 		const videoProcessingService = new VideoProcessingService(config, imageProcessingService);
@@ -163,12 +170,14 @@ describe('FileServerService', () => {
 		idService = new IdService(config);
 		fileServerService = new FileServerService(
 			config,
+			meta,
 			driveFilesRepository as any,
 			fileInfoService,
 			downloadService,
 			imageProcessingService,
 			videoProcessingService,
 			internalStorageService,
+			s3Service,
 			loggerService,
 			httpRequestService,
 		);
@@ -188,12 +197,14 @@ describe('FileServerService', () => {
 		} as Config;
 		externalFileServerService = new FileServerService(
 			externalConfig,
+			meta,
 			driveFilesRepository as any,
 			fileInfoService,
 			downloadService,
 			imageProcessingService,
 			videoProcessingService,
 			internalStorageService,
+			s3Service,
 			loggerService,
 			httpRequestService,
 		);
@@ -289,6 +300,70 @@ describe('FileServerService', () => {
 			expect(res.statusCode).toBe(301);
 			expect(res.headers.location).toBe('/files/app-default.jpg');
 			expect(res.headers['content-security-policy']).toBe('default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
+		});
+	});
+
+	describe('GET /files/download/:key*', () => {
+		test('内蔵ストレージの原本をattachmentで配信する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+				name: 'annual-recap-2024.png',
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/download/${accessKey}`,
+			});
+
+			expect(res.statusCode).toBe(200);
+			expect(res.headers['content-type']).toBe('image/png');
+			expect(res.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
+			expect(res.headers['content-disposition'] ?? '').toContain('annual-recap-2024.png');
+			expect(res.headers['content-length']).toBe(String(dummySize));
+			expect(res.rawPayload).toEqual(dummyBuffer);
+		});
+
+		test('object storageの原本をスラッシュを含むkeyで配信する', async () => {
+			const accessKey = 'prefix/original/object.png';
+			await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				name: 'annual-recap-2024.png',
+				size: dummySize,
+			});
+			const getObjectSpy = vi.spyOn(s3Service, 'getObject').mockResolvedValue({
+				Body: Readable.from(dummyBuffer),
+				ContentType: 'image/png',
+				ContentLength: dummySize,
+			} as any);
+			meta.useObjectStorage = true;
+			meta.objectStorageBucket = 'bucket';
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(200);
+				expect(res.headers['content-type']).toBe('image/png');
+				expect(res.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
+				expect(res.headers['content-length']).toBe(String(dummySize));
+				expect(res.rawPayload).toEqual(dummyBuffer);
+				expect(getObjectSpy).toHaveBeenCalledExactlyOnceWith(meta, {
+					Bucket: 'bucket',
+					Key: accessKey,
+				});
+			} finally {
+				getObjectSpy.mockRestore();
+				meta.useObjectStorage = false;
+				meta.objectStorageBucket = null;
+			}
 		});
 	});
 

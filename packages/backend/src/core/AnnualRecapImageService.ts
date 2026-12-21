@@ -604,7 +604,6 @@ export class AnnualRecapImageService {
 				name: `annual-recap-${input.year}.png`,
 				comment: caption,
 				sensitive: input.includeFollowers,
-				contentDispositionType: 'attachment',
 				force: true,
 			});
 		} finally {
