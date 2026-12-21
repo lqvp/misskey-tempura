@@ -345,7 +345,6 @@ describe('FileServerService', () => {
 				status: 200,
 				headers: {
 					'content-type': 'image/png',
-					'content-length': String(dummySize),
 				},
 			}) as any);
 			meta.useObjectStorage = true;

@@ -47,12 +47,22 @@ export class FileServerDriveDownloadHandler {
 			return null;
 		}
 
-		const contentLength = Number(response.headers.get('content-length'));
+		const contentLengthHeader = response.headers.get('content-length');
+		const contentLength = contentLengthHeader == null ? NaN : Number(contentLengthHeader);
 		return {
 			body: response.body,
 			contentType: response.headers.get('content-type')?.split(';')[0]?.trim() ?? null,
 			contentLength: Number.isFinite(contentLength) && contentLength >= 0 ? contentLength : file.size,
 		};
+	}
+
+	private async sendStoredObject(file: MiDriveFile, reply: FastifyReply) {
+		const storedObject = await this.fetchStoredObject(file);
+		if (storedObject == null) return false;
+		if (storedObject.contentType != null) reply.header('Content-Type', getSafeContentType(storedObject.contentType));
+		reply.header('Content-Length', storedObject.contentLength);
+		reply.send(storedObject.body);
+		return true;
 	}
 
 	public async handle(request: FastifyRequest<{ Params: { '*': string } }>, reply: FastifyReply) {
@@ -75,7 +85,13 @@ export class FileServerDriveDownloadHandler {
 			return handleRangeRequest(reply, request.headers.range as string | undefined, file.size, this.internalStorageService.resolvePath(key));
 		}
 
-		if (!this.meta.useObjectStorage || file.isLink || this.meta.objectStorageBucket == null) {
+		if (file.isLink) {
+			reply.code(204);
+			return;
+		}
+
+		if (!this.meta.useObjectStorage || this.meta.objectStorageBucket == null) {
+			if (await this.sendStoredObject(file, reply)) return;
 			reply.code(204);
 			return;
 		}
@@ -97,12 +113,7 @@ export class FileServerDriveDownloadHandler {
 			return reply.send(object.Body);
 		}
 
-		const storedObject = await this.fetchStoredObject(file);
-		if (storedObject != null) {
-			if (storedObject.contentType != null) reply.header('Content-Type', getSafeContentType(storedObject.contentType));
-			reply.header('Content-Length', storedObject.contentLength);
-			return reply.send(storedObject.body);
-		}
+		if (await this.sendStoredObject(file, reply)) return;
 
 		if (objectError != null) {
 			if (['NoSuchKey', 'NoSuchBucket', 'NotFound'].includes((objectError as { name?: string }).name ?? '')) {
