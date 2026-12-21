@@ -53,6 +53,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div v-if="entry.updatedAt" :class="$style.updatedAt">{{ i18n.ts.updatedAt }}: <MkTime :time="entry.updatedAt" mode="detail"/></div>
 		</div>
+
+		<div v-if="entries.length > 0" class="_buttons">
+			<MkButton primary rounded @click="save"><i class="ti ti-device-floppy"></i> {{ i18n.ts.save }}</MkButton>
+		</div>
 	</div>
 </MkFolder>
 </template>

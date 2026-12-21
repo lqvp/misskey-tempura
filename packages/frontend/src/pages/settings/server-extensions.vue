@@ -27,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 
 					<div class="_gaps_m">
+						<div v-if="extension.description">{{ extension.description }}</div>
 						<div :class="$style.meta">
 							<span>{{ i18n.ts.version }}: {{ extension.version }}</span>
 							<span v-if="extension.author">{{ i18n.ts.author }}: {{ extension.author }}</span>
@@ -61,6 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 
 					<div class="_gaps_m">
+						<div v-if="extension.description">{{ extension.description }}</div>
 						<div :class="$style.meta">
 							<span>{{ i18n.ts.version }}: {{ extension.version }}</span>
 							<span v-if="extension.author">{{ i18n.ts.author }}: {{ extension.author }}</span>
