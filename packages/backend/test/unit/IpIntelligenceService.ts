@@ -58,6 +58,24 @@ async function createService(loginRisk: Partial<Config['loginRisk']>) {
 	return app;
 }
 
+function setIpIntelligenceEnabled(app: TestingModule, enabled: boolean): void {
+	const meta = app.get(DI.meta) as { enableLoginRiskDetection: boolean };
+	meta.enableLoginRiskDetection = enabled;
+}
+
+function metaUpdatedMessage(before: boolean, after: boolean): string {
+	return JSON.stringify({
+		channel: 'internal',
+		message: {
+			type: 'metaUpdated',
+			body: {
+				before: { enableLoginRiskDetection: before, enableSignupIpRestriction: false },
+				after: { enableLoginRiskDetection: after, enableSignupIpRestriction: false },
+			},
+		},
+	});
+}
+
 describe('IpIntelligenceService', () => {
 	let tmpDir: string;
 
@@ -69,6 +87,113 @@ describe('IpIntelligenceService', () => {
 		fs.rmSync(tmpDir, { recursive: true, force: true });
 	});
 
+	describe('feature flag lifecycle', () => {
+		test('does not load disk data at startup while disabled', async () => {
+			const dataDir = join(tmpDir, 'disabled-startup');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '171.25.193.25\n');
+
+			const app = await createService({ dataDir, autoUpdate: false });
+			try {
+				const svc = app.get(IpIntelligenceService);
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(false);
+				expect(svc.getStatus().every(s => !s.loaded)).toBe(true);
+			} finally {
+				await app.close();
+			}
+		});
+
+		test('ensureDiskLoaded loads disk data on demand while disabled', async () => {
+			const dataDir = join(tmpDir, 'inspection-load');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '171.25.193.25\n');
+
+			const app = await createService({ dataDir, autoUpdate: false });
+			try {
+				const svc = app.get(IpIntelligenceService);
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(false);
+
+				await svc.ensureDiskLoaded({ force: true });
+
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+			} finally {
+				await app.close();
+			}
+		});
+
+		test('inspection reloads updated files and releases data while disabled', async () => {
+			const dataDir = join(tmpDir, 'inspection-reload');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '192.0.2.1\n');
+
+			const app = await createService({ dataDir, autoUpdate: false });
+			try {
+				const svc = app.get(IpIntelligenceService);
+
+				await svc.withDiskDataForInspection(() => {
+					expect(svc.lookup('192.0.2.1', {}).tor).toBe(true);
+					expect(svc.lookup('171.25.193.25', {}).tor).toBe(false);
+				});
+				expect((svc as any).sources.size).toBe(0);
+
+				fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '171.25.193.25\n');
+				await svc.withDiskDataForInspection(() => {
+					expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+				});
+				expect((svc as any).sources.size).toBe(0);
+			} finally {
+				await app.close();
+			}
+		});
+
+		test('ensureDiskLoaded waits for the lazy load started by metaUpdated', async () => {
+			const dataDir = join(tmpDir, 'lazy-race');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '171.25.193.25\n');
+
+			const app = await createService({ dataDir, autoUpdate: false });
+			try {
+				const svc = app.get(IpIntelligenceService);
+				const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+
+				setIpIntelligenceEnabled(app, true);
+				redisForSub.emit('message', 'internal', metaUpdatedMessage(false, true));
+				await svc.ensureDiskLoaded();
+
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+			} finally {
+				await app.close();
+			}
+		});
+
+		test('loads lazily when enabled and releases data when disabled', async () => {
+			const dataDir = join(tmpDir, 'lazy-enabled');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '171.25.193.25\n');
+
+			const app = await createService({ dataDir, autoUpdate: false });
+			try {
+				const svc = app.get(IpIntelligenceService);
+				const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(false);
+
+				setIpIntelligenceEnabled(app, true);
+				redisForSub.emit('message', 'internal', metaUpdatedMessage(false, true));
+				await vi.waitFor(() => {
+					expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+				});
+
+				setIpIntelligenceEnabled(app, false);
+				redisForSub.emit('message', 'internal', metaUpdatedMessage(true, false));
+				await vi.waitFor(() => {
+					expect((svc as any).sources.size).toBe(0);
+				});
+			} finally {
+				await app.close();
+			}
+		});
+	});
+
 	describe('lookup', () => {
 		let app: TestingModule;
 		let svc: IpIntelligenceService;
@@ -76,7 +201,7 @@ describe('IpIntelligenceService', () => {
 		beforeAll(async () => {
 			app = await createService({ dataDir: join(tmpDir, 'empty'), trustCloudflareHeaders: false });
 			svc = app.get(IpIntelligenceService);
-			svc.loadFromBuffers({
+			await svc.loadFromBuffers({
 				tor: Buffer.from('171.25.193.25\n'),
 				spamhausDropV4: Buffer.from('{"cidr":"1.10.16.0/20","sblid":"SBL1","rir":"apnic"}\n{"type":"metadata","timestamp":1}\n'),
 				spamhausAsnDrop: Buffer.from('{"asn":64500,"rir":"arin"}\n'),
@@ -88,11 +213,11 @@ describe('IpIntelligenceService', () => {
 			await app.close();
 		});
 
-		test('matches loaded lists', () => {
+		test('matches loaded lists', async () => {
 			expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
 			expect(svc.lookup('1.10.20.1', {}).spamhausDrop).toBe(true);
 			expect(svc.lookup('198.51.100.9', {}).datacenter).toBe(true);
-			svc.loadFromBuffers({ vpnV6: Buffer.from('2001:db8:aa::/48\n'), datacenterV6: Buffer.from('2001:db8:dc::/48\n') });
+			await svc.loadFromBuffers({ vpnV6: Buffer.from('2001:db8:aa::/48\n'), datacenterV6: Buffer.from('2001:db8:dc::/48\n') });
 			expect(svc.lookup('2001:db8:aa::1', {}).vpn).toBe(true);
 			expect(svc.lookup('2001:db8:dc::1', {}).datacenter).toBe(true);
 			expect(svc.lookup('::ffff:171.25.193.25', {}).tor).toBe(true);
@@ -106,8 +231,8 @@ describe('IpIntelligenceService', () => {
 			expect(svc.lookup('not an ip', {})).toEqual(EMPTY_INTEL);
 		});
 
-		test('broken mmdb is ignored', () => {
-			expect(() => svc.loadFromBuffers({ country: Buffer.from('not a mmdb') })).not.toThrow();
+		test('broken mmdb is ignored', async () => {
+			await expect(svc.loadFromBuffers({ country: Buffer.from('not a mmdb') })).resolves.toBeUndefined();
 			expect(svc.lookup('203.0.113.1', {}).country).toBeNull();
 			expect(svc.getStatus().find(s => s.name === 'country')!.loaded).toBe(false);
 		});
@@ -116,8 +241,8 @@ describe('IpIntelligenceService', () => {
 			expect(svc.lookup('203.0.113.1', { 'cf-ipcountry': 'JP' }).country).toBeNull();
 		});
 
-		test('broken mmdb record does not disable range lookups', () => {
-			svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB });
+		test('broken mmdb record does not disable range lookups', async () => {
+			await svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB });
 			const reader = (svc as any).sources.get('country').data.reader;
 			vi.spyOn(reader, 'get').mockImplementation(() => { throw new Error('broken record'); });
 
@@ -173,6 +298,7 @@ describe('IpIntelligenceService', () => {
 			dataDir = join(tmpDir, 'offline');
 			fs.mkdirSync(dataDir, { recursive: true });
 			app = await createService({ dataDir, autoUpdate: false });
+			setIpIntelligenceEnabled(app, true);
 			svc = app.get(IpIntelligenceService);
 			http = app.get(HttpRequestService) as Mocked<HttpRequestService>;
 			events = app.get(GlobalEventService) as Mocked<GlobalEventService>;
@@ -221,7 +347,9 @@ describe('IpIntelligenceService', () => {
 
 				meta.enableLoginRiskDetection = true;
 				redisForSub.emit('message', 'internal', message);
-				expect(sync).toHaveBeenCalledTimes(1);
+				await vi.waitFor(() => {
+					expect(sync).toHaveBeenCalledTimes(1);
+				});
 			} finally {
 				meta.enableLoginRiskDetection = original;
 				await app.close();
@@ -254,6 +382,7 @@ describe('IpIntelligenceService', () => {
 		beforeAll(async () => {
 			dataDir = join(tmpDir, 'update');
 			app = await createService({ dataDir, autoUpdate: true });
+			setIpIntelligenceEnabled(app, true);
 			svc = app.get(IpIntelligenceService);
 			http = app.get(HttpRequestService) as Mocked<HttpRequestService>;
 			events = app.get(GlobalEventService) as Mocked<GlobalEventService>;
@@ -312,7 +441,7 @@ describe('IpIntelligenceService', () => {
 
 		test('uses conditional requests and reuses current data on 304', async () => {
 			const torBody = '171.25.193.25\n';
-			svc.loadFromBuffers({ tor: Buffer.from(torBody) });
+			await svc.loadFromBuffers({ tor: Buffer.from(torBody) });
 			await redis.hset(VALIDATORS_KEY, 'tor', JSON.stringify({
 				etag: 'tor-etag',
 				version: createHash('sha256').update(torBody).digest('hex'),
@@ -344,7 +473,7 @@ describe('IpIntelligenceService', () => {
 		test('redownloads when a 304 validator belongs to a different data version', async () => {
 			const localTorBody = '192.0.2.1\n';
 			const remoteTorBody = '171.25.193.25\n';
-			svc.loadFromBuffers({ tor: Buffer.from(localTorBody) });
+			await svc.loadFromBuffers({ tor: Buffer.from(localTorBody) });
 			await redis.hset(VALIDATORS_KEY, 'tor', JSON.stringify({
 				etag: 'remote-tor-etag',
 				version: createHash('sha256').update(remoteTorBody).digest('hex'),
@@ -390,7 +519,7 @@ describe('IpIntelligenceService', () => {
 		});
 
 		test('keeps the current mmdb, preserves a newer shared version, and registers a missing version', async () => {
-			svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB, asn: MINIMAL_EMPTY_MMDB });
+			await svc.loadFromBuffers({ country: MINIMAL_EMPTY_MMDB, asn: MINIMAL_EMPTY_MMDB });
 			const warn = vi.spyOn((svc as any).logger, 'warn');
 			const defaultImplementation = http.send.getMockImplementation()!;
 			http.send.mockImplementation(async (url: string) => {
@@ -417,6 +546,7 @@ describe('IpIntelligenceService', () => {
 			const notADir = join(tmpDir, 'not-a-dir');
 			fs.writeFileSync(notADir, '');
 			const app2 = await createService({ dataDir: notADir, autoUpdate: true });
+			setIpIntelligenceEnabled(app2, true);
 			const http2 = app2.get(HttpRequestService) as Mocked<HttpRequestService>;
 			http2.send.mockImplementation(http.send.getMockImplementation()!);
 			try {
@@ -447,6 +577,7 @@ describe('IpIntelligenceService', () => {
 			await redis.hset(VERSIONS_KEY, 'tor', `${createHash('sha256').update(good).digest('hex')}|${new Date().toISOString()}`);
 
 			const app3 = await createService({ dataDir: brokenDir, autoUpdate: true });
+			setIpIntelligenceEnabled(app3, true);
 			const http3 = app3.get(HttpRequestService) as Mocked<HttpRequestService>;
 			http3.send.mockImplementation(http.send.getMockImplementation()!);
 			try {

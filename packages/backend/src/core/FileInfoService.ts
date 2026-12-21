@@ -13,7 +13,6 @@ import * as fileType from 'file-type';
 import FFmpeg from 'fluent-ffmpeg';
 import isSvg from 'is-svg';
 import probeImageSize from 'probe-image-size';
-import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import * as blurhash from 'blurhash';
 import { createTempDir } from '@/misc/create-temp.js';
 import { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
@@ -21,6 +20,7 @@ import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
+import { loadSharpBmp } from '@/misc/heavy-dependencies.js';
 import type { Prediction } from '@/core/SensitiveMediaDetectionService.js';
 
 export type FileInfo = {
@@ -283,6 +283,7 @@ export class FileInfoService {
 			 * 判定サービス側のデコーダは限られた画像形式しか受け付けないため、sharp で PNG に変換する
 			 * せっかくなので内部処理で使われる最大サイズの299x299に事前にリサイズする
 			 */
+			const { sharpBmp } = await loadSharpBmp();
 			const png = await (await sharpBmp(source, mime))
 				.resize(299, 299, {
 					withoutEnlargement: false,
@@ -490,6 +491,7 @@ export class FileInfoService {
 	 */
 	@bindThis
 	private async getBlurhash(path: string, type: string): Promise<string> {
+		const { sharpBmp } = await loadSharpBmp();
 		const sharp = await sharpBmp(path, type);
 		const { data: buffer, info } = await sharp
 			.raw()
