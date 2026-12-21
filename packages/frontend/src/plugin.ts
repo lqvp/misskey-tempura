@@ -287,16 +287,16 @@ export async function updateServerProvidedPlugin(plugin: Plugin, extension: Serv
 	} : x));
 
 	try {
+		if (permissionsChanged && (realMeta.permissions == null || realMeta.permissions.length === 0)) {
+			deletePluginToken(installId);
+		}
+
 		if (plugin.active) {
 			const updatedPlugin = prefer.s.plugins.find(x => x.installId === installId);
 			if (updatedPlugin == null) throw new Error('Updated plugin not found');
 
-			if (permissionsChanged) {
-				if (updatedPlugin.permissions != null && updatedPlugin.permissions.length > 0) {
-					await authorizePlugin(updatedPlugin, true);
-				} else {
-					deletePluginToken(installId);
-				}
+			if (permissionsChanged && updatedPlugin.permissions != null && updatedPlugin.permissions.length > 0) {
+				await authorizePlugin(updatedPlugin, true);
 			}
 
 			await launchPlugin(installId);
