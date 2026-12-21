@@ -19741,7 +19741,7 @@ export interface Locale extends ILocale {
          */
         "title": string;
         /**
-         * 1年間の活動を1枚の画像にまとめて共有できます。集計結果は保存され、画像はサーバーで生成されてドライブに保存されます。
+         * 1年間の活動を1枚の画像にまとめて共有できます。集計結果は保存され、画像はサーバーで生成され、ドライブに保存されます。
          */
         "description": string;
         /**
@@ -19889,7 +19889,7 @@ export interface Locale extends ILocale {
          */
         "mostReplied": string;
         /**
-         * センシティブなメディア{count}件は表示していません
+         * センシティブ{count}件
          */
         "sensitiveMediaHidden": ParameterizedString<"count">;
         /**

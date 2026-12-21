@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<div v-if="generationFailed" class="_gaps_s">
 				<MkInfo warn>{{ i18n.ts._annualRecap.generateFailed }}</MkInfo>
-				<div><MkButton :disabled="loading || regenerating || generating" @click="generateServerImage()">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
+				<div><MkButton :disabled="loading || regenerating || generating" @click="generateServerImage(imageRegenerateRequested)">{{ i18n.ts._annualRecap.retry }}</MkButton></div>
 			</div>
 
 			<template v-if="image">
@@ -113,6 +113,7 @@ const regenerating = ref(false);
 const failed = ref(false);
 const generating = ref(false);
 const generationFailed = ref(false);
+const imageRegenerateRequested = ref(false);
 const sharing = ref(false);
 const recap = ref<Misskey.entities.IAnnualRecapResponse | null>(null);
 let loadGeneration = 0;
@@ -200,6 +201,7 @@ async function regenerate() {
 async function generateServerImage(regenerateImage = false) {
 	if (loading.value || regenerating.value || generating.value) return;
 	const generation = loadGeneration;
+	imageRegenerateRequested.value = regenerateImage;
 	generating.value = true;
 	generationFailed.value = false;
 	try {

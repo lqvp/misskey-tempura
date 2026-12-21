@@ -5301,7 +5301,7 @@ _serverRecommendedPreferences:
 
 _annualRecap:
   title: "年末振り返り"
-  description: "1年間の活動を1枚の画像にまとめて共有できます。集計結果は保存され、画像はサーバーで生成されてドライブに保存されます。"
+  description: "1年間の活動を1枚の画像にまとめて共有できます。集計結果は保存され、画像はサーバーで生成され、ドライブに保存されます。"
   includeFollowers: "フォロワー限定・連合なしの投稿を含める"
   includeFollowersWarning: "限定公開の投稿内容が画像に含まれる場合があります。共有前に必ず内容を確認してください。"
   loading: "集計しています…"
@@ -5338,7 +5338,7 @@ _annualRecap:
   mostRenoted: "最もリノートされた投稿"
   mostReacted: "最もリアクションされた投稿"
   mostReplied: "最もリプライされた投稿"
-  sensitiveMediaHidden: "センシティブなメディア{count}件は表示していません"
+  sensitiveMediaHidden: "センシティブ{count}件"
   mediaCount: "メディア{count}件"
   cwContentHidden: "CWの内容は画像に含めていません"
   quoteIncluded: "引用あり"
