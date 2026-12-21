@@ -71,12 +71,13 @@ import { fetchInstance } from '@/instance.js';
 import * as os from '@/os.js';
 import { parsePluginMeta } from '@/plugin.js';
 import { genId } from '@/utility/id.js';
+import { deepClone } from '@/utility/clone.js';
 
 type Entry = Misskey.Endpoints['admin/meta']['res']['providedClientExtensions'][number];
 
 const props = defineProps<{ meta: Misskey.Endpoints['admin/meta']['res'] }>();
 
-const entries = ref<Entry[]>(structuredClone(props.meta.providedClientExtensions ?? []));
+const entries = ref<Entry[]>(deepClone(props.meta.providedClientExtensions ?? []));
 
 function makeId(): string {
 	return `ext-${genId()}`;
