@@ -14,6 +14,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<FormLink v-else to="/settings/plugin/install"><template #icon><i class="ti ti-download"></i></template>{{ i18n.ts._plugin.install }}</FormLink>
 
+		<FormLink to="/settings/server-extensions"><template #icon><i class="ti ti-server-2"></i></template>{{ i18n.ts._serverExtensions.title }}</FormLink>
+
 		<FormSection>
 			<template #label>{{ i18n.ts.manage }}</template>
 			<div class="_gaps_s">
@@ -27,6 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :style="plugin.active ? '' : 'opacity: 0.7;'">
 							{{ plugin.name }}
 							<span style="margin-left: 1em; opacity: 0.7;">v{{ plugin.version }}</span>
+							<span v-if="plugin.serverExtension" :class="$style.serverBadge">{{ i18n.ts._serverExtensions.serverProvided }}</span>
 						</div>
 					</template>
 					<template #caption>
@@ -34,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #footer>
 						<div class="_buttons">
+							<MkButton v-if="serverPluginHasUpdate(plugin)" primary :disabled="updatingInstallIds.includes(plugin.installId)" @click="update(plugin)"><i class="ti ti-refresh"></i> {{ i18n.ts.update }}</MkButton>
 							<MkButton :disabled="!plugin.active" @click="reload(plugin)"><i class="ti ti-refresh"></i> {{ i18n.ts.reload }}</MkButton>
 							<MkButton danger @click="uninstall(plugin)"><i class="ti ti-trash"></i> {{ i18n.ts.uninstall }}</MkButton>
 							<MkButton v-if="plugin.config" style="margin-left: auto;" @click="config(plugin)"><i class="ti ti-settings"></i> {{ i18n.ts.settings }}</MkButton>
@@ -41,6 +45,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 
 					<div class="_gaps_m">
+						<MkInfo v-if="serverPluginHasUpdate(plugin)">{{ i18n.ts._serverExtensions.updateAvailable }}: {{ plugin.version }} → {{ serverExtensionOf(plugin)?.version }}</MkInfo>
+						<MkInfo v-else-if="serverExtensionCatalogLoaded && plugin.serverExtension && serverExtensionOf(plugin) == null" warn>{{ i18n.ts._serverExtensions.distributionEnded }}</MkInfo>
+
 						<div class="_gaps_s">
 							<MkSwitch :modelValue="plugin.active" @update:modelValue="changeActive(plugin, $event)">{{ i18n.ts.makeActive }}</MkSwitch>
 						</div>
@@ -95,7 +102,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, ref, computed } from 'vue';
+import { nextTick, ref, computed, onMounted } from 'vue';
 import { isSafeMode } from '@@/js/config.js';
 import type { Plugin } from '@/plugin.js';
 import FormLink from '@/components/form/link.vue';
@@ -109,11 +116,59 @@ import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { changePluginActive, configPlugin, pluginLogs, uninstallPlugin, reloadPlugin } from '@/plugin.js';
+import { changePluginActive, configPlugin, pluginLogs, uninstallPlugin, reloadPlugin, updateServerProvidedPlugin } from '@/plugin.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
+import { refreshServerExtensions, serverExtensions } from '@/utility/server-extensions.js';
+import type { ServerExtension } from '@/utility/server-extensions.js';
 
 const plugins = prefer.r.plugins;
+const serverExtensionCatalogLoaded = ref(false);
+const updatingInstallIds = ref<string[]>([]);
+
+onMounted(async () => {
+	try {
+		await refreshServerExtensions();
+		serverExtensionCatalogLoaded.value = true;
+	} catch (error) {
+		console.error(error);
+	}
+});
+
+function serverExtensionOf(plugin: Plugin): ServerExtension | undefined {
+	if (plugin.serverExtension == null) return undefined;
+	return serverExtensions.value.find(extension => extension.id === plugin.serverExtension?.id);
+}
+
+function serverPluginHasUpdate(plugin: Plugin): boolean {
+	const extension = serverExtensionOf(plugin);
+	return extension != null && plugin.serverExtension?.updatedAt !== extension.updatedAt;
+}
+
+async function update(plugin: Plugin) {
+	const extension = serverExtensionOf(plugin);
+	if (extension == null) return;
+
+	const { canceled } = await os.confirm({
+		type: 'question',
+		text: i18n.ts._serverExtensions.updatePluginConfirm,
+	});
+	if (canceled) return;
+
+	updatingInstallIds.value = updatingInstallIds.value.concat(plugin.installId);
+	try {
+		await updateServerProvidedPlugin(plugin, extension);
+		os.toast(i18n.ts._serverExtensions.pluginUpdated);
+	} catch (error) {
+		console.error(error);
+		os.alert({
+			type: 'error',
+			text: i18n.ts._serverExtensions.updateFailed,
+		});
+	} finally {
+		updatingInstallIds.value = updatingInstallIds.value.filter(x => x !== plugin.installId);
+	}
+}
 
 async function uninstall(plugin: Plugin) {
 	const { canceled } = await os.confirm({
@@ -154,6 +209,16 @@ definePage(() => ({
 </script>
 
 <style module>
+.serverBadge {
+	margin-left: 1em;
+	padding: 2px 6px;
+	border-radius: 999px;
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	font-size: 0.8em;
+	white-space: nowrap;
+}
+
 .log {
 }
 

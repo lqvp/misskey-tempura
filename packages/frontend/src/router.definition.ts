@@ -196,6 +196,10 @@ export const ROUTE_DEF = [{
 		name: 'preferences',
 		component: page(() => import('@/pages/settings/custom-css.vue')),
 	}, {
+		path: '/server-extensions',
+		name: 'server-extensions',
+		component: page(() => import('@/pages/settings/server-extensions.vue')),
+	}, {
 		path: '/profiles',
 		name: 'profiles',
 		component: page(() => import('@/pages/settings/profiles.vue')),

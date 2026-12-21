@@ -699,6 +699,7 @@ export type RolesUsersRequest = operations['roles___users']['requestBody']['cont
 export type RolesUsersResponse = operations['roles___users']['responses']['200']['content']['application/json'];
 export type SearchAvatarDecorationsRequest = operations['search-avatar-decorations']['requestBody']['content']['application/json'];
 export type SearchAvatarDecorationsResponse = operations['search-avatar-decorations']['responses']['200']['content']['application/json'];
+export type ServerExtensionsResponse = operations['server-extensions']['responses']['200']['content']['application/json'];
 export type ServerInfoResponse = operations['server-info']['responses']['200']['content']['application/json'];
 export type StatsResponse = operations['stats']['responses']['200']['content']['application/json'];
 export type SwRegisterRequest = operations['sw___register']['requestBody']['content']['application/json'];

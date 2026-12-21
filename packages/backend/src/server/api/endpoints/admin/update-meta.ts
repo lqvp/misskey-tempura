@@ -164,6 +164,26 @@ export const paramDef = {
 				required: ['key', 'value'],
 			},
 		},
+		providedClientExtensions: {
+			type: 'array',
+			maxItems: 50,
+			items: {
+				type: 'object',
+				properties: {
+					id: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' },
+					type: { type: 'string', enum: ['css', 'plugin'] },
+					name: { type: 'string', minLength: 1, maxLength: 128 },
+					description: { type: 'string', nullable: true, maxLength: 2048 },
+					author: { type: 'string', nullable: true, maxLength: 128 },
+					version: { type: 'string', minLength: 1, maxLength: 64 },
+					source: { type: 'string', maxLength: 131072 },
+					featured: { type: 'boolean' },
+					published: { type: 'boolean' },
+					updatedAt: { type: 'string', maxLength: 64 },
+				},
+				required: ['id', 'type', 'name', 'version', 'source', 'featured', 'published'],
+			},
+		},
 		cacheRemoteFiles: { type: 'boolean' },
 		cacheRemoteSensitiveFiles: { type: 'boolean' },
 		emailRequiredForSignup: { type: 'boolean' },
@@ -718,6 +738,42 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (ps.recommendedClientPreferences !== undefined) {
 				const keys = ps.recommendedClientPreferences.map(x => x.key);
 				set.recommendedClientPreferences = ps.recommendedClientPreferences.filter((x, i) => keys.indexOf(x.key) === i);
+			}
+
+			if (ps.providedClientExtensions !== undefined) {
+				const ids = ps.providedClientExtensions.map(x => x.id);
+				const deduplicated = ps.providedClientExtensions.filter((x, i) => ids.indexOf(x.id) === i);
+				const currentExtensions = (await this.metaService.fetch()).providedClientExtensions ?? [];
+				const now = new Date().toISOString();
+
+				set.providedClientExtensions = deduplicated.map(extension => {
+					const normalized = {
+						id: extension.id,
+						type: extension.type,
+						name: extension.name,
+						description: extension.description ?? null,
+						author: extension.author ?? null,
+						version: extension.version,
+						source: extension.source,
+						featured: extension.featured,
+						published: extension.published,
+					};
+					const previous = currentExtensions.find(x => x.id === extension.id);
+					const unchanged = previous != null &&
+						previous.type === normalized.type &&
+						previous.name === normalized.name &&
+						previous.description === normalized.description &&
+						previous.author === normalized.author &&
+						previous.version === normalized.version &&
+						previous.source === normalized.source &&
+						previous.featured === normalized.featured &&
+						previous.published === normalized.published;
+
+					return {
+						...normalized,
+						updatedAt: unchanged ? previous.updatedAt : now,
+					};
+				});
 			}
 
 			if (ps.cacheRemoteFiles !== undefined) {

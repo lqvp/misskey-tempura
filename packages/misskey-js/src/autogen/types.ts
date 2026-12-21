@@ -4208,6 +4208,15 @@ export type paths = {
          */
         post: operations['search-avatar-decorations'];
     };
+    '/server-extensions': {
+        /**
+         * server-extensions
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['server-extensions'];
+    };
     '/server-info': {
         /**
          * server-info
@@ -12242,6 +12251,19 @@ export interface operations {
                             key: string;
                             value: string | number | boolean | null;
                         }[];
+                        providedClientExtensions: {
+                            id: string;
+                            /** @enum {string} */
+                            type: 'css' | 'plugin';
+                            name: string;
+                            description: string | null;
+                            author: string | null;
+                            version: string;
+                            source: string;
+                            featured: boolean;
+                            published: boolean;
+                            updatedAt: string;
+                        }[];
                         description: string | null;
                         disableRegistration: boolean;
                         impressumUrl: string | null;
@@ -16325,6 +16347,19 @@ export interface operations {
                     recommendedClientPreferences?: {
                         key: string;
                         value: string | number | boolean | null;
+                    }[];
+                    providedClientExtensions?: {
+                        id: string;
+                        /** @enum {string} */
+                        type: 'css' | 'plugin';
+                        name: string;
+                        description?: string | null;
+                        author?: string | null;
+                        version: string;
+                        source: string;
+                        featured: boolean;
+                        published: boolean;
+                        updatedAt?: string;
                     }[];
                     cacheRemoteFiles?: boolean;
                     cacheRemoteSensitiveFiles?: boolean;
@@ -41107,6 +41142,76 @@ export interface operations {
                         category?: string | null;
                         host: string | null;
                         isRemote: boolean;
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'server-extensions': {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        id: string;
+                        /** @enum {string} */
+                        type: 'css' | 'plugin';
+                        name: string;
+                        description: string | null;
+                        author: string | null;
+                        version: string;
+                        source: string;
+                        featured: boolean;
+                        published: boolean;
+                        updatedAt: string;
                     }[];
                 };
             };

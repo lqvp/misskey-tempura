@@ -16,6 +16,12 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 
+export type ServerExtensionPluginOrigin = {
+	id: string;
+	version: string;
+	updatedAt: string;
+};
+
 export type Plugin = {
 	installId: string;
 	name: string;
@@ -27,6 +33,7 @@ export type Plugin = {
 	author?: string;
 	description?: string;
 	permissions?: (typeof Misskey.permissions)[number][];
+	serverExtension?: ServerExtensionPluginOrigin;
 };
 
 export type AiScriptPluginMeta = {
@@ -133,7 +140,7 @@ export async function authorizePlugin(plugin: Plugin) {
 	});
 }
 
-export async function installPlugin(code: string, meta?: AiScriptPluginMeta) {
+export async function installPlugin(code: string, meta?: AiScriptPluginMeta, serverExtension?: ServerExtensionPluginOrigin) {
 	if (!code) return;
 
 	let realMeta: AiScriptPluginMeta;
@@ -156,6 +163,7 @@ export async function installPlugin(code: string, meta?: AiScriptPluginMeta) {
 		active: true,
 		configData: {},
 		src: code,
+		serverExtension,
 	};
 
 	prefer.commit('plugins', prefer.s.plugins.concat(plugin));
@@ -163,6 +171,46 @@ export async function installPlugin(code: string, meta?: AiScriptPluginMeta) {
 	await authorizePlugin(plugin);
 
 	await launchPlugin(installId);
+}
+
+export async function updateServerProvidedPlugin(plugin: Plugin, extension: ServerExtensionPluginOrigin & { source: string }) {
+	const realMeta = await parsePluginMeta(extension.source);
+
+	if (prefer.s.plugins.some(x => x.installId !== plugin.installId && x.name === realMeta.name)) {
+		throw new Error('Plugin already installed');
+	}
+
+	const permissionsChanged = JSON.stringify([...(plugin.permissions ?? [])].sort()) !== JSON.stringify([...(realMeta.permissions ?? [])].sort());
+	if (permissionsChanged && Object.hasOwn(store.s.pluginTokens, plugin.installId)) {
+		try {
+			await misskeyApi('i/revoke-token', {
+				token: store.s.pluginTokens[plugin.installId],
+			});
+		} catch (error) {
+			console.error('Failed to revoke the old server extension plugin token:', error);
+		}
+		const pluginTokens = { ...store.s.pluginTokens };
+		delete pluginTokens[plugin.installId];
+		store.set('pluginTokens', pluginTokens);
+	}
+
+	abortPlugin(plugin);
+	prefer.commit('plugins', prefer.s.plugins.map(x => x.installId === plugin.installId ? {
+		...x,
+		...realMeta,
+		config: realMeta.config ?? {},
+		configData: x.configData,
+		src: extension.source,
+		serverExtension: {
+			id: extension.id,
+			version: extension.version,
+			updatedAt: extension.updatedAt,
+		},
+	} : x));
+
+	if (plugin.active) {
+		await launchPlugin(plugin.installId);
+	}
 }
 
 export async function uninstallPlugin(plugin: Plugin) {

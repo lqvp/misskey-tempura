@@ -260,10 +260,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 	}
 
 	if (!isSafeMode) {
+		const serverExtensionCss = localStorage.getItem('serverExtensionCss');
+		if (serverExtensionCss && serverExtensionCss.length > 0) {
+			await systemd.startSync('Apply server extension CSS', () => {
+				const style = document.createElement('style');
+				style.dataset.serverExtensionCss = 'true';
+				style.innerHTML = serverExtensionCss;
+				document.head.appendChild(style);
+			});
+		}
+
 		const customCss = localStorage.getItem('customCss');
 		if (customCss && customCss.length > 0) {
 			await systemd.startSync('Apply custom CSS', () => {
 				const style = document.createElement('style');
+				style.dataset.userCustomCss = 'true';
 				style.innerHTML = customCss;
 				document.head.appendChild(style);
 			});

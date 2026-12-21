@@ -145,6 +145,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.plugins,
 		to: '/settings/plugin',
 		active: currentPage.value?.route.name === 'plugin',
+	}, {
+		icon: 'ti ti-server-2',
+		text: i18n.ts._serverExtensions.title,
+		to: '/settings/server-extensions',
+		active: currentPage.value?.route.name === 'server-extensions',
 	}],
 }, {
 	items: [{

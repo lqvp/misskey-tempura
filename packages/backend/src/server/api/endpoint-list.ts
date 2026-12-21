@@ -404,6 +404,7 @@ export * as 'roles/list' from './endpoints/roles/list.js';
 export * as 'roles/notes' from './endpoints/roles/notes.js';
 export * as 'roles/show' from './endpoints/roles/show.js';
 export * as 'roles/users' from './endpoints/roles/users.js';
+export * as 'server-extensions' from './endpoints/server-extensions.js';
 export * as 'server-info' from './endpoints/server-info.js';
 export * as 'stats' from './endpoints/stats.js';
 export * as 'sw/register' from './endpoints/sw/register.js';

@@ -2474,6 +2474,7 @@ declare namespace entities {
         RolesUsersResponse,
         SearchAvatarDecorationsRequest,
         SearchAvatarDecorationsResponse,
+        ServerExtensionsResponse,
         ServerInfoResponse,
         StatsResponse,
         SwRegisterRequest,
@@ -3894,6 +3895,9 @@ type SearchAvatarDecorationsRequest = operations['search-avatar-decorations']['r
 
 // @public (undocumented)
 type SearchAvatarDecorationsResponse = operations['search-avatar-decorations']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type ServerExtensionsResponse = operations['server-extensions']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type ServerInfoResponse = operations['server-info']['responses']['200']['content']['application/json'];

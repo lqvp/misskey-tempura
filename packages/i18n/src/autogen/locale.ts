@@ -19735,6 +19735,120 @@ export interface Locale extends ILocale {
          */
         "featureNotificationDescription": string;
     };
+    "_serverExtensions": {
+        /**
+         * サーバー拡張
+         */
+        "title": string;
+        /**
+         * サーバー管理者が提供するカスタムCSSとプラグインです。使うものだけを有効化またはインストールできます。
+         */
+        "description": string;
+        /**
+         * 有効にしているCSSは、サーバー側の更新が自動で反映されます。自分のカスタムCSSはサーバー拡張より後に適用されます。
+         */
+        "cssAutoUpdateDescription": string;
+        /**
+         * プラグインはインストール後も自動更新されません。更新がある場合は内容を確認して適用できます。
+         */
+        "pluginManualUpdateDescription": string;
+        /**
+         * 提供されているサーバー拡張はまだありません
+         */
+        "noItems": string;
+        /**
+         * サーバー拡張を読み込めませんでした
+         */
+        "loadFailed": string;
+        /**
+         * カスタムCSS
+         */
+        "cssSection": string;
+        /**
+         * プラグイン
+         */
+        "pluginSection": string;
+        /**
+         * 有効化（サーバー更新に追従）
+         */
+        "enableCss": string;
+        /**
+         * 更新があります
+         */
+        "updateAvailable": string;
+        /**
+         * この拡張は配布終了しました。インストール済みのプラグインは引き続き利用できます。
+         */
+        "distributionEnded": string;
+        /**
+         * プラグインのインストールに失敗しました
+         */
+        "installFailed": string;
+        /**
+         * プラグインの更新に失敗しました
+         */
+        "updateFailed": string;
+        /**
+         * このプラグインをサーバー提供の最新版に更新しますか？権限が変わっている場合は再承認が必要です。
+         */
+        "updatePluginConfirm": string;
+        /**
+         * プラグインを更新しました
+         */
+        "pluginUpdated": string;
+        /**
+         * サーバー提供
+         */
+        "serverProvided": string;
+        /**
+         * ユーザーがopt-inで利用できるカスタムCSSとAiScriptプラグインを管理します。公開した項目だけがユーザーのカタログに表示されます。
+         */
+        "adminDescription": string;
+        /**
+         * CSSは画面表示を大きく変えられるため、外部URLを含む場合はプライバシーへの影響も確認してください。プラグインの権限はユーザー側で個別に承認されます。
+         */
+        "adminWarning": string;
+        /**
+         * CSSを追加
+         */
+        "addCss": string;
+        /**
+         * プラグインを追加
+         */
+        "addPlugin": string;
+        /**
+         * 公開する
+         */
+        "published": string;
+        /**
+         * おすすめとして表示
+         */
+        "featuredItem": string;
+        /**
+         * ソース
+         */
+        "source": string;
+        /**
+         * AiScriptプラグインを解析できません。言語バージョンとメタ情報を確認してください。
+         */
+        "invalidPlugin": string;
+        /**
+         * プラグインの名前・説明・作者・バージョンは、保存時にAiScriptのメタ情報から自動で反映されます。
+         */
+        "pluginMetadataNote": string;
+        /**
+         * 名前とソースが空の項目があります
+         */
+        "invalidItems": string;
+        /**
+         * サーバーCSS
+         */
+        "defaultCssName": string;
+        /**
+         * サーバープラグイン
+         */
+        "defaultPluginName": string;
+    };
     "_annualRecap": {
         /**
          * 年末振り返り

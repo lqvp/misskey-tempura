@@ -28,6 +28,7 @@ export type Keys = (
 	'themeId' |
 	'themeCachedVersion' |
 	'customCss' |
+	'serverExtensionCss' |
 	'chatMessageDrafts' |
 	'scratchpad' |
 	'debug' |

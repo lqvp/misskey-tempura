@@ -16,6 +16,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<SearchMarker :label="i18n.ts._serverRecommendedPreferences.title" :keywords="['recommended', 'preferences', 'settings', 'preset']">
 				<RecommendedPreferencesSettings :meta="meta"/>
 			</SearchMarker>
+			<SearchMarker :label="i18n.ts._serverExtensions.title" :keywords="['server', 'extension', 'css', 'plugin', 'catalog']">
+				<ServerExtensionsSettings :meta="meta"/>
+			</SearchMarker>
 		</div>
 	</CategoryFolder>
 </SearchMarker>
@@ -24,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import NotificationPersistenceSettings from '../sections/NotificationPersistenceSettings.vue';
 import RecommendedPreferencesSettings from '../sections/RecommendedPreferencesSettings.vue';
+import ServerExtensionsSettings from '../sections/ServerExtensionsSettings.vue';
 import CategoryFolder from '../CategoryFolder.vue';
 import { useIsCategorySearchTarget } from './use-category-target.js';
 import type * as Misskey from 'misskey-js';
