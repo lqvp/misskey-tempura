@@ -19805,7 +19805,7 @@ export interface Locale extends ILocale {
          */
         "imageGeneratedAt": string;
         /**
-         * 集計またはタイムゾーンが更新されたため、画像は古くなっています。再生成してから共有してください。
+         * 集計、タイムゾーン、表示言語、または代表投稿の内容が更新されたため、画像は古くなっています。再生成してから共有してください。
          */
         "imageOutdated": string;
         /**
@@ -19900,10 +19900,6 @@ export interface Locale extends ILocale {
          * CWの内容は画像に含めていません
          */
         "cwContentHidden": string;
-        /**
-         * 引用あり
-         */
-        "quoteIncluded": string;
         /**
          * 今年の振り返りを作成しませんか？
          */

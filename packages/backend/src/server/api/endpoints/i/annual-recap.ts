@@ -581,55 +581,70 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						throw new ApiError(meta.errors.imageGenerationFailed);
 					}
 
-					const [latestStats, latestProfile] = await Promise.all([
-						materializePayload(payload),
-						this.userProfilesRepository.findOneBy({ userId: me.id }),
-					]);
-					const latestImageStatsHash = imageStatsHash(hashableImageStats(latestStats, latestProfile?.lang ?? null));
-					const imageGeneratedAt = new Date();
-					let updated = false;
-					try {
-						const updateResult = await this.annualRecapsRepository.createQueryBuilder()
-							.update(MiAnnualRecap)
-							.set({
-								imageFileId: file.id,
-								imageGeneratedAt,
-								imageStatsGeneratedAt: recap.generatedAt,
-								imageStatsHash: currentImageStatsHash,
-								imageTimeZone: timeZone,
-							})
-							.where('id = :id AND ("imageGeneratedAt" IS NULL OR "imageGeneratedAt" <= :imageGeneratedAt)', {
-								id: recap.id,
-								imageGeneratedAt,
-							})
-							.execute();
-						updated = (updateResult.affected ?? 0) > 0;
-					} catch {
-						await this.driveService.deleteFileImmediately(file, false, me).catch(() => undefined);
-						throw new ApiError(meta.errors.imageGenerationFailed);
-					}
-
-					if (!updated) {
-						await this.driveService.deleteFileImmediately(file, false, me).catch(() => undefined);
-						const newerRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recap.id });
-						const newerArtifact = await packImageArtifact(newerRecap, currentImageStatsHash);
-						if (newerArtifact != null) return newerArtifact;
-						throw new ApiError(meta.errors.imageGenerationFailed);
-					}
-
-					recap.imageFileId = file.id;
-					recap.imageGeneratedAt = imageGeneratedAt;
-					recap.imageStatsGeneratedAt = recap.generatedAt;
-					recap.imageStatsHash = currentImageStatsHash;
-					recap.imageTimeZone = timeZone;
-					const currentRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recap.id });
-					return {
-						file: await this.driveFileEntityService.pack(file, { self: true }),
-						generatedAt: imageGeneratedAt.toISOString(),
-						timeZone,
-						downloadUrl: imageDownloadUrl(file),
-						stale: currentRecap.generatedAt.getTime() > recap.generatedAt.getTime() || latestImageStatsHash !== currentImageStatsHash,
+					let fileRegistered = false;
+					let fileDiscarded = false;
+					const discardGeneratedFile = async () => {
+						if (fileRegistered || fileDiscarded) return;
+						fileDiscarded = true;
+						await this.driveService.deleteFileSync(file, false, me).catch(() => undefined);
 					};
+
+					try {
+						const [latestStats, latestProfile] = await Promise.all([
+							materializePayload(payload),
+							this.userProfilesRepository.findOneBy({ userId: me.id }),
+						]);
+						const latestImageStatsHash = imageStatsHash(hashableImageStats(latestStats, latestProfile?.lang ?? null));
+						const imageGeneratedAt = new Date();
+						let updated = false;
+						try {
+							const updateResult = await this.annualRecapsRepository.createQueryBuilder()
+								.update(MiAnnualRecap)
+								.set({
+									imageFileId: file.id,
+									imageGeneratedAt,
+									imageStatsGeneratedAt: recap.generatedAt,
+									imageStatsHash: currentImageStatsHash,
+									imageTimeZone: timeZone,
+								})
+								.where('id = :id AND ("imageGeneratedAt" IS NULL OR "imageGeneratedAt" <= :imageGeneratedAt)', {
+									id: recap.id,
+									imageGeneratedAt,
+								})
+								.execute();
+							updated = (updateResult.affected ?? 0) > 0;
+						} catch {
+							await discardGeneratedFile();
+							throw new ApiError(meta.errors.imageGenerationFailed);
+						}
+
+						if (!updated) {
+							await discardGeneratedFile();
+							const newerRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recap.id });
+							const newerArtifact = await packImageArtifact(newerRecap, currentImageStatsHash);
+							if (newerArtifact != null) return newerArtifact;
+							throw new ApiError(meta.errors.imageGenerationFailed);
+						}
+						fileRegistered = true;
+
+						recap.imageFileId = file.id;
+						recap.imageGeneratedAt = imageGeneratedAt;
+						recap.imageStatsGeneratedAt = recap.generatedAt;
+						recap.imageStatsHash = currentImageStatsHash;
+						recap.imageTimeZone = timeZone;
+						const currentRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recap.id });
+						return {
+							file: await this.driveFileEntityService.pack(file, { self: true }),
+							generatedAt: imageGeneratedAt.toISOString(),
+							timeZone,
+							downloadUrl: imageDownloadUrl(file),
+							stale: currentRecap.generatedAt.getTime() > recap.generatedAt.getTime() || latestImageStatsHash !== currentImageStatsHash,
+						};
+					} catch (err) {
+						await discardGeneratedFile();
+						if (err instanceof ApiError) throw err;
+						throw new ApiError(meta.errors.imageGenerationFailed);
+					}
 				} finally {
 					clearInterval(imageLockRenewal);
 					await this.redisClient.eval(
@@ -644,6 +659,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (ps.generateImage !== true && ps.regenerateImage !== true) return existing;
 				if (existing != null && !existing.stale && ps.regenerateImage !== true) return existing;
 				return await generateImageArtifact(recap, payload, stats, currentImageStatsHash, lang);
+			};
+
+			const trackReturnedRejection = <T>(promise: Promise<T>): Promise<T> => {
+				promise.catch(() => undefined);
+				return promise;
 			};
 
 			const createResponse = async (recap: MiAnnualRecap, payload: AnnualRecapPayload) => {
@@ -698,8 +718,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 				const lockedCachedPayload = lockedCached != null && isAnnualRecapPayload(lockedCached.payload) ? lockedCached.payload : null;
 				if (!regenerate && lockedCached != null && lockedCachedPayload != null) {
-					// finallyで統計ロックを解放してから画像生成へ進むよう、Promiseをawaitしない
-					return createResponse(lockedCached, lockedCachedPayload);
+					// finallyで統計ロックを解放してから画像生成へ進むよう、Promiseをawaitしない。
+					// その間に失敗してもunhandled rejectionにならないよう、返すPromiseへ事前にrejection handlerを付ける。
+					return trackReturnedRejection(createResponse(lockedCached, lockedCachedPayload));
 				}
 
 				const nextYearStart = Date.UTC(year + 1, 0, 1);
@@ -929,8 +950,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 				const savedRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recapId });
 
-				// finallyで統計ロックを解放してから画像生成へ進むよう、Promiseをawaitしない
-				return createResponse(savedRecap, payload);
+				// finallyで統計ロックを解放してから画像生成へ進むよう、Promiseをawaitしない。
+				// その間に失敗してもunhandled rejectionにならないよう、返すPromiseへ事前にrejection handlerを付ける。
+				return trackReturnedRejection(createResponse(savedRecap, payload));
 			} finally {
 				clearInterval(lockRenewal);
 				await this.redisClient.eval(

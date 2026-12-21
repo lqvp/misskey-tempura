@@ -556,6 +556,18 @@ describe('Annual recap', () => {
 		const avatarUser = await db.getRepository(MiUser).findOneByOrFail({ id: avatarAccount.id }) as MiLocalUser;
 		await insertNote('2024-01-15T12:00:00Z', {}, avatarUser.id);
 
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		expect(avatarUser.avatarUrl).toContain('/proxy/');
+		type FetchRasterImage = (
+			imageUrl: string | null | undefined,
+			width: number,
+			height: number,
+			fit: 'cover' | 'contain',
+			cache: Map<string, Promise<string | null>>,
+		) => Promise<string | null>;
+		const fetchRasterImage = (imageService as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(imageService);
+		expect(await fetchRasterImage(avatarUser.avatarUrl, 32, 32, 'cover', new Map())).not.toBeNull();
+
 		const httpRequestService = moduleRef.get(HttpRequestService);
 		const sendSpy = vi.spyOn(httpRequestService, 'send');
 		try {
@@ -563,10 +575,49 @@ describe('Annual recap', () => {
 			const res = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, avatarUser, null);
 			expect(res.image).not.toBeNull();
 			const requestedUrls = sendSpy.mock.calls.map(([url]) => url);
-			expect(requestedUrls.some(url => url.includes('/files/'))).toBe(true);
 			expect(requestedUrls.every(url => !url.includes('/proxy/'))).toBe(true);
 		} finally {
 			sendSpy.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	test('deletes a generated image when post-generation processing fails before registration', async () => {
+		const orphanAccount = await signup({ username: 'recap_orphan' });
+		const orphanUser = await db.getRepository(MiUser).findOneByOrFail({ id: orphanAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, orphanUser.id);
+
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		const userProfilesRepository = moduleRef.get(DI.userProfilesRepository);
+		const originalGenerate = imageService.generate.bind(imageService);
+		const originalFindOneBy = userProfilesRepository.findOneBy.bind(userProfilesRepository);
+		let generatedFileId: string | null = null;
+		const generateSpy = vi.spyOn(imageService, 'generate').mockImplementation(async input => {
+			const file = await originalGenerate(input);
+			generatedFileId = file.id;
+			return file;
+		});
+		const profileSpy = vi.spyOn(userProfilesRepository, 'findOneBy').mockImplementation(where => {
+			if (generatedFileId != null) return Promise.reject(new Error('profile lookup failed'));
+			return originalFindOneBy(where);
+		});
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			await expect(endpoint.exec({ generateImage: true, timeZone: 'UTC' }, orphanUser, null)).rejects.toMatchObject({
+				code: 'ANNUAL_RECAP_IMAGE_GENERATION_FAILED',
+			});
+			expect(generatedFileId).not.toBeNull();
+			expect(await db.getRepository(MiDriveFile).findOneBy({ id: generatedFileId! })).toBeNull();
+			const recap = await db.getRepository(MiAnnualRecap).findOneByOrFail({
+				userId: orphanUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			expect(recap.imageFileId).toBeNull();
+		} finally {
+			generateSpy.mockRestore();
+			profileSpy.mockRestore();
 			vi.useRealTimers();
 		}
 	});

@@ -4,6 +4,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { pipeline, Readable, Writable } from 'node:stream';
 import { resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import sharp from 'sharp';
@@ -13,10 +14,14 @@ import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import type { MiUser } from '@/models/User.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
+import type { MiMeta } from '@/models/Meta.js';
+import type { DriveFilesRepository } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { DriveService } from '@/core/DriveService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { InternalStorageService } from '@/core/InternalStorageService.js';
+import { S3Service } from '@/core/S3Service.js';
 import { createTemp } from '@/misc/create-temp.js';
 import { bindThis } from '@/decorators.js';
 
@@ -63,6 +68,32 @@ type SimpleMfmNode = {
 const WIDTH = 1280;
 const HEIGHT = 720;
 const FONT_FAMILY = 'Noto Sans CJK JP, Noto Sans, Noto Color Emoji, DejaVu Sans, sans-serif';
+const SOURCE_IMAGE_SIZE_LIMIT = 3 * 1024 * 1024;
+
+function readLimitedStream(stream: Readable, maxBytes: number): Promise<Buffer | null> {
+	return new Promise(resolve => {
+		const chunks: Buffer[] = [];
+		let bytes = 0;
+		const sink = new Writable({
+			write(chunk: Buffer, _encoding, callback) {
+				bytes += chunk.length;
+				if (bytes > maxBytes) {
+					callback(new Error('Image exceeds source size limit'));
+					return;
+				}
+				chunks.push(chunk);
+				callback();
+			},
+		});
+		pipeline(stream, sink, err => {
+			if (err != null || bytes > maxBytes) {
+				resolve(null);
+				return;
+			}
+			resolve(Buffer.concat(chunks, bytes));
+		});
+	});
+}
 
 function escapeXml(value: string): string {
 	return value
@@ -183,9 +214,17 @@ export class AnnualRecapImageService {
 		@Inject(DI.config)
 		private config: Config,
 
+		@Inject(DI.meta)
+		private meta: MiMeta,
+
+		@Inject(DI.driveFilesRepository)
+		private driveFilesRepository: DriveFilesRepository,
+
 		private customEmojiService: CustomEmojiService,
 		private driveService: DriveService,
 		private httpRequestService: HttpRequestService,
+		private internalStorageService: InternalStorageService,
+		private s3Service: S3Service,
 	) {
 		this.twemojiDir = resolve(this.config.rootDir, 'packages/backend/node_modules/@misskey-dev/emoji-assets/built/twemoji');
 	}
@@ -229,6 +268,98 @@ export class AnnualRecapImageService {
 		return `data:image/png;base64,${raster.toString('base64')}`;
 	}
 
+	private unwrapMediaProxyUrl(url: URL, instanceUrl: URL): URL {
+		const innerUrl = url.searchParams.get('url');
+		if (innerUrl == null) return url;
+
+		let isMediaProxy = url.origin === instanceUrl.origin && url.pathname.startsWith('/proxy/');
+		try {
+			const mediaProxyUrl = new URL(this.config.mediaProxy, instanceUrl);
+			const proxyPath = mediaProxyUrl.pathname.replace(/\/$/, '');
+			isMediaProxy = isMediaProxy || (url.origin === mediaProxyUrl.origin && (proxyPath === '' || url.pathname.startsWith(`${proxyPath}/`)));
+		} catch {
+			// config.mediaProxy は常にURLだが、不正でも描画を失敗させない
+		}
+		if (!isMediaProxy) return url;
+
+		try {
+			return new URL(innerUrl, instanceUrl);
+		} catch {
+			return url;
+		}
+	}
+
+	private decodeAccessKeyPath(pathname: string): string | null {
+		try {
+			return pathname.split('/').map(segment => decodeURIComponent(segment)).join('/');
+		} catch {
+			return null;
+		}
+	}
+
+	private async findDriveFileForUrl(url: URL, instanceUrl: URL): Promise<{ file: MiDriveFile; accessKey: string } | null> {
+		try {
+			const href = url.href;
+			const directMatches = [
+				{ where: { webpublicUrl: href }, accessKey: (file: MiDriveFile) => file.webpublicAccessKey },
+				{ where: { thumbnailUrl: href }, accessKey: (file: MiDriveFile) => file.thumbnailAccessKey },
+				{ where: { url: href }, accessKey: (file: MiDriveFile) => file.accessKey },
+				{ where: { uri: href }, accessKey: (file: MiDriveFile) => file.accessKey },
+			] as const;
+			for (const match of directMatches) {
+				const file = await this.driveFilesRepository.findOne({ where: match.where });
+				const accessKey = file == null ? null : match.accessKey(file);
+				if (file != null && accessKey != null) return { file, accessKey };
+			}
+
+			if (url.origin !== instanceUrl.origin || !url.pathname.startsWith('/files/') || url.pathname.startsWith('/files/download/')) return null;
+			const accessKey = this.decodeAccessKeyPath(url.pathname.slice('/files/'.length));
+			if (accessKey == null || accessKey === '') return null;
+			const keyMatches = [
+				{ where: { webpublicAccessKey: accessKey } },
+				{ where: { thumbnailAccessKey: accessKey } },
+				{ where: { accessKey } },
+			] as const;
+			for (const match of keyMatches) {
+				const file = await this.driveFilesRepository.findOne({ where: match.where });
+				if (file != null) return { file, accessKey };
+			}
+			return null;
+		} catch {
+			return null;
+		}
+	}
+
+	private async readDriveFileBuffer(file: MiDriveFile, accessKey: string): Promise<Buffer | null> {
+		if (accessKey === file.accessKey && (file.size <= 0 || file.size > SOURCE_IMAGE_SIZE_LIMIT)) return null;
+
+		if (file.storedInternal) {
+			if (!/^[a-zA-Z0-9._-]+$/.test(accessKey) || accessKey === '.' || accessKey === '..') return null;
+			try {
+				const path = this.internalStorageService.resolvePath(accessKey);
+				const stat = await fs.stat(path);
+				if (stat.size <= 0 || stat.size > SOURCE_IMAGE_SIZE_LIMIT) return null;
+				const buffer = await fs.readFile(path);
+				return buffer.length <= SOURCE_IMAGE_SIZE_LIMIT ? buffer : null;
+			} catch {
+				return null;
+			}
+		}
+
+		if (!this.meta.useObjectStorage || this.meta.objectStorageBucket == null) return null;
+		try {
+			const object = await this.s3Service.getObject(this.meta, {
+				Bucket: this.meta.objectStorageBucket,
+				Key: accessKey,
+				Range: `bytes=0-${SOURCE_IMAGE_SIZE_LIMIT - 1}`,
+			});
+			if (!(object.Body instanceof Readable)) return null;
+			return await readLimitedStream(object.Body, SOURCE_IMAGE_SIZE_LIMIT);
+		} catch {
+			return null;
+		}
+	}
+
 	private async fetchRasterImage(imageUrl: string | null | undefined, width: number, height: number, fit: 'cover' | 'contain', cache: Map<string, Promise<string | null>>): Promise<string | null> {
 		if (imageUrl == null || imageUrl.trim() === '') return null;
 		const key = `${imageUrl}:${width}x${height}:${fit}`;
@@ -238,11 +369,21 @@ export class AnnualRecapImageService {
 		const promise = (async () => {
 			try {
 				const instanceUrl = new URL(this.config.url);
-				const url = new URL(imageUrl, instanceUrl);
+				const originalUrl = new URL(imageUrl, instanceUrl);
+				const url = this.unwrapMediaProxyUrl(originalUrl, instanceUrl);
 				if (!['http:', 'https:'].includes(url.protocol)) return null;
+
+				const driveFile = await this.findDriveFileForUrl(url, instanceUrl);
+				if (driveFile != null) {
+					const storedBuffer = await this.readDriveFileBuffer(driveFile.file, driveFile.accessKey);
+					if (storedBuffer != null) {
+						return await this.rasterizeImageBuffer(storedBuffer, width, height, fit);
+					}
+				}
+
 				const response = await this.httpRequestService.send(url.href, {
 					timeout: 3500,
-					size: 3 * 1024 * 1024,
+					size: SOURCE_IMAGE_SIZE_LIMIT,
 					isLocalAddressAllowed: url.origin === instanceUrl.origin,
 				}, {
 					throwErrorWhenResponseNotOk: true,
@@ -356,7 +497,6 @@ export class AnnualRecapImageService {
 		media: string | null;
 		noTextLabel: string;
 		cwHiddenLabel: string;
-		quoteIncludedLabel: string;
 		sensitiveMediaHiddenTemplate: string;
 		mediaCountTemplate: string;
 	}): string {
@@ -575,7 +715,6 @@ export class AnnualRecapImageService {
 					height: 244,
 					noTextLabel: t('noTextContent'),
 					cwHiddenLabel: t('cwContentHidden'),
-					quoteIncludedLabel: t('quoteIncluded'),
 					sensitiveMediaHiddenTemplate: t('sensitiveMediaHidden'),
 					mediaCountTemplate: t('mediaCount'),
 				}));
