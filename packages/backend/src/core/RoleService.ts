@@ -496,15 +496,19 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const cached = this.conditionalRoleUserIdsCache.get(roleId);
 		if (cached != null && Date.now() < cached.validUntil) return cached.userIds;
 
-		while (true) {
+		for (let attempt = 0; attempt < 3; attempt++) {
 			const generation = this.conditionalRoleUserIdsCacheGeneration;
 			const result = await this.computeConditionalRoleUserIds(role);
 			if (generation !== this.conditionalRoleUserIdsCacheGeneration) continue;
-			if (Date.now() >= result.validUntil) continue;
+			if (Number.isFinite(result.validUntil) && Date.now() >= result.validUntil) continue;
 			this.conditionalRoleUserIdsCache.set(roleId, result);
 			if (generation !== this.conditionalRoleUserIdsCacheGeneration) continue;
 			return result.userIds;
 		}
+		// 世代変更や失効が連続した場合でも無限ループにせず、最終結果を返す
+		const result = await this.computeConditionalRoleUserIds(role);
+		this.conditionalRoleUserIdsCache.set(roleId, result);
+		return result.userIds;
 	}
 
 	@bindThis
