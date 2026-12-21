@@ -7,7 +7,8 @@ import * as fs from 'node:fs';
 import { resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Config } from '@/config.js';
-import type { DriveFilesRepository } from '@/models/_.js';
+import type { AnnualRecapsRepository, DriveFilesRepository } from '@/models/_.js';
+import type { MiMeta } from '@/models/Meta.js';
 import { DI } from '@/di-symbols.js';
 import { StatusError } from '@/misc/status-error.js';
 import type Logger from '@/logger.js';
@@ -18,9 +19,11 @@ import { ImageProcessingService } from '@/core/ImageProcessingService.js';
 import { VideoProcessingService } from '@/core/VideoProcessingService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { S3Service } from '@/core/S3Service.js';
 import { bindThis } from '@/decorators.js';
 import { handleRequestRedirectToOmitSearch } from '@/misc/fastify-hook-handlers.js';
 import { FileServerDriveHandler } from './file/FileServerDriveHandler.js';
+import { FileServerDriveDownloadHandler } from './file/FileServerDriveDownloadHandler.js';
 import { FileServerFileResolver } from './file/FileServerFileResolver.js';
 import { FileServerProxyHandler } from './file/FileServerProxyHandler.js';
 import { FileServerTwitterMediaHandler } from './file/FileServerTwitterMediaHandler.js';
@@ -30,6 +33,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply, FastifyPluginOption
 export class FileServerService {
 	private logger: Logger;
 	private driveHandler: FileServerDriveHandler;
+	private driveDownloadHandler: FileServerDriveDownloadHandler;
 	private proxyHandler: FileServerProxyHandler;
 	private twitterMediaHandler: FileServerTwitterMediaHandler;
 	private fileResolver: FileServerFileResolver;
@@ -40,14 +44,21 @@ export class FileServerService {
 		@Inject(DI.config)
 		private config: Config,
 
+		@Inject(DI.meta)
+		private meta: MiMeta,
+
 		@Inject(DI.driveFilesRepository)
 		private driveFilesRepository: DriveFilesRepository,
+
+		@Inject(DI.annualRecapsRepository)
+		private annualRecapsRepository: AnnualRecapsRepository,
 
 		private fileInfoService: FileInfoService,
 		private downloadService: DownloadService,
 		private imageProcessingService: ImageProcessingService,
 		private videoProcessingService: VideoProcessingService,
 		private internalStorageService: InternalStorageService,
+		private s3Service: S3Service,
 		private loggerService: LoggerService,
 		private httpRequestService: HttpRequestService,
 	) {
@@ -64,6 +75,14 @@ export class FileServerService {
 			this.fileResolver,
 			this.assets,
 			this.videoProcessingService,
+		);
+		this.driveDownloadHandler = new FileServerDriveDownloadHandler(
+			this.meta,
+			this.driveFilesRepository,
+			this.annualRecapsRepository,
+			this.internalStorageService,
+			this.s3Service,
+			this.httpRequestService,
 		);
 		this.proxyHandler = new FileServerProxyHandler(
 			this.config,
@@ -97,6 +116,10 @@ export class FileServerService {
 				return reply.send(file);
 			});
 
+			fastify.get<{ Params: { '*': string; } }>('/files/download/recap/*', async (request, reply) => {
+				return await this.driveDownloadHandler.handle(request, reply)
+					.catch(err => this.errorHandler(request, reply, err));
+			});
 			fastify.get<{ Params: { key: string; } }>('/files/:key', async (request, reply) => {
 				return await this.driveHandler.handle(request, reply)
 					.catch(err => this.errorHandler(request, reply, err));
@@ -129,7 +152,7 @@ export class FileServerService {
 	private async errorHandler(request: FastifyRequest<{ Params?: { [x: string]: any }; Querystring?: { [x: string]: any }; }>, reply: FastifyReply, err?: any) {
 		this.logger.error(`${err}`);
 
-		reply.header('Cache-Control', 'max-age=300');
+		reply.header('Cache-Control', request.url.startsWith('/files/download/recap/') ? 'no-store' : 'max-age=300');
 
 		if (request.query && 'fallback' in request.query) {
 			return reply.sendFile('/dummy.png', this.assets);

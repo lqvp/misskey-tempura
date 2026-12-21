@@ -29656,6 +29656,10 @@ export interface operations {
                     includeFollowers?: boolean;
                     /** @default false */
                     regenerate?: boolean;
+                    /** @default false */
+                    generateImage?: boolean;
+                    /** @default false */
+                    regenerateImage?: boolean;
                     timeZone?: string;
                 };
             };
@@ -29698,6 +29702,14 @@ export interface operations {
                             mostRenoted: components['schemas']['Note'] | null;
                             mostReacted: components['schemas']['Note'] | null;
                             mostReplied: components['schemas']['Note'] | null;
+                        } | null;
+                        image: {
+                            file: components['schemas']['DriveFile'];
+                            /** Format: date-time */
+                            generatedAt: string;
+                            timeZone: string;
+                            downloadUrl: string;
+                            stale: boolean;
                         } | null;
                     };
                 };

@@ -19741,7 +19741,7 @@ export interface Locale extends ILocale {
          */
         "title": string;
         /**
-         * 1年間の活動を1枚の画像にまとめて共有できます。集計結果は保存され、再集計するまで再利用されます。
+         * 1年間の活動を1枚の画像にまとめて共有できます。集計結果は保存され、画像はサーバーで生成され、ドライブに保存されます。
          */
         "description": string;
         /**
@@ -19793,11 +19793,31 @@ export interface Locale extends ILocale {
          */
         "generating": string;
         /**
+         * 画像を生成
+         */
+        "generateImage": string;
+        /**
+         * 画像を再生成
+         */
+        "regenerateImage": string;
+        /**
+         * 画像生成日時
+         */
+        "imageGeneratedAt": string;
+        /**
+         * 集計、タイムゾーン、表示言語、または代表投稿の内容が更新されたため、画像は古くなっています。再生成してから共有してください。
+         */
+        "imageOutdated": string;
+        /**
+         * 別の画像生成処理が実行中です。完了してから再度お試しください。
+         */
+        "imageGenerationInProgress": string;
+        /**
          * 画像の生成に失敗しました。
          */
         "generateFailed": string;
         /**
-         * 共有用画像のアップロードに失敗しました。
+         * 共有に失敗しました。
          */
         "shareFailed": string;
         /**
@@ -19869,9 +19889,13 @@ export interface Locale extends ILocale {
          */
         "mostReplied": string;
         /**
-         * センシティブなメディア{count}件は表示していません
+         * センシティブ{count}件
          */
         "sensitiveMediaHidden": ParameterizedString<"count">;
+        /**
+         * メディア{count}件
+         */
+        "mediaCount": ParameterizedString<"count">;
         /**
          * CWの内容は画像に含めていません
          */

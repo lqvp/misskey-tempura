@@ -5,16 +5,19 @@
 
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import * as Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
+import { AnnualRecapImageService } from '@/core/AnnualRecapImageService.js';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { ReactionsBufferingService } from '@/core/ReactionsBufferingService.js';
 import { DI } from '@/di-symbols.js';
-import { MiAccessToken, MiAnnualRecap, MiChannel, MiNote, MiNoteReaction, MiUser } from '@/models/_.js';
+import { MiAccessToken, MiAnnualRecap, MiChannel, MiDriveFile, MiNote, MiNoteReaction, MiUser, MiUserProfile } from '@/models/_.js';
 import type { MiLocalUser } from '@/models/User.js';
 import { genAidx } from '@/misc/id/aidx.js';
 import AnnualRecapEndpoint from '@/server/api/endpoints/i/annual-recap.js';
-import { api, initTestDb, signup } from '../utils.js';
+import { api, initTestDb, relativeFetch, signup, uploadFile } from '../utils.js';
 
 describe('Annual recap', () => {
 	let moduleRef: TestingModule;
@@ -341,6 +344,321 @@ describe('Annual recap', () => {
 			const cached = await endpoint.exec({}, channelUser, null);
 			expect(cached.stats.mostRenoted).toBeNull();
 		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('generates, reuses, marks stale, and regenerates the server-side image artifact', async () => {
+		const imageAccount = await signup({ username: 'recap_image_user' });
+		const imageUser = await db.getRepository(MiUser).findOneByOrFail({ id: imageAccount.id }) as MiLocalUser;
+		const imageNote = await insertNote('2024-01-15T12:00:00Z', { reactions: { '👍': 1 }, renoteCount: 2 }, imageUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const first = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, imageUser, null);
+			expect(first.image).not.toBeNull();
+			expect(first.image.stale).toBe(false);
+			expect(first.image.timeZone).toBe('UTC');
+			expect(first.image.file).toMatchObject({
+				type: 'image/png',
+				name: 'annual-recap-2024.png',
+			});
+			expect(first.image.file.properties).toMatchObject({ width: 1280, height: 720 });
+			expect(new URL(first.image.downloadUrl).pathname).toMatch(/^\/files\/download\/recap\/.+/);
+
+			const recapRow = await db.getRepository(MiAnnualRecap).findOneByOrFail({
+				userId: imageUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			expect(recapRow.imageFileId).toBe(first.image.file.id);
+			expect(recapRow.imageGeneratedAt?.toISOString()).toBe(first.image.generatedAt);
+			expect(recapRow.imageStatsGeneratedAt?.toISOString()).toBe(first.asOf);
+			expect(recapRow.imageStatsHash).toMatch(/^[0-9a-f]{64}$/);
+			expect(recapRow.imageTimeZone).toBe('UTC');
+			const storedFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: first.image.file.id });
+			expect(storedFile.userId).toBe(imageUser.id);
+			expect(storedFile.properties).toMatchObject({ width: 1280, height: 720 });
+			const downloadResponse = await relativeFetch(new URL(first.image.downloadUrl).pathname);
+			expect(downloadResponse.status).toBe(200);
+			expect(downloadResponse.headers.get('content-disposition')).toContain('inline');
+			expect((await downloadResponse.arrayBuffer()).byteLength).toBe(storedFile.size);
+
+			const reused = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, imageUser, null);
+			expect(reused.image.file.id).toBe(first.image.file.id);
+			expect(reused.image.generatedAt).toBe(first.image.generatedAt);
+
+			const limited = await endpoint.exec({ includeFollowers: true, generateImage: true, timeZone: 'UTC' }, imageUser, null);
+			expect(limited.image.file.id).not.toBe(first.image.file.id);
+			const limitedStoredFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: limited.image.file.id });
+			expect(limitedStoredFile.md5).toBe(storedFile.md5);
+			expect(limitedStoredFile.isSensitive).toBe(true);
+			expect((await db.getRepository(MiDriveFile).findOneByOrFail({ id: first.image.file.id })).isSensitive).toBe(false);
+
+			const tokyo = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(tokyo.image.file.id).toBe(first.image.file.id);
+			expect(tokyo.image.stale).toBe(true);
+
+			vi.setSystemTime(new Date('2024-12-15T00:00:01Z'));
+			const regenerated = await endpoint.exec({ regenerateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(regenerated.image.timeZone).toBe('Asia/Tokyo');
+			expect(regenerated.image.stale).toBe(false);
+			expect(regenerated.image.generatedAt).not.toBe(first.image.generatedAt);
+
+			vi.setSystemTime(new Date('2024-12-16T00:00:00Z'));
+			const statsRegenerated = await endpoint.exec({ regenerate: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(statsRegenerated.image.stale).toBe(true);
+
+			const artifactRefreshed = await endpoint.exec({ generateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(artifactRefreshed.image.stale).toBe(false);
+
+			await db.getRepository(MiUserProfile).update({ userId: imageUser.id }, { lang: 'en-US' });
+			const languageChanged = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(languageChanged.image.stale).toBe(true);
+			vi.setSystemTime(new Date('2024-12-16T00:00:01Z'));
+			const languageRefreshed = await endpoint.exec({ generateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(languageRefreshed.image.stale).toBe(false);
+
+			await db.getRepository(MiNote).update(imageNote.id, { visibility: 'specified' });
+			const hiddenHighlight = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(hiddenHighlight.stats.mostRenoted).toBeNull();
+			expect(hiddenHighlight.image.stale).toBe(true);
+
+			vi.setSystemTime(new Date('2024-12-16T00:00:02Z'));
+			const hiddenArtifactRefreshed = await endpoint.exec({ generateImage: true, timeZone: 'Asia/Tokyo' }, imageUser, null);
+			expect(hiddenArtifactRefreshed.image.stale).toBe(false);
+
+			await db.getRepository(MiDriveFile).update({ id: hiddenArtifactRefreshed.image.file.id }, {
+				storedInternal: false,
+				isLink: false,
+				url: 'https://object-storage.example/annual-recap.png',
+			});
+			const objectStorageDownload = await endpoint.exec({ timeZone: 'Asia/Tokyo' }, imageUser, null);
+			const objectStoredFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: hiddenArtifactRefreshed.image.file.id });
+			const objectKey = objectStoredFile.accessKey!.split('/').map(encodeURIComponent).join('/');
+			expect(new URL(objectStorageDownload.image.downloadUrl).pathname).toBe(`/files/download/recap/${objectKey}`);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('releases the stats lock before rendering the server-side image', async () => {
+		const lockAccount = await signup({ username: 'recap_img_lock' });
+		const lockUser = await db.getRepository(MiUser).findOneByOrFail({ id: lockAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, lockUser.id);
+
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		const redisClient = moduleRef.get(DI.redis) as Redis.Redis;
+		const originalGenerate = imageService.generate;
+		let notifyRenderingStarted!: () => void;
+		let finishRendering!: () => void;
+		const renderingStarted = new Promise<void>(resolve => {
+			notifyRenderingStarted = resolve;
+		});
+		const renderingCanFinish = new Promise<void>(resolve => {
+			finishRendering = resolve;
+		});
+		const generateSpy = vi.spyOn(imageService, 'generate').mockImplementationOnce(async input => {
+			notifyRenderingStarted();
+			await renderingCanFinish;
+			return await originalGenerate(input);
+		});
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const pending = endpoint.exec({ generateImage: true, timeZone: 'UTC' }, lockUser, null);
+			await renderingStarted;
+			await expect(redisClient.get(`annual-recap:generate:${lockUser.id}:2024:0`)).resolves.toBeNull();
+			finishRendering();
+			const res = await pending;
+			expect(res.image).not.toBeNull();
+			expect(res.image.stale).toBe(false);
+		} finally {
+			finishRendering();
+			generateSpy.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	test('marks the generated image stale when a highlight changes during rendering', async () => {
+		const raceAccount = await signup({ username: 'recap_img_race' });
+		const raceUser = await db.getRepository(MiUser).findOneByOrFail({ id: raceAccount.id }) as MiLocalUser;
+		const raceNote = await insertNote('2024-01-15T12:00:00Z', { renoteCount: 2 }, raceUser.id);
+
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		const originalGenerate = imageService.generate;
+		let notifyRenderingStarted!: () => void;
+		let finishRendering!: () => void;
+		const renderingStarted = new Promise<void>(resolve => {
+			notifyRenderingStarted = resolve;
+		});
+		const renderingCanFinish = new Promise<void>(resolve => {
+			finishRendering = resolve;
+		});
+		const generateSpy = vi.spyOn(imageService, 'generate').mockImplementationOnce(async input => {
+			notifyRenderingStarted();
+			await renderingCanFinish;
+			return await originalGenerate(input);
+		});
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const pending = endpoint.exec({ generateImage: true, timeZone: 'UTC' }, raceUser, null);
+			await renderingStarted;
+			await db.getRepository(MiNote).update(raceNote.id, { visibility: 'specified' });
+			finishRendering();
+			const res = await pending;
+			expect(res.image).not.toBeNull();
+			expect(res.image.stale).toBe(true);
+
+			const fetched = await endpoint.exec({ timeZone: 'UTC' }, raceUser, null);
+			expect(fetched.image.stale).toBe(true);
+		} finally {
+			finishRendering();
+			generateSpy.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	test('does not overwrite a newer image artifact with an older generation', async () => {
+		const fenceAccount = await signup({ username: 'recap_img_fence' });
+		const fenceUser = await db.getRepository(MiUser).findOneByOrFail({ id: fenceAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, fenceUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const first = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, fenceUser, null);
+			const recapRow = await db.getRepository(MiAnnualRecap).findOneByOrFail({
+				userId: fenceUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			const newerGeneratedAt = new Date('2024-12-15T01:00:00Z');
+			await db.getRepository(MiAnnualRecap).update({ id: recapRow.id }, { imageGeneratedAt: newerGeneratedAt });
+
+			vi.setSystemTime(new Date('2024-12-15T00:00:01Z'));
+			const res = await endpoint.exec({ regenerateImage: true, timeZone: 'UTC' }, fenceUser, null);
+			expect(res.image.file.id).toBe(first.image.file.id);
+			const afterRow = await db.getRepository(MiAnnualRecap).findOneByOrFail({ id: recapRow.id });
+			expect(afterRow.imageFileId).toBe(first.image.file.id);
+			expect(afterRow.imageGeneratedAt?.toISOString()).toBe(newerGeneratedAt.toISOString());
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('fetches a local avatar for rendering without using the local media proxy', async () => {
+		const avatarAccount = await signup({ username: 'recap_avatar' });
+		const uploaded = await uploadFile(avatarAccount);
+		expect(uploaded.body).not.toBeNull();
+		const updated = await api('i/update', { avatarId: uploaded.body!.id }, avatarAccount);
+		expect(updated.status).toBe(200);
+		const avatarUser = await db.getRepository(MiUser).findOneByOrFail({ id: avatarAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, avatarUser.id);
+
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		expect(avatarUser.avatarUrl).toContain('/proxy/');
+		type FetchRasterImage = (
+			imageUrl: string | null | undefined,
+			width: number,
+			height: number,
+			fit: 'cover' | 'contain',
+			cache: Map<string, Promise<string | null>>,
+		) => Promise<string | null>;
+		const fetchRasterImage = (imageService as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(imageService);
+		expect(await fetchRasterImage(avatarUser.avatarUrl, 32, 32, 'cover', new Map())).not.toBeNull();
+
+		const httpRequestService = moduleRef.get(HttpRequestService);
+		const sendSpy = vi.spyOn(httpRequestService, 'send');
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const res = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, avatarUser, null);
+			expect(res.image).not.toBeNull();
+			const requestedUrls = sendSpy.mock.calls.map(([url]) => url);
+			expect(requestedUrls.every(url => !url.includes('/proxy/'))).toBe(true);
+		} finally {
+			sendSpy.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	test('deletes a generated image when post-generation processing fails before registration', async () => {
+		const orphanAccount = await signup({ username: 'recap_orphan' });
+		const orphanUser = await db.getRepository(MiUser).findOneByOrFail({ id: orphanAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, orphanUser.id);
+
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		const userProfilesRepository = moduleRef.get(DI.userProfilesRepository);
+		const originalGenerate = imageService.generate.bind(imageService);
+		const originalFindOneBy = userProfilesRepository.findOneBy.bind(userProfilesRepository);
+		let generatedFileId: string | null = null;
+		const generateSpy = vi.spyOn(imageService, 'generate').mockImplementation(async input => {
+			const file = await originalGenerate(input);
+			generatedFileId = file.id;
+			return file;
+		});
+		const profileSpy = vi.spyOn(userProfilesRepository, 'findOneBy').mockImplementation(where => {
+			if (generatedFileId != null) return Promise.reject(new Error('profile lookup failed'));
+			return originalFindOneBy(where);
+		});
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			await expect(endpoint.exec({ generateImage: true, timeZone: 'UTC' }, orphanUser, null)).rejects.toMatchObject({
+				code: 'ANNUAL_RECAP_IMAGE_GENERATION_FAILED',
+			});
+			expect(generatedFileId).not.toBeNull();
+			expect(await db.getRepository(MiDriveFile).findOneBy({ id: generatedFileId! })).toBeNull();
+			const recap = await db.getRepository(MiAnnualRecap).findOneByOrFail({
+				userId: orphanUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			expect(recap.imageFileId).toBeNull();
+		} finally {
+			generateSpy.mockRestore();
+			profileSpy.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	test('keeps a generated image that was referenced before post-generation cleanup', async () => {
+		const referencedAccount = await signup({ username: 'recap_referenced' });
+		const referencedUser = await db.getRepository(MiUser).findOneByOrFail({ id: referencedAccount.id }) as MiLocalUser;
+		await insertNote('2024-01-15T12:00:00Z', {}, referencedUser.id);
+
+		const imageService = moduleRef.get(AnnualRecapImageService);
+		const userProfilesRepository = moduleRef.get(DI.userProfilesRepository);
+		const originalGenerate = imageService.generate.bind(imageService);
+		const originalFindOneBy = userProfilesRepository.findOneBy.bind(userProfilesRepository);
+		let generatedFileId: string | null = null;
+		const generateSpy = vi.spyOn(imageService, 'generate').mockImplementation(async input => {
+			const file = await originalGenerate(input);
+			generatedFileId = file.id;
+			await insertNote('2024-01-15T13:00:00Z', { fileIds: [file.id] }, referencedUser.id);
+			return file;
+		});
+		const profileSpy = vi.spyOn(userProfilesRepository, 'findOneBy').mockImplementation(where => {
+			if (generatedFileId != null) return Promise.reject(new Error('profile lookup failed'));
+			return originalFindOneBy(where);
+		});
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			await expect(endpoint.exec({ generateImage: true, timeZone: 'UTC' }, referencedUser, null)).rejects.toMatchObject({
+				code: 'ANNUAL_RECAP_IMAGE_GENERATION_FAILED',
+			});
+			expect(generatedFileId).not.toBeNull();
+			expect(await db.getRepository(MiDriveFile).findOneBy({ id: generatedFileId! })).not.toBeNull();
+			const recap = await db.getRepository(MiAnnualRecap).findOneByOrFail({
+				userId: referencedUser.id,
+				year: 2024,
+				includeFollowers: false,
+			});
+			expect(recap.imageFileId).toBeNull();
+		} finally {
+			generateSpy.mockRestore();
+			profileSpy.mockRestore();
 			vi.useRealTimers();
 		}
 	});

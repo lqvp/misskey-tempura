@@ -11,7 +11,7 @@ import type { MiMeta } from '@/models/Meta.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { loadLibStorage, loadS3Client, loadSmithyNodeHttpHandler } from '@/misc/heavy-dependencies.js';
 import { bindThis } from '@/decorators.js';
-import type { DeleteObjectCommandInput, ListObjectsCommandInput, PutObjectCommandInput, S3Client } from '@aws-sdk/client-s3';
+import type { DeleteObjectCommandInput, GetObjectCommandInput, ListObjectsCommandInput, PutObjectCommandInput, S3Client } from '@aws-sdk/client-s3';
 import type { NodeHttpHandlerOptions } from '@smithy/node-http-handler';
 
 @Injectable()
@@ -72,6 +72,13 @@ export class S3Service {
 				? 500 * 1024 * 1024
 				: 8 * 1024 * 1024,
 		}).done();
+	}
+
+	@bindThis
+	public async getObject(meta: MiMeta, input: GetObjectCommandInput) {
+		const client = await this.getS3Client(meta);
+		const { GetObjectCommand } = await loadS3Client();
+		return client.send(new GetObjectCommand(input));
 	}
 
 	@bindThis

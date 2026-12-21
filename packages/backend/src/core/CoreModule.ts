@@ -29,6 +29,7 @@ import { SensitiveMediaDetectionService } from './SensitiveMediaDetectionService
 import { AnnouncementService } from './AnnouncementService.js';
 import { AntennaService } from './AntennaService.js';
 import { AchievementService } from './AchievementService.js';
+import { AnnualRecapImageService } from './AnnualRecapImageService.js';
 import { AvatarDecorationService } from './AvatarDecorationService.js';
 import { CaptchaService } from './CaptchaService.js';
 import { IpIntelligenceService } from './IpIntelligenceService.js';
@@ -200,6 +201,7 @@ const $OpenAiCompatibleLlmService: Provider = { provide: 'OpenAiCompatibleLlmSer
 const $AnnouncementService: Provider = { provide: 'AnnouncementService', useExisting: AnnouncementService };
 const $AntennaService: Provider = { provide: 'AntennaService', useExisting: AntennaService };
 const $AchievementService: Provider = { provide: 'AchievementService', useExisting: AchievementService };
+const $AnnualRecapImageService: Provider = { provide: 'AnnualRecapImageService', useExisting: AnnualRecapImageService };
 const $AvatarDecorationService: Provider = { provide: 'AvatarDecorationService', useExisting: AvatarDecorationService };
 const $CaptchaService: Provider = { provide: 'CaptchaService', useExisting: CaptchaService };
 const $IpIntelligenceService: Provider = { provide: 'IpIntelligenceService', useExisting: IpIntelligenceService };
@@ -380,6 +382,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AnnouncementService,
 		AntennaService,
 		AchievementService,
+		AnnualRecapImageService,
 		AvatarDecorationService,
 		CaptchaService,
 		IpIntelligenceService,
@@ -558,6 +561,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,
+		$AnnualRecapImageService,
 		$AvatarDecorationService,
 		$CaptchaService,
 		$IpIntelligenceService,
@@ -736,6 +740,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AnnouncementService,
 		AntennaService,
 		AchievementService,
+		AnnualRecapImageService,
 		AvatarDecorationService,
 		CaptchaService,
 		IpIntelligenceService,
@@ -913,6 +918,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AnnouncementService,
 		$AntennaService,
 		$AchievementService,
+		$AnnualRecapImageService,
 		$AvatarDecorationService,
 		$CaptchaService,
 		$IpIntelligenceService,

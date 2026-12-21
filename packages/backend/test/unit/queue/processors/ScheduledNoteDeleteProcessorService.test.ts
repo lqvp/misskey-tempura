@@ -9,6 +9,7 @@ import { ScheduledNoteDeleteProcessorService } from '@/queue/processors/Schedule
 
 function setup(options: {
 	referencedCount?: number;
+	recapReferencedCount?: number;
 } = {}) {
 	const note = { id: 'note-1', userId: 'user-1' };
 	const user = { id: 'user-1' };
@@ -26,6 +27,9 @@ function setup(options: {
 	const driveFilesRepository = {
 		findBy: vi.fn(async () => [{ id: 'file-1' }]),
 	};
+	const annualRecapsRepository = {
+		countBy: vi.fn(async () => options.recapReferencedCount ?? 0),
+	};
 	const noteDeleteService = {
 		delete: vi.fn(async () => {}),
 	};
@@ -40,6 +44,7 @@ function setup(options: {
 		notesRepository as any,
 		usersRepository as any,
 		driveFilesRepository as any,
+		annualRecapsRepository as any,
 		noteDeleteService as any,
 		noteMakePrivateService as any,
 		driveService as any,
@@ -52,6 +57,7 @@ function setup(options: {
 		user,
 		notesRepository,
 		driveFilesRepository,
+		annualRecapsRepository,
 		noteDeleteService,
 		noteMakePrivateService,
 		driveService,
@@ -93,6 +99,19 @@ describe('ScheduledNoteDeleteProcessorService', () => {
 			userId: 'user-1',
 		});
 		expect(fixture.driveService.deleteFileImmediately).toHaveBeenCalledExactlyOnceWith({ id: 'file-1' }, false, fixture.user);
+	});
+
+	test('添付ファイルが年末振り返り画像から参照されている場合はファイル削除をスキップする', async () => {
+		const fixture = setup({ recapReferencedCount: 1 });
+
+		await fixture.service.process(createJob({
+			noteId: 'note-1',
+			fileIds: ['file-1'],
+		}));
+
+		expect(fixture.noteDeleteService.delete).toHaveBeenCalledOnce();
+		expect(fixture.annualRecapsRepository.countBy).toHaveBeenCalledExactlyOnceWith({ imageFileId: 'file-1' });
+		expect(fixture.driveService.deleteFileImmediately).not.toHaveBeenCalled();
 	});
 
 	test('添付ファイルが他ノートから参照されている場合はファイル削除をスキップする', async () => {
