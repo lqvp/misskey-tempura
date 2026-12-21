@@ -122,22 +122,25 @@ const MkAStub = defineComponent({
 	},
 });
 
-type IntersectionObserverCallbackMock = (entries: { isIntersecting: boolean }[]) => void;
+type IntersectionObserverCallbackMock = (entries: { isIntersecting: boolean; target: Element }[]) => void;
 
 let intersect: IntersectionObserverCallbackMock | undefined;
 let observe: ReturnType<typeof vi.fn>;
+let unobserve: ReturnType<typeof vi.fn>;
 let disconnect: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
 	updateI18n(locales['ja-JP']);
 	intersect = undefined;
 	observe = vi.fn();
+	unobserve = vi.fn();
 	disconnect = vi.fn();
 	vi.stubGlobal('IntersectionObserver', class {
 		constructor(callback: IntersectionObserverCallbackMock) {
 			intersect = callback;
 		}
 		observe = observe;
+		unobserve = unobserve;
 		disconnect = disconnect;
 	});
 });
@@ -163,7 +166,7 @@ describe('MkVisitorDashboard chart lazy loading', () => {
 		expect(observe).toHaveBeenCalledOnce();
 		expect(result.queryByTestId('active-users-chart')).toBeNull();
 
-		intersect!([{ isIntersecting: true }]);
+		intersect!([{ isIntersecting: true, target: observe.mock.calls[0][0] }]);
 
 		await waitFor(() => {
 			expect(result.queryByTestId('active-users-chart')).not.toBeNull();
