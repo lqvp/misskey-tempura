@@ -126,7 +126,7 @@ const unicodeEmojiDB = computed(() => {
 				unicodeEmojiDB.push({
 					emoji: emoji,
 					name: k,
-					aliasOf: data?.getEmojiName(emoji) ?? emoji,
+					aliasOf: data?.getEmojiName(emoji),
 					url: char2path(emoji),
 				});
 			}

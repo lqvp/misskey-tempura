@@ -193,7 +193,7 @@ let deferredDoneQuery: string | null = null;
 
 void loadEmojilist().then(data => {
 	emojiData.value = data;
-	search();
+	search(false);
 }).catch(() => {});
 
 const customEmojiFolderRoot = computed(() => {
@@ -249,8 +249,8 @@ function parseQuery(query: string): { positive: string[]; negative: NegativeToke
 	return { positive, negative };
 }
 
-function search() {
-	if (emojisEl.value) emojisEl.value.scrollTop = 0;
+function search(resetScroll = true) {
+	if (resetScroll && emojisEl.value) emojisEl.value.scrollTop = 0;
 
 	if (q.value === '') {
 		searchResultCustom.value = [];
@@ -379,7 +379,7 @@ function search() {
 	searchResultUnicode.value = Array.from(searchUnicode());
 }
 
-watch(q, search);
+watch(q, () => search());
 
 function canReact(emoji: Misskey.entities.EmojiSimple | UnicodeEmojiDef | string): boolean {
 	return !props.targetNote || checkReactionPermissions($i!, props.targetNote, emoji);
@@ -417,7 +417,7 @@ function getDef(emoji: string): string | Misskey.entities.EmojiSimple | UnicodeE
 		const name = emoji.replaceAll(':', '');
 		return customEmojisMap.get(name) ?? emoji;
 	} else {
-		return emojiData.value?.getUnicodeEmoji(emoji) ?? emoji;
+		return emojiData.value?.getUnicodeEmoji(emoji) ?? { char: emoji, name: emoji, category: 'symbols' } as UnicodeEmojiDef;
 	}
 }
 

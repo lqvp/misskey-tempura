@@ -201,7 +201,7 @@ function canReact(reaction: string) {
 
 let isInitialReactionSet = false;
 
-function updateReactions(newSource: Misskey.entities.Note['reactions']) {
+function updateReactions(newSource: Misskey.entities.Note['reactions'], resortExisting = false) {
 	if (!isInitialReactionSet) {
 		initialReactions.value = new Set(Object.keys(newSource));
 		isInitialReactionSet = true;
@@ -212,6 +212,13 @@ function updateReactions(newSource: Misskey.entities.Note['reactions']) {
 	hasMoreReactions.value = Object.keys(newSource).length > props.maxNumber;
 
 	const existingReactions = _reactions.value.filter(([reaction]) => reaction in newSource && newSource[reaction] !== 0);
+	if (resortExisting && prefer.s.showAvailableReactionsFirstInNote) {
+		existingReactions.sort(([emojiA, countA], [emojiB, countB]) => {
+			if (!canReact(emojiA) && canReact(emojiB)) return 1;
+			if (canReact(emojiA) && !canReact(emojiB)) return -1;
+			return countB - countA;
+		});
+	}
 	for (const r of existingReactions) {
 		r[1] = newSource[r[0]];
 	}
@@ -241,8 +248,8 @@ function updateReactions(newSource: Misskey.entities.Note['reactions']) {
 	_reactions.value = newReactions;
 }
 
-watch(() => props.reactions, updateReactions, { immediate: true, deep: true });
-watch(unicodeEmojiSupportVersion, () => updateReactions(props.reactions));
+watch(() => props.reactions, (newSource) => updateReactions(newSource), { immediate: true, deep: true });
+watch(unicodeEmojiSupportVersion, () => updateReactions(props.reactions, true));
 </script>
 
 <style lang="scss" module>

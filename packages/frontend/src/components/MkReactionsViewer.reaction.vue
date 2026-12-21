@@ -64,15 +64,20 @@ const buttonEl = useTemplateRef('buttonEl');
 
 const emojiName = computed(() => getEmojiNameFromReaction(props.reaction));
 
-const unicodeEmoji = shallowRef<UnicodeEmojiDef | null>(null);
+const unicodeEmoji = shallowRef<UnicodeEmojiDef | null | undefined>(undefined);
 let unicodeEmojiLoadVersion = 0;
 watch(() => props.reaction, (reaction) => {
 	const version = ++unicodeEmojiLoadVersion;
-	unicodeEmoji.value = null;
-	if (reaction.includes(':')) return;
+	unicodeEmoji.value = undefined;
+	if (reaction.includes(':')) {
+		unicodeEmoji.value = null;
+		return;
+	}
 	void getUnicodeEmojiOrNull(reaction).then(emoji => {
 		if (version === unicodeEmojiLoadVersion) unicodeEmoji.value = emoji;
-	}).catch(() => {});
+	}).catch(() => {
+		if (version === unicodeEmojiLoadVersion) unicodeEmoji.value = null;
+	});
 }, { immediate: true });
 
 const isLocalCustomEmoji = computed(() => isLocalCustomEmojiReaction(props.reaction));
@@ -97,7 +102,7 @@ const canToggle = computed(() => {
 	const permissionTarget = emoji ?? props.reaction;
 	if (!checkReactionPermissions($i, props.note, permissionTarget)) return false;
 
-	return emoji != null || !isLocal.value;
+	return emoji != null || !isLocal.value || unicodeEmoji.value === undefined;
 });
 
 const canGetInfo = computed(() => props.reaction.includes(':'));
@@ -118,7 +123,7 @@ function emitReacted(userId: Misskey.entities.User['id']) {
 	let emoji: { name: string; url: string } | undefined;
 	if (isLocal.value) {
 		emoji = customEmojisMap.get(emojiName.value);
-		if (emoji == null && unicodeEmoji.value == null) return;
+		if (emoji == null && unicodeEmoji.value === null) return;
 	} else {
 		// ローカルに無いリモート絵文字はノートに付いている絵文字情報を使う
 		const name = props.reaction.replace(/^:|:$/g, '');
