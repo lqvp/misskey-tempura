@@ -48,6 +48,7 @@ function createService(input: {
 	mediaProxy?: string;
 	videoThumbnailGenerator?: string;
 	rootDir?: string;
+	objectStorageBaseUrl?: string;
 }) {
 	const config = {
 		url: 'https://misskey.example',
@@ -58,7 +59,7 @@ function createService(input: {
 	const meta = {
 		useObjectStorage: true,
 		objectStorageBucket: 'bucket',
-		objectStorageBaseUrl: 'http://minio:9000/bucket',
+		objectStorageBaseUrl: input.objectStorageBaseUrl ?? 'http://minio:9000/bucket',
 	} as MiMeta;
 	const driveFilesRepository = {
 		findOne: vi.fn(async ({ where }: { where: Record<string, string> }) => {
@@ -202,6 +203,42 @@ describe('AnnualRecapImageService', () => {
 		} as MiDriveFile;
 		const send = vi.fn();
 		const { service, s3GetObject } = createService({ file, objectBody: png, send });
+		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
+
+		const rasterized = await fetchRasterImage(file.url, 116, 68, 'cover', new Map(), file.id);
+
+		expect(rasterized).toMatch(/^data:image\/png;base64,/);
+		expect(s3GetObject).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+			Key: file.accessKey,
+		}));
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('prefers the exact object storage URL over a same-origin files path prefix', async () => {
+		const png = await sharp({
+			create: { width: 2, height: 2, channels: 3, background: '#336699' },
+		}).png().toBuffer();
+		const file = {
+			id: 'file-same-origin-s3',
+			size: png.length,
+			accessKey: 'prefix/original/object.png',
+			webpublicAccessKey: null,
+			thumbnailAccessKey: null,
+			url: 'https://misskey.example/files/media/prefix/original/object.png',
+			webpublicUrl: null,
+			thumbnailUrl: null,
+			uri: null,
+			storedInternal: false,
+			isSensitive: false,
+			isLink: false,
+		} as MiDriveFile;
+		const send = vi.fn();
+		const { service, s3GetObject } = createService({
+			file,
+			objectBody: png,
+			send,
+			objectStorageBaseUrl: 'https://misskey.example/files/media',
+		});
 		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
 
 		const rasterized = await fetchRasterImage(file.url, 116, 68, 'cover', new Map(), file.id);

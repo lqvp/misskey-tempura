@@ -459,15 +459,15 @@ export class AnnualRecapImageService {
 	}
 
 	private getAccessKeyForDriveFile(file: MiDriveFile, url: URL, instanceUrl: URL): string | null {
-		if (url.origin === instanceUrl.origin && url.pathname.startsWith('/files/') && !url.pathname.startsWith('/files/download/')) {
-			const key = this.decodeAccessKeyPath(url.pathname.slice('/files/'.length));
-			if (key != null && key !== '') return key;
-		}
 		const href = url.href;
 		if (file.uri != null && href === file.uri) return file.accessKey;
 		if (file.webpublicUrl != null && href === file.webpublicUrl) return file.webpublicAccessKey;
 		if (file.thumbnailUrl != null && href === file.thumbnailUrl) return file.thumbnailAccessKey;
 		if (href === file.url) return file.accessKey;
+		if (url.origin === instanceUrl.origin && url.pathname.startsWith('/files/') && !url.pathname.startsWith('/files/download/')) {
+			const key = this.decodeAccessKeyPath(url.pathname.slice('/files/'.length));
+			if (key != null && key !== '') return key;
+		}
 		return null;
 	}
 
