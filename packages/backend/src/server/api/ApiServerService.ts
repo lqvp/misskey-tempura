@@ -108,6 +108,15 @@ export class ApiServerService {
 			url: '/*',
 			bodyLimit: 1024 * 1024,
 			handler: async (request, reply) => {
+				// Fastify decodes wildcard params, so `%2F` would otherwise be treated as
+				// a path separator. Keep the previous single-segment matching behavior.
+				const rawPath = request.raw.url?.split('?', 1)[0] ?? '';
+				if (/%2f/i.test(rawPath)) {
+					reply.code(404);
+					reply.send(unknownEndpointResponse);
+					return reply;
+				}
+
 				const ep = endpointMap.get(request.params['*']);
 
 				if (ep == null) {

@@ -251,6 +251,14 @@ describe('ApiServerService wildcard routing', () => {
 		expect(trailingSlashRes.statusCode).toBe(404);
 		expect(ctx.apiCallService.handleRequest).not.toHaveBeenCalled();
 		expect(ctx.apiCallService.handleMultipartRequest).not.toHaveBeenCalled();
+
+		// A percent-encoded slash must not be decoded into an endpoint separator.
+		for (const method of ['GET', 'POST'] as const) {
+			const encodedSlashRes = await app.inject({ method, url: '/api/notes%2Fcreate' });
+			expect(encodedSlashRes.statusCode).toBe(404);
+			expect(ctx.apiCallService.handleRequest).not.toHaveBeenCalled();
+			expect(ctx.apiCallService.handleMultipartRequest).not.toHaveBeenCalled();
+		}
 	});
 
 	test('keeps static routes working and prioritized over the wildcard', async () => {
