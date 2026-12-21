@@ -272,6 +272,16 @@ export class AnnualRecapImageService {
 		const innerUrl = url.searchParams.get('url');
 		if (innerUrl == null) return url;
 
+		if (this.config.videoThumbnailGenerator != null) {
+			try {
+				const videoThumbnailGeneratorUrl = new URL(this.config.videoThumbnailGenerator, instanceUrl);
+				const generatorPath = videoThumbnailGeneratorUrl.pathname.replace(/\/$/, '');
+				if (url.origin === videoThumbnailGeneratorUrl.origin && url.pathname === `${generatorPath}/thumbnail.webp`) return url;
+			} catch {
+				// 不正なvideoThumbnailGeneratorでも描画を失敗させない
+			}
+		}
+
 		let isMediaProxy = url.origin === instanceUrl.origin && url.pathname.startsWith('/proxy/');
 		try {
 			const mediaProxyUrl = new URL(this.config.mediaProxy, instanceUrl);

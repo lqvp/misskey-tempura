@@ -28,11 +28,14 @@ function createService(input: {
 	file: MiDriveFile;
 	objectBody: Buffer;
 	send: ReturnType<typeof vi.fn>;
+	mediaProxy?: string;
+	videoThumbnailGenerator?: string;
 }) {
 	const config = {
 		url: 'https://misskey.example',
 		rootDir: '/tmp',
-		mediaProxy: 'https://misskey.example/proxy',
+		mediaProxy: input.mediaProxy ?? 'https://misskey.example/proxy',
+		videoThumbnailGenerator: input.videoThumbnailGenerator ?? null,
 	} as Config;
 	const meta = {
 		useObjectStorage: true,
@@ -134,5 +137,40 @@ describe('AnnualRecapImageService', () => {
 			Key: 'prefix/original/remote-cache.png',
 		}));
 		expect(send).not.toHaveBeenCalled();
+	});
+	it('does not unwrap external video thumbnail generator URLs on the media proxy origin', async () => {
+		const png = await sharp({
+			create: { width: 2, height: 2, channels: 3, background: '#0000ff' },
+		}).png().toBuffer();
+		const file = {
+			size: png.length,
+			accessKey: 'prefix/original/video.mp4',
+			webpublicAccessKey: null,
+			thumbnailAccessKey: null,
+			url: 'http://minio:9000/bucket/prefix/original/video.mp4',
+			webpublicUrl: null,
+			thumbnailUrl: null,
+			uri: null,
+			storedInternal: false,
+		} as MiDriveFile;
+		const send = vi.fn(async () => ({
+			headers: new Headers({ 'content-type': 'image/png' }),
+			arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
+		}));
+		const { service } = createService({
+			file,
+			objectBody: png,
+			send,
+			mediaProxy: 'https://media.example',
+			videoThumbnailGenerator: 'https://media.example',
+		});
+		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
+		const videoUrl = 'http://minio:9000/bucket/prefix/original/video.mp4';
+		const thumbnailUrl = `https://media.example/thumbnail.webp?thumbnail=1&url=${encodeURIComponent(videoUrl)}`;
+
+		const rasterized = await fetchRasterImage(thumbnailUrl, 116, 68, 'cover', new Map());
+
+		expect(rasterized).toMatch(/^data:image\/png;base64,/);
+		expect(send).toHaveBeenCalledWith(thumbnailUrl, expect.anything(), expect.anything());
 	});
 });
