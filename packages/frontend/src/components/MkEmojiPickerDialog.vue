@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@click="modal?.close()"
 	@esc="modal?.close()"
 	@opening="opening"
-	@close="emit('close')"
+	@close="onClose"
 	@closed="emit('closed')"
 >
 	<MkEmojiPicker
@@ -66,6 +66,11 @@ const emit = defineEmits<{
 
 const modal = useTemplateRef('modal');
 const picker = useTemplateRef('picker');
+
+function onClose() {
+	picker.value?.cancelPendingDone();
+	emit('close');
+}
 
 function chosen(emoji: string) {
 	emit('done', emoji);

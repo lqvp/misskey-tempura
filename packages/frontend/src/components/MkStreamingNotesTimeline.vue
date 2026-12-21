@@ -227,7 +227,8 @@ let timelineDisposed = false;
 let aiTlFilterScanTimer: number | null = null;
 
 function aiTlFilterAppearHandler(note: Misskey.entities.Note): (() => void) | null {
-	return props.src === 'home' ? () => observeAiTlFilterNote(note) : null;
+	if (props.src !== 'home' || !prefer.r.aiTlFilterEnabled.value) return null;
+	return () => observeAiTlFilterNote(note);
 }
 
 function isNoteInViewport(note: Misskey.entities.Note): boolean {
@@ -346,6 +347,7 @@ if (!store.s.realtimeMode) {
 	useInterval(async () => {
 		paginator.fetchNewer({
 			toQueue: !isTop() || isPausingUpdate,
+			trim: true,
 		});
 	}, POLLING_INTERVAL, {
 		immediate: false,
@@ -355,6 +357,7 @@ if (!store.s.realtimeMode) {
 	useGlobalEvent('notePosted', (note) => {
 		paginator.fetchNewer({
 			toQueue: !isTop() || isPausingUpdate,
+			trim: true,
 		});
 	});
 }

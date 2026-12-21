@@ -55,7 +55,7 @@ function fakeLookup(ip: string): IpIntel {
 	return intel;
 }
 
-const fakeIntel: { lookup: (ip: string) => IpIntel } = { lookup: fakeLookup };
+const fakeIntel: { lookup: (ip: string) => IpIntel; ensureDiskLoaded: () => Promise<void> } = { lookup: fakeLookup, ensureDiskLoaded: async () => {} };
 
 class FakeLimiter {
 	public async limit() {

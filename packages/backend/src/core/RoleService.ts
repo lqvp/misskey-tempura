@@ -217,9 +217,9 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		private fanoutTimelineService: FanoutTimelineService,
 	) {
 		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
-		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
-		this.roleAssignmentByRoleIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 60 * 1);
-		this.conditionalRoleUserIdsCache = new MemoryKVCache<MiUser[]>(1000 * 60 * 60 * 1);
+		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5, 10000); // 5m
+		this.roleAssignmentByRoleIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 60 * 1, 1000);
+		this.conditionalRoleUserIdsCache = new MemoryKVCache<MiUser[]>(1000 * 60 * 60 * 1, 500);
 
 		this.redisForSub.on('message', this.onMessage);
 	}

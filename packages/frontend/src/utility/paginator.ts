@@ -60,7 +60,7 @@ export interface IPaginator<T = unknown, _T = T & MisskeyEntity> {
 	init(): Promise<void>;
 	reload(): Promise<void>;
 	fetchOlder(): Promise<void>;
-	fetchNewer(options?: { toQueue?: boolean }): Promise<number>;
+	fetchNewer(options?: { toQueue?: boolean; trim?: boolean }): Promise<number>;
 	getRetainedIds(): Set<MisskeyEntity['id']>;
 	trim(trigger?: boolean): void;
 	sortItemsNewestFirst(trigger?: boolean): void;
@@ -354,6 +354,7 @@ export class Paginator<
 
 	public async fetchNewer(options: {
 		toQueue?: boolean;
+		trim?: boolean;
 	} = {}): Promise<number> {
 		const generation = this.generation;
 		this.fetchingNewer.value = true;
@@ -408,7 +409,7 @@ export class Paginator<
 			if (this.order.value === 'oldest') {
 				this.pushItems(oldestFirst);
 			} else {
-				this.unshiftItems(newestFirst, false);
+				this.unshiftItems(newestFirst, options.trim ?? false);
 			}
 		}
 

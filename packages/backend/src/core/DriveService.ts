@@ -6,9 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
-import sharp from 'sharp';
 import type { Sharp } from 'sharp';
-import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import { In, IsNull } from 'typeorm';
 import type { DeleteObjectCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
 import * as Redis from 'ioredis';
@@ -43,6 +41,7 @@ import { bindThis } from '@/decorators.js';
 import { RoleService } from '@/core/RoleService.js';
 import { correctFilename } from '@/misc/correct-filename.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
+import { loadSharp, loadSharpBmp } from '@/misc/heavy-dependencies.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 
@@ -338,6 +337,7 @@ export class DriveService {
 		let isAnimated: boolean;
 
 		try {
+			const { sharpBmp } = await loadSharpBmp();
 			img = await sharpBmp(path, type);
 			const metadata = await img.metadata();
 			isAnimated = !!(metadata.pages && metadata.pages > 1);
@@ -386,6 +386,7 @@ export class DriveService {
 
 		try {
 			if (isAnimated) {
+				const sharp = (await loadSharp()).default;
 				thumbnail = await this.imageProcessingService.convertSharpToWebp(sharp(path, { animated: true }), 374, 317, { alphaQuality: 70 });
 			} else {
 				thumbnail = await this.imageProcessingService.convertSharpToWebp(img, 498, 422);

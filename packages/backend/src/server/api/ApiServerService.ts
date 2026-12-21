@@ -14,6 +14,7 @@ import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import endpoints from './endpoints.js';
+import type { IEndpoint } from './endpoints.js';
 import { ApiCallService } from './ApiCallService.js';
 import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
@@ -22,6 +23,20 @@ import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 
 const MULTIPART_MAX_FIELDS = 16;
 const MULTIPART_MAX_FIELD_SIZE = 16 * 1024;
+
+type RegisteredEndpoint = IEndpoint & {
+	exec: any;
+	validateParams: (params: any) => void;
+};
+
+const unknownEndpointResponse = {
+	error: {
+		message: 'Unknown API endpoint.',
+		code: 'UNKNOWN_API_ENDPOINT',
+		id: '2ca3b769-540a-4f08-9dd5-b5a825b6d0f1',
+		kind: 'client',
+	},
+};
 
 @Injectable()
 export class ApiServerService {
@@ -68,61 +83,76 @@ export class ApiServerService {
 			done();
 		});
 
+		// Resolve all endpoints up front, then dispatch them from a single wildcard route.
+		// Registering one route per endpoint made Fastify's router hold hundreds of
+		// entries (several MiB of startup memory) for the same dispatch logic.
+		const endpointMap = new Map<string, RegisteredEndpoint>();
 		for (const endpoint of endpoints) {
 			const endpointInstance = this.moduleRef.get('ep:' + endpoint.name, { strict: false });
-			const ep = {
+			endpointMap.set(endpoint.name, {
 				name: endpoint.name,
 				meta: endpoint.meta,
 				params: endpoint.params,
 				exec: endpointInstance.exec,
 				validateParams: endpointInstance.validateParams,
-			};
-
-			if (endpoint.meta.requireFile) {
-				fastify.route<{
-					Params: { endpoint: string; },
-					Body: Record<string, unknown>,
-					Querystring: Record<string, unknown>,
-				}>({
-					method: ['GET', 'POST'],
-					exposeHeadRoute: false,
-					url: '/' + endpoint.name,
-					handler: async (request, reply) => {
-						if (request.method === 'GET' && !endpoint.meta.allowGet) {
-							reply.code(405);
-							reply.send();
-							return;
-						}
-
-						// Await so that any error can automatically be translated to HTTP 500
-						await this.apiCallService.handleMultipartRequest(ep, request, reply);
-						return reply;
-					},
-				});
-			} else {
-				fastify.route<{
-					Params: { endpoint: string; },
-					Body: Record<string, unknown>,
-					Querystring: Record<string, unknown>,
-				}>({
-					method: ['GET', 'POST'],
-					exposeHeadRoute: false,
-					url: '/' + endpoint.name,
-					bodyLimit: 1024 * 1024,
-					handler: async (request, reply) => {
-						if (request.method === 'GET' && !endpoint.meta.allowGet) {
-							reply.code(405);
-							reply.send();
-							return;
-						}
-
-						// Await so that any error can automatically be translated to HTTP 500
-						await this.apiCallService.handleRequest(ep, request, reply);
-						return reply;
-					},
-				});
-			}
+			});
 		}
+
+		fastify.route<{
+			Params: { '*': string; },
+			Body: Record<string, unknown>,
+			Querystring: Record<string, unknown>,
+		}>({
+			method: ['GET', 'POST'],
+			exposeHeadRoute: false,
+			url: '/*',
+			bodyLimit: 1024 * 1024,
+			handler: async (request, reply) => {
+				// Fastify decodes wildcard params, so `%2F` would otherwise be treated as
+				// a path separator. Keep the previous single-segment matching behavior.
+				const rawPath = request.raw.url?.split('?', 1)[0] ?? '';
+				if (/%2f/i.test(rawPath)) {
+					reply.code(404);
+					reply.send(unknownEndpointResponse);
+					return reply;
+				}
+
+				const ep = endpointMap.get(request.params['*']);
+
+				if (ep == null) {
+					reply.code(404);
+					// Mock ApiCallService.send's error handling
+					reply.send(unknownEndpointResponse);
+					return reply;
+				}
+
+				if (request.method === 'GET' && !ep.meta.allowGet) {
+					reply.code(405);
+					reply.send();
+					return reply;
+				}
+
+				// Await so that any error can automatically be translated to HTTP 500
+				if (ep.meta.requireFile) {
+					await this.apiCallService.handleMultipartRequest(ep, request, reply);
+				} else {
+					await this.apiCallService.handleRequest(ep, request, reply);
+				}
+				return reply;
+			},
+		});
+
+		// The wildcard GET/POST route disables automatic HEAD exposure (as the
+		// per-endpoint routes did). Keep returning 404 for HEAD under /api so it does
+		// not fall through to the client catch-all route and serve the HTML app.
+		fastify.route({
+			method: 'HEAD',
+			url: '/*',
+			handler: (request, reply) => {
+				reply.code(404);
+				reply.send();
+			},
+		});
 
 		fastify.post<{
 			Body: {
@@ -207,22 +237,6 @@ export class ApiServerService {
 				reply.code(204);
 				reply.send();
 			},
-		});
-
-		// Make sure any unknown path under /api returns HTTP 404 Not Found,
-		// because otherwise ClientServerService will return the base client HTML
-		// page with HTTP 200.
-		fastify.get('/*', (request, reply) => {
-			reply.code(404);
-			// Mock ApiCallService.send's error handling
-			reply.send({
-				error: {
-					message: 'Unknown API endpoint.',
-					code: 'UNKNOWN_API_ENDPOINT',
-					id: '2ca3b769-540a-4f08-9dd5-b5a825b6d0f1',
-					kind: 'client',
-				},
-			});
 		});
 
 		done();

@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { MemoryKVCache, MemorySingleCache } from '@/misc/cache.js';
+import { MemoryKVCache, MemorySingleCache, RedisKVCache } from '@/misc/cache.js';
 
 describe('misc:MemoryKVCache', () => {
 	beforeEach(() => {
@@ -58,6 +58,20 @@ describe('misc:MemoryKVCache', () => {
 		expect(cache.get('a')).toBe(1);
 		expect(cache.get('b')).toBeUndefined();
 		expect(cache.get('c')).toBe(3);
+		cache.dispose();
+	});
+
+	test('does not scan expired entries when set evicts the oldest key', () => {
+		const cache = new MemoryKVCache<string>(1000, 2);
+		cache.set('a', '1');
+		cache.set('b', '2');
+		vi.advanceTimersByTime(1001);
+
+		cache.set('c', '3');
+
+		expect([...cache.entries].map(([key]) => key)).toEqual(['b', 'c']);
+		cache.gc();
+		expect([...cache.entries].map(([key]) => key)).toEqual(['c']);
 		cache.dispose();
 	});
 
@@ -195,6 +209,38 @@ describe('misc:MemoryKVCache', () => {
 			expect(fetcher).toHaveBeenCalledTimes(2);
 			cache.dispose();
 		});
+	});
+});
+
+
+describe('misc:RedisKVCache', () => {
+	test('applies memoryCacheLimit to the L1 cache', async () => {
+		const redisStore = new Map<string, string>();
+		const redisClient = {
+			set: vi.fn(async (key: string, value: string) => {
+				redisStore.set(key, value);
+				return 'OK';
+			}),
+			get: vi.fn(async (key: string) => redisStore.get(key) ?? null),
+			del: vi.fn(async (key: string) => redisStore.delete(key) ? 1 : 0),
+		};
+		const cache = new RedisKVCache<string>(redisClient as any, 'test', {
+			lifetime: 1000 * 60,
+			memoryCacheLifetime: 1000 * 60,
+			memoryCacheLimit: 2,
+			fetcher: async () => 'fetched',
+			toRedisConverter: value => value,
+			fromRedisConverter: value => value,
+		});
+
+		await cache.set('a', '1');
+		await cache.set('b', '2');
+		await cache.set('c', '3');
+
+		expect((cache as any).memoryCache.get('a')).toBeUndefined();
+		expect((cache as any).memoryCache.get('b')).toBe('2');
+		expect((cache as any).memoryCache.get('c')).toBe('3');
+		cache.dispose();
 	});
 });
 

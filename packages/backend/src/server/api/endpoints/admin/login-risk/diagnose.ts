@@ -72,7 +72,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const h = headers ?? {};
 			const clientIp = ip ?? '';
 
-			return {
+			return this.ipIntelligenceService.withDiskDataForInspection(() => ({
 				ip: clientIp,
 				xForwardedFor: h['x-forwarded-for'] ?? null,
 				hasCfConnectingIp: h['cf-connecting-ip'] != null,
@@ -80,7 +80,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				verdict: isPrivateOrLoopbackIp(clientIp) ? 'privateIp' : 'ok',
 				intel: this.ipIntelligenceService.lookup(clientIp, h),
 				sources: this.ipIntelligenceService.getStatus(),
-			};
+			}));
 		});
 	}
 }

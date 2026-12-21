@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterEach, beforeAll, describe, test, expect } from 'vitest';
+import { afterEach, beforeAll, describe, test, expect, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { EmojiEntityService } from '@/core/entities/EmojiEntityService.js';
@@ -814,6 +814,36 @@ describe('CustomEmojiService', () => {
 					expect(actual.emojis[2].name).toBe('emoji003');
 				});
 			});
+		});
+	});
+
+	describe('populateEmoji', () => {
+		test('caches a missing remote emoji without repeated database queries', async () => {
+			const findOneBy = vi.spyOn(emojisRepository, 'findOneBy');
+			findOneBy.mockClear();
+			const emojiName = `missing-${idService.gen()}@remote.example`;
+			try {
+				await expect(service.populateEmoji(emojiName, null)).resolves.toBeNull();
+				await expect(service.populateEmoji(emojiName, null)).resolves.toBeNull();
+
+				expect(findOneBy).toHaveBeenCalledTimes(1);
+			} finally {
+				findOneBy.mockRestore();
+			}
+		});
+
+		test('prefetch caches a missing remote emoji without repeated database queries', async () => {
+			const find = vi.spyOn(emojisRepository, 'find');
+			find.mockClear();
+			const name = `missing-${idService.gen()}`;
+			try {
+				await service.prefetchEmojis([{ name, host: 'remote.example' }]);
+				await service.prefetchEmojis([{ name, host: 'remote.example' }]);
+
+				expect(find).toHaveBeenCalledTimes(1);
+			} finally {
+				find.mockRestore();
+			}
 		});
 	});
 });

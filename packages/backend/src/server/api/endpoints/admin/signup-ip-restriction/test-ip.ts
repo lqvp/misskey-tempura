@@ -77,7 +77,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private signupIpRestrictionService: SignupIpRestrictionService,
 	) {
 		super(meta, paramDef, async (ps) => {
-			const { intel, evaluation, sources } = this.signupIpRestrictionService.dryRun(
+			const { intel, evaluation, sources } = await this.signupIpRestrictionService.dryRun(
 				ps.ip.trim(),
 				ps.inviteKind ?? null,
 				ps.countryOverride ?? null,

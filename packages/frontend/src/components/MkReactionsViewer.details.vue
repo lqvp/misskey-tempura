@@ -23,14 +23,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { } from 'vue';
+import { ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { getEmojiName } from '@@/js/emojilist.js';
 import MkTooltip from './MkTooltip.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import { i18n } from '@/i18n';
 
-defineProps<{
+const props = defineProps<{
 	showing: boolean;
 	reaction: string;
 	users: Misskey.entities.UserLite[];
@@ -42,12 +42,23 @@ const emit = defineEmits<{
 	(ev: 'closed'): void;
 }>();
 
+const unicodeEmojiName = ref<string | null>(null);
+
+watch(() => props.reaction, (reaction) => {
+	unicodeEmojiName.value = null;
+	const trimLocal = reaction.replace('@.', '');
+	if (trimLocal.startsWith(':')) return;
+	void getEmojiName(reaction).then(name => {
+		if (props.reaction === reaction) unicodeEmojiName.value = name;
+	}).catch(() => {});
+}, { immediate: true });
+
 function getReactionName(reaction: string): string {
 	const trimLocal = reaction.replace('@.', '');
 	if (trimLocal.startsWith(':')) {
 		return trimLocal;
 	}
-	return getEmojiName(reaction);
+	return unicodeEmojiName.value ?? reaction;
 }
 </script>
 
