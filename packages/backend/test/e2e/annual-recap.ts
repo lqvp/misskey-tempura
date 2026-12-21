@@ -381,7 +381,7 @@ describe('Annual recap', () => {
 			expect(storedFile.properties).toMatchObject({ width: 1280, height: 720 });
 			const downloadResponse = await relativeFetch(new URL(first.image.downloadUrl).pathname);
 			expect(downloadResponse.status).toBe(200);
-			expect(downloadResponse.headers.get('content-disposition')).toContain('attachment');
+			expect(downloadResponse.headers.get('content-disposition')).toContain('inline');
 			expect((await downloadResponse.arrayBuffer()).byteLength).toBe(storedFile.size);
 
 			const reused = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, imageUser, null);
