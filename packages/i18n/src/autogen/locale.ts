@@ -3151,6 +3151,46 @@ export interface Locale extends ILocale {
      */
     "regenerateLoginTokenDescription": string;
     /**
+     * 全てのセッション・連携アプリからログアウト
+     */
+    "regenerateLoginTokenForce": string;
+    /**
+     * 全てのデバイスと連携アプリからログアウトしますか？連携中のアプリや bot のトークンも全て無効化され、元に戻すことはできません。
+     */
+    "regenerateLoginTokenForceConfirm": string;
+    /**
+     * ログインに使用される内部トークンの再生成に加えて、連携アプリや bot に発行された全てのアクセストークンを無効化します。この操作を行うと現在のセッションを含む全てのデバイスでログアウトされ、連携中のアプリや bot は再設定が必要になります。
+     */
+    "regenerateLoginTokenForceDescription": string;
+    /**
+     * トークンも失効させる
+     */
+    "revokeTokensAlso": string;
+    /**
+     * 全てのデバイスと連携アプリから強制的にログアウトさせます。パスワード漏洩やアカウント乗っ取りへの対応時に有効です。
+     */
+    "revokeTokensAlsoDescription": string;
+    /**
+     * 連携アプリのトークンも無効化
+     */
+    "revokeAccessTokensAlso": string;
+    /**
+     * 他のデバイス・連携アプリからもログアウトしますか？
+     */
+    "revokeTokensOnPasswordChange": string;
+    /**
+     * パスワードを変更しても、ログイン済みのデバイスや連携アプリはそのまま利用できます。漏洩の疑いがある場合はログアウトすることを推奨します。
+     */
+    "revokeTokensOnPasswordChangeDescription": string;
+    /**
+     * 全てログアウトする
+     */
+    "logoutAll": string;
+    /**
+     * ログイン状態を維持する
+     */
+    "keepSessions": string;
+    /**
      * カスタム絵文字を検索する時のキーワードになります。
      */
     "theKeywordWhenSearchingForCustomEmoji": string;

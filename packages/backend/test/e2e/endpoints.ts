@@ -1484,6 +1484,78 @@ describe('Endpoints', () => {
 		});
 	});
 
+	describe('トークン失効の制御', () => {
+		test('admin/reset-password は既定でトークンを失効させない', async () => {
+			const target = await signup();
+
+			const res = await api('admin/reset-password', { userId: target.id }, alice);
+			assert.strictEqual(res.status, 200);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 200);
+		});
+
+		test('admin/reset-password revokeTokens: true でトークンが失効する', async () => {
+			const target = await signup();
+
+			const res = await api('admin/reset-password', { userId: target.id, revokeTokens: true }, alice);
+			assert.strictEqual(res.status, 200);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 401);
+		});
+
+		test('i/change-password revokeTokens: false ではトークンが失効しない', async () => {
+			const target = await signup();
+
+			const res = await api('i/change-password', { currentPassword: 'test', newPassword: 'test2', revokeTokens: false }, target);
+			assert.strictEqual(res.status, 204);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 200);
+		});
+
+		test('i/change-password revokeTokens: true でトークンが失効する', async () => {
+			const target = await signup();
+
+			const res = await api('i/change-password', { currentPassword: 'test', newPassword: 'test2', revokeTokens: true }, target);
+			assert.strictEqual(res.status, 204);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 401);
+		});
+
+		test('i/regenerate-token-force でトークンが失効する', async () => {
+			const target = await signup();
+
+			const res = await api('i/regenerate-token-force', { password: 'test' }, target);
+			assert.strictEqual(res.status, 204);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 401);
+		});
+
+		test('i/regenerate-token-force はパスワードが違うと失敗する', async () => {
+			const target = await signup();
+
+			const res = await api('i/regenerate-token-force', { password: 'wrong' }, target);
+			assert.notStrictEqual(res.status, 204);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 200);
+		});
+
+		test('admin/regenerate-user-token revokeAccessTokens: true でトークンが失効する', async () => {
+			const target = await signup();
+
+			const res = await api('admin/regenerate-user-token', { userId: target.id, revokeAccessTokens: true }, alice);
+			assert.strictEqual(res.status, 204);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 401);
+		});
+	});
+
 	describe('admin/clear-suspicious-login-flag', () => {
 		test('存在しないユーザーは noSuchUser', async () => {
 			const res = await api('admin/clear-suspicious-login-flag', { userId: '000000000000000000000000' }, alice);

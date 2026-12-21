@@ -11,6 +11,7 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { DI } from '@/di-symbols.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { RoleService } from '@/core/RoleService.js';
+import { UserService } from '@/core/UserService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -38,6 +39,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		userId: { type: 'string', format: 'misskey:id' },
+		revokeAccessTokens: { type: 'boolean', default: false },
 	},
 	required: ['userId'],
 } as const;
@@ -52,6 +54,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 		private globalEventService: GlobalEventService,
 		private moderationLogService: ModerationLogService,
 		private roleService: RoleService,
+		private userService: UserService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const user = await this.usersRepository.findOneBy({ id: ps.userId });
@@ -65,17 +68,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				throw new ApiError(meta.errors.accessDenied);
 			}
 
-			const oldToken = user.token;
-			if (oldToken == null) return;
+			if (ps.revokeAccessTokens) {
+				// access token も含めて全失効 (内部で native token の再生成とイベント発行も行われる)
+				await this.userService.revokeCredentialTokens(user.id);
+			} else {
+				const oldToken = user.token;
+				if (oldToken == null) return;
 
-			const newToken = generateNativeUserToken();
-			await this.usersRepository.update(user.id, {
-				token: newToken,
-			});
+				const newToken = generateNativeUserToken();
+				await this.usersRepository.update(user.id, {
+					token: newToken,
+				});
 
-			// Publish event
-			this.globalEventService.publishInternalEvent('userTokenRegenerated', { id: user.id, oldToken, newToken });
-			this.globalEventService.publishMainStream(user.id, 'myTokenRegenerated');
+				// Publish event
+				this.globalEventService.publishInternalEvent('userTokenRegenerated', { id: user.id, oldToken, newToken });
+				this.globalEventService.publishMainStream(user.id, 'myTokenRegenerated');
+			}
 
 			this.moderationLogService.log(me, 'regenerateUserToken', {
 				userId: user.id,

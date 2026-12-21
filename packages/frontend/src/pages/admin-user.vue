@@ -383,21 +383,24 @@ async function updateRemoteUser() {
 }
 
 async function resetPassword() {
-	const confirm = await os.confirm({
-		type: 'warning',
-		text: i18n.ts.resetPasswordConfirm,
+	const { canceled, result } = await os.form(i18n.ts.resetPassword, {
+		revokeTokens: {
+			type: 'boolean',
+			label: i18n.ts.revokeTokensAlso,
+			description: i18n.ts.revokeTokensAlsoDescription,
+			default: false,
+		},
 	});
-	if (confirm.canceled) {
-		return;
-	} else {
-		const { password } = await os.apiWithDialog('admin/reset-password', {
-			userId: user.value.id,
-		});
-		os.alert({
-			type: 'success',
-			text: i18n.tsx.newPasswordIs({ password }),
-		});
-	}
+	if (canceled) return;
+
+	const { password } = await os.apiWithDialog('admin/reset-password', {
+		userId: user.value.id,
+		revokeTokens: result.revokeTokens,
+	});
+	os.alert({
+		type: 'success',
+		text: i18n.tsx.newPasswordIs({ password }),
+	});
 }
 
 async function clearSuspiciousLoginFlag() {
@@ -427,14 +430,19 @@ async function unsetMfa() {
 }
 
 async function regenerateLoginToken() {
-	const confirm = await os.confirm({
-		type: 'warning',
-		text: i18n.ts.regenerateLoginTokenConfirm,
+	const { canceled, result } = await os.form(i18n.ts.regenerateLoginToken, {
+		revokeAccessTokens: {
+			type: 'boolean',
+			label: i18n.ts.revokeAccessTokensAlso,
+			description: i18n.ts.revokeTokensAlsoDescription,
+			default: false,
+		},
 	});
-	if (confirm.canceled) return;
+	if (canceled) return;
 
 	await os.apiWithDialog('admin/regenerate-user-token', {
 		userId: user.value.id,
+		revokeAccessTokens: result.revokeAccessTokens,
 	}).then(refreshUser);
 }
 

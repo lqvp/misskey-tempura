@@ -514,6 +514,7 @@ export type IPinResponse = operations['i___pin']['responses']['200']['content'][
 export type IProfileCountsControlRequest = operations['i___profile-counts-control']['requestBody']['content']['application/json'];
 export type IReadAnnouncementRequest = operations['i___read-announcement']['requestBody']['content']['application/json'];
 export type IRegenerateTokenRequest = operations['i___regenerate-token']['requestBody']['content']['application/json'];
+export type IRegenerateTokenForceRequest = operations['i___regenerate-token-force']['requestBody']['content']['application/json'];
 export type IRegistryGetRequest = operations['i___registry___get']['requestBody']['content']['application/json'];
 export type IRegistryGetResponse = operations['i___registry___get']['responses']['200']['content']['application/json'];
 export type IRegistryGetAllRequest = operations['i___registry___get-all']['requestBody']['content']['application/json'];

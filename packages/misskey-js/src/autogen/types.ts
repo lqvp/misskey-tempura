@@ -3099,6 +3099,16 @@ export type paths = {
          */
         post: operations['i___regenerate-token'];
     };
+    '/i/regenerate-token-force': {
+        /**
+         * i/regenerate-token-force
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['i___regenerate-token-force'];
+    };
     '/i/registry/get': {
         /**
          * i/registry/get
@@ -13528,6 +13538,8 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     userId: string;
+                    /** @default false */
+                    revokeAccessTokens?: boolean;
                 };
             };
         };
@@ -13796,6 +13808,8 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     userId: string;
+                    /** @default false */
+                    revokeTokens?: boolean;
                 };
             };
         };
@@ -29934,6 +29948,8 @@ export interface operations {
                     currentPassword: string;
                     newPassword: string;
                     token?: string | null;
+                    /** @default false */
+                    revokeTokens?: boolean;
                 };
             };
         };
@@ -31958,6 +31974,68 @@ export interface operations {
         };
     };
     'i___regenerate-token': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'i___regenerate-token-force': {
         requestBody: {
             content: {
                 'application/json': {
@@ -39918,6 +39996,8 @@ export interface operations {
                 'application/json': {
                     token: string;
                     password: string;
+                    /** @default false */
+                    revokeTokens?: boolean;
                 };
             };
         };

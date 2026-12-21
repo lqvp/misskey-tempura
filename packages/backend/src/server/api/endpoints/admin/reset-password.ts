@@ -52,6 +52,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		userId: { type: 'string', format: 'misskey:id' },
+		revokeTokens: { type: 'boolean', default: false },
 	},
 	required: ['userId'],
 } as const;
@@ -94,7 +95,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				password: hash,
 			});
 
-			await this.userService.revokeCredentialTokens(user.id);
+			if (ps.revokeTokens) {
+				await this.userService.revokeCredentialTokens(user.id);
+			}
 
 			this.moderationLogService.log(me, 'resetPassword', {
 				userId: user.id,
