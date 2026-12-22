@@ -104,7 +104,7 @@ import FormSection from '@/components/form/section.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import * as os from '@/os.js';
-import { installPlugin, parsePluginMeta, updateServerProvidedPlugin } from '@/plugin.js';
+import { installPlugin, parsePluginMeta, PluginAuthorizationCanceledError, updateServerProvidedPlugin } from '@/plugin.js';
 import type { AiScriptPluginMeta } from '@/plugin.js';
 import {
 	findServerExtensionPluginInstall,
@@ -146,6 +146,7 @@ async function installServerPlugin(extension: ServerExtension, meta: AiScriptPlu
 		});
 		os.toast(i18n.ts.installed);
 	} catch (error) {
+		if (error instanceof PluginAuthorizationCanceledError) return;
 		console.error(error);
 		os.alert({
 			type: 'error',
@@ -195,9 +196,14 @@ async function updatePlugin(extension: ServerExtension) {
 
 	workingPluginIds.value = workingPluginIds.value.concat(extension.id);
 	try {
-		await updateServerProvidedPlugin(installed, extension);
-		os.toast(i18n.ts._serverExtensions.pluginUpdated);
+		const { revocationPending } = await updateServerProvidedPlugin(installed, extension);
+		if (revocationPending) {
+			os.toast(i18n.ts._serverExtensions.tokenRevocationPending, { type: 'warning', duration: 8000 });
+		} else {
+			os.toast(i18n.ts._serverExtensions.pluginUpdated);
+		}
 	} catch (error) {
+		if (error instanceof PluginAuthorizationCanceledError) return;
 		console.error(error);
 		os.alert({
 			type: 'error',

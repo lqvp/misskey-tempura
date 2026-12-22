@@ -5315,6 +5315,7 @@ _serverExtensions:
   updateFailed: "プラグインの更新に失敗しました"
   updatePluginConfirm: "このプラグインをサーバー提供の最新版に更新しますか？権限が変わっている場合は再承認が必要です。"
   pluginUpdated: "プラグインを更新しました"
+  tokenRevocationPending: "プラグインは更新しましたが、旧トークンの失効が完了していません。次回起動時に再試行します。"
   serverProvided: "サーバー提供"
   adminDescription: "ユーザーがopt-inで利用できるカスタムCSSとAiScriptプラグインを管理します。公開した項目だけがユーザーのカタログに表示されます。"
   adminWarning: "CSSは画面表示を大きく変えられるため、外部URLを含む場合はプライバシーへの影響も確認してください。プラグインの権限はユーザー側で個別に承認されます。"
@@ -5325,7 +5326,7 @@ _serverExtensions:
   source: "ソース"
   invalidPlugin: "AiScriptプラグインを解析できません。言語バージョンとメタ情報を確認してください。"
   pluginMetadataNote: "プラグインの名前・説明・作者・バージョンは、保存時にAiScriptのメタ情報から自動で反映されます。"
-  invalidItems: "名前とソースが空の項目があります"
+  invalidItems: "名前・バージョン・ソースが空の項目があります"
   defaultCssName: "サーバーCSS"
   defaultPluginName: "サーバープラグイン"
 

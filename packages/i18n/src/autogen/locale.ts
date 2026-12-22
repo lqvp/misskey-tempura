@@ -19797,6 +19797,10 @@ export interface Locale extends ILocale {
          */
         "pluginUpdated": string;
         /**
+         * プラグインは更新しましたが、旧トークンの失効が完了していません。次回起動時に再試行します。
+         */
+        "tokenRevocationPending": string;
+        /**
          * サーバー提供
          */
         "serverProvided": string;
@@ -19837,7 +19841,7 @@ export interface Locale extends ILocale {
          */
         "pluginMetadataNote": string;
         /**
-         * 名前とソースが空の項目があります
+         * 名前・バージョン・ソースが空の項目があります
          */
         "invalidItems": string;
         /**

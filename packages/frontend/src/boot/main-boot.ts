@@ -35,6 +35,7 @@ import {
 	getServerRecommendedPreferencesHash,
 } from '@/utility/server-recommended-preferences.js';
 import { refreshServerExtensions } from '@/utility/server-extensions.js';
+import { flushPendingTokenRevocations } from '@/plugin.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, updatedComponent, lastVersion } = await common(async () => {
@@ -135,6 +136,9 @@ export async function mainBoot() {
 		store.loaded.then(async () => {
 			refreshServerExtensions().catch(error => {
 				console.error('Failed to refresh server extensions:', error);
+			});
+			flushPendingTokenRevocations().catch(error => {
+				console.error('Failed to revoke pending plugin tokens:', error);
 			});
 
 			const needsAccountSetup = store.s.accountSetupWizard !== -1;

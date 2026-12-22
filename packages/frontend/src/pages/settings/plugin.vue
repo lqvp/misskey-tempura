@@ -116,7 +116,7 @@ import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { changePluginActive, configPlugin, pluginLogs, uninstallPlugin, reloadPlugin, updateServerProvidedPlugin } from '@/plugin.js';
+import { changePluginActive, configPlugin, PluginAuthorizationCanceledError, pluginLogs, uninstallPlugin, reloadPlugin, updateServerProvidedPlugin } from '@/plugin.js';
 import { prefer } from '@/preferences.js';
 import * as os from '@/os.js';
 import { refreshServerExtensions, serverExtensions } from '@/utility/server-extensions.js';
@@ -157,9 +157,14 @@ async function update(plugin: Plugin) {
 
 	updatingInstallIds.value = updatingInstallIds.value.concat(plugin.installId);
 	try {
-		await updateServerProvidedPlugin(plugin, extension);
-		os.toast(i18n.ts._serverExtensions.pluginUpdated);
+		const { revocationPending } = await updateServerProvidedPlugin(plugin, extension);
+		if (revocationPending) {
+			os.toast(i18n.ts._serverExtensions.tokenRevocationPending, { type: 'warning', duration: 8000 });
+		} else {
+			os.toast(i18n.ts._serverExtensions.pluginUpdated);
+		}
 	} catch (error) {
+		if (error instanceof PluginAuthorizationCanceledError) return;
 		console.error(error);
 		os.alert({
 			type: 'error',

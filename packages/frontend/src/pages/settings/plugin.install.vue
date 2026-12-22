@@ -25,7 +25,7 @@ import FormInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { installPlugin } from '@/plugin.js';
+import { installPlugin, PluginAuthorizationCanceledError } from '@/plugin.js';
 import { useRouter } from '@/router.js';
 
 const router = useRouter();
@@ -41,6 +41,7 @@ async function install() {
 
 		router.push('/settings/plugin');
 	} catch (err: any) {
+		if (err instanceof PluginAuthorizationCanceledError) return;
 		os.alert({
 			type: 'error',
 			title: 'Install failed',

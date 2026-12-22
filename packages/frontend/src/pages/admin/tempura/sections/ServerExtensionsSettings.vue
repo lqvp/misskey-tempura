@@ -76,12 +76,14 @@ import * as os from '@/os.js';
 import { parsePluginMeta } from '@/plugin.js';
 import { genId } from '@/utility/id.js';
 import { deepClone } from '@/utility/clone.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 
 type Entry = Misskey.Endpoints['admin/meta']['res']['providedClientExtensions'][number];
 
 const props = defineProps<{ meta: Misskey.Endpoints['admin/meta']['res'] }>();
 
 const entries = ref<Entry[]>(deepClone(props.meta.providedClientExtensions ?? []));
+const revision = ref<string>(props.meta.providedClientExtensionsRevision);
 
 function makeId(): string {
 	return `ext-${genId()}`;
@@ -134,12 +136,30 @@ async function normalizeEntries(): Promise<Entry[] | null> {
 	for (const entry of entries.value) {
 		const next: Entry = {
 			...entry,
-			name: entry.name.trim(),
 			description: entry.description?.trim() ? entry.description.trim() : null,
 			author: entry.author?.trim() ? entry.author.trim() : null,
-			version: entry.version.trim(),
 			source: entry.source,
 		};
+
+		if (next.type === 'plugin') {
+			try {
+				const meta = await parsePluginMeta(next.source);
+				next.name = meta.name.trim();
+				next.description = meta.description?.trim() ? meta.description.trim() : null;
+				next.author = meta.author.trim();
+				next.version = meta.version.trim();
+			} catch (error) {
+				console.error(error);
+				os.alert({
+					type: 'error',
+					text: i18n.ts._serverExtensions.invalidPlugin,
+				});
+				return null;
+			}
+		} else {
+			next.name = entry.name.trim();
+			next.version = entry.version.trim();
+		}
 
 		if (next.name.length === 0 || next.version.length === 0 || next.source.trim().length === 0) {
 			os.alert({
@@ -149,39 +169,39 @@ async function normalizeEntries(): Promise<Entry[] | null> {
 			return null;
 		}
 
-		if (next.type === 'plugin') {
-			try {
-				const meta = await parsePluginMeta(next.source);
-				next.name = meta.name;
-				next.description = meta.description ?? null;
-				next.author = meta.author;
-				next.version = meta.version;
-			} catch (error) {
-				console.error(error);
-				os.alert({
-					type: 'error',
-					text: i18n.ts._serverExtensions.invalidPlugin,
-				});
-				return null;
-			}
-		}
-
 		normalized.push(next);
 	}
 
 	return normalized;
 }
 
+async function reloadMeta(): Promise<void> {
+	const meta = await misskeyApi('admin/meta');
+	entries.value = deepClone(meta.providedClientExtensions ?? []);
+	revision.value = meta.providedClientExtensionsRevision;
+}
+
 async function save() {
 	const normalized = await normalizeEntries();
 	if (normalized == null) return;
 
-	os.apiWithDialog('admin/update-meta', {
-		providedClientExtensions: normalized,
-	}, undefined).then(() => {
-		entries.value = normalized;
-		fetchInstance(true);
-	});
+	try {
+		await os.apiWithDialog('admin/update-meta', {
+			providedClientExtensions: normalized,
+			expectedProvidedClientExtensionsRevision: revision.value,
+		}, undefined);
+	} catch (error) {
+		// エラー表示は apiWithDialog が行う
+		console.error(error);
+		return;
+	}
+
+	try {
+		await reloadMeta();
+	} catch (error) {
+		console.error(error);
+	}
+	fetchInstance(true);
 }
 </script>
 

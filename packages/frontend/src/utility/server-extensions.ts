@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { isSafeMode } from '@@/js/config.js';
 import { miLocalStorage } from '@/local-storage.js';
@@ -54,10 +54,15 @@ export function syncServerExtensionCss(extensions: ServerExtension[] = serverExt
 			source: extension.source,
 		}));
 
-	if (entries.length === 0) {
-		miLocalStorage.removeItem('serverExtensionCss');
-	} else {
-		miLocalStorage.setItem('serverExtensionCss', JSON.stringify(entries));
+	try {
+		if (entries.length === 0) {
+			miLocalStorage.removeItem('serverExtensionCss');
+		} else {
+			miLocalStorage.setItem('serverExtensionCss', JSON.stringify(entries));
+		}
+	} catch (error) {
+		// キャッシュを保存できなくても現在の画面への適用は続行する
+		console.error('Failed to cache server extension CSS:', error);
 	}
 	applyServerExtensionCss(entries);
 }
@@ -69,18 +74,26 @@ export async function refreshServerExtensions(): Promise<ServerExtension[]> {
 }
 
 export function isServerExtensionCssEnabled(extensionId: string): boolean {
-	return prefer.r.serverExtensionCssOptIns.value[extensionId] === true;
+	const optIns = prefer.r.serverExtensionCssOptIns.value;
+	return Object.hasOwn(optIns, extensionId) && optIns[extensionId] === true;
 }
 
 export function setServerExtensionCssEnabled(extensionId: string, enabled: boolean): void {
-	const next = { ...prefer.r.serverExtensionCssOptIns.value };
-	if (enabled) {
-		next[extensionId] = true;
-	} else {
-		delete next[extensionId];
-	}
+	const current = prefer.r.serverExtensionCssOptIns.value;
+	// 計算プロパティ/fromEntries を使って `__proto__` などのIDも独自プロパティとして保持する
+	const next: Record<string, true> = enabled
+		? { ...current, [extensionId]: true }
+		: Object.fromEntries(Object.entries(current).filter(([key]) => key !== extensionId));
 	prefer.commit('serverExtensionCssOptIns', next);
 	syncServerExtensionCss();
+}
+
+// タブ間同期やクラウド取得で設定値が再読込された場合もCSSを再同期する
+if (prefer.r.serverExtensionCssOptIns != null) {
+	watch(prefer.r.serverExtensionCssOptIns, () => {
+		if (!serverExtensionsFetched) return;
+		syncServerExtensionCss();
+	}, { deep: true, flush: 'sync' });
 }
 
 export function findServerExtensionPluginInstall(extensionId: string) {
