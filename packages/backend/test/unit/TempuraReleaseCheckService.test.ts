@@ -68,7 +68,7 @@ describe('TempuraReleaseCheckService', () => {
 	});
 
 	describe('getState', () => {
-		const createService = (packageVersion = '2026.12.0-tempura-2.0.32') => {
+		const createService = (packageVersion = '2026.12.0-tempura-2.0.32', httpRequestService: { getHtml: ReturnType<typeof vi.fn> } = { getHtml: vi.fn() }) => {
 			const redis = {
 				get: vi.fn(),
 				set: vi.fn(),
@@ -77,17 +77,17 @@ describe('TempuraReleaseCheckService', () => {
 			const service = new TempuraReleaseCheckService(
 				config as any,
 				redis as any,
-				{} as any,
+				httpRequestService as any,
 			);
-			return { service, redis, config };
+			return { service, redis, config, httpRequestService };
 		};
 
 		const state = (currentVersion: string, status: 'latest' | 'outdated' | 'unknown', checkedAt = '2026-12-22T11:39:48.271Z') => ({
 			status,
 			currentVersion,
-			latestVersion: status === 'unknown' ? null : '2.0.32',
+			latestVersion: status === 'unknown' ? null : status === 'outdated' ? '2.0.32' : currentVersion,
 			releaseUrl: status === 'unknown' ? null : 'https://github.com/lqvp/misskey-tempura/releases/tag/v2.0.32',
-			checkedAt: status === 'unknown' ? null : checkedAt,
+			checkedAt,
 		});
 
 		test('ignores a state saved by the previous version and immediately picks up a fresh state', async () => {
@@ -107,7 +107,7 @@ describe('TempuraReleaseCheckService', () => {
 			expect(redis.get).toHaveBeenCalledTimes(2);
 		});
 
-		test('does not reuse a memory-cached state from the previous version', async () => {
+		test('does not reuse a memory-cached state whose currentVersion differs from the package version', async () => {
 			const { service, redis, config } = createService('2026.12.0-tempura-2.0.31');
 
 			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.31', 'latest')));
@@ -131,7 +131,43 @@ describe('TempuraReleaseCheckService', () => {
 		test('does not cache an unknown state', async () => {
 			const { service, redis } = createService();
 
-			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'unknown')));
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'unknown', '2026-12-22T11:39:48.271Z')));
+			await expect(service.getState()).resolves.toEqual({
+				status: 'unknown',
+				currentVersion: '2.0.32',
+				latestVersion: null,
+				releaseUrl: null,
+				checkedAt: '2026-12-22T11:39:48.271Z',
+			});
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+			await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+			expect(redis.get).toHaveBeenCalledTimes(2);
+		});
+
+		test('caches a current-version state until the TTL expires', async () => {
+			vi.useFakeTimers();
+			try {
+				const { service, redis } = createService();
+
+				redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+				await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+				await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+				expect(redis.get).toHaveBeenCalledTimes(1);
+
+				vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+				redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+				await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+				expect(redis.get).toHaveBeenCalledTimes(2);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		test('returns unknown when no state exists and picks up a state written later', async () => {
+			const { service, redis } = createService();
+
+			redis.get.mockResolvedValueOnce(null);
 			await expect(service.getState()).resolves.toEqual({
 				status: 'unknown',
 				currentVersion: '2.0.32',
@@ -143,6 +179,49 @@ describe('TempuraReleaseCheckService', () => {
 			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
 			await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
 			expect(redis.get).toHaveBeenCalledTimes(2);
+		});
+
+		test('returns unknown without caching when Redis fails', async () => {
+			const { service, redis } = createService();
+
+			redis.get.mockRejectedValueOnce(new Error('Redis unavailable'));
+			await expect(service.getState()).resolves.toEqual({
+				status: 'unknown',
+				currentVersion: '2.0.32',
+				latestVersion: null,
+				releaseUrl: null,
+				checkedAt: null,
+			});
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+			await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+			expect(redis.get).toHaveBeenCalledTimes(2);
+		});
+
+		test('returns unknown without caching for malformed or invalid state', async () => {
+			const { service, redis } = createService();
+
+			redis.get.mockResolvedValueOnce('not-json');
+			await expect(service.getState()).resolves.toMatchObject({ status: 'unknown' });
+			redis.get.mockResolvedValueOnce(JSON.stringify({ status: 'bogus' }));
+			await expect(service.getState()).resolves.toMatchObject({ status: 'unknown' });
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+			await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+			expect(redis.get).toHaveBeenCalledTimes(3);
+		});
+
+		test('does not leave a failed check result cached', async () => {
+			const httpRequestService = { getHtml: vi.fn().mockRejectedValue(new Error('GitHub unavailable')) };
+			const { service, redis } = createService('2026.12.0-tempura-2.0.32', httpRequestService);
+
+			const failed = await service.checkNow();
+			expect(failed.status).toBe('unknown');
+			expect(failed.currentVersion).toBe('2.0.32');
+			expect(redis.set).toHaveBeenCalledWith('tempuraReleaseCheck:state', JSON.stringify(failed));
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+			await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+			expect(redis.get).toHaveBeenCalledTimes(1);
 		});
 	});
 });

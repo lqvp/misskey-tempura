@@ -149,8 +149,13 @@ export class TempuraReleaseCheckService {
 	}
 
 	private async saveState(state: TempuraReleaseCheckState): Promise<void> {
-		this.memoryCache = state;
-		this.memoryCacheAt = Date.now();
+		if (state.status === 'unknown') {
+			this.memoryCache = null;
+			this.memoryCacheAt = 0;
+		} else {
+			this.memoryCache = state;
+			this.memoryCacheAt = Date.now();
+		}
 		await this.redisClient.set(STATE_KEY, JSON.stringify(state));
 	}
 
