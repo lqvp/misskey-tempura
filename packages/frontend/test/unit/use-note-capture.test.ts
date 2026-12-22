@@ -299,4 +299,56 @@ describe('useNoteCapture realtime resync revisions', () => {
 		await vi.advanceTimersByTimeAsync(1000);
 		await flushMicrotasks();
 	});
+
+	test('rejects a stale resync response when a revision assigned at request start is evicted', async () => {
+		const api = vi.mocked(misskeyApi);
+		api.mockReset();
+		const note = createNoteWithReactions('stale-evict-zero', { '👍': 1 });
+		const capture = mountCapture(note);
+		const connection = mocks.connection!;
+
+		const delayed = Promise.withResolvers<unknown>();
+		api.mockReturnValueOnce(delayed.promise as never);
+		connection.state = 'reconnecting';
+		connection.emit('_disconnected_');
+		connection.state = 'connected';
+		connection.emit('_connected_');
+		expect(api).toHaveBeenCalledWith('notes/show-partial-bulk', { noteIds: [note.id] });
+
+		// 再同期開始時点ではリビジョン未作成のノートが更新され、
+		// さらに他ノートの更新で上限超過により削除される
+		connection.emit('noteUpdated', {
+			type: 'reacted',
+			id: note.id,
+			body: { userId: 'user1', reaction: '👍' },
+		});
+		expect(capture.capture.$note.reactionCount).toBe(2);
+
+		const otherNotes = Array.from({ length: 2000 }, (_, i) => createNote(`stale-evict-zero-other-${i}`));
+		const batch = mountBatchCaptures(otherNotes);
+		for (const otherNote of otherNotes) {
+			connection.emit('noteUpdated', {
+				type: 'reacted',
+				id: otherNote.id,
+				body: { userId: 'other-user', reaction: '👍' },
+			});
+		}
+		batch.app.unmount();
+		batch.root.remove();
+
+		delayed.resolve([{
+			id: note.id,
+			reactions: { '👍': 1 },
+			reactionEmojis: {},
+		}]);
+		await flushMicrotasks();
+
+		expect(capture.capture.$note.reactionCount).toBe(2);
+		expect(capture.capture.$note.reactions).toEqual({ '👍': 2 });
+
+		capture.app.unmount();
+		capture.root.remove();
+		await vi.advanceTimersByTimeAsync(1000);
+		await flushMicrotasks();
+	});
 });

@@ -113,7 +113,7 @@ function getRealtimeNoteUpdateRevision(noteId: string): number {
 	return realtimeNoteUpdateRevisions.get(noteId) ?? 0;
 }
 
-function bumpRealtimeNoteUpdateRevision(noteId: string): void {
+function setRealtimeNoteUpdateRevision(noteId: string): number {
 	// 上限超過で削除されたリビジョンを再利用しないよう、全ノート共通の単調増加値を使う
 	const nextRevision = ++realtimeNoteUpdateRevisionSequence;
 	realtimeNoteUpdateRevisions.delete(noteId);
@@ -122,6 +122,21 @@ function bumpRealtimeNoteUpdateRevision(noteId: string): void {
 		const oldest = realtimeNoteUpdateRevisions.keys().next().value;
 		if (oldest != null) realtimeNoteUpdateRevisions.delete(oldest);
 	}
+	return nextRevision;
+}
+
+function bumpRealtimeNoteUpdateRevision(noteId: string): void {
+	setRealtimeNoteUpdateRevision(noteId);
+}
+
+/**
+ * 再同期要求の開始リビジョンを取得する。未更新のノートも開始時点で採番しておき、
+ * 更新後に上限超過で削除されても古い応答と一致しないようにする。
+ */
+function captureRealtimeNoteUpdateRevision(noteId: string): number {
+	const current = realtimeNoteUpdateRevisions.get(noteId);
+	if (current != null) return current;
+	return setRealtimeNoteUpdateRevision(noteId);
 }
 
 type RealtimeNoteUpdatedHandler = (noteData: NoteUpdatedEvent) => void;
@@ -180,7 +195,7 @@ function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['re
 
 function fetchNoteDiffs(ids: string[], generation?: number): Promise<boolean> {
 	if (ids.length === 0) return Promise.resolve(true);
-	const startRevisions = generation == null ? null : new Map(ids.map(id => [id, getRealtimeNoteUpdateRevision(id)]));
+	const startRevisions = generation == null ? null : new Map(ids.map(id => [id, captureRealtimeNoteUpdateRevision(id)]));
 	return misskeyApi('notes/show-partial-bulk', {
 		noteIds: ids,
 	}).then(items => {
@@ -194,7 +209,7 @@ function fetchNoteDiffs(ids: string[], generation?: number): Promise<boolean> {
 }
 
 function fetchPollNoteDiff(id: string, generation?: number): Promise<boolean> {
-	const startRevision = generation == null ? null : getRealtimeNoteUpdateRevision(id);
+	const startRevision = generation == null ? null : captureRealtimeNoteUpdateRevision(id);
 	return misskeyApi('notes/show', { noteId: id }).then(item => {
 		if (startRevision != null && getRealtimeNoteUpdateRevision(id) !== startRevision) return false;
 		emitNoteDiffs([{
