@@ -362,6 +362,7 @@ describe('Annual recap', () => {
 			expect(preview.image.file).toBeUndefined();
 			expect(preview.image.downloadUrl).toBeUndefined();
 			expect(preview.image.previewDataUrl).toMatch(/^data:image\/png;base64,/);
+			expect(preview.image.previewHash).toMatch(/^[0-9a-f]{64}$/);
 			const recapRowAfterPreview = await db.getRepository(MiAnnualRecap).findOneByOrFail({
 				userId: imageUser.id,
 				year: 2024,
@@ -370,7 +371,7 @@ describe('Annual recap', () => {
 			expect(recapRowAfterPreview.imageFileId).toBeNull();
 			expect(await db.getRepository(MiDriveFile).countBy({ userId: imageUser.id })).toBe(0);
 
-			const first = await endpoint.exec({ commitImage: true, timeZone: 'UTC' }, imageUser, null);
+			const first = await endpoint.exec({ commitImage: true, previewHash: preview.image.previewHash, timeZone: 'UTC' }, imageUser, null);
 			expect(first.image).not.toBeNull();
 			expect(first.image.stale).toBe(false);
 			expect(first.image.timeZone).toBe('UTC');
@@ -467,6 +468,30 @@ describe('Annual recap', () => {
 			const objectStoredFile = await db.getRepository(MiDriveFile).findOneByOrFail({ id: hiddenArtifactRefreshed.image.file.id });
 			const objectKey = objectStoredFile.accessKey!.split('/').map(encodeURIComponent).join('/');
 			expect(new URL(objectStorageDownload.image.downloadUrl).pathname).toBe(`/files/download/recap/${objectKey}`);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('rejects commit when the preview content is outdated', async () => {
+		const outdatedAccount = await signup({ username: 'recap_preview_old' });
+		const outdatedUser = await db.getRepository(MiUser).findOneByOrFail({ id: outdatedAccount.id }) as MiLocalUser;
+		const note = await insertNote('2024-01-15T12:00:00Z', { renoteCount: 2 }, outdatedUser.id);
+
+		try {
+			vi.setSystemTime(new Date('2024-12-15T00:00:00Z'));
+			const preview = await endpoint.exec({ generateImage: true, timeZone: 'UTC' }, outdatedUser, null);
+			expect(preview.image.previewHash).toMatch(/^[0-9a-f]{64}$/);
+
+			await db.getRepository(MiNote).update(note.id, { visibility: 'specified' });
+			await expect(endpoint.exec({
+				commitImage: true,
+				previewHash: preview.image.previewHash,
+				timeZone: 'UTC',
+			}, outdatedUser, null)).rejects.toMatchObject({
+				code: 'ANNUAL_RECAP_IMAGE_PREVIEW_OUTDATED',
+			});
+			expect(await db.getRepository(MiDriveFile).countBy({ userId: outdatedUser.id })).toBe(0);
 		} finally {
 			vi.useRealTimers();
 		}

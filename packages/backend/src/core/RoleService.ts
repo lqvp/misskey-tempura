@@ -458,7 +458,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		const assigns = await this.getRoleAssigns(roleId);
 		const assignedUserIds = assigns.map(assign => assign.userId);
 
-		const matchedCondUserIds = role.target === 'conditional' ? await this.getConditionalRoleUserIds(roleId, role) : [];
+		const matchedCondUserIds = role.target === 'conditional' ? await this.getConditionalRoleUserIds(roleId) : [];
 
 		return [...assignedUserIds, ...matchedCondUserIds];
 	}
@@ -519,18 +519,26 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
-	private async getConditionalRoleUserIds(roleId: MiRole['id'], role: MiRole): Promise<MiUser['id'][]> {
+	private async getConditionalRoleUserIds(roleId: MiRole['id']): Promise<MiUser['id'][]> {
 		const cached = this.conditionalRoleUserIdsCache.get(roleId);
 		if (cached != null && Date.now() < cached.validUntil) return cached.userIds;
 
 		// 計算中に参照先ロールや自身の更新が起きた場合に古い結果をキャッシュしないよう、
 		// 計算前後で世代を比較する
-		const watchedRoleIds = [...new Set([roleId, ...this.collectRoleAssignedToIds(role.condFormula)])];
 		const isGenerationChanged = (generations: readonly (readonly [MiRole['id'], number])[]) =>
 			generations.some(([watchedRoleId, generation]) => this.getConditionalRoleUserIdsCacheGeneration(watchedRoleId) !== generation);
 
 		for (let attempt = 0; attempt < 5; attempt++) {
-			const generations = watchedRoleIds.map(watchedRoleId => [watchedRoleId, this.getConditionalRoleUserIdsCacheGeneration(watchedRoleId)] as const);
+			// 自身の roleUpdated で条件式が変わった場合もリトライで最新の条件式を使うため、
+			// 世代を先に記録してから現在のロールを取得する
+			const roleGenerationBeforeLookup = this.getConditionalRoleUserIdsCacheGeneration(roleId);
+			const role = (await this.getRoles()).find(r => r.id === roleId);
+			if (role == null || role.target !== 'conditional') return [];
+			const watchedRoleIds = [...new Set([roleId, ...this.collectRoleAssignedToIds(role.condFormula)])];
+			const generations = watchedRoleIds.map(watchedRoleId => [
+				watchedRoleId,
+				watchedRoleId === roleId ? roleGenerationBeforeLookup : this.getConditionalRoleUserIdsCacheGeneration(watchedRoleId),
+			] as const);
 			const result = await this.computeConditionalRoleUserIds(role);
 			if (isGenerationChanged(generations)) continue;
 			if (Number.isFinite(result.validUntil) && Date.now() >= result.validUntil) continue;

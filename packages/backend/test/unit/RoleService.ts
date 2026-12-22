@@ -1431,6 +1431,63 @@ describe('RoleService', () => {
 			expect(await roleService.getRoleUserIds(role.id)).toContain(user.id);
 			expect(findSpy).toHaveBeenCalledTimes(2);
 		});
+
+		test('in-flight 計算中に自身の条件式が更新されたら古い結果をキャッシュしない', async () => {
+			const [botUser, catUser] = await Promise.all([
+				createUser({ isBot: true, isCat: false }),
+				createUser({ isBot: false, isCat: true }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+
+			let releaseFirstFind!: () => void;
+			const firstFindGate = new Promise<void>(resolve => {
+				releaseFirstFind = resolve;
+			});
+			let notifyFirstFind!: () => void;
+			const firstFindStarted = new Promise<void>(resolve => {
+				notifyFirstFind = resolve;
+			});
+			const originalFind = usersRepository.find.bind(usersRepository);
+			const findSpy = vi.spyOn(usersRepository, 'find');
+			findSpy.mockImplementationOnce(async (options) => {
+				notifyFirstFind();
+				await firstFindGate;
+				return originalFind(options);
+			});
+
+			const resultPromise = roleService.getRoleUserIds(role.id);
+			await firstFindStarted;
+
+			const updatedCondFormula = { id: aidx(), type: 'isCat' } as const;
+			await rolesRepository.update(role.id, {
+				condFormula: updatedCondFormula,
+				updatedAt: new Date(),
+			});
+			const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+			redisForSub.emit('message', 'internal', JSON.stringify({
+				channel: 'internal',
+				message: {
+					type: 'roleUpdated',
+					body: {
+						...role,
+						condFormula: updatedCondFormula,
+						updatedAt: new Date(),
+					},
+				},
+			}));
+
+			releaseFirstFind();
+			const result = await resultPromise;
+			expect(result).toContain(catUser.id);
+			expect(result).not.toContain(botUser.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(catUser.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
+		});
 	});
 
 	describe('assign', () => {

@@ -77,6 +77,7 @@ const imageSchema = {
 		timeZone: { type: 'string', optional: false, nullable: false },
 		downloadUrl: { type: 'string', optional: true, nullable: false },
 		previewDataUrl: { type: 'string', optional: true, nullable: false },
+		previewHash: { type: 'string', optional: true, nullable: false },
 		stale: { type: 'boolean', optional: false, nullable: false },
 	},
 } as const;
@@ -179,6 +180,12 @@ export const meta = {
 			httpStatusCode: 500,
 			kind: 'server',
 		},
+		imagePreviewOutdated: {
+			message: 'Annual recap image preview is outdated.',
+			code: 'ANNUAL_RECAP_IMAGE_PREVIEW_OUTDATED',
+			id: 'e734532a-a6c6-4711-b1e2-7ce57768b78a',
+			httpStatusCode: 409,
+		},
 		noAnnualRecapActivity: {
 			message: 'No annual recap activity is available.',
 			code: 'NO_ANNUAL_RECAP_ACTIVITY',
@@ -253,6 +260,7 @@ export const paramDef = {
 		generateImage: { type: 'boolean', default: false },
 		regenerateImage: { type: 'boolean', default: false },
 		commitImage: { type: 'boolean', default: false },
+		previewHash: { type: 'string', maxLength: 64 },
 		timeZone: { type: 'string', maxLength: 64 },
 	},
 	required: [],
@@ -533,6 +541,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				return `${this.config.url}/files/download/recap/${key}`;
 			};
 
+			const imagePreviewHash = (statsHash: string) => createHash('sha256').update(`${statsHash}:${timeZone}`).digest('hex');
+
 			const packImageArtifact = async (recap: MiAnnualRecap, currentImageStatsHash: string) => {
 				if (recap.imageFileId == null || recap.imageGeneratedAt == null || recap.imageStatsGeneratedAt == null || recap.imageStatsHash == null || recap.imageTimeZone == null) return null;
 				const file = await this.driveFilesRepository.findOneBy({ id: recap.imageFileId });
@@ -721,6 +731,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						generatedAt: imageGeneratedAt.toISOString(),
 						timeZone,
 						previewDataUrl: `data:image/png;base64,${png.toString('base64')}`,
+						previewHash: imagePreviewHash(currentImageStatsHash),
 						stale: currentRecap.generatedAt.getTime() > recap.generatedAt.getTime() || latestImageStatsHash !== currentImageStatsHash,
 					};
 				});
@@ -728,7 +739,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const resolveImageArtifact = async (recap: MiAnnualRecap, payload: AnnualRecapPayload, stats: MaterializedStats, currentImageStatsHash: string, lang: string | null) => {
 				const existing = await packImageArtifact(recap, currentImageStatsHash);
-				if (ps.commitImage === true) return await generateImageArtifact(recap, payload, stats, currentImageStatsHash, lang);
+				if (ps.commitImage === true) {
+					// プレビュー確認後に集計内容が変わった画像を共有しないよう、プレビュー時のハッシュと照合する
+					if (ps.previewHash != null && ps.previewHash !== imagePreviewHash(currentImageStatsHash)) {
+						throw new ApiError(meta.errors.imagePreviewOutdated);
+					}
+					return await generateImageArtifact(recap, payload, stats, currentImageStatsHash, lang);
+				}
 				if (ps.generateImage !== true && ps.regenerateImage !== true) return existing;
 				if (existing != null && !existing.stale && ps.regenerateImage !== true) return existing;
 				return await renderImagePreview(recap, payload, stats, currentImageStatsHash, lang);

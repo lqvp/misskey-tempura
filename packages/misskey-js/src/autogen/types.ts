@@ -29713,6 +29713,7 @@ export interface operations {
                     regenerateImage?: boolean;
                     /** @default false */
                     commitImage?: boolean;
+                    previewHash?: string;
                     timeZone?: string;
                 };
             };
@@ -29763,6 +29764,7 @@ export interface operations {
                             timeZone: string;
                             downloadUrl?: string;
                             previewDataUrl?: string;
+                            previewHash?: string;
                             stale: boolean;
                         } | null;
                     };
