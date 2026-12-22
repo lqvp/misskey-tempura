@@ -473,9 +473,10 @@ export class Paginator<
 
 	public releaseQueue(options: { trim?: boolean } = {}): void {
 		if (this.aheadQueue.length === 0) return; // これやらないと余計なre-renderが走る
-		// 並行取得の応答が逆順で届いても新しい項目が先頭に残るよう、結合前にID降順へ整列する
+		// 並行取得の応答が逆順で届いても新しい項目が先頭に残るよう、結合前後でID降順へ整列する
 		this.aheadQueue.sort((a, b) => (a.id > b.id ? -1 : a.id < b.id ? 1 : 0));
 		this.unshiftItems(this.aheadQueue, false);
+		this.sortItemsNewestFirst(false);
 		if (options.trim ?? true) this.trim(true);
 		this.aheadQueue = [];
 		this.queuedAheadItemsCount.value = 0;

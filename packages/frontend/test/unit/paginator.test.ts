@@ -71,6 +71,17 @@ test('queue release keeps newest items when queued responses arrive out of order
 	);
 });
 
+test('queue release sorts the whole merged list when an older response arrives after newer items', () => {
+	const paginator = new Paginator('antennas/notes', {});
+	paginator.items.value = notes(46, 25).toReversed();
+	for (const note of notes(16, 25)) paginator.enqueue(note);
+
+	paginator.releaseQueue();
+	expect(paginator.items.value.map(item => item.id)).toEqual(
+		[...notes(46, 25).toReversed(), ...notes(36, 5).toReversed()].map(item => item.id),
+	);
+});
+
 test('newer fetches return their fetched count', async () => {
 	const api = vi.mocked(misskeyApi);
 	api.mockReset();
