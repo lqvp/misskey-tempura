@@ -40,6 +40,37 @@ function applyServerExtensionCss(entries: ServerExtensionCssEntry[]): void {
 	}
 }
 
+function removeDisabledServerExtensionCss(enabledIds: Record<string, true>): void {
+	window.document.head.querySelectorAll<HTMLStyleElement>('style[data-server-extension-css]').forEach(style => {
+		const id = style.dataset.serverExtensionId;
+		if (id == null || enabledIds[id] !== true) style.remove();
+	});
+
+	try {
+		const cached = miLocalStorage.getItem('serverExtensionCss');
+		if (cached == null) return;
+
+		let entries: ServerExtensionCssEntry[];
+		try {
+			const parsed: unknown = JSON.parse(cached);
+			entries = Array.isArray(parsed)
+				? parsed.filter((entry): entry is ServerExtensionCssEntry => entry != null && typeof entry.id === 'string' && typeof entry.source === 'string')
+				: [];
+		} catch {
+			entries = [];
+		}
+
+		const remaining = entries.filter(entry => enabledIds[entry.id] === true);
+		if (remaining.length === 0) {
+			miLocalStorage.removeItem('serverExtensionCss');
+		} else if (remaining.length !== entries.length) {
+			miLocalStorage.setItem('serverExtensionCss', JSON.stringify(remaining));
+		}
+	} catch (error) {
+		console.error('Failed to update cached server extension CSS:', error);
+	}
+}
+
 export function syncServerExtensionCss(extensions: ServerExtension[] = serverExtensions.value): void {
 	if (isSafeMode) {
 		applyServerExtensionCss([]);
@@ -47,6 +78,12 @@ export function syncServerExtensionCss(extensions: ServerExtension[] = serverExt
 	}
 
 	const enabledIds = prefer.r.serverExtensionCssOptIns.value;
+	if (!serverExtensionsFetched) {
+		// カタログ取得前でも、現在の opt-in に含まれない CSS とキャッシュは除去する
+		removeDisabledServerExtensionCss(enabledIds);
+		return;
+	}
+
 	const entries = extensions
 		.filter(extension => extension.type === 'css' && enabledIds[extension.id] === true)
 		.map(extension => ({
@@ -91,7 +128,6 @@ export function setServerExtensionCssEnabled(extensionId: string, enabled: boole
 // タブ間同期やクラウド取得で設定値が再読込された場合もCSSを再同期する
 if (prefer.r.serverExtensionCssOptIns != null) {
 	watch(prefer.r.serverExtensionCssOptIns, () => {
-		if (!serverExtensionsFetched) return;
 		syncServerExtensionCss();
 	}, { deep: true, flush: 'sync' });
 }

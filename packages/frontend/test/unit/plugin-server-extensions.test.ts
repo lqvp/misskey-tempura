@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
 	envOpts: [] as { plugin: Plugin; storageKey: string; token?: string }[],
 	metadata: null as any,
 	nextInstallId: 'install-1',
+	onCreateAiScriptEnv: null as (() => void) | null,
 }));
 
 vi.mock('@/store.js', () => ({
@@ -85,6 +86,7 @@ vi.mock('@/aiscript/api.js', () => ({
 	aiScriptReadline: () => {},
 	createAiScriptEnv: (opts: { plugin: Plugin; storageKey: string; token?: string }) => {
 		h.envOpts.push(opts);
+		h.onCreateAiScriptEnv?.();
 		return {};
 	},
 }));
@@ -130,7 +132,9 @@ import {
 	authorizePlugin,
 	flushPendingTokenRevocations,
 	installPlugin,
+	launchPlugins,
 	PluginAuthorizationCanceledError,
+	pluginLogs,
 	uninstallPlugin,
 	updateServerProvidedPlugin,
 } from '@/plugin.js';
@@ -198,6 +202,7 @@ beforeEach(() => {
 	h.interpreterAbortMock.mockReset();
 	h.envOpts = [];
 	h.nextInstallId = 'install-1';
+	h.onCreateAiScriptEnv = null;
 	h.metadata = {
 		name: 'Old Plugin',
 		version: '2.0.0',
@@ -295,6 +300,29 @@ describe('サーバー提供プラグインの更新', () => {
 		expect(h.misskeyApiMock).toHaveBeenCalledWith('i/revoke-token', { token: 'old-token' });
 	});
 
+	test('再試行キューを保存できない場合も旧トークンの失効を試みる', async () => {
+		const plugin = makePlugin({ permissions: [] });
+		h.plugins = [plugin];
+		setStoredToken(plugin.installId, 'old-token', ['read:account'], '2026-01-01T00:00:00.000Z');
+		h.misskeyApiMock.mockResolvedValue(undefined);
+		const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('QuotaExceededError');
+		});
+
+		try {
+			await authorizePlugin(plugin);
+		} finally {
+			setItemSpy.mockRestore();
+			consoleErrorSpy.mockRestore();
+		}
+
+		await vi.waitFor(() => {
+			expect(h.misskeyApiMock).toHaveBeenCalledWith('i/revoke-token', { token: 'old-token' });
+		});
+		expect(pendingRevocationTokens()).toEqual([]);
+	});
+
 	test('別アカウントで更新された版は権限が同じでも再承認を求め、旧トークンを失効させる', async () => {
 		const plugin = makePlugin({
 			serverExtension: {
@@ -366,6 +394,67 @@ describe('サーバー提供プラグインの更新', () => {
 		expect(h.envOpts.at(-1)?.token).toBe('new-token');
 	});
 
+	test('新トークン保存後の起動待ち中も旧トークンの失効要求を永続化する', async () => {
+		const plugin = makePlugin();
+		h.plugins = [plugin];
+		setStoredToken(plugin.installId, 'old-token', ['read:account'], '2026-01-01T00:00:00.000Z');
+		h.popupMock.mockImplementation((_component: unknown, _props: unknown, events: { done?: (result: unknown) => void }) => {
+			void events.done?.({ name: 'Old Plugin', permissions: ['read:account', 'write:notes'] });
+			return Promise.resolve({ dispose: () => {} });
+		});
+		h.misskeyApiMock.mockImplementation(async (endpoint: string) => {
+			if (endpoint === 'miauth/gen-token') return { token: 'new-token' };
+			return undefined;
+		});
+		let releaseExec: (() => void) | null = null;
+		h.interpreterExecMock.mockImplementation(() => new Promise<void>(resolve => {
+			releaseExec = resolve;
+		}));
+
+		const updatePromise = updateServerProvidedPlugin(plugin, makeExtension());
+		await vi.waitFor(() => {
+			expect(releaseExec).not.toBeNull();
+		});
+
+		expect(h.storeState.pluginTokens[plugin.installId]).toBe('new-token');
+		expect(pendingRevocationTokens()).toEqual(['old-token']);
+		expect(h.misskeyApiMock).not.toHaveBeenCalledWith('i/revoke-token', { token: 'old-token' });
+
+		releaseExec!();
+		const result = await updatePromise;
+		expect(result.revocationPending).toBe(false);
+		expect(pendingRevocationTokens()).toEqual([]);
+	});
+
+	test('権限削除の更新でも起動待ち中は旧トークンの失効要求を永続化する', async () => {
+		const plugin = makePlugin();
+		h.plugins = [plugin];
+		setStoredToken(plugin.installId, 'old-token', ['read:account'], '2026-01-01T00:00:00.000Z');
+		h.metadata = {
+			name: 'Old Plugin',
+			version: '2.0.0',
+			author: 'admin',
+			permissions: [],
+		};
+		h.misskeyApiMock.mockResolvedValue(undefined);
+		let releaseExec: (() => void) | null = null;
+		h.interpreterExecMock.mockImplementation(() => new Promise<void>(resolve => {
+			releaseExec = resolve;
+		}));
+
+		const updatePromise = updateServerProvidedPlugin(plugin, makeExtension());
+		await vi.waitFor(() => {
+			expect(releaseExec).not.toBeNull();
+		});
+
+		expect(h.storeState.pluginTokens[plugin.installId]).toBeUndefined();
+		expect(pendingRevocationTokens()).toEqual(['old-token']);
+
+		releaseExec!();
+		await updatePromise;
+		expect(pendingRevocationTokens()).toEqual([]);
+	});
+
 	test('新バージョンの起動に失敗したら旧版・旧トークンへ戻す', async () => {
 		const plugin = makePlugin();
 		h.plugins = [plugin];
@@ -388,6 +477,37 @@ describe('サーバー提供プラグインの更新', () => {
 		expect(h.storeState.pluginTokens[plugin.installId]).toBe('old-token');
 		expect(h.storeState.pluginTokenApprovedVersions[plugin.installId]).toBe('2026-01-01T00:00:00.000Z');
 		expect(h.interpreterExecMock).toHaveBeenCalledTimes(2);
+	});
+
+	test('権限変更の更新が起動に失敗したら旧トークンを再試行キューから外して復元する', async () => {
+		const plugin = makePlugin();
+		h.plugins = [plugin];
+		setStoredToken(plugin.installId, 'old-token', ['read:account'], '2026-01-01T00:00:00.000Z');
+		h.metadata = {
+			name: 'Old Plugin',
+			version: '2.0.0',
+			author: 'admin',
+			permissions: ['read:account', 'write:notes'],
+		};
+		h.popupMock.mockImplementation((_component: unknown, _props: unknown, events: { done?: (result: unknown) => void }) => {
+			void events.done?.({ name: 'Old Plugin', permissions: ['read:account', 'write:notes'] });
+			return Promise.resolve({ dispose: () => {} });
+		});
+		h.misskeyApiMock.mockImplementation(async (endpoint: string) => {
+			if (endpoint === 'miauth/gen-token') return { token: 'new-token' };
+			return undefined;
+		});
+		h.interpreterExecMock
+			.mockRejectedValueOnce(new Error('boom'))
+			.mockResolvedValue(undefined);
+
+		await expect(updateServerProvidedPlugin(plugin, makeExtension())).rejects.toThrow('boom');
+
+		expect(h.plugins[0].version).toBe('1.0.0');
+		expect(h.storeState.pluginTokens[plugin.installId]).toBe('old-token');
+		expect(pendingRevocationTokens()).toEqual([]);
+		expect(h.misskeyApiMock).toHaveBeenCalledWith('i/revoke-token', { token: 'new-token' });
+		expect(h.misskeyApiMock).not.toHaveBeenCalledWith('i/revoke-token', { token: 'old-token' });
 	});
 
 	test('アンインストール時の失効失敗も再試行キューへ保持する', async () => {
@@ -472,5 +592,30 @@ describe('サーバー提供プラグインのインストール', () => {
 		expect(h.plugins).toEqual([]);
 		expect(h.storeState.pluginTokens).toEqual({});
 		expect(h.misskeyApiMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('プラグイン起動', () => {
+	test('起動待ちの間にアンインストールされたプラグインは実行せずトークンも片付ける', async () => {
+		const plugin = makePlugin();
+		h.plugins = [plugin];
+		setStoredToken(plugin.installId, 'old-token', ['read:account'], '2026-01-01T00:00:00.000Z');
+		// アンインストールの失効待ちで止めておき、起動側の後始末でトークンが片付くことを確認する
+		h.apiWithDialogMock.mockReturnValue(new Promise(() => {}));
+		h.misskeyApiMock.mockResolvedValue(undefined);
+		h.onCreateAiScriptEnv = () => {
+			h.onCreateAiScriptEnv = null;
+			void uninstallPlugin(plugin);
+		};
+
+		await launchPlugins();
+
+		expect(h.interpreterExecMock).not.toHaveBeenCalled();
+		expect(h.storeState.pluginTokens[plugin.installId]).toBeUndefined();
+		expect(pluginLogs.value.has(plugin.installId)).toBe(false);
+		await vi.waitFor(() => {
+			expect(h.misskeyApiMock).toHaveBeenCalledWith('i/revoke-token', { token: 'old-token' });
+			expect(pendingRevocationTokens()).toEqual([]);
+		});
 	});
 });

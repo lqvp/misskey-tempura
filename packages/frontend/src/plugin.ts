@@ -249,6 +249,17 @@ function queuePendingTokenRevocation(token: string): string | null {
 	}
 }
 
+function removePendingTokenRevocation(token: string): void {
+	for (const entry of pendingTokenRevocationEntries()) {
+		if (entry.token !== token) continue;
+		try {
+			window.localStorage.removeItem(entry.key);
+		} catch (error) {
+			console.error('Failed to remove pending plugin token revocation:', error);
+		}
+	}
+}
+
 async function revokeQueuedToken(key: string, token: string): Promise<boolean> {
 	const revoked = await revokeToken(token);
 	if (revoked) {
@@ -263,7 +274,11 @@ async function revokeQueuedToken(key: string, token: string): Promise<boolean> {
 
 async function revokeTokenOrQueue(token: string): Promise<boolean> {
 	const revoked = await revokeToken(token);
-	if (!revoked) queuePendingTokenRevocation(token);
+	if (revoked) {
+		removePendingTokenRevocation(token);
+	} else {
+		queuePendingTokenRevocation(token);
+	}
 	return revoked;
 }
 
@@ -320,6 +335,9 @@ function cleanupPluginTokenAfterRemoval(installId: string): void {
 	if (key != null) {
 		// 起動を待たせないよう、失効要求はバックグラウンドで送る
 		void revokeQueuedToken(key, token);
+	} else {
+		// 再試行を保存できない場合も、旧トークンの失効要求は試みる
+		void revokeToken(token);
 	}
 }
 
@@ -327,7 +345,11 @@ export type PluginAuthorizationResult = {
 	revocationPending: boolean;
 };
 
-export async function authorizePlugin(plugin: Plugin, force = false): Promise<PluginAuthorizationResult> {
+type AuthorizePluginOptions = {
+	deferReplacedTokenRevocation?: boolean;
+};
+
+export async function authorizePlugin(plugin: Plugin, force = false, options: AuthorizePluginOptions = {}): Promise<PluginAuthorizationResult> {
 	if (plugin.serverExtension != null && (plugin.permissions == null || plugin.permissions.length === 0)) {
 		// 権限を宣言しないサーバー提供プラグインにはトークンを渡さない。
 		// 以前の権限で発行したトークンが残っていれば片付ける。
@@ -337,11 +359,12 @@ export async function authorizePlugin(plugin: Plugin, force = false): Promise<Pl
 	}
 	if (plugin.permissions == null || plugin.permissions.length === 0) return { revocationPending: false };
 
+	const existingToken = Object.hasOwn(store.s.pluginTokens, plugin.installId) ? store.s.pluginTokens[plugin.installId] : null;
 	let replacedToken: string | null = null;
-	if (!force && Object.hasOwn(store.s.pluginTokens, plugin.installId)) {
+	if (!force && existingToken != null) {
 		if (plugin.serverExtension == null) return { revocationPending: false };
 		if (hasValidServerExtensionPluginToken(plugin)) return { revocationPending: false };
-		replacedToken = store.s.pluginTokens[plugin.installId];
+		replacedToken = existingToken;
 	}
 
 	const { token, permissions: grantedPermissions } = await new Promise<{ token: string; permissions: PluginPermission[] }>((res, rej) => {
@@ -374,8 +397,12 @@ export async function authorizePlugin(plugin: Plugin, force = false): Promise<Pl
 		}).then(d => dispose = d.dispose, err => rej(err));
 	});
 
+	if (existingToken != null && existingToken !== token) {
+		// 新トークンで上書きする前に旧トークンの失効要求を永続化し、途中で中断しても再起動後に回収できるようにする
+		queuePendingTokenRevocation(existingToken);
+	}
 	setPluginToken(plugin.installId, token, grantedPermissions, plugin.serverExtension?.updatedAt ?? null);
-	if (replacedToken != null && replacedToken !== token) {
+	if (replacedToken != null && replacedToken !== token && !options.deferReplacedTokenRevocation) {
 		return { revocationPending: !(await revokeTokenOrQueue(replacedToken)) };
 	}
 	return { revocationPending: false };
@@ -464,7 +491,7 @@ export async function updateServerProvidedPlugin(plugin: Plugin, extension: Serv
 	// 承認画面を閉じた場合は何も変更せず、旧版の実行を継続する。
 	const needsAuthorization = initialPlugin.active && newPermissions.length > 0 && (permissionsChanged || !hasApprovedPermissionsForPlugin(candidate));
 	if (needsAuthorization) {
-		const authorization = await authorizePlugin(candidate, true);
+		const authorization = await authorizePlugin(candidate, true, { deferReplacedTokenRevocation: true });
 		revocationPending = revocationPending || authorization.revocationPending;
 	}
 
@@ -499,6 +526,7 @@ export async function updateServerProvidedPlugin(plugin: Plugin, extension: Serv
 
 	try {
 		if (permissionsChanged && newPermissions.length === 0) {
+			if (previousToken != null) queuePendingTokenRevocation(previousToken);
 			deletePluginToken(installId);
 		}
 
@@ -524,6 +552,7 @@ export async function updateServerProvidedPlugin(plugin: Plugin, extension: Serv
 			config: previousPlugin.config ?? {},
 		} : x));
 		restorePluginToken(installId, previousToken, previousTokenPermissions, previousTokenApprovedVersion);
+		if (previousToken != null) removePendingTokenRevocation(previousToken);
 
 		if (failedToken != null && failedToken !== previousToken) {
 			if (!(await revokeTokenOrQueue(failedToken))) revocationPending = true;
@@ -545,8 +574,12 @@ export async function updateServerProvidedPlugin(plugin: Plugin, extension: Serv
 			deletePluginToken(installId);
 		}
 	}
-	if (previousToken != null && previousToken !== store.s.pluginTokens[installId]) {
-		if (!(await revokeTokenOrQueue(previousToken))) revocationPending = true;
+	if (previousToken != null) {
+		if (previousToken !== store.s.pluginTokens[installId]) {
+			if (!(await revokeTokenOrQueue(previousToken))) revocationPending = true;
+		} else {
+			removePendingTokenRevocation(previousToken);
+		}
 	}
 
 	return { revocationPending };
@@ -710,6 +743,16 @@ async function launchPlugin(id: Plugin['installId']): Promise<boolean> {
 		},
 	});
 
+	const latestPluginBeforeStart = prefer.s.plugins.find(x => x.installId === plugin.installId);
+	if (latestPluginBeforeStart == null) {
+		const hadToken = Object.hasOwn(store.s.pluginTokens, plugin.installId);
+		cleanupPluginTokenAfterRemoval(plugin.installId);
+		return revocationPending || hadToken;
+	}
+	if (!latestPluginBeforeStart.active || latestPluginBeforeStart.src !== plugin.src) {
+		return revocationPending;
+	}
+
 	pluginContexts.set(plugin.installId, aiscript);
 
 	const parser = await getParser();
@@ -738,10 +781,10 @@ async function launchPlugin(id: Plugin['installId']): Promise<boolean> {
 
 export function abortPlugin(plugin: Plugin): void {
 	const pluginContext = pluginContexts.get(plugin.installId);
-	if (!pluginContext) return;
-
-	pluginContext.abort();
-	pluginContexts.delete(plugin.installId);
+	if (pluginContext) {
+		pluginContext.abort();
+		pluginContexts.delete(plugin.installId);
+	}
 	pluginLogs.value.delete(plugin.installId);
 	pluginHandlers = pluginHandlers.filter(x => x.pluginInstallId !== plugin.installId);
 }
