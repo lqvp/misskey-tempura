@@ -13,6 +13,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousPagesShow',
+		deny: { type: 'apiError', error: 'noSuchPage' },
+	},
 	tags: ['pages'],
 
 	requireCredential: false,

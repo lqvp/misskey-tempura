@@ -13,6 +13,10 @@ import { GetterService } from '@/server/api/GetterService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousNoteConversation',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['notes'],
 
 	requireCredential: false,

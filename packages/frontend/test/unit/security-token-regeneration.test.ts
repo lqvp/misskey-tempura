@@ -15,6 +15,7 @@ import { miLocalStorage } from '@/local-storage.js';
 import { provideMetadataReceiver } from '@/page.js';
 import { store } from '@/store.js';
 import { removeAccount, refreshCurrentAccount } from '@/accounts.js';
+import * as os from '@/os.js';
 import SecurityPage from '@/pages/settings/security.vue';
 
 type Deferred = {
@@ -210,6 +211,14 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 		hideWaitingMock.mockReset();
 		alertMock.mockClear();
 		misskeyApiMock.mockReset();
+		vi.mocked(os.success).mockClear();
+		vi.mocked(os.confirm).mockReset();
+		vi.mocked(os.confirm).mockResolvedValue({ canceled: true } as never);
+		vi.mocked(os.inputText).mockReset();
+		vi.mocked(os.inputText).mockResolvedValue({ canceled: true } as never);
+		vi.mocked(os.select).mockReset();
+		vi.mocked(os.select).mockResolvedValue({ canceled: true, result: undefined } as never);
+		vi.mocked(os.apiWithDialog).mockClear();
 		cloudBackupMock.mockReset();
 		cloudBackupMock.mockResolvedValue(undefined);
 		signoutMock.mockReset();
@@ -495,7 +504,7 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 		});
 	});
 
-	describe('security.vue regenerateToken', () => {
+	describe('security.vue の認証情報操作', () => {
 		const SecurityPageHost = defineComponent({
 			name: 'SecurityPageHost',
 			setup() {
@@ -772,6 +781,153 @@ describe('removeAccount とログイン・トークン再生成時の他アカ�
 				[otherSameHostKey]: 'token-other',
 				[otherRemoteHostKey]: 'token-remote',
 			});
+		});
+
+		test('パスワード変更でセッション維持を選ぶとバックアップと再ログインをせず revokeTokens: false で呼ぶ', async () => {
+			store.s.enablePreferencesAutoCloudBackup = true;
+			vi.mocked(os.inputText)
+				.mockResolvedValueOnce({ canceled: false, result: 'new-password' })
+				.mockResolvedValueOnce({ canceled: false, result: 'new-password' });
+			vi.mocked(os.select).mockResolvedValue({ canceled: false, result: 'keep' } as never);
+			authenticateDialogMock.mockResolvedValue({
+				canceled: false,
+				result: { password: 'current-password', token: '123456' },
+			});
+
+			const page = renderSecurityPage();
+			const button = page.getByText(i18n.ts.changePassword).closest('button')!;
+			await fireEvent.click(button);
+
+			await waitFor(() => {
+				expect(os.apiWithDialog).toHaveBeenCalledWith('i/change-password', {
+					currentPassword: 'current-password',
+					token: '123456',
+					newPassword: 'new-password',
+					revokeTokens: false,
+				});
+			});
+			await waitFor(() => {
+				expect(os.success).toHaveBeenCalledTimes(1);
+			});
+
+			expect(os.select).toHaveBeenCalledWith(expect.objectContaining({ default: 'logout' }));
+			expect(cloudBackupMock).not.toHaveBeenCalled();
+			expect(unisonReloadMock).not.toHaveBeenCalled();
+			expect(miLocalStorage.getItem('account')).toBe(JSON.stringify(currentAccount));
+		});
+
+		test('パスワード変更でログアウトを選ぶとバックアップ後に revokeTokens: true で呼び再ログインへ遷移する', async () => {
+			store.s.enablePreferencesAutoCloudBackup = true;
+			vi.mocked(os.inputText)
+				.mockResolvedValueOnce({ canceled: false, result: 'new-password' })
+				.mockResolvedValueOnce({ canceled: false, result: 'new-password' });
+			vi.mocked(os.select).mockResolvedValue({ canceled: false, result: 'logout' } as never);
+			authenticateDialogMock.mockResolvedValue({
+				canceled: false,
+				result: { password: 'current-password', token: null },
+			});
+			vi.spyOn(store, 'set').mockImplementation((key, value) => {
+				(store.s as Record<string, unknown>)[key] = value;
+				return Promise.resolve();
+			});
+
+			const page = renderSecurityPage();
+			const button = page.getByText(i18n.ts.changePassword).closest('button')!;
+			await fireEvent.click(button);
+
+			await waitFor(() => {
+				expect(unisonReloadMock).toHaveBeenCalledWith('/');
+			});
+
+			expect(os.apiWithDialog).toHaveBeenCalledWith('i/change-password', {
+				currentPassword: 'current-password',
+				token: null,
+				newPassword: 'new-password',
+				revokeTokens: true,
+			});
+			expect(cloudBackupMock).toHaveBeenCalledTimes(1);
+			expect(os.success).not.toHaveBeenCalled();
+			expect(miLocalStorage.getItem('account')).toBeNull();
+		});
+
+		test('パスワード変更のログアウト選択をキャンセルすると認証も API 呼び出しも行わない', async () => {
+			vi.mocked(os.inputText)
+				.mockResolvedValueOnce({ canceled: false, result: 'new-password' })
+				.mockResolvedValueOnce({ canceled: false, result: 'new-password' });
+
+			const page = renderSecurityPage();
+			const button = page.getByText(i18n.ts.changePassword).closest('button')!;
+			await fireEvent.click(button);
+
+			await waitFor(() => {
+				expect(os.select).toHaveBeenCalledTimes(1);
+			});
+			expect(authenticateDialogMock).not.toHaveBeenCalled();
+			expect(os.apiWithDialog).not.toHaveBeenCalled();
+		});
+
+		test('全てのセッションからログアウトは認証トークン付きで i/regenerate-token-force を呼び再ログインへ遷移する', async () => {
+			store.s.enablePreferencesAutoCloudBackup = true;
+			vi.mocked(os.confirm).mockResolvedValue({ canceled: false } as never);
+			authenticateDialogMock.mockResolvedValue({
+				canceled: false,
+				result: { password: 'pw-value', token: '123456' },
+			});
+			misskeyApiMock.mockImplementation((endpoint: string) => {
+				if (endpoint === 'i/regenerate-token-force') {
+					return Promise.resolve(undefined);
+				}
+				return Promise.resolve([]);
+			});
+			vi.spyOn(store, 'set').mockImplementation((key, value) => {
+				(store.s as Record<string, unknown>)[key] = value;
+				return Promise.resolve();
+			});
+
+			const page = renderSecurityPage();
+			const button = page.getByText(i18n.ts.regenerateLoginTokenForce).closest('button')!;
+			await fireEvent.click(button);
+
+			await waitFor(() => {
+				expect(unisonReloadMock).toHaveBeenCalledWith('/');
+			});
+
+			expect(misskeyApiMock).toHaveBeenCalledWith('i/regenerate-token-force', {
+				password: 'pw-value',
+				token: '123456',
+			});
+			expect(cloudBackupMock).toHaveBeenCalledTimes(1);
+			expect(signoutMock).not.toHaveBeenCalled();
+			expect(miLocalStorage.getItem('account')).toBeNull();
+		});
+
+		test('i/regenerate-token-force が失敗したときは待機表示を閉じてエラーを表示し状態を変更しない', async () => {
+			vi.mocked(os.confirm).mockResolvedValue({ canceled: false } as never);
+			authenticateDialogMock.mockResolvedValue({
+				canceled: false,
+				result: { password: 'wrong-password', token: null },
+			});
+			misskeyApiMock.mockImplementation((endpoint: string) => {
+				if (endpoint === 'i/regenerate-token-force') {
+					return Promise.reject({ message: 'Incorrect password.' });
+				}
+				return Promise.resolve([]);
+			});
+
+			const page = renderSecurityPage();
+			const button = page.getByText(i18n.ts.regenerateLoginTokenForce).closest('button')!;
+			await fireEvent.click(button);
+
+			await waitFor(() => {
+				expect(hideWaitingMock).toHaveBeenCalledTimes(1);
+				expect(alertMock).toHaveBeenCalledWith({
+					type: 'error',
+					text: 'Incorrect password.',
+				});
+			});
+
+			expect(unisonReloadMock).not.toHaveBeenCalled();
+			expect(miLocalStorage.getItem('account')).toBe(JSON.stringify(currentAccount));
 		});
 	});
 });

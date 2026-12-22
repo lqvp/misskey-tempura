@@ -116,6 +116,7 @@ import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
+import { toggleRealtimeModeAndReload } from '@/utility/toggle-realtime-mode.js';
 import { useRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { getAccountMenu } from '@/accounts.js';
@@ -173,8 +174,7 @@ function toggleRealtimeMode(ev: PointerEvent) {
 		text: store.s.realtimeMode ? i18n.ts.turnItOff : i18n.ts.turnItOn,
 		icon: store.s.realtimeMode ? 'ti ti-bolt-off' : 'ti ti-bolt',
 		action: () => {
-			store.set('realtimeMode', !store.s.realtimeMode);
-			window.location.reload();
+			void toggleRealtimeModeAndReload(store, () => window.location.reload());
 		},
 	}], ev.currentTarget ?? ev.target);
 }

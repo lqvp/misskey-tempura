@@ -120,6 +120,11 @@ describe('クリップ', () => {
 
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
+		// 公開クリップの匿名参照そのものではなく権限・entity shapeを検証するため有効化する
+		await api('admin/update-meta', {
+			allowAnonymousClipsShow: true,
+			allowAnonymousClipsNotes: true,
+		}, alice);
 		bob = await signup({ username: 'bob' });
 
 		aliceNote = await post(alice, { text: 'test' });
@@ -1023,13 +1028,19 @@ describe('クリップ', () => {
 			assert.ok(!other.some(clip => clip.id === alicePrivateClip.id));
 			assert.ok(other.some(clip => clip.id === bobPublicClip.id));
 
-			const anonymous = await successfulApiCall({
-				endpoint: 'notes/clips',
-				parameters: { noteId: aliceNote.id },
-				user: undefined,
-			});
-			assert.ok(!anonymous.some(clip => clip.id === alicePrivateClip.id));
-			assert.ok(anonymous.some(clip => clip.id === bobPublicClip.id));
+			const enableAnonymousNoteClips = await api('admin/update-meta', { allowAnonymousNoteClips: true }, alice);
+			assert.strictEqual(enableAnonymousNoteClips.status, 204);
+			try {
+				const anonymous = await successfulApiCall({
+					endpoint: 'notes/clips',
+					parameters: { noteId: aliceNote.id },
+					user: undefined,
+				});
+				assert.ok(!anonymous.some(clip => clip.id === alicePrivateClip.id));
+				assert.ok(anonymous.some(clip => clip.id === bobPublicClip.id));
+			} finally {
+				await api('admin/update-meta', { allowAnonymousNoteClips: false }, alice);
+			}
 		});
 
 		test('は他人のPublicなクリップからも取得できる。', async () => {

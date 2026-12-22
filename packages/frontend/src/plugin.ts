@@ -10,11 +10,19 @@ import * as Misskey from 'misskey-js';
 import type { Parser, Interpreter, values, utils as utils_TypeReferenceOnly } from '@syuilo/aiscript';
 import type { FormWithDefault } from '@/utility/form.js';
 import { genId } from '@/utility/id.js';
+import { deepClone } from '@/utility/clone.js';
 import { store } from '@/store.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
+import { $i } from '@/i.js';
+
+export type ServerExtensionPluginOrigin = {
+	id: string;
+	version: string;
+	updatedAt: string;
+};
 
 export type Plugin = {
 	installId: string;
@@ -27,6 +35,7 @@ export type Plugin = {
 	author?: string;
 	description?: string;
 	permissions?: (typeof Misskey.permissions)[number][];
+	serverExtension?: ServerExtensionPluginOrigin;
 };
 
 export type AiScriptPluginMeta = {
@@ -102,12 +111,265 @@ export async function parsePluginMeta(code: string): Promise<AiScriptPluginMeta>
 	};
 }
 
-export async function authorizePlugin(plugin: Plugin) {
-	if (plugin.permissions == null || plugin.permissions.length === 0) return;
-	if (Object.hasOwn(store.s.pluginTokens, plugin.installId)) return;
+type PluginPermission = (typeof Misskey.permissions)[number];
 
-	const token = await new Promise<string>((res, rej) => {
-		let dispose: () => void;
+function normalizePluginPermissions(permissions: PluginPermission[] | undefined): PluginPermission[] {
+	return [...(permissions ?? [])].sort() as PluginPermission[];
+}
+
+function samePluginPermissions(a: PluginPermission[] | undefined, b: PluginPermission[] | undefined): boolean {
+	const normalizedA = normalizePluginPermissions(a);
+	const normalizedB = normalizePluginPermissions(b);
+	return normalizedA.length === normalizedB.length && normalizedA.every((permission, index) => permission === normalizedB[index]);
+}
+
+export class PluginAuthorizationCanceledError extends Error {
+	constructor() {
+		super('Plugin authorization was canceled');
+		this.name = 'PluginAuthorizationCanceledError';
+	}
+}
+
+function setPluginToken(installId: string, token: string, permissions: PluginPermission[] | undefined, approvedVersion: string | null): void {
+	store.set('pluginTokens', {
+		...store.s.pluginTokens,
+		[installId]: token,
+	});
+	store.set('pluginTokenPermissions', {
+		...store.s.pluginTokenPermissions,
+		[installId]: normalizePluginPermissions(permissions),
+	});
+	const approvedVersions = { ...store.s.pluginTokenApprovedVersions };
+	if (approvedVersion == null) {
+		delete approvedVersions[installId];
+	} else {
+		approvedVersions[installId] = approvedVersion;
+	}
+	store.set('pluginTokenApprovedVersions', approvedVersions);
+}
+
+function setPluginTokenApprovedVersion(installId: string, approvedVersion: string): void {
+	store.set('pluginTokenApprovedVersions', {
+		...store.s.pluginTokenApprovedVersions,
+		[installId]: approvedVersion,
+	});
+}
+
+function deletePluginToken(installId: string): void {
+	const pluginTokens = { ...store.s.pluginTokens };
+	delete pluginTokens[installId];
+	store.set('pluginTokens', pluginTokens);
+
+	const pluginTokenPermissions = { ...store.s.pluginTokenPermissions };
+	delete pluginTokenPermissions[installId];
+	store.set('pluginTokenPermissions', pluginTokenPermissions);
+
+	const approvedVersions = { ...store.s.pluginTokenApprovedVersions };
+	delete approvedVersions[installId];
+	store.set('pluginTokenApprovedVersions', approvedVersions);
+}
+
+function restorePluginToken(installId: string, token: string | null, permissions: PluginPermission[] | null, approvedVersion: string | null): void {
+	const pluginTokens = { ...store.s.pluginTokens };
+	if (token == null) {
+		delete pluginTokens[installId];
+	} else {
+		pluginTokens[installId] = token;
+	}
+	store.set('pluginTokens', pluginTokens);
+
+	const pluginTokenPermissions = { ...store.s.pluginTokenPermissions };
+	if (permissions == null) {
+		delete pluginTokenPermissions[installId];
+	} else {
+		pluginTokenPermissions[installId] = permissions;
+	}
+	store.set('pluginTokenPermissions', pluginTokenPermissions);
+
+	const approvedVersions = { ...store.s.pluginTokenApprovedVersions };
+	if (approvedVersion == null) {
+		delete approvedVersions[installId];
+	} else {
+		approvedVersions[installId] = approvedVersion;
+	}
+	store.set('pluginTokenApprovedVersions', approvedVersions);
+}
+
+async function revokeToken(token: string): Promise<boolean> {
+	try {
+		await misskeyApi('i/revoke-token', { token });
+		return true;
+	} catch (error) {
+		console.error('Failed to revoke the old plugin token:', error);
+		return false;
+	}
+}
+
+const PENDING_TOKEN_REVOCATION_PREFIX = 'pluginTokenRevocation:';
+
+type PendingTokenRevocation = {
+	accountId: string;
+	token: string;
+};
+
+function pendingTokenRevocationEntries(): { key: string; token: string }[] {
+	const accountId = $i?.id;
+	if (accountId == null) return [];
+
+	const entries: { key: string; token: string }[] = [];
+	for (let index = 0; index < window.localStorage.length; index++) {
+		const key = window.localStorage.key(index);
+		if (key == null || !key.startsWith(PENDING_TOKEN_REVOCATION_PREFIX)) continue;
+		try {
+			const value = JSON.parse(window.localStorage.getItem(key) ?? 'null') as PendingTokenRevocation | null;
+			if (value != null && value.accountId === accountId && typeof value.token === 'string') {
+				entries.push({ key, token: value.token });
+			}
+		} catch (error) {
+			console.error('Failed to parse pending plugin token revocation:', error);
+		}
+	}
+	return entries;
+}
+
+function queuePendingTokenRevocation(token: string): string | null {
+	const accountId = $i?.id;
+	if (accountId == null) return null;
+
+	const existing = pendingTokenRevocationEntries().find(entry => entry.token === token);
+	if (existing != null) return existing.key;
+
+	const key = `${PENDING_TOKEN_REVOCATION_PREFIX}${accountId}:${genId()}`;
+	try {
+		window.localStorage.setItem(key, JSON.stringify({ accountId, token } satisfies PendingTokenRevocation));
+		return key;
+	} catch (error) {
+		console.error('Failed to store pending plugin token revocation:', error);
+		return null;
+	}
+}
+
+function removePendingTokenRevocation(token: string): void {
+	for (const entry of pendingTokenRevocationEntries()) {
+		if (entry.token !== token) continue;
+		try {
+			window.localStorage.removeItem(entry.key);
+		} catch (error) {
+			console.error('Failed to remove pending plugin token revocation:', error);
+		}
+	}
+}
+
+async function revokeQueuedToken(key: string, token: string): Promise<boolean> {
+	const revoked = await revokeToken(token);
+	if (revoked) {
+		try {
+			window.localStorage.removeItem(key);
+		} catch (error) {
+			console.error('Failed to remove pending plugin token revocation:', error);
+		}
+	}
+	return revoked;
+}
+
+async function revokeTokenOrQueue(token: string): Promise<boolean> {
+	const revoked = await revokeToken(token);
+	if (revoked) {
+		removePendingTokenRevocation(token);
+	} else {
+		queuePendingTokenRevocation(token);
+	}
+	return revoked;
+}
+
+let pendingRevocationFlush: Promise<void> | null = null;
+
+export function flushPendingTokenRevocations(): Promise<void> {
+	if (pendingRevocationFlush != null) return pendingRevocationFlush;
+	pendingRevocationFlush = (async () => {
+		for (const entry of pendingTokenRevocationEntries()) {
+			await revokeQueuedToken(entry.key, entry.token);
+		}
+	})().finally(() => {
+		pendingRevocationFlush = null;
+	});
+	return pendingRevocationFlush;
+}
+
+function hasApprovedPermissionsForPlugin(plugin: Plugin): boolean {
+	if (plugin.permissions == null || plugin.permissions.length === 0) return true;
+	if (!Object.hasOwn(store.s.pluginTokens, plugin.installId)) return false;
+
+	const approvedPermissions = store.s.pluginTokenPermissions[plugin.installId];
+	if (approvedPermissions == null) return false;
+	const normalizedApproved = normalizePluginPermissions(approvedPermissions);
+	const normalizedDeclared = normalizePluginPermissions(plugin.permissions);
+	// 利用者が選んだ権限が宣言の範囲内であることを確認する（宣言より多い権限は承認済みとみなさない）
+	return normalizedApproved.every(permission => normalizedDeclared.includes(permission));
+}
+
+function hasValidServerExtensionPluginToken(plugin: Plugin): boolean {
+	if (plugin.permissions == null || plugin.permissions.length === 0) return true;
+	if (!hasApprovedPermissionsForPlugin(plugin)) return false;
+
+	if (plugin.serverExtension == null) return true;
+	return store.s.pluginTokenApprovedVersions[plugin.installId] === plugin.serverExtension.updatedAt;
+}
+
+function getPluginExecutionToken(plugin: Plugin): string | undefined {
+	if (plugin.serverExtension == null) return store.s.pluginTokens[plugin.installId];
+	if (plugin.permissions == null || plugin.permissions.length === 0) return undefined;
+	if (!hasValidServerExtensionPluginToken(plugin)) return undefined;
+	return store.s.pluginTokens[plugin.installId];
+}
+
+function canOpenPluginAuthorizationDialog(): boolean {
+	return window.document.getElementById('misskey_app')?.hasChildNodes() === true;
+}
+
+function cleanupPluginTokenAfterRemoval(installId: string): void {
+	if (!Object.hasOwn(store.s.pluginTokens, installId)) return;
+	const token = store.s.pluginTokens[installId];
+	deletePluginToken(installId);
+	const key = queuePendingTokenRevocation(token);
+	if (key != null) {
+		// 起動を待たせないよう、失効要求はバックグラウンドで送る
+		void revokeQueuedToken(key, token);
+	} else {
+		// 再試行を保存できない場合も、旧トークンの失効要求は試みる
+		void revokeToken(token);
+	}
+}
+
+export type PluginAuthorizationResult = {
+	revocationPending: boolean;
+};
+
+type AuthorizePluginOptions = {
+	deferReplacedTokenRevocation?: boolean;
+};
+
+export async function authorizePlugin(plugin: Plugin, force = false, options: AuthorizePluginOptions = {}): Promise<PluginAuthorizationResult> {
+	if (plugin.serverExtension != null && (plugin.permissions == null || plugin.permissions.length === 0)) {
+		// 権限を宣言しないサーバー提供プラグインにはトークンを渡さない。
+		// 以前の権限で発行したトークンが残っていれば片付ける。
+		const hadToken = Object.hasOwn(store.s.pluginTokens, plugin.installId);
+		cleanupPluginTokenAfterRemoval(plugin.installId);
+		return { revocationPending: hadToken };
+	}
+	if (plugin.permissions == null || plugin.permissions.length === 0) return { revocationPending: false };
+
+	const existingToken = Object.hasOwn(store.s.pluginTokens, plugin.installId) ? store.s.pluginTokens[plugin.installId] : null;
+	let replacedToken: string | null = null;
+	if (!force && existingToken != null) {
+		if (plugin.serverExtension == null) return { revocationPending: false };
+		if (hasValidServerExtensionPluginToken(plugin)) return { revocationPending: false };
+		replacedToken = existingToken;
+	}
+
+	const { token, permissions: grantedPermissions } = await new Promise<{ token: string; permissions: PluginPermission[] }>((res, rej) => {
+		let dispose: (() => void) | null = null;
+		let accepted = false;
 		os.popupAsyncWithDialog(import('@/components/MkTokenGenerateWindow.vue').then(x => x.default), {
 			title: i18n.ts.tokenRequested,
 			information: i18n.ts.pluginTokenRequestedDescription,
@@ -115,25 +377,38 @@ export async function authorizePlugin(plugin: Plugin) {
 			initialPermissions: plugin.permissions as typeof Misskey.permissions[number][],
 		}, {
 			done: async result => {
-				const { name, permissions } = result;
-				const { token } = await misskeyApi('miauth/gen-token', {
-					session: null,
-					name: name,
-					permission: permissions,
-				});
-				res(token);
+				accepted = true;
+				try {
+					const { name, permissions } = result;
+					const { token } = await misskeyApi('miauth/gen-token', {
+						session: null,
+						name: name,
+						permission: permissions,
+					});
+					res({ token, permissions: permissions as PluginPermission[] });
+				} catch (error) {
+					rej(error);
+				}
 			},
-			closed: () => dispose(),
+			closed: () => {
+				dispose?.();
+				if (!accepted) rej(new PluginAuthorizationCanceledError());
+			},
 		}).then(d => dispose = d.dispose, err => rej(err));
 	});
 
-	store.set('pluginTokens', {
-		...store.s.pluginTokens,
-		[plugin.installId]: token,
-	});
+	if (existingToken != null && existingToken !== token) {
+		// 新トークンで上書きする前に旧トークンの失効要求を永続化し、途中で中断しても再起動後に回収できるようにする
+		queuePendingTokenRevocation(existingToken);
+	}
+	setPluginToken(plugin.installId, token, grantedPermissions, plugin.serverExtension?.updatedAt ?? null);
+	if (replacedToken != null && replacedToken !== token && !options.deferReplacedTokenRevocation) {
+		return { revocationPending: !(await revokeTokenOrQueue(replacedToken)) };
+	}
+	return { revocationPending: false };
 }
 
-export async function installPlugin(code: string, meta?: AiScriptPluginMeta) {
+export async function installPlugin(code: string, meta?: AiScriptPluginMeta, serverExtension?: ServerExtensionPluginOrigin) {
 	if (!code) return;
 
 	let realMeta: AiScriptPluginMeta;
@@ -156,13 +431,158 @@ export async function installPlugin(code: string, meta?: AiScriptPluginMeta) {
 		active: true,
 		configData: {},
 		src: code,
+		serverExtension,
 	};
 
 	prefer.commit('plugins', prefer.s.plugins.concat(plugin));
 
-	await authorizePlugin(plugin);
+	try {
+		await authorizePlugin(plugin);
+	} catch (error) {
+		prefer.commit('plugins', prefer.s.plugins.filter(x => x.installId !== installId));
+		cleanupPluginTokenAfterRemoval(installId);
+		throw error;
+	}
 
 	await launchPlugin(installId);
+}
+
+export type UpdateServerProvidedPluginResult = {
+	revocationPending: boolean;
+};
+
+export async function updateServerProvidedPlugin(plugin: Plugin, extension: ServerExtensionPluginOrigin & { source: string }): Promise<UpdateServerProvidedPluginResult> {
+	if (isSafeMode) {
+		throw new Error('Cannot update server-provided plugins in safe mode');
+	}
+
+	const realMeta = await parsePluginMeta(extension.source);
+
+	if (prefer.s.plugins.some(x => x.installId !== plugin.installId && x.name === realMeta.name)) {
+		throw new Error('Plugin already installed');
+	}
+
+	const installId = plugin.installId;
+	const initialPlugin = prefer.s.plugins.find(x => x.installId === installId);
+	if (initialPlugin == null) throw new Error('Plugin not found');
+
+	const previousPlugin = deepClone(initialPlugin);
+	const previousToken = Object.hasOwn(store.s.pluginTokens, installId) ? store.s.pluginTokens[installId] : null;
+	const previousTokenPermissions = Object.hasOwn(store.s.pluginTokenPermissions, installId) ? store.s.pluginTokenPermissions[installId] : null;
+	const previousTokenApprovedVersion = Object.hasOwn(store.s.pluginTokenApprovedVersions, installId) ? store.s.pluginTokenApprovedVersions[installId] : null;
+	const permissionsChanged = !samePluginPermissions(initialPlugin.permissions, realMeta.permissions);
+	const newPermissions = realMeta.permissions ?? [];
+	let revocationPending = false;
+
+	const candidate: Plugin = {
+		...initialPlugin,
+		...realMeta,
+		config: realMeta.config ?? {},
+		configData: Object.fromEntries(Object.entries(initialPlugin.configData).filter(([key]) => realMeta.config?.[key] != null)),
+		src: extension.source,
+		serverExtension: {
+			id: extension.id,
+			version: extension.version,
+			updatedAt: extension.updatedAt,
+		},
+	};
+
+	// 有効なプラグインは、旧版を止める前に新しい権限の承認を済ませる。
+	// 承認画面を閉じた場合は何も変更せず、旧版の実行を継続する。
+	const needsAuthorization = initialPlugin.active && newPermissions.length > 0 && (permissionsChanged || !hasApprovedPermissionsForPlugin(candidate));
+	if (needsAuthorization) {
+		const authorization = await authorizePlugin(candidate, true, { deferReplacedTokenRevocation: true });
+		revocationPending = revocationPending || authorization.revocationPending;
+	}
+
+	const latestBeforeApply = prefer.s.plugins.find(x => x.installId === installId);
+	if (latestBeforeApply == null) {
+		// 承認待ちの間にアンインストールされた
+		cleanupPluginTokenAfterRemoval(installId);
+		throw new Error('Plugin not found');
+	}
+
+	prefer.commit('plugins', prefer.s.plugins.map(x => x.installId === installId ? {
+		...x,
+		...realMeta,
+		config: realMeta.config ?? {},
+		configData: Object.fromEntries(Object.entries(x.configData).filter(([key]) => realMeta.config?.[key] != null)),
+		src: extension.source,
+		serverExtension: {
+			id: extension.id,
+			version: extension.version,
+			updatedAt: extension.updatedAt,
+		},
+	} : x));
+	abortPlugin(latestBeforeApply);
+
+	const appliedPlugin = prefer.s.plugins.find(x => x.installId === installId);
+	if (appliedPlugin == null) throw new Error('Updated plugin not found');
+
+	if (!permissionsChanged && appliedPlugin.serverExtension != null && hasApprovedPermissionsForPlugin(appliedPlugin)) {
+		// 更新を実行したアカウントは新しい版に同意済み
+		setPluginTokenApprovedVersion(installId, appliedPlugin.serverExtension.updatedAt);
+	}
+
+	try {
+		if (permissionsChanged && newPermissions.length === 0) {
+			if (previousToken != null) queuePendingTokenRevocation(previousToken);
+			deletePluginToken(installId);
+		}
+
+		if (appliedPlugin.active) {
+			const launchRevocationPending = await launchPlugin(installId);
+			revocationPending = revocationPending || launchRevocationPending;
+		}
+	} catch (error) {
+		const failedToken = Object.hasOwn(store.s.pluginTokens, installId) ? store.s.pluginTokens[installId] : null;
+		const failedPlugin = prefer.s.plugins.find(x => x.installId === installId);
+		if (failedPlugin != null) abortPlugin(failedPlugin);
+
+		const current = prefer.s.plugins.find(x => x.installId === installId);
+		if (current == null) {
+			// 起動待ちの間にアンインストールされた。旧版は復元しない
+			cleanupPluginTokenAfterRemoval(installId);
+			throw error;
+		}
+
+		prefer.commit('plugins', prefer.s.plugins.map(x => x.installId === installId ? {
+			...previousPlugin,
+			active: current.active,
+			config: previousPlugin.config ?? {},
+		} : x));
+		restorePluginToken(installId, previousToken, previousTokenPermissions, previousTokenApprovedVersion);
+		if (previousToken != null) removePendingTokenRevocation(previousToken);
+
+		if (failedToken != null && failedToken !== previousToken) {
+			if (!(await revokeTokenOrQueue(failedToken))) revocationPending = true;
+		}
+
+		if (current.active) {
+			try {
+				await launchPlugin(installId);
+			} catch (rollbackError) {
+				console.error('Failed to restore the previous server extension plugin:', rollbackError);
+			}
+		}
+
+		throw error;
+	}
+
+	if (permissionsChanged) {
+		if (newPermissions.length === 0) {
+			deletePluginToken(installId);
+		}
+	}
+	if (previousToken != null) {
+		if (previousToken !== store.s.pluginTokens[installId]) {
+			if (!(await revokeTokenOrQueue(previousToken))) revocationPending = true;
+		} else {
+			removePendingTokenRevocation(previousToken);
+		}
+	}
+
+	return { revocationPending };
 }
 
 export async function uninstallPlugin(plugin: Plugin) {
@@ -176,12 +596,16 @@ export async function uninstallPlugin(plugin: Plugin) {
 	});
 
 	if (Object.hasOwn(store.s.pluginTokens, plugin.installId)) {
-		await os.apiWithDialog('i/revoke-token', {
-			token: store.s.pluginTokens[plugin.installId],
-		});
-		const pluginTokens = { ...store.s.pluginTokens };
-		delete pluginTokens[plugin.installId];
-		store.set('pluginTokens', pluginTokens);
+		const token = store.s.pluginTokens[plugin.installId];
+		try {
+			await os.apiWithDialog('i/revoke-token', {
+				token,
+			});
+		} catch (error) {
+			console.error('Failed to revoke the plugin token:', error);
+			queuePendingTokenRevocation(token);
+		}
+		deletePluginToken(plugin.installId);
 	}
 }
 
@@ -227,7 +651,7 @@ type PluginHandler<K extends keyof HandlerDef> = {
 let pluginHandlers: PluginHandler<keyof HandlerDef>[] = [];
 
 function addPluginHandler<K extends keyof HandlerDef>(installId: Plugin['installId'], type: K, ctx: PluginHandler<K>['ctx']) {
-	pluginLogs.value.get(installId)!.push({
+	pluginLogs.value.get(installId)?.push({
 		at: Date.now(),
 		isSystem: true,
 		message: `Handler registered: ${type}`,
@@ -240,18 +664,18 @@ export function launchPlugins() {
 		if (plugin.active) {
 			return launchPlugin(plugin.installId);
 		} else {
-			return Promise.resolve();
+			return Promise.resolve(false);
 		}
 	}));
 }
 
-async function launchPlugin(id: Plugin['installId']): Promise<void> {
-	if (isSafeMode) return;
-	const plugin = prefer.s.plugins.find(x => x.installId === id);
-	if (!plugin) return;
+async function launchPlugin(id: Plugin['installId']): Promise<boolean> {
+	if (isSafeMode) return false;
+	let plugin = prefer.s.plugins.find(x => x.installId === id);
+	if (!plugin) return false;
 
 	// 後方互換性のため
-	if (plugin.src == null) return;
+	if (plugin.src == null) return false;
 
 	pluginLogs.value.set(plugin.installId, []);
 
@@ -266,7 +690,32 @@ async function launchPlugin(id: Plugin['installId']): Promise<void> {
 
 	systemLog('Starting plugin...');
 
-	await authorizePlugin(plugin);
+	if (plugin.serverExtension != null && !hasValidServerExtensionPluginToken(plugin) && !canOpenPluginAuthorizationDialog()) {
+		systemLog('Plugin authorization is required. Reload it from the plugin settings.', true);
+		return false;
+	}
+
+	let revocationPending = false;
+	try {
+		const authorization = await authorizePlugin(plugin);
+		revocationPending = authorization.revocationPending;
+	} catch (error) {
+		if (error instanceof PluginAuthorizationCanceledError) {
+			systemLog('Plugin authorization was canceled', true);
+			return revocationPending;
+		}
+		throw error;
+	}
+
+	const latestPlugin = prefer.s.plugins.find(x => x.installId === id);
+	if (latestPlugin == null) {
+		const hadToken = Object.hasOwn(store.s.pluginTokens, id);
+		cleanupPluginTokenAfterRemoval(id);
+		return revocationPending || hadToken;
+	}
+	if (!latestPlugin.active) return revocationPending;
+	plugin = latestPlugin;
+	if (plugin.src == null) return revocationPending;
 
 	const { Interpreter, utils } = await import('@syuilo/aiscript');
 	const { aiScriptReadline } = await import('@/aiscript/api.js');
@@ -277,7 +726,7 @@ async function launchPlugin(id: Plugin['installId']): Promise<void> {
 	}), {
 		in: aiScriptReadline,
 		out: (value): void => {
-			pluginLogs.value.get(plugin.installId)!.push({
+			pluginLogs.value.get(plugin.installId)?.push({
 				at: Date.now(),
 				message: utils.reprValue(value),
 			});
@@ -285,7 +734,7 @@ async function launchPlugin(id: Plugin['installId']): Promise<void> {
 		log: (): void => {
 		},
 		err: (err): void => {
-			pluginLogs.value.get(plugin.installId)!.push({
+			pluginLogs.value.get(plugin.installId)?.push({
 				at: Date.now(),
 				message: `${err}`,
 				isError: true,
@@ -293,6 +742,16 @@ async function launchPlugin(id: Plugin['installId']): Promise<void> {
 			throw err; // install時のtry-catchに反応させる
 		},
 	});
+
+	const latestPluginBeforeStart = prefer.s.plugins.find(x => x.installId === plugin.installId);
+	if (latestPluginBeforeStart == null) {
+		const hadToken = Object.hasOwn(store.s.pluginTokens, plugin.installId);
+		cleanupPluginTokenAfterRemoval(plugin.installId);
+		return revocationPending || hadToken;
+	}
+	if (!latestPluginBeforeStart.active || latestPluginBeforeStart.src !== plugin.src) {
+		return revocationPending;
+	}
 
 	pluginContexts.set(plugin.installId, aiscript);
 
@@ -317,14 +776,15 @@ async function launchPlugin(id: Plugin['installId']): Promise<void> {
 			throw err;
 		},
 	);
+	return revocationPending;
 }
 
 export function abortPlugin(plugin: Plugin): void {
 	const pluginContext = pluginContexts.get(plugin.installId);
-	if (!pluginContext) return;
-
-	pluginContext.abort();
-	pluginContexts.delete(plugin.installId);
+	if (pluginContext) {
+		pluginContext.abort();
+		pluginContexts.delete(plugin.installId);
+	}
 	pluginLogs.value.delete(plugin.installId);
 	pluginHandlers = pluginHandlers.filter(x => x.pluginInstallId !== plugin.installId);
 }
@@ -341,6 +801,7 @@ export async function configPlugin(plugin: Plugin) {
 
 	const config = plugin.config;
 	for (const key in plugin.configData) {
+		if (config[key] == null) continue;
 		config[key].default = plugin.configData[key];
 	}
 
@@ -382,7 +843,7 @@ async function createPluginEnv(opts: { plugin: Plugin; storageKey: string }): Pr
 	}
 
 	const env: Record<string, values.Value> = {
-		...createAiScriptEnv({ ...opts, token: store.s.pluginTokens[id] }),
+		...createAiScriptEnv({ ...opts, token: getPluginExecutionToken(opts.plugin) }),
 
 		'Plugin:register:post_form_action': values.FN_NATIVE(([title, handler]) => {
 			utils.assertString(title);

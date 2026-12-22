@@ -98,14 +98,22 @@ export class ChannelEntityService {
 		}
 
 		const pinnedNoteIds = getPinnedNoteIds(channel);
+		let visiblePinnedNoteIds = pinnedNoteIds;
 		let pinnedNotes: Packed<'Note'>[] | undefined;
-		if (detailed) {
+		if (pinnedNoteIds.length > 0 && (detailed === true || me == null)) {
 			const notesById = opts?.pinnedNotes ?? new Map(
-				(pinnedNoteIds.length > 0 ? await this.notesRepository.findBy({ id: In(pinnedNoteIds) }) : [])
-					.map(note => [note.id, note]),
+				await this.notesRepository.findBy({ id: In(pinnedNoteIds) })
+					.then(notes => notes.map(note => [note.id, note] as const)),
 			);
 			const orderedNotes = pinnedNoteIds.map(id => notesById.get(id)).filter(note => note != null);
-			pinnedNotes = await this.noteEntityService.packMany(orderedNotes, me);
+			const packedPinnedNotes = await this.noteEntityService.packMany(orderedNotes, me);
+			// 匿名には hidden note の ID 自体を残さない。packMany 側で省略された
+			// ノートに対応する pinnedNoteIds も除く (ログイン済みは従来どおり全件残る)。
+			if (me == null) {
+				const visibleIds = new Set(packedPinnedNotes.map(note => note.id));
+				visiblePinnedNoteIds = pinnedNoteIds.filter(id => visibleIds.has(id));
+			}
+			if (detailed) pinnedNotes = packedPinnedNotes;
 		}
 
 		return {
@@ -117,7 +125,7 @@ export class ChannelEntityService {
 			userId: channel.userId,
 			bannerUrl: bannerFile ? this.driveFileEntityService.getPublicUrl(bannerFile) : null,
 			bannerId: channel.bannerId,
-			pinnedNoteIds,
+			pinnedNoteIds: visiblePinnedNoteIds,
 			color: /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(channel.color) ? channel.color : '#86b300',
 			isArchived: channel.isArchived,
 			usersCount: channel.usersCount,
@@ -186,8 +194,10 @@ export class ChannelEntityService {
 				.then(it => new Set(it.map(it => it.channelId)))
 			: new Set<MiChannel['id']>();
 
-		const pinnedNoteIds = detailed ? [...new Set(channels.flatMap(getPinnedNoteIds))] : [];
-		const pinnedNotes = pinnedNoteIds.length > 0
+		// 簡易表示でも pinnedNoteIds を返す以上、匿名には hidden note の ID を
+		// 漏らさないようノートの実体を取得しておく（ログイン済みの簡易表示では不要）
+		const pinnedNoteIds = [...new Set(channels.flatMap(getPinnedNoteIds))];
+		const pinnedNotes = pinnedNoteIds.length > 0 && (detailed === true || me == null)
 			? await this.notesRepository.find({ where: { id: In(pinnedNoteIds) } })
 				.then(notes => new Map(notes.map(note => [note.id, note])))
 			: undefined;
@@ -201,4 +211,3 @@ export class ChannelEntityService {
 		})));
 	}
 }
-

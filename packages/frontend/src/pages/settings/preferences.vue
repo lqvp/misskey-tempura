@@ -869,6 +869,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<FormLink to="/settings/statusbar"><template #icon><i class="ti ti-list"></i></template>{{ i18n.ts.statusbar }}</FormLink>
 			<FormLink to="/settings/deck"><template #icon><i class="ti ti-columns"></i></template>{{ i18n.ts.deck }}</FormLink>
 			<FormLink to="/settings/custom-css"><template #icon><i class="ti ti-code"></i></template>{{ i18n.ts.customCss }}</FormLink>
+			<FormLink to="/settings/server-extensions"><template #icon><i class="ti ti-server-2"></i></template>{{ i18n.ts._serverExtensions.title }}</FormLink>
 		</div>
 	</div>
 </SearchMarker>

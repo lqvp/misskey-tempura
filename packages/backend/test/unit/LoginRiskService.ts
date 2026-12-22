@@ -42,7 +42,7 @@ describe('LoginRiskService', () => {
 	let idService: IdService;
 	let user: MiLocalUser;
 	const createdUserIds: string[] = [];
-	const fakeIntel: { lookup: (ip: string) => IpIntel } = { lookup: fakeLookup };
+	const fakeIntel: { lookup: (ip: string) => IpIntel; ensureDiskLoaded: () => Promise<void> } = { lookup: fakeLookup, ensureDiskLoaded: async () => {} };
 	const fakeRole = { isSubModeratorOrAbove: async () => false };
 
 	async function createUser(): Promise<MiLocalUser> {

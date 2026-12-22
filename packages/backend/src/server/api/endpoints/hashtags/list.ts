@@ -10,6 +10,10 @@ import { HashtagEntityService } from '@/core/entities/HashtagEntityService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousHashtagList',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['hashtags'],
 
 	requireCredential: false,

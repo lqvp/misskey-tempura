@@ -11,6 +11,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousClipsShow',
+		deny: { type: 'apiError', error: 'noSuchClip' },
+	},
 	tags: ['clips', 'account'],
 
 	requireCredential: false,

@@ -21,6 +21,7 @@ import { anonymousAccessFlagParamSchemas, applyAnonymousAccessFlagUpdates } from
 import { normalizeDeliveryTargetHostname } from '@/misc/delivery-targets.js';
 import { isValidCidrOrIp, isValidCountryCode, signupIpActions, signupIpCountryModes, signupIpDataFailureModes, signupIpInviteBypassModes, signupIpInviteBypassTargets } from '@/misc/signup-ip-policy.js';
 import { emailValidationActions } from '@/misc/email-validation-policy.js';
+import { providedClientExtensionsForAuditLog, providedClientExtensionsRevision } from '@/misc/provided-client-extensions.js';
 
 function normalizeHostList(hosts: string[]): string[] {
 	return [...new Set(hosts.map(host => normalizeDeliveryTargetHostname(host)).filter((host): host is string => host != null))];
@@ -78,6 +79,11 @@ export const meta = {
 			message: 'LLM usage retention settings were changed concurrently. Reload and try again.',
 			code: 'CONFLICTING_LLM_USAGE_RETENTION',
 			id: '8f08a41f-6c70-4d76-a3f9-33eb2f2b78d2',
+		},
+		conflictingProvidedClientExtensions: {
+			message: 'Provided client extensions were changed concurrently. Reload and try again.',
+			code: 'CONFLICTING_PROVIDED_CLIENT_EXTENSIONS',
+			id: '7a6d6a72-b5d5-4837-af7f-a08dd142cc44',
 		},
 		invalidServerOpenAIExtraParams: {
 			message: 'serverOpenAIExtraParams must be a JSON object without model, messages, or stream.',
@@ -164,6 +170,27 @@ export const paramDef = {
 				required: ['key', 'value'],
 			},
 		},
+		providedClientExtensions: {
+			type: 'array',
+			maxItems: 50,
+			items: {
+				type: 'object',
+				properties: {
+					id: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' },
+					type: { type: 'string', enum: ['css', 'plugin'] },
+					name: { type: 'string', minLength: 1, maxLength: 128 },
+					description: { type: 'string', nullable: true, maxLength: 2048 },
+					author: { type: 'string', nullable: true, maxLength: 128 },
+					version: { type: 'string', minLength: 1, maxLength: 64 },
+					source: { type: 'string', maxLength: 131072 },
+					featured: { type: 'boolean' },
+					published: { type: 'boolean' },
+					updatedAt: { type: 'string', maxLength: 64 },
+				},
+				required: ['id', 'type', 'name', 'version', 'source', 'featured', 'published'],
+			},
+		},
+		expectedProvidedClientExtensionsRevision: { type: 'string', maxLength: 128 },
 		cacheRemoteFiles: { type: 'boolean' },
 		cacheRemoteSensitiveFiles: { type: 'boolean' },
 		emailRequiredForSignup: { type: 'boolean' },
@@ -718,6 +745,48 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (ps.recommendedClientPreferences !== undefined) {
 				const keys = ps.recommendedClientPreferences.map(x => x.key);
 				set.recommendedClientPreferences = ps.recommendedClientPreferences.filter((x, i) => keys.indexOf(x.key) === i);
+			}
+
+			if (ps.providedClientExtensions !== undefined) {
+				const current = await this.metaService.fetch(true);
+				const currentExtensions = current.providedClientExtensions ?? [];
+				const currentRevision = providedClientExtensionsRevision(currentExtensions);
+				if (ps.expectedProvidedClientExtensionsRevision == null || ps.expectedProvidedClientExtensionsRevision !== currentRevision) {
+					throw new ApiError(meta.errors.conflictingProvidedClientExtensions);
+				}
+
+				const ids = ps.providedClientExtensions.map(x => x.id);
+				const deduplicated = ps.providedClientExtensions.filter((x, i) => ids.indexOf(x.id) === i);
+				const now = new Date().toISOString();
+
+				set.providedClientExtensions = deduplicated.map(extension => {
+					const normalized = {
+						id: extension.id,
+						type: extension.type,
+						name: extension.name,
+						description: extension.description ?? null,
+						author: extension.author ?? null,
+						version: extension.version,
+						source: extension.source,
+						featured: extension.featured,
+						published: extension.published,
+					};
+					const previous = currentExtensions.find(x => x.id === extension.id);
+					const unchanged = previous != null &&
+						previous.type === normalized.type &&
+						previous.name === normalized.name &&
+						previous.description === normalized.description &&
+						previous.author === normalized.author &&
+						previous.version === normalized.version &&
+						previous.source === normalized.source &&
+						previous.featured === normalized.featured &&
+						previous.published === normalized.published;
+
+					return {
+						...normalized,
+						updatedAt: unchanged ? previous.updatedAt : now,
+					};
+				});
 			}
 
 			if (ps.cacheRemoteFiles !== undefined) {
@@ -1383,9 +1452,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				await this.metaService.update(set, expectsLlmUsageRetention ? {
 					llmUsageRetentionMonths: ps.expectedLlmUsageRetentionMonths,
 					llmUsageStartedAt: new Date(ps.expectedLlmUsageStartedAt as string),
-				} : undefined);
+				} : undefined, ps.providedClientExtensions !== undefined ? ps.expectedProvidedClientExtensionsRevision : undefined);
 			} catch (error) {
 				if (error instanceof MetaUpdateConflictError) {
+					if (error.reason === 'providedClientExtensions') {
+						throw new ApiError(meta.errors.conflictingProvidedClientExtensions);
+					}
 					throw new ApiError(meta.errors.conflictingLlmUsageRetention);
 				}
 				throw error;
@@ -1396,9 +1468,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// 接続先 ID 用の非公開鍵や CAPTCHA のシークレットキーは監査ログにも残さない
 			const { serverOpenAIDestinationKey: _beforeKey, capSecretKey: _beforeCapSecretKey, ...beforeForLog } = before;
 			const { serverOpenAIDestinationKey: _afterKey, capSecretKey: _afterCapSecretKey, ...afterForLog } = after;
+			// サーバー提供拡張の source 全文も監査ログには残さない
 			this.moderationLogService.log(me, 'updateServerSettings', {
-				before: beforeForLog,
-				after: afterForLog,
+				before: {
+					...beforeForLog,
+					providedClientExtensions: providedClientExtensionsForAuditLog(beforeForLog.providedClientExtensions ?? []),
+				},
+				after: {
+					...afterForLog,
+					providedClientExtensions: providedClientExtensionsForAuditLog(afterForLog.providedClientExtensions ?? []),
+				},
 			});
 
 			// 無効から有効に切り替えたら、03:30 を待たずにデータを取得する。失敗しても設定の更新は成功させる

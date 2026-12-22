@@ -2,6 +2,11 @@ name: Auto Release and Merge to Master
 
 on:
   workflow_dispatch:
+    inputs:
+      target_sha:
+        description: 'Release対象にする現在のmaster HEAD SHA（通常は空。merge fallback専用）'
+        required: false
+        type: string
   push:
     branches:
       - master
@@ -9,6 +14,10 @@ on:
     paths:
       - 'package.json'
       - 'packages/misskey-js/package.json'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - master
 
 permissions:
   contents: write
@@ -21,19 +30,26 @@ permissions:
 
 jobs:
   release:
+    # develop→masterのrelease PRだけを対象にする。他のmaster向けPRでは起動しない
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.ref == 'develop' &&
+       github.event.pull_request.base.ref == 'master' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     # CI待ちの上限(60分)に、PR作成などの前後処理の余裕を加えた値
     timeout-minutes: 90
-    # 同じブランチの実行を直列化する。待機中の実行は打ち切らない
-    # (masterとdevelopを同一グループにすると、develop待機中に後続のdevelop pushで待機中のmaster公開がキャンセルされうるためブランチ単位を維持する)
+    # 同じブランチの実行を直列化する。pull_requestはgithub.ref(refs/pull/<N>/merge)で
+    # push実行から分離し、PR監視がbeta公開などのpush実行を公開前に中断しないようにする。
+    # PRのhead更新では古いPR監視だけを打ち切る
     concurrency:
       group: release-${{ github.ref }}
-      cancel-in-progress: false
-      queue: max
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ inputs.target_sha || (github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha) }}
           # BEFORE_SHAとのバージョン比較およびdevelopブランチ更新に必要
           fetch-depth: 0
           # developブランチへのバージョン更新のpushに必要
@@ -44,13 +60,39 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
+          INPUT_TARGET_SHA: ${{ inputs.target_sha }}
         run: |
           set -euo pipefail
 
+          # merge fallbackから指定された公開対象は現在のmaster HEADと一致している必要がある。
+          # 途中でmasterが進んだまま公開すると、release tagと後続のGHCR buildで参照commitが食い違うため失敗させる
+          if [ -n "$INPUT_TARGET_SHA" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+              echo "::error::target_sha can only be used when running on refs/heads/master (current ref: ${GITHUB_REF})"
+              exit 1
+            fi
+            if [[ ! "$INPUT_TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::target_sha must be a full lowercase commit SHA: '${INPUT_TARGET_SHA}'"
+              exit 1
+            fi
+            git fetch origin master
+            MASTER_HEAD=$(git rev-parse FETCH_HEAD)
+            if [ "$INPUT_TARGET_SHA" != "$MASTER_HEAD" ]; then
+              echo "::error::target_sha ${INPUT_TARGET_SHA} is not the current master HEAD (${MASTER_HEAD}); refusing to publish because the release tag and GHCR image could diverge"
+              exit 1
+            fi
+          fi
+
           # master / develop 以外のブランチ（featureブランチからのworkflow_dispatch等）は拒否する
-          if [ "$GITHUB_REF" != "refs/heads/master" ] && [ "$GITHUB_REF" != "refs/heads/develop" ]; then
+          # pull_request時はjob ifでdevelop→masterへ限定済みなので、release PR監視としてdevelop相当に扱う
+          if [ "$EVENT_NAME" != "pull_request" ] && [ "$GITHUB_REF" != "refs/heads/master" ] && [ "$GITHUB_REF" != "refs/heads/develop" ]; then
             echo "::error::Unsupported ref '${GITHUB_REF}'. This workflow only supports refs/heads/master and refs/heads/develop."
             exit 1
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            CURRENT_BRANCH=develop
+          else
+            CURRENT_BRANCH="$GITHUB_REF_NAME"
           fi
 
           # package.jsonからバージョンを取得
@@ -109,7 +151,7 @@ jobs:
           fi
 
           # masterブランチからはbeta/プレリリースを公開しない
-          if [ "$GITHUB_REF_NAME" = "master" ] && [ "$IS_STABLE" = "false" ]; then
+          if [ "$CURRENT_BRANCH" = "master" ] && [ "$IS_STABLE" = "false" ]; then
             echo "::notice::Non-stable version ($TEMPURA_PART) on master branch cannot be released, skipping"
             echo "skip_release=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -130,7 +172,8 @@ jobs:
             echo "is_stable=$IS_STABLE"
             echo "release_name=$RELEASE_NAME"
             echo "skip_release=false"
-            echo "current_branch=$GITHUB_REF_NAME"
+            echo "current_branch=$CURRENT_BRANCH"
+            echo "target_commitish=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Check if tag already exists
@@ -172,6 +215,8 @@ jobs:
           EXPECTED_VERSION: ${{ steps.parse_version.outputs.full_version }}
           TAG_NAME: ${{ steps.parse_version.outputs.tag_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
 
@@ -180,8 +225,17 @@ jobs:
           # - -devへの取り消しや別バージョンへの変更・misskey-js不一致があれば、PRを変更せず中止する
           git fetch origin develop
           REMOTE_HEAD=$(git rev-parse FETCH_HEAD)
-          TARGET_HEAD="$GITHUB_SHA"
-          if [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            EVENT_HEAD_SHA="$PR_HEAD_SHA"
+          else
+            EVENT_HEAD_SHA="$GITHUB_SHA"
+          fi
+          if [ -z "$EVENT_HEAD_SHA" ]; then
+            echo "::error::Failed to determine event head commit"
+            exit 1
+          fi
+          TARGET_HEAD="$EVENT_HEAD_SHA"
+          if [ "$REMOTE_HEAD" != "$EVENT_HEAD_SHA" ]; then
             REMOTE_VERSION=$(git show "${REMOTE_HEAD}:package.json" 2>/dev/null | jq -r '.version // ""' || true)
             if [ "$REMOTE_VERSION" != "$EXPECTED_VERSION" ]; then
               echo "::error::origin/develop (${REMOTE_HEAD}) version is '${REMOTE_VERSION}' (expected '${EXPECTED_VERSION}'); refusing to create or update release PR for a superseded commit."
@@ -194,7 +248,7 @@ jobs:
                 exit 1
               fi
             fi
-            echo "::notice::origin/develop advanced from ${GITHUB_SHA} to ${REMOTE_HEAD} with the same version (${EXPECTED_VERSION}); targeting ${REMOTE_HEAD}"
+            echo "::notice::origin/develop advanced from ${EVENT_HEAD_SHA} to ${REMOTE_HEAD} with the same version (${EXPECTED_VERSION}); targeting ${REMOTE_HEAD}"
             TARGET_HEAD="$REMOTE_HEAD"
           fi
 
@@ -210,7 +264,7 @@ jobs:
             "$MARKER_START" \
             "Release PR for ${TAG_NAME}, created by the Auto Release workflow (${RUN_URL})." \
             "" \
-            "The workflow waits for CI on the head commit and leaves this PR open. Merge it manually once CI is green; the push to master then publishes the release." \
+            "The workflow waits for CI on the head commit and leaves this PR open. It rechecks when the develop head moves. Merge it manually once CI is green; the push to master then publishes the release." \
             "" \
             "Note: the workflow waits for GitHub Actions checks and commit statuses on the head commit, while ignoring Chromatic's manual/plan-limited \`UI Review\` and \`UI Tests\` commit statuses." \
             "$MARKER_END")
@@ -594,14 +648,16 @@ jobs:
           steps.parse_version.outputs.skip_release != 'true' &&
           steps.check_tag.outputs.tag_exists != 'true' &&
           steps.release_pr.outputs.created != 'true' &&
+          github.event_name != 'pull_request' &&
           ((steps.parse_version.outputs.is_stable == 'true' && steps.parse_version.outputs.current_branch == 'master') ||
            (steps.parse_version.outputs.is_stable == 'false' && steps.parse_version.outputs.current_branch == 'develop'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.parse_version.outputs.tag_name }}
           # 公開対象のコミットを明示する。未指定だとデフォルトブランチ(develop)の先端に付くため、
-          # 実行中に後続のpushがあるとbetaタグがバージョン更新コミット以外を指してしまう
-          target_commitish: ${{ github.sha }}
+          # 実行中に後続のpushがあるとbetaタグがバージョン更新コミット以外を指してしまう。
+          # pull_request時のgithub.shaは仮マージコミットなので、versionを読んだcheckout済みcommitを使う
+          target_commitish: ${{ steps.parse_version.outputs.target_commitish }}
           name: ${{ steps.parse_version.outputs.release_name }}
           body: ${{ steps.parse_version.outputs.is_stable == 'true' && (steps.generate_stable_notes.outputs.notes || format('Stable release {0}.', steps.parse_version.outputs.tag_name)) || 'This is a beta (development) release.' }}
           prerelease: ${{ steps.parse_version.outputs.is_stable == 'false' }}
@@ -700,7 +756,8 @@ jobs:
               exit 0
             fi
 
-            git commit -m "chore: bump version to ${NEW_VERSION} [skip ci]"
+            # GITHUB_TOKENによるpushはworkflowを起動しない。skip-ciをcommit messageへ残すとrelease PR merge時にmaster側workflowまで抑制されうるため付けない
+            git commit -m "chore: bump version to ${NEW_VERSION}"
 
             # developブランチにプッシュ（非fast-forward競合時は最新を取り直してリトライ）
             if git push origin develop; then
@@ -724,21 +781,26 @@ jobs:
       # GITHUB_TOKEN起点のpush/releaseイベントでは後続workflowが起動しないため、
       # GHCR公開を明示的にdispatchする（masterへの直接push時はpushトリガーが既に発火するので除く）
       # GHCR公開はmasterのみ。beta(-dev)リリースからは起動しない
+      # tag既存時もdispatchしてよいのは、release作成後にGHCR起動だけ失敗した場合の復旧経路にするため
       - name: Trigger GHCR image publish
         if: |
           steps.parse_version.outputs.skip_release != 'true' &&
-          steps.check_tag.outputs.tag_exists != 'true' &&
           steps.parse_version.outputs.is_stable == 'true' &&
           steps.parse_version.outputs.current_branch == 'master' &&
           steps.release_pr.outputs.created != 'true' &&
           !(github.event_name == 'push' && github.ref_name == 'master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_COMMITISH: ${{ steps.parse_version.outputs.target_commitish }}
         run: |
           set -euo pipefail
 
-          gh workflow run ghcr.yml --ref master
-          echo "::notice::Dispatched GHCR publish workflow for ref master"
+          if [ -z "$TARGET_COMMITISH" ]; then
+            echo "::error::target_commitish is empty; refusing to dispatch GHCR publish without a pinned commit"
+            exit 1
+          fi
+          gh workflow run ghcr.yml --ref master -f target_sha="${TARGET_COMMITISH}"
+          echo "::notice::Dispatched GHCR publish workflow for ref master at commit ${TARGET_COMMITISH}"
 
       - name: Output release result
         if: steps.parse_version.outputs.skip_release != 'true'
@@ -752,6 +814,7 @@ jobs:
           IS_STABLE: ${{ steps.parse_version.outputs.is_stable }}
           BUMPED: ${{ steps.update_version.outputs.bumped }}
           NEW_VERSION: ${{ steps.update_version.outputs.new_version }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
 
@@ -763,6 +826,8 @@ jobs:
             if [ "$IS_STABLE" = "true" ] && [ "$BUMPED" = "true" ]; then
               echo "::notice::Successfully updated version to ${NEW_VERSION} in develop branch"
             fi
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "::notice::Release PR monitoring run (pull_request): release creation is skipped; ${TAG_NAME} was not published"
           else
             echo "::notice::Successfully created release ${RELEASE_NAME}"
             echo "::notice::Release URL: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"

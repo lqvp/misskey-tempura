@@ -5,9 +5,11 @@
 
 import * as assert from 'assert';
 import { describe, test, vi } from 'vitest';
+import jsonld from 'jsonld';
 
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import type { MiEmoji } from '@/models/Emoji.js';
+import { CONTEXT, PRELOADED_CONTEXTS } from '@/core/activitypub/misc/contexts.js';
 
 function createRendererService(emoji: MiEmoji | null, localEmoji: MiEmoji | null = null): ApRendererService {
 	return new ApRendererService(
@@ -25,6 +27,7 @@ function createRendererService(emoji: MiEmoji | null, localEmoji: MiEmoji | null
 			},
 			getEmojiByName: vi.fn().mockResolvedValue(localEmoji),
 		} as never,
+		undefined as never,
 		undefined as never,
 		undefined as never,
 		undefined as never,
@@ -117,5 +120,30 @@ describe('ApRendererService', () => {
 				assert.strictEqual(like.tag[0]?.name, ':local_emoji:');
 			}
 		});
+	});
+});
+
+describe('activitypub jsonld context', () => {
+	test('_misskey_avatarDecorations は1件でもcompact後に配列を保つ', async () => {
+		const documentLoader = async (url: string) => {
+			const document = PRELOADED_CONTEXTS[url];
+			if (document == null) throw new Error(`unexpected context: ${url}`);
+			return {
+				contextUrl: null,
+				document,
+				documentUrl: url,
+			};
+		};
+		const decoration = {
+			id: 'deco1',
+			url: 'https://a.test/files/deco1.png',
+		};
+		const compacted = await (jsonld.compact as any)({
+			'@context': CONTEXT,
+			type: 'Person',
+			_misskey_avatarDecorations: [decoration],
+		}, CONTEXT, { documentLoader }) as Record<string, unknown>;
+
+		assert.deepStrictEqual(compacted._misskey_avatarDecorations, [decoration]);
 	});
 });

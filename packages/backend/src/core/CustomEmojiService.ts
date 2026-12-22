@@ -63,7 +63,8 @@ export type FetchEmojisSortKeys = typeof fetchEmojisSortKeys[number];
 
 @Injectable()
 export class CustomEmojiService implements OnApplicationShutdown {
-	private emojisCache: MemoryKVCache<MiEmoji | null>;
+	private emojisCache: MemoryKVCache<MiEmoji>;
+	private missingEmojisCache: MemoryKVCache<null>;
 	public localEmojisCache: RedisSingleCache<Map<string, MiEmoji>>;
 	private readonly logger: Logger;
 
@@ -82,7 +83,8 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	) {
 		this.logger = loggerService.getLogger('customEmojiService');
 
-		this.emojisCache = new MemoryKVCache<MiEmoji | null>(1000 * 60 * 60 * 12); // 12h
+		this.emojisCache = new MemoryKVCache<MiEmoji>(1000 * 60 * 60 * 3, 10000); // 3h
+		this.missingEmojisCache = new MemoryKVCache<null>(1000 * 60 * 5, 2000); // 5m
 
 		this.localEmojisCache = new RedisSingleCache<Map<string, MiEmoji>>(this.redisClient, 'localEmojis', {
 			lifetime: 1000 * 60 * 30, // 30m
@@ -491,7 +493,18 @@ export class CustomEmojiService implements OnApplicationShutdown {
 			host,
 		})) ?? null;
 
-		const emoji = await this.emojisCache.fetch(`${name} ${host}`, queryOrNull);
+		const key = `${name} ${host}`;
+		let emoji = this.emojisCache.get(key) ?? null;
+		if (emoji == null) {
+			if (this.missingEmojisCache.get(key) !== undefined) return null;
+
+			emoji = await queryOrNull();
+			if (emoji == null) {
+				this.missingEmojisCache.set(key, null);
+			} else {
+				this.emojisCache.set(key, emoji);
+			}
+		}
 
 		if (emoji == null) return null;
 		const url = emoji.publicUrl || emoji.originalUrl; // || emoji.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
@@ -517,11 +530,24 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	}
 
 	/**
+	 * リモート絵文字の登録・更新後に、その絵文字の解決キャッシュと未登録の負キャッシュを無効化する
+	 */
+	@bindThis
+	public invalidateEmojiCache(name: string, host: string | null): void {
+		const key = `${name} ${host}`;
+		this.emojisCache.delete(key);
+		this.missingEmojisCache.delete(key);
+	}
+
+	/**
 	 * 与えられた絵文字のリストをデータベースから取得し、キャッシュに追加します
 	 */
 	@bindThis
 	public async prefetchEmojis(emojis: { name: string; host: string | null; }[]): Promise<void> {
-		const notCachedEmojis = emojis.filter(emoji => this.emojisCache.get(`${emoji.name} ${emoji.host}`) == null);
+		const notCachedEmojis = emojis.filter(emoji => {
+			const key = `${emoji.name} ${emoji.host}`;
+			return this.emojisCache.get(key) === undefined && this.missingEmojisCache.get(key) === undefined;
+		});
 		const emojisQuery: any[] = [];
 		const hosts = new Set(notCachedEmojis.map(e => e.host));
 		for (const host of hosts) {
@@ -540,8 +566,16 @@ export class CustomEmojiService implements OnApplicationShutdown {
 				publicUrl: true,
 			},
 		}) : [];
+		const foundKeys = new Set<string>();
 		for (const emoji of _emojis) {
-			this.emojisCache.set(`${emoji.name} ${emoji.host}`, emoji);
+			const key = `${emoji.name} ${emoji.host}`;
+			foundKeys.add(key);
+			this.emojisCache.set(key, emoji);
+		}
+		for (const emoji of notCachedEmojis) {
+			if (emoji.host == null) continue;
+			const key = `${emoji.name} ${emoji.host}`;
+			if (!foundKeys.has(key)) this.missingEmojisCache.set(key, null);
 		}
 	}
 
@@ -712,6 +746,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	@bindThis
 	public dispose(): void {
 		this.emojisCache.dispose();
+		this.missingEmojisCache.dispose();
 	}
 
 	@bindThis

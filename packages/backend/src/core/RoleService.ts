@@ -5,7 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { In, IsNull } from 'typeorm';
+import { EntityNotFoundError, In, IsNull } from 'typeorm';
 import { ModuleRef } from '@nestjs/core';
 import type {
 	MiMeta,
@@ -42,6 +42,12 @@ import {
 	type ModerationTier,
 } from '@/core/RoleAuthorizationPolicy.js';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+
+type ConditionalRoleUserIdsCacheEntry = {
+	userIds: MiUser['id'][];
+	validUntil: number;
+	referencedRoleIds: MiRole['id'][];
+};
 
 // misskey-js の rolePolicies と同期すべし
 export type RolePolicies = {
@@ -179,7 +185,8 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	private rolesCache: MemorySingleCache<MiRole[]>;
 	private roleAssignmentByUserIdCache: MemoryKVCache<MiRoleAssignment[]>;
 	private roleAssignmentByRoleIdCache: MemoryKVCache<MiRoleAssignment[]>;
-	private conditionalRoleUserIdsCache: MemoryKVCache<MiUser[]>;
+	private conditionalRoleUserIdsCache: MemoryKVCache<ConditionalRoleUserIdsCacheEntry>;
+	private conditionalRoleUserIdsCacheGeneration = new Map<MiRole['id'], number>();
 	private notificationService: NotificationService;
 
 	public static AlreadyAssignedError = class extends Error {};
@@ -217,9 +224,9 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		private fanoutTimelineService: FanoutTimelineService,
 	) {
 		this.rolesCache = new MemorySingleCache<MiRole[]>(1000 * 60 * 60); // 1h
-		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5); // 5m
-		this.roleAssignmentByRoleIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 60 * 1);
-		this.conditionalRoleUserIdsCache = new MemoryKVCache<MiUser[]>(1000 * 60 * 60 * 1);
+		this.roleAssignmentByUserIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 5, 10000); // 5m
+		this.roleAssignmentByRoleIdCache = new MemoryKVCache<MiRoleAssignment[]>(1000 * 60 * 60 * 1, 1000);
+		this.conditionalRoleUserIdsCache = new MemoryKVCache<ConditionalRoleUserIdsCacheEntry>(1000 * 60 * 60 * 1, 500);
 
 		this.redisForSub.on('message', this.onMessage);
 	}
@@ -258,6 +265,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 							};
 						}
 					}
+					this.clearConditionalRoleUserIdsCache(body.id, true);
 					break;
 				}
 				case 'roleDeleted': {
@@ -265,6 +273,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					if (cached) {
 						this.rolesCache.set(cached.filter(x => x.id !== body.id));
 					}
+					this.clearConditionalRoleUserIdsCache(body.id, true);
 					break;
 				}
 				case 'userRoleAssigned': {
@@ -286,6 +295,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 							role: null, // joinなカラムは通常取ってこないので
 						});
 					}
+					this.clearConditionalRoleUserIdsCache(body.roleId, false);
 					break;
 				}
 				case 'userRoleUnassigned': {
@@ -297,6 +307,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 					if (roleCached) {
 						this.roleAssignmentByRoleIdCache.set(body.roleId, roleCached.filter(x => x.id !== body.id));
 					}
+					this.clearConditionalRoleUserIdsCache(body.roleId, false);
 					break;
 				}
 				default:
@@ -441,26 +452,168 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
-	public async getRoleUsers(roleId: MiRole['id']) : Promise<MiUser[]> {
+	public async getRoleUserIds(roleId: MiRole['id']): Promise<MiUser['id'][]> {
 		const role = (await this.getRoles()).find(r => r.id === roleId);
 		if (role == null) return [];
 		const assigns = await this.getRoleAssigns(roleId);
-		const assignedUsers = (await Promise.all(assigns.map(async assign => {
-			const user = await this.cacheService.findUserById(assign.userId);
-			return user;
-		})));
+		const assignedUserIds = assigns.map(assign => assign.userId);
 
-		const matchedCondUsers = role.target === 'conditional' ? await (async () => {
-			// このロールにマッチする条件を持ったユーザーを取得
-			return await this.conditionalRoleUserIdsCache.fetch(roleId, (async () => {
-				// TODO: 全件取得は重いので、条件に合致するユーザーを取得するようにする
-				// 現状はユーザー情報から判定しているため、ロール側からユーザーを取得するのが難しい
-				// せめてローカルユーザーのみを対象にするようにした
-				const users = (await this.usersRepository.findBy({ host: IsNull() })).filter((u) => this.evalCond(u, [role], role.condFormula));
-				return users;
-			}));
-		})() : [] as MiUser[];
-		return [...assignedUsers, ...matchedCondUsers];
+		const matchedCondUserIds = role.target === 'conditional' ? await this.getConditionalRoleUserIds(roleId) : [];
+
+		return [...assignedUserIds, ...matchedCondUserIds];
+	}
+
+	@bindThis
+	private collectRoleAssignedToIds(value: RoleCondFormulaValue, ids = new Set<string>()): Set<string> {
+		try {
+			if (value == null) return ids;
+			switch (value.type) {
+				case 'and':
+				case 'or':
+					if (Array.isArray(value.values)) {
+						for (const child of value.values) this.collectRoleAssignedToIds(child, ids);
+					}
+					break;
+				case 'not':
+					if (value.value != null) this.collectRoleAssignedToIds(value.value, ids);
+					break;
+				case 'roleAssignedTo':
+					if (typeof value.roleId === 'string') ids.add(value.roleId);
+					break;
+				default:
+					break;
+			}
+		} catch {
+			// 不正な condFormula は evalCond 側で false として扱うため、収集時も例外にしない
+		}
+		return ids;
+	}
+
+	@bindThis
+	private clearConditionalRoleUserIdsCache(roleId: MiRole['id'], includeRoleItself: boolean): void {
+		const affectedRoleIds = new Set<MiRole['id']>();
+		for (const [cachedRoleId, cached] of this.conditionalRoleUserIdsCache.entries) {
+			if ((includeRoleItself && cachedRoleId === roleId) || cached.value.referencedRoleIds.includes(roleId)) {
+				affectedRoleIds.add(cachedRoleId);
+			}
+		}
+		// キャッシュ登録前（初回計算中）のロールも世代の変化で検出できるよう、
+		// イベント対象の roleId の世代はキャッシュの有無に関係なく必ず進める
+		this.bumpConditionalRoleUserIdsCacheGeneration(roleId);
+		for (const affectedRoleId of affectedRoleIds) {
+			this.conditionalRoleUserIdsCache.delete(affectedRoleId);
+			if (affectedRoleId !== roleId) {
+				this.bumpConditionalRoleUserIdsCacheGeneration(affectedRoleId);
+			}
+		}
+	}
+
+	@bindThis
+	private getConditionalRoleUserIdsCacheGeneration(roleId: MiRole['id']): number {
+		return this.conditionalRoleUserIdsCacheGeneration.get(roleId) ?? 0;
+	}
+
+	@bindThis
+	private bumpConditionalRoleUserIdsCacheGeneration(roleId: MiRole['id']): void {
+		this.conditionalRoleUserIdsCacheGeneration.set(roleId, this.getConditionalRoleUserIdsCacheGeneration(roleId) + 1);
+	}
+
+	@bindThis
+	private async getConditionalRoleUserIds(roleId: MiRole['id']): Promise<MiUser['id'][]> {
+		const cached = this.conditionalRoleUserIdsCache.get(roleId);
+		if (cached != null && Date.now() < cached.validUntil) return cached.userIds;
+
+		// 計算中に参照先ロールや自身の更新が起きた場合に古い結果をキャッシュしないよう、
+		// 計算前後で世代を比較する
+		const isGenerationChanged = (generations: readonly (readonly [MiRole['id'], number])[]) =>
+			generations.some(([watchedRoleId, generation]) => this.getConditionalRoleUserIdsCacheGeneration(watchedRoleId) !== generation);
+
+		for (let attempt = 0; attempt < 5; attempt++) {
+			// 自身の roleUpdated で条件式が変わった場合もリトライで最新の条件式を使うため、
+			// 世代を先に記録してから現在のロールを取得する
+			const roleGenerationBeforeLookup = this.getConditionalRoleUserIdsCacheGeneration(roleId);
+			const role = (await this.getRoles()).find(r => r.id === roleId);
+			if (role == null || role.target !== 'conditional') return [];
+			const watchedRoleIds = [...new Set([roleId, ...this.collectRoleAssignedToIds(role.condFormula)])];
+			const generations = watchedRoleIds.map(watchedRoleId => [
+				watchedRoleId,
+				watchedRoleId === roleId ? roleGenerationBeforeLookup : this.getConditionalRoleUserIdsCacheGeneration(watchedRoleId),
+			] as const);
+			const result = await this.computeConditionalRoleUserIds(role);
+			if (isGenerationChanged(generations)) continue;
+			if (Number.isFinite(result.validUntil) && Date.now() >= result.validUntil) continue;
+			this.conditionalRoleUserIdsCache.set(roleId, result);
+			if (isGenerationChanged(generations)) {
+				this.conditionalRoleUserIdsCache.delete(roleId);
+				continue;
+			}
+			return result.userIds;
+		}
+		// 世代変更や失効が連続した場合は、古い結果を返さず呼び出し元へエラーを返す
+		throw new Error('Failed to compute conditional role user ids: cache was invalidated repeatedly');
+	}
+
+	@bindThis
+	private async computeConditionalRoleUserIds(role: MiRole): Promise<ConditionalRoleUserIdsCacheEntry> {
+		const roleAssignedToIds = this.collectRoleAssignedToIds(role.condFormula);
+		const assignedRolesByUserId = new Map<string, MiRole[]>();
+		let validUntil = Infinity;
+		if (roleAssignedToIds.size > 0) {
+			const roles = await this.getRoles();
+			const rolesById = new Map(roles.map(r => [r.id, r]));
+			const roleAssignments = await Promise.all([...roleAssignedToIds].map(id => this.getRoleAssigns(id)));
+			for (const assign of roleAssignments.flat()) {
+				if (assign.expiresAt != null) {
+					validUntil = Math.min(validUntil, assign.expiresAt.getTime());
+				}
+				const assignedRole = rolesById.get(assign.roleId);
+				if (assignedRole == null) continue;
+				const current = assignedRolesByUserId.get(assign.userId);
+				if (current == null) {
+					assignedRolesByUserId.set(assign.userId, [assignedRole]);
+				} else {
+					current.push(assignedRole);
+				}
+			}
+		}
+
+		// evalCond が参照するカラムだけを取得し、キャッシュにはユーザー実体ではなく ID のみ保持する
+		const users = await this.usersRepository.find({
+			where: { host: IsNull() },
+			select: {
+				id: true,
+				host: true,
+				isSuspended: true,
+				suspiciousLoginDetectedAt: true,
+				isLocked: true,
+				isBot: true,
+				isCat: true,
+				isExplorable: true,
+				followersCount: true,
+				followingCount: true,
+				notesCount: true,
+				lastActiveDate: true,
+			},
+		});
+		return {
+			userIds: users.filter(u => this.evalCond(u, assignedRolesByUserId.get(u.id) ?? [], role.condFormula)).map(u => u.id),
+			validUntil,
+			referencedRoleIds: [...roleAssignedToIds],
+		};
+	}
+
+	@bindThis
+	public async getRoleUsers(roleId: MiRole['id']) : Promise<MiUser[]> {
+		const userIds = await this.getRoleUserIds(roleId);
+		const users = await Promise.all(userIds.map(async userId => {
+			try {
+				return await this.cacheService.findUserById(userId);
+			} catch (err) {
+				if (err instanceof EntityNotFoundError) return null;
+				throw err;
+			}
+		}));
+		return users.filter((user): user is MiUser => user != null);
 	}
 
 	/**

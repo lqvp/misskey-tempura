@@ -10,6 +10,8 @@ import type { MiUser } from '@/models/User.js';
 import type { UserProfilesRepository, FollowingsRepository, ChannelFollowingsRepository, BlockingsRepository, NoteThreadMutingsRepository, MutingsRepository, RenoteMutingsRepository, QuoteMutingsRepository, MiMeta } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { IdService } from '@/core/IdService.js';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
+import { publicLikeNoteVisibilities } from '@/misc/visitor-note-visibility.js';
 import type { SelectQueryBuilder } from 'typeorm';
 
 @Injectable()
@@ -43,6 +45,7 @@ export class QueryService {
 		private meta: MiMeta,
 
 		private idService: IdService,
+		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 	}
 
@@ -107,22 +110,16 @@ export class QueryService {
 		this.generateBlockedHostQueryForNote(query, excludeAuthor);
 		this.generateSuspendedUserQueryForNote(query, excludeAuthor);
 		if (me) {
-			this.generateMutedUserQueryForNotes(query, me, { excludeUserFromMute });
-			this.generateBlockedUserQueryForNotes(query, me);
-			this.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote', excludeUserFromMute });
-			this.generateBlockedUserQueryForNotes(query, me, { noteColumn: 'renote' });
+			const noteAndRenoteColumns = ['note', 'renote'];
+			this.generateMutedUserQueryForNotes(query, me, { noteColumns: noteAndRenoteColumns, excludeUserFromMute });
+			this.generateBlockedUserQueryForNotes(query, me, { noteColumns: noteAndRenoteColumns });
 		}
 	}
 
-	// ugcVisibilityForVisitor: anonymous visitors must not be served UGC the instance
-	// lockdown denies them (server-level gate, same behavior as notes/show.ts)
+	/** 匿名向けノート公開条件の SQL 化できる部分を中央ポリシーから適用する。 */
 	@bindThis
-	public generateUgcVisibilityQueryForVisitor(q: SelectQueryBuilder<any>): void {
-		if (this.meta.ugcVisibilityForVisitor === 'none') {
-			q.andWhere('1=0');
-		} else if (this.meta.ugcVisibilityForVisitor === 'local') {
-			q.andWhere(`${q.alias}.userHost IS NULL`);
-		}
+	public generateAnonymousNoteVisibilityQuery(q: SelectQueryBuilder<any>): void {
+		this.anonymousNoteVisibilityService.applyVisibilityQuery(q);
 	}
 
 	// ここでいうBlockedは被Blockedの意
@@ -132,33 +129,24 @@ export class QueryService {
 		me: { id: MiUser['id'] },
 		{
 			noteColumn = 'note',
+			noteColumns,
 		}: {
 			noteColumn?: string,
+			noteColumns?: string[],
 		} = {},
 	): void {
 		const blockingQuery = this.blockingsRepository.createQueryBuilder('blocking')
 			.select('blocking.blockerId')
 			.where('blocking.blockeeId = :blockeeId', { blockeeId: me.id });
+		const targetColumns = (noteColumns ?? [noteColumn]).flatMap(column => [
+			`${column}."userId"`,
+			`${column}."replyUserId"`,
+			`${column}."renoteUserId"`,
+		]).join(', ');
 
-		// 投稿の作者にブロックされていない かつ
-		// 投稿の返信先の作者にブロックされていない かつ
-		// 投稿の引用元の作者にブロックされていない
-		q
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.userId IS NULL`)
-					.orWhere(`${noteColumn}.userId NOT IN (${ blockingQuery.getQuery() })`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.replyUserId IS NULL`)
-					.orWhere(`${noteColumn}.replyUserId NOT IN (${ blockingQuery.getQuery() })`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.renoteUserId IS NULL`)
-					.orWhere(`${noteColumn}.renoteUserId NOT IN (${ blockingQuery.getQuery() })`);
-			}));
+		// NULL の関連ユーザーは配列の重複判定に一致しないため、従来の IS NULL 許容と同じ結果になる。
+		// 投稿の作者・返信先の作者・引用元の作者のいずれにもブロックされていないことを1条件で確認する。
+		q.andWhere(`NOT (ARRAY[${targetColumns}] && ARRAY(${ blockingQuery.getQuery() }))`);
 
 		q.setParameters(blockingQuery.getParameters());
 	}
@@ -203,9 +191,11 @@ export class QueryService {
 		{
 			excludeUserFromMute,
 			noteColumn = 'note',
+			noteColumns,
 		}: {
 			excludeUserFromMute?: MiUser['id'],
 			noteColumn?: string,
+			noteColumns?: string[],
 		} = {},
 	): void {
 		const mutingQuery = this.mutingsRepository.createQueryBuilder('muting')
@@ -219,42 +209,23 @@ export class QueryService {
 		const mutingInstanceQuery = this.userProfilesRepository.createQueryBuilder('user_profile')
 			.select('user_profile.mutedInstances || user_profile.blockedInstances')
 			.where('user_profile.userId = :muterId', { muterId: me.id });
+		const targetNoteColumns = noteColumns ?? [noteColumn];
+		const userColumns = targetNoteColumns.flatMap(column => [
+			`${column}."userId"`,
+			`${column}."replyUserId"`,
+			`${column}."renoteUserId"`,
+		]).join(', ');
+		const hostColumns = targetNoteColumns.flatMap(column => [
+			`${column}."userHost"`,
+			`${column}."replyUserHost"`,
+			`${column}."renoteUserHost"`,
+		]).join(', ');
 
-		// 投稿の作者をミュートしていない かつ
-		// 投稿の返信先の作者をミュートしていない かつ
-		// 投稿の引用元の作者をミュートしていない
-		q
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.userId IS NULL`)
-					.orWhere(`${noteColumn}.userId NOT IN (${ mutingQuery.getQuery() })`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.replyUserId IS NULL`)
-					.orWhere(`${noteColumn}.replyUserId NOT IN (${ mutingQuery.getQuery() })`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.renoteUserId IS NULL`)
-					.orWhere(`${noteColumn}.renoteUserId NOT IN (${ mutingQuery.getQuery() })`);
-			}))
-			// mute instances
-			.andWhere(new Brackets(qb => {
-				qb
-					.andWhere(`${noteColumn}.userHost IS NULL`)
-					.orWhere(`NOT ((${ mutingInstanceQuery.getQuery() })::jsonb ? ${noteColumn}.userHost)`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.replyUserHost IS NULL`)
-					.orWhere(`NOT ((${ mutingInstanceQuery.getQuery() })::jsonb ? ${noteColumn}.replyUserHost)`);
-			}))
-			.andWhere(new Brackets(qb => {
-				qb
-					.where(`${noteColumn}.renoteUserHost IS NULL`)
-					.orWhere(`NOT ((${ mutingInstanceQuery.getQuery() })::jsonb ? ${noteColumn}.renoteUserHost)`);
-			}));
+		// NULL の関連ユーザー/ホストは配列の重複判定に一致しないため、従来の IS NULL 許容と同じ結果になる。
+		// 作者・返信先・引用元に対するユーザーミュートとインスタンスミュートをそれぞれ1条件で確認する。
+		q.andWhere(`NOT (ARRAY[${userColumns}] && ARRAY(${ mutingQuery.getQuery() }))`);
+		// user_profile 側の配列が NULL になる異常系でも、従来通り NULL ホストだけを許可する。
+		q.andWhere(`NOT (COALESCE((${ mutingInstanceQuery.getQuery() })::jsonb, to_jsonb(ARRAY[${hostColumns}])) ?| ARRAY[${hostColumns}])`);
 
 		q.setParameters(mutingQuery.getParameters());
 		q.setParameters(mutingInstanceQuery.getParameters());
@@ -290,30 +261,7 @@ export class QueryService {
 	public generateVisibilityQuery(q: SelectQueryBuilder<any>, me?: { id: MiUser['id'] } | null): void {
 		// This code must always be synchronized with the checks in NoteEntityService.isVisibleForMe and Stream abstract class Channel.isNoteVisibleForMe.
 		if (me == null) {
-			this.generateUgcVisibilityQueryForVisitor(q);
-
-			const profileSubQuery = this.userProfilesRepository.createQueryBuilder('profile')
-				.select('1')
-				.where('profile.userId = note.userId')
-				.andWhere(new Brackets(qb => {
-					qb
-						.where('(note.visibility = \'public\' AND profile.hidePublicNotes = TRUE)')
-						.orWhere('(note.visibility = \'public_non_ltl\' AND profile.hidePublicNotes = TRUE)')
-						.orWhere('(note.visibility = \'home\' AND profile.hideHomeNotes = TRUE)')
-						.orWhere('(note.localOnly = TRUE AND profile.hideLocalOnlyNotes = TRUE)');
-				}));
-
-			q.andWhere(new Brackets(qb => {
-				qb
-					.where(new Brackets(qb2 => {
-						qb2
-							.where('note.visibility = \'public\'')
-							.orWhere('note.visibility = \'public_non_ltl\'')
-							.orWhere('note.visibility = \'home\'');
-					}))
-				// プロフィールで非表示設定されているノートを除外
-					.andWhere(`NOT EXISTS (${profileSubQuery.getQuery()})`);
-			}));
+			this.generateAnonymousNoteVisibilityQuery(q);
 		} else {
 			const followingQuery = this.followingsRepository.createQueryBuilder('following')
 				.select('following.followeeId')
@@ -322,12 +270,7 @@ export class QueryService {
 			q.andWhere(new Brackets(qb => {
 				qb
 				// 公開投稿である
-					.where(new Brackets(qb => {
-						qb
-							.where('note.visibility = \'public\'')
-							.orWhere('note.visibility = \'public_non_ltl\'')
-							.orWhere('note.visibility = \'home\'');
-					}))
+					.where(`note.visibility IN (${publicLikeNoteVisibilities.map(visibility => `'${visibility}'`).join(', ')})`)
 				// または 自分自身
 					.orWhere('note.userId = :meId')
 				// または 自分宛て

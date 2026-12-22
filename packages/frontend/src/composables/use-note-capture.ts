@@ -67,26 +67,32 @@ function pollingDequeue(note: Pick<Misskey.entities.Note, 'id' | 'createdAt'>) {
 	}
 }
 
-function realtimeCaptureEnqueue(note: Pick<Misskey.entities.Note, 'id' | 'poll'>) {
+function realtimeCaptureEnqueue(note: Pick<Misskey.entities.Note, 'id' | 'poll'>): number {
 	const data = realtimeCaptureQueue.get(note.id);
+	const referenceCount = (data?.referenceCount ?? 0) + 1;
 	realtimeCaptureQueue.set(note.id, {
-		referenceCount: (data?.referenceCount ?? 0) + 1,
+		referenceCount,
 		hasPoll: note.poll != null,
 	});
+	return referenceCount;
 }
 
-function realtimeCaptureDequeue(note: Pick<Misskey.entities.Note, 'id'>) {
+function realtimeCaptureDequeue(note: Pick<Misskey.entities.Note, 'id'>): number {
 	const data = realtimeCaptureQueue.get(note.id);
-	if (data == null) return;
+	if (data == null) return 0;
 
 	if (data.referenceCount === 1) {
+		// 保留中の再同期要求が参照するリビジョンを再利用しないため、リビジョンは削除しない
 		realtimeCaptureQueue.delete(note.id);
-	} else {
-		realtimeCaptureQueue.set(note.id, {
-			...data,
-			referenceCount: data.referenceCount - 1,
-		});
+		return 0;
 	}
+
+	const referenceCount = data.referenceCount - 1;
+	realtimeCaptureQueue.set(note.id, {
+		...data,
+		referenceCount,
+	});
+	return referenceCount;
 }
 
 function isNoSuchNoteError(error: unknown): boolean {
@@ -96,16 +102,83 @@ function isNoSuchNoteError(error: unknown): boolean {
 function markNoteUnavailable(noteId: string): void {
 	globalEvents.emit('noteDeleted', noteId);
 	realtimeCaptureQueue.delete(noteId);
+	realtimeNoteUpdateRevisions.delete(noteId);
 }
 
+const REALTIME_NOTE_UPDATE_REVISION_LIMIT = 2000;
 const realtimeNoteUpdateRevisions = new Map<string, number>();
+let realtimeNoteUpdateRevisionSequence = 0;
 
 function getRealtimeNoteUpdateRevision(noteId: string): number {
 	return realtimeNoteUpdateRevisions.get(noteId) ?? 0;
 }
 
+function setRealtimeNoteUpdateRevision(noteId: string): number {
+	// 上限超過で削除されたリビジョンを再利用しないよう、全ノート共通の単調増加値を使う
+	const nextRevision = ++realtimeNoteUpdateRevisionSequence;
+	realtimeNoteUpdateRevisions.delete(noteId);
+	realtimeNoteUpdateRevisions.set(noteId, nextRevision);
+	if (realtimeNoteUpdateRevisions.size > REALTIME_NOTE_UPDATE_REVISION_LIMIT) {
+		const oldest = realtimeNoteUpdateRevisions.keys().next().value;
+		if (oldest != null) realtimeNoteUpdateRevisions.delete(oldest);
+	}
+	return nextRevision;
+}
+
 function bumpRealtimeNoteUpdateRevision(noteId: string): void {
-	realtimeNoteUpdateRevisions.set(noteId, getRealtimeNoteUpdateRevision(noteId) + 1);
+	setRealtimeNoteUpdateRevision(noteId);
+}
+
+/**
+ * 再同期要求の開始リビジョンを取得する。未更新のノートも開始時点で採番しておき、
+ * 更新後に上限超過で削除されても古い応答と一致しないようにする。
+ */
+function captureRealtimeNoteUpdateRevision(noteId: string): number {
+	const current = realtimeNoteUpdateRevisions.get(noteId);
+	if (current != null) return current;
+	return setRealtimeNoteUpdateRevision(noteId);
+}
+
+type RealtimeNoteUpdatedHandler = (noteData: NoteUpdatedEvent) => void;
+
+const realtimeNoteUpdatedHandlers = new Map<string, Set<RealtimeNoteUpdatedHandler>>();
+const realtimeNoteUpdatedDispatchers = new WeakMap<Misskey.IStream, RealtimeNoteUpdatedHandler>();
+
+function ensureRealtimeNoteUpdatedDispatcher(connection: Misskey.IStream): void {
+	if (realtimeNoteUpdatedDispatchers.has(connection)) return;
+	const dispatcher: RealtimeNoteUpdatedHandler = (noteData) => {
+		const handlers = realtimeNoteUpdatedHandlers.get(noteData.id);
+		if (handlers == null) return;
+		for (const handler of [...handlers]) {
+			handler(noteData);
+		}
+	};
+	realtimeNoteUpdatedDispatchers.set(connection, dispatcher);
+	connection.on('noteUpdated', dispatcher);
+}
+
+function addRealtimeNoteUpdatedHandler(connection: Misskey.IStream, noteId: string, handler: RealtimeNoteUpdatedHandler): void {
+	ensureRealtimeNoteUpdatedDispatcher(connection);
+	let handlers = realtimeNoteUpdatedHandlers.get(noteId);
+	if (handlers == null) {
+		handlers = new Set();
+		realtimeNoteUpdatedHandlers.set(noteId, handlers);
+	}
+	handlers.add(handler);
+}
+
+function removeRealtimeNoteUpdatedHandler(connection: Misskey.IStream, noteId: string, handler: RealtimeNoteUpdatedHandler): void {
+	const handlers = realtimeNoteUpdatedHandlers.get(noteId);
+	if (handlers == null) return;
+	handlers.delete(handler);
+	if (handlers.size === 0) realtimeNoteUpdatedHandlers.delete(noteId);
+	if (realtimeNoteUpdatedHandlers.size === 0) {
+		const dispatcher = realtimeNoteUpdatedDispatchers.get(connection);
+		if (dispatcher != null) {
+			connection.off('noteUpdated', dispatcher);
+			realtimeNoteUpdatedDispatchers.delete(connection);
+		}
+	}
 }
 
 function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['reactions']; reactionEmojis: Misskey.entities.Note['reactionEmojis']; pollChoices?: NoteDiff['pollChoices'] }[], generation?: number): void {
@@ -122,7 +195,7 @@ function emitNoteDiffs(items: { id: string; reactions: Misskey.entities.Note['re
 
 function fetchNoteDiffs(ids: string[], generation?: number): Promise<boolean> {
 	if (ids.length === 0) return Promise.resolve(true);
-	const startRevisions = generation == null ? null : new Map(ids.map(id => [id, getRealtimeNoteUpdateRevision(id)]));
+	const startRevisions = generation == null ? null : new Map(ids.map(id => [id, captureRealtimeNoteUpdateRevision(id)]));
 	return misskeyApi('notes/show-partial-bulk', {
 		noteIds: ids,
 	}).then(items => {
@@ -136,7 +209,7 @@ function fetchNoteDiffs(ids: string[], generation?: number): Promise<boolean> {
 }
 
 function fetchPollNoteDiff(id: string, generation?: number): Promise<boolean> {
-	const startRevision = generation == null ? null : getRealtimeNoteUpdateRevision(id);
+	const startRevision = generation == null ? null : captureRealtimeNoteUpdateRevision(id);
 	return misskeyApi('notes/show', { noteId: id }).then(item => {
 		if (startRevision != null && getRealtimeNoteUpdateRevision(id) !== startRevision) return false;
 		emitNoteDiffs([{
@@ -225,6 +298,9 @@ function ensureRealtimeResync(connection: Misskey.IStream): void {
 		realtimeCaptureDirtyGeneration++;
 	});
 	connection.on('_connected_', () => {
+		for (const noteId of realtimeCaptureQueue.keys()) {
+			connection.send('sr', { id: noteId });
+		}
 		runRealtimeCaptureResync(connection);
 	});
 }
@@ -289,7 +365,7 @@ function realtimeSubscribe(props: {
 	const note = props.note;
 	const connection = useStream();
 	ensureRealtimeResync(connection);
-	realtimeCaptureEnqueue(note);
+	const realtimeReferenceCount = realtimeCaptureEnqueue(note);
 	subscribeFetchedDiff(note.id, props.$note, props.afterApplyFetchedDiff);
 
 	function onStreamNoteUpdated(noteData: NoteUpdatedEvent): void {
@@ -342,27 +418,20 @@ function realtimeSubscribe(props: {
 		}
 	}
 
-	function capture(withHandler = false): void {
+	function capture(): void {
 		connection.send('sr', { id: note.id });
-		if (withHandler) connection.on('noteUpdated', onStreamNoteUpdated);
 	}
 
-	function decapture(withHandler = false): void {
+	function decapture(): void {
 		connection.send('un', { id: note.id });
-		if (withHandler) connection.off('noteUpdated', onStreamNoteUpdated);
 	}
 
-	function onStreamConnected() {
-		capture(false);
-	}
-
-	capture(true);
-	connection.on('_connected_', onStreamConnected);
+	addRealtimeNoteUpdatedHandler(connection, note.id, onStreamNoteUpdated);
+	if (realtimeReferenceCount === 1) capture();
 
 	onUnmounted(() => {
-		decapture(true);
-		connection.off('_connected_', onStreamConnected);
-		realtimeCaptureDequeue(note);
+		removeRealtimeNoteUpdatedHandler(connection, note.id, onStreamNoteUpdated);
+		if (realtimeCaptureDequeue(note) === 0) decapture();
 	});
 }
 

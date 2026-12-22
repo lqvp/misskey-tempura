@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import type { NotesRepository, UsersRepository } from '@/models/_.js';
+import type { AnnualRecapsRepository, NotesRepository, UsersRepository } from '@/models/_.js';
 import type { DriveFilesRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
@@ -30,6 +30,9 @@ export class ScheduledNoteDeleteProcessorService {
 
 		@Inject(DI.driveFilesRepository)
 		private drivesRepository: DriveFilesRepository,
+
+		@Inject(DI.annualRecapsRepository)
+		private annualRecapsRepository: AnnualRecapsRepository,
 
 		private noteDeleteService: NoteDeleteService,
 		private noteMakePrivateService: NoteMakePrivateService,
@@ -75,6 +78,17 @@ export class ScheduledNoteDeleteProcessorService {
 						.getCount();
 					if (referencedCount > 0) {
 						this.logger.info(`Skipped deleting file ${file.id}: referenced by ${referencedCount} other note(s)`);
+						continue;
+					}
+					let recapReferencedCount: number;
+					try {
+						recapReferencedCount = await this.annualRecapsRepository.countBy({ imageFileId: file.id });
+					} catch {
+						this.logger.warn(`Failed to check annual recap reference for file ${file.id}; skipping deletion`);
+						continue;
+					}
+					if (recapReferencedCount > 0) {
+						this.logger.info(`Skipped deleting file ${file.id}: referenced by annual recap`);
 						continue;
 					}
 					await this.driveService.deleteFileImmediately(file, false, user);

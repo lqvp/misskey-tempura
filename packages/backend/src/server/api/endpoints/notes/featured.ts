@@ -16,6 +16,10 @@ import { QueryService } from '@/core/QueryService.js';
 import type { Packed } from '@/misc/json-schema.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousFeatured',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['notes'],
 
 	requireCredential: false,
@@ -51,8 +55,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	private globalNotesRankingCacheLastFetchedAt = 0;
 
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
@@ -63,10 +65,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queryService: QueryService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (!this.serverSettings.allowAnonymousFeatured && !me) {
-				return [];
-			}
-
 			let noteIds: string[];
 			if (ps.channelId) {
 				noteIds = await this.featuredService.getInChannelNotesRanking(ps.channelId, 50);
@@ -92,12 +90,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const [
 				userIdsWhoMeMuting,
 				userIdsWhoBlockingMe,
-				userProfile,
 			] = me ? await Promise.all([
 				this.cacheService.userMutingsCache.fetch(me.id),
 				this.cacheService.userBlockedCache.fetch(me.id),
-				this.cacheService.userProfileCache.fetch(me.id),
-			]) : [new Set<string>(), new Set<string>(), null];
+			]) : [new Set<string>(), new Set<string>()];
 
 			const query = this.notesRepository.createQueryBuilder('note')
 				.where('note.id IN (:...noteIds)', { noteIds: noteIds })
@@ -111,7 +107,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.queryService.generateBlockedHostQueryForNote(query);
 			this.queryService.generateSuspendedUserQueryForNote(query);
 			if (me == null) {
-				this.queryService.generateUgcVisibilityQueryForVisitor(query);
+				this.queryService.generateAnonymousNoteVisibilityQuery(query);
 			}
 
 			const notes = (await query.getMany()).filter(note => {
@@ -122,10 +118,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			notes.sort((a, b) => a.id > b.id ? -1 : 1);
-
-			if ((userProfile?.blockedInstances ?? []).length === 0) {
-				return await this.noteEntityService.packMany(notes.slice(0, ps.limit), me);
-			}
 
 			const packedNotes: Packed<'Note'>[] = [];
 			for (let offset = 0; offset < notes.length && packedNotes.length < ps.limit; offset += ps.limit) {

@@ -21,7 +21,7 @@ import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/val
 import { assertActivityMatchesUrl, FetchAllowSoftFailMask } from '@/core/activitypub/misc/check-against-url.js';
 import type { IObject } from '@/core/activitypub/type.js';
 import type { BodyInit, RequestRedirect, Response } from 'node-fetch';
-import type { URL } from 'node:url';
+import { URL } from 'node:url';
 
 export type HttpRequestSendOptions = {
 	throwErrorWhenResponseNotOk: boolean;
@@ -359,7 +359,10 @@ export class HttpRequestService {
 		const isLocalAddressAllowed = args.isLocalAddressAllowed ?? false;
 
 		let res: Response;
+		let initialOrigin: string;
 		try {
+			// URL 解析に失敗してもタイマーを確実に解放するため、タイマー開始後に解析する
+			initialOrigin = new URL(url).origin;
 			res = await fetch(url, {
 				method: args.method ?? 'GET',
 				headers: {
@@ -369,7 +372,10 @@ export class HttpRequestService {
 				body: args.body,
 				size: args.size ?? 10 * 1024 * 1024,
 				redirect: args.redirect ?? 'follow',
-				agent: (url) => this.getAgentByUrl(url, false, isLocalAddressAllowed),
+				// リダイレクト先は初期URLと同じオリジンのときだけローカル接続を許可する。
+				// isLocalAddressAllowed を全ホップに適用すると、同一オリジンのリダイレクト先から
+				// 内部アドレスへ誘導された場合に SSRF の防御が効かなくなる。
+				agent: (hopUrl) => this.getAgentByUrl(hopUrl, false, isLocalAddressAllowed && hopUrl.origin === initialOrigin),
 				signal: combinedSignal,
 			});
 		} catch (err) {

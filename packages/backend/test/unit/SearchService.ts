@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Index, Meilisearch } from 'meilisearch';
 import { type Config, loadConfig } from '@/config.js';
@@ -655,6 +655,233 @@ describe('SearchService', () => {
 		});
 
 		defineSearchNoteTests(() => ctx, { supportsFollowersVisibility: true, sinceIdOrder: 'asc' });
+	});
+
+	describe('sqlPgroonga', () => {
+		let ctx: TestContext;
+		let createdOperator = false;
+		let createdConditionType = false;
+		let createdConditionOperator = false;
+		let createdTestIndex = false;
+
+		beforeAll(async () => {
+			const baseConfig = loadConfig();
+			ctx = await buildContext({
+				...baseConfig,
+				fulltextSearch: {
+					provider: 'sqlPgroonga',
+				},
+			});
+
+			const existingOperators = await ctx.notesRepository.query(
+				"SELECT COUNT(*)::int AS count FROM pg_operator WHERE oprname = '&@~' AND oprleft = 'text'::regtype AND oprright = 'text'::regtype",
+			) as { count: number }[];
+			if (existingOperators[0].count === 0) {
+				// 単体テスト用の疑似 PGroonga 演算子。引用した全語の部分一致を AND で評価する。
+				// 実行計画ではなく、2段階クエリが従来の検索仕様を保つことを検証するためのもの。
+				await ctx.notesRepository.query(`
+					CREATE OR REPLACE FUNCTION pgroonga_test_match(text, text)
+					RETURNS boolean
+					LANGUAGE plpgsql
+					IMMUTABLE
+					AS $func$
+					DECLARE
+						term text;
+						matched boolean := true;
+						has_terms boolean := false;
+					BEGIN
+						IF $1 IS NULL THEN
+							RETURN NULL;
+						END IF;
+						FOR term IN SELECT (regexp_matches($2, '"([^"]*)"', 'g'))[1] LOOP
+							has_terms := true;
+							IF strpos($1, term) = 0 THEN
+								matched := false;
+							END IF;
+						END LOOP;
+						RETURN has_terms AND matched;
+					END;
+					$func$
+				`);
+				await ctx.notesRepository.query(`
+					CREATE OPERATOR &@~ (
+						LEFTARG = text,
+						RIGHTARG = text,
+						FUNCTION = pgroonga_test_match
+					)
+				`);
+				createdOperator = true;
+			}
+
+			const conditionType = await ctx.notesRepository.query(
+				"SELECT to_regtype('pgroonga_full_text_search_condition') IS NOT NULL AS exists",
+			) as { exists: boolean }[];
+			if (!conditionType[0].exists) {
+				await ctx.notesRepository.query(`
+					CREATE TYPE pgroonga_full_text_search_condition AS (
+						query text,
+						weights int[],
+						index_name text
+					)
+				`);
+				createdConditionType = true;
+			}
+
+			const existingConditionOperators = await ctx.notesRepository.query(
+				"SELECT COUNT(*)::int AS count FROM pg_operator WHERE oprname = '&@~' AND oprleft = 'text'::regtype AND oprright = 'pgroonga_full_text_search_condition'::regtype",
+			) as { count: number }[];
+			if (existingConditionOperators[0].count === 0) {
+				await ctx.notesRepository.query(`
+					CREATE OR REPLACE FUNCTION pgroonga_test_match_condition(text, pgroonga_full_text_search_condition)
+					RETURNS boolean
+					LANGUAGE sql
+					IMMUTABLE
+					AS $func$
+						SELECT pgroonga_test_match($1, ($2).query)
+					$func$
+				`);
+				await ctx.notesRepository.query(`
+					CREATE OPERATOR &@~ (
+						LEFTARG = text,
+						RIGHTARG = pgroonga_full_text_search_condition,
+						FUNCTION = pgroonga_test_match_condition
+					)
+				`);
+				createdConditionOperator = true;
+			}
+
+			const pgroongaAccessMethods = await ctx.notesRepository.query(
+				"SELECT COUNT(*)::int AS count FROM pg_am WHERE amname = 'pgroonga'",
+			) as { count: number }[];
+			if (pgroongaAccessMethods[0].count > 0) {
+				// 実 PGroonga 環境では存在しない index_name を渡すとエラーになるため、
+				// 順序付き走査のテストが参照する索引を用意する。
+				const existingIndex = await ctx.notesRepository.query(
+					"SELECT to_regclass('custom-note-text-index') IS NOT NULL AS exists",
+				) as { exists: boolean }[];
+				if (!existingIndex[0].exists) {
+					await ctx.notesRepository.query('CREATE INDEX "custom-note-text-index" ON note USING pgroonga (text)');
+					createdTestIndex = true;
+				}
+			}
+		});
+
+		afterAll(async () => {
+			if (createdTestIndex) {
+				await ctx.notesRepository.query('DROP INDEX IF EXISTS "custom-note-text-index"');
+			}
+			if (createdConditionOperator) {
+				await ctx.notesRepository.query('DROP OPERATOR IF EXISTS &@~ (text, pgroonga_full_text_search_condition)');
+				await ctx.notesRepository.query('DROP FUNCTION IF EXISTS pgroonga_test_match_condition(text, pgroonga_full_text_search_condition)');
+			}
+			if (createdOperator) {
+				await ctx.notesRepository.query('DROP OPERATOR IF EXISTS &@~ (text, text)');
+				await ctx.notesRepository.query('DROP FUNCTION IF EXISTS pgroonga_test_match(text, text)');
+			}
+			if (createdConditionType) {
+				await ctx.notesRepository.query('DROP TYPE IF EXISTS pgroonga_full_text_search_condition');
+			}
+			await ctx.app.close();
+		});
+
+		afterEach(async () => {
+			await cleanupContext(ctx);
+		});
+
+		defineSearchNoteTests(() => ctx, { supportsFollowersVisibility: true, sinceIdOrder: 'asc' });
+
+		test('searches with only exclusion words', async () => {
+			const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+
+			const visible = await createNote(ctx, author, { text: 'hello cat', visibility: 'public' });
+			const nullText = await createNote(ctx, author, { text: null, visibility: 'public' });
+			await createNote(ctx, author, { text: 'hello dog', visibility: 'public' });
+
+			const result = await ctx.service.searchNote('-dog', me, { advancedSyntax: true }, { limit: 10 });
+
+			expect(result.map(note => note.id)).toEqual([nullText.id, visible.id]);
+		});
+
+		test('applies excludeWords after OR search', async () => {
+			const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+
+			const cat = await createNote(ctx, author, { text: 'hello cat', visibility: 'public' });
+			const bird = await createNote(ctx, author, { text: 'hello bird', visibility: 'public' });
+			await createNote(ctx, author, { text: 'hello dog', visibility: 'public' });
+
+			const result = await ctx.service.searchNote('cat OR bird OR dog', me, {
+				searchOperator: 'or',
+				excludeWords: ['dog'],
+			}, { limit: 10 });
+
+			expect(result.map(note => note.id)).toEqual([bird.id, cat.id]);
+		});
+
+		test('uses the bounded ordered scan for high-frequency words', async () => {
+			const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+			const idFor = (n: number) => `hp${n.toString().padStart(30, '0')}`;
+
+			await ctx.notesRepository.query(`
+				INSERT INTO note (id, text, "userId", visibility, tags)
+				SELECT 'hp' || lpad(gs::text, 30, '0'), 'highfreq', $1, 'public', '{}'
+				FROM generate_series(1, 10001) AS gs
+			`, [author.id]);
+			// hits が上限を超えたときの ordered scan が、一致しない最新側の行を
+			// またいで履歴方向へ進み続けることを確認する。
+			await ctx.notesRepository.query(`
+				INSERT INTO note (id, text, "userId", visibility, tags)
+				SELECT 'hp' || lpad(gs::text, 30, '0'), 'nomatch', $1, 'public', '{}'
+				FROM generate_series(10002, 12501) AS gs
+			`, [author.id]);
+
+			const result = await ctx.service.searchNote('highfreq', me, {}, { limit: 5 });
+
+			expect(result.map(note => note.id)).toEqual([10001, 10000, 9999, 9998, 9997].map(idFor));
+		}, 20000);
+
+		test('evaluates ordered scan matches with the selected PGroonga index settings', async () => {
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+			const matched = await createNote(ctx, author, { text: 'orderedscan' });
+			const unmatched = await createNote(ctx, author, { text: 'other' });
+
+			const rows = await (ctx.service as any).scanPgroongaOrderedWindow(
+				'orderedscan',
+				null,
+				{},
+				{},
+				'DESC',
+				2000,
+				'custom-note-text-index',
+			) as { id: string; matched: boolean }[];
+
+			expect(rows.find(row => row.id === matched.id)?.matched).toBe(true);
+			expect(rows.find(row => row.id === unmatched.id)?.matched).toBe(false);
+		});
+
+		test('applies visibility and base filters before hydrating ordered scan candidates', async () => {
+			const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+			const muted = await createUser(ctx, { username: 'muted', usernameLower: 'muted', host: null });
+
+			await createNote(ctx, author, { text: 'followers only', visibility: 'followers' });
+			await createNote(ctx, muted, { text: 'muted public', visibility: 'public' });
+			const visible = await createNote(ctx, author, { text: 'visible public', visibility: 'public' });
+			await createMuting(ctx, me, muted);
+
+			const hydrateSpy = vi.spyOn(ctx.service as any, 'hydratePgroongaCandidates');
+			try {
+				const result = await ctx.service.searchNote('', me, {}, { limit: 10 });
+
+				expect(result.map(note => note.id)).toEqual([visible.id]);
+				const hydratedIds = hydrateSpy.mock.calls.flatMap(call => call[0] as string[]);
+				expect(hydratedIds).toEqual([visible.id]);
+			} finally {
+				hydrateSpy.mockRestore();
+			}
+		});
 	});
 
 	describe('meilisearch', () => {

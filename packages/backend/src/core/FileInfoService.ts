@@ -13,7 +13,6 @@ import * as fileType from 'file-type';
 import FFmpeg from 'fluent-ffmpeg';
 import isSvg from 'is-svg';
 import probeImageSize from 'probe-image-size';
-import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import * as blurhash from 'blurhash';
 import { createTempDir } from '@/misc/create-temp.js';
 import { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
@@ -21,6 +20,7 @@ import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
+import { loadSharpBmp } from '@/misc/heavy-dependencies.js';
 import type { Prediction } from '@/core/SensitiveMediaDetectionService.js';
 
 export type FileInfo = {
@@ -248,25 +248,9 @@ export class FileInfoService {
 					.format('image2')
 					.output(join(outDir, '%d.png'))
 					.outputOptions(['-vsync', '0']); // 可変フレームレートにすることで穴埋めをさせない
-				// 判定対象フレームを選定して正規化済みバッファとして集め、外部サービスへまとめて送る。
-				const frameBuffers: Buffer[] = [];
-				let frameIndex = 0;
-				let targetIndex = 0;
-				let nextIndex = 1;
-				for await (const path of this.asyncIterateFrames(outDir, command)) {
-					try {
-						const index = frameIndex++;
-						if (index !== targetIndex) {
-							continue;
-						}
-						targetIndex = nextIndex;
-						nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
-						frameBuffers.push(await fs.promises.readFile(path));
-					} finally {
-						fs.promises.unlink(path);
-					}
-				}
-				const predictions = await this.sensitiveMediaDetectionService.detectSensitiveMany(frameBuffers);
+				// 判定対象フレームを逐次読み込み、上限付きキューを介してチャンク送信分だけを保持して外部サービスへ送る。
+				// フレームの読み捨て・削除は判定 API の応答待ちから独立して進む。
+				const predictions = await this.sensitiveMediaDetectionService.detectSensitiveMany(this.iterateSelectedFrameBuffers(outDir, command));
 				const results = predictions.filter((x): x is Prediction[] => x != null).map(x => judgePrediction(x));
 				// 判定に成功したフレームが 0 件のとき（接続先未設定・通信失敗等）は、
 				// Math.ceil(0) との比較が 0 >= 0 で真になり全動画がセンシティブ扱いになってしまうため、
@@ -283,6 +267,7 @@ export class FileInfoService {
 			 * 判定サービス側のデコーダは限られた画像形式しか受け付けないため、sharp で PNG に変換する
 			 * せっかくなので内部処理で使われる最大サイズの299x299に事前にリサイズする
 			 */
+			const { sharpBmp } = await loadSharpBmp();
 			const png = await (await sharpBmp(source, mime))
 				.resize(299, 299, {
 					withoutEnlargement: false,
@@ -300,35 +285,119 @@ export class FileInfoService {
 		return [sensitive, porn];
 	}
 
+	private async *iterateSelectedFrameBuffers(cwd: string, command: FFmpeg.FfmpegCommand): AsyncGenerator<Buffer, void> {
+		// 判定 API の応答待ちで consumer が停止しても、FFmpeg が書き出すフレームを
+		// 読み捨てて削除し続けられるよう、producer を consumer から独立させる。
+		// 選定フレームは fibonacci sequence で間引かれるため実際の本数は少ないが、
+		// 念のため上限付きキューにしてメモリ使用量を抑える。
+		const maxQueuedFrames = 32;
+		const queue: Buffer[] = [];
+		const waiters = new Set<() => void>();
+		let producerDone = false;
+		let producerError: unknown = null;
+		let closed = false;
+		const wakeAll = () => {
+			for (const resolve of waiters) resolve();
+			waiters.clear();
+		};
+		const waitForChange = () => new Promise<void>(resolve => {
+			waiters.add(resolve);
+		});
+
+		const producer = (async () => {
+			try {
+				let frameIndex = 0;
+				let targetIndex = 0;
+				let nextIndex = 1;
+				for await (const path of this.asyncIterateFrames(cwd, command)) {
+					let buffer: Buffer | null = null;
+					try {
+						if (closed) break;
+						const index = frameIndex++;
+						if (index !== targetIndex) {
+							continue;
+						}
+						targetIndex = nextIndex;
+						nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
+						buffer = await fs.promises.readFile(path);
+					} finally {
+						fs.promises.unlink(path);
+					}
+					if (buffer == null) continue;
+					while (!closed && queue.length >= maxQueuedFrames) {
+						await waitForChange();
+					}
+					if (closed) break;
+					queue.push(buffer);
+					wakeAll();
+				}
+			} catch (err) {
+				producerError = err;
+			} finally {
+				producerDone = true;
+				wakeAll();
+			}
+		})();
+
+		try {
+			for (;;) {
+				if (queue.length > 0) {
+					const buffer = queue.shift()!;
+					wakeAll();
+					yield buffer;
+					continue;
+				}
+				if (producerError != null) throw producerError;
+				if (producerDone) return;
+				await waitForChange();
+			}
+		} finally {
+			closed = true;
+			queue.length = 0;
+			wakeAll();
+			await producer;
+		}
+	}
+
 	private async *asyncIterateFrames(cwd: string, command: FFmpeg.FfmpegCommand): AsyncGenerator<string, void> {
 		const watcher = new FSWatcher({
 			cwd,
 		});
 		let finished = false;
-		command.once('end', () => {
-			finished = true;
-			watcher.close();
+		let ffmpegError: Error | null = null;
+		const terminalState = new Promise<'end' | 'error'>((resolve) => {
+			command.once('end', () => {
+				finished = true;
+				watcher.close();
+				resolve('end');
+			});
+			command.once('error', (err: Error) => {
+				ffmpegError = err;
+				watcher.close();
+				resolve('error');
+			});
 		});
 		command.run();
 		for (let i = 1; true; i++) { // eslint-disable-line @typescript-eslint/no-unnecessary-condition
 			const current = `${i}.png`;
 			const next = `${i + 1}.png`;
 			const framePath = join(cwd, current);
+			if (ffmpegError != null) throw ffmpegError;
 			if (await this.exists(join(cwd, next))) {
 				yield framePath;
 			} else if (!finished) { // eslint-disable-line @typescript-eslint/no-unnecessary-condition
 				watcher.add(next);
-				await new Promise<void>((resolve, reject) => {
+				const nextFrameAdded = new Promise<'add'>((resolve) => {
 					watcher.on('add', function onAdd(path) {
 						if (path === next) { // 次フレームの書き出しが始まっているなら、現在フレームの書き出しは終わっている
 							watcher.unwatch(current);
 							watcher.off('add', onAdd);
-							resolve();
+							resolve('add');
 						}
 					});
-					command.once('end', resolve); // 全てのフレームを処理し終わったなら、最終フレームである現在フレームの書き出しは終わっている
-					command.once('error', reject);
 				});
+				await Promise.race([nextFrameAdded, terminalState]);
+				if (ffmpegError != null) throw ffmpegError;
 				yield framePath;
 			} else if (await this.exists(framePath)) {
 				yield framePath;
@@ -490,6 +559,7 @@ export class FileInfoService {
 	 */
 	@bindThis
 	private async getBlurhash(path: string, type: string): Promise<string> {
+		const { sharpBmp } = await loadSharpBmp();
 		const sharp = await sharpBmp(path, type);
 		const { data: buffer, info } = await sharp
 			.raw()

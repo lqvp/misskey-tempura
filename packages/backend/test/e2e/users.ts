@@ -249,6 +249,12 @@ describe('ユーザー', () => {
 
 	beforeAll(async () => {
 		root = await signup({ username: 'root' });
+		// 匿名応答の entity shape を検証するため、このファイルでは対象 endpoint だけ公開する
+		await api('admin/update-meta', {
+			allowAnonymousUserShow: true,
+			allowAnonymousUserSearch: true,
+			allowAnonymousUserNotes: true,
+		}, root);
 		alice = await signup({ username: 'alice' });
 		aliceNote = await post(alice, { text: 'test' });
 		bob = await signup({ username: 'bob' });

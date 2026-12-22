@@ -14,6 +14,10 @@ import { type Config } from '@/config.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousUserSearch',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['users'],
 
 	requireCredential: false,

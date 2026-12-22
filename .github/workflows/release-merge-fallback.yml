@@ -1,0 +1,67 @@
+name: Ensure release after release PR merge
+
+on:
+  # PRコードはcheckoutしない。pull_requestではHEAD commitのskip指示で復旧job自体が止まるためtarget形式にする
+  pull_request_target:
+    types: [closed]
+    branches:
+      - master
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: release-merge-fallback-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  ensure-release:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'master' &&
+      github.event.pull_request.head.ref == 'develop' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Dispatch release workflow when master push trigger is missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$MERGE_COMMIT_SHA" ]; then
+            echo "::error::merge_commit_sha is empty for release PR #${PR_NUMBER}"
+            exit 1
+          fi
+
+          # masterへのpushトリガーは、merge commit messageに[skip ci]等が混入すると作成されない。
+          # 通常時の二重実行を避けつつ、その場合だけworkflow_dispatchでrelease.ymlを補完する。
+          echo "Waiting for push-triggered release.yml run for merge commit ${MERGE_COMMIT_SHA}"
+          for attempt in $(seq 1 12); do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?per_page=20&head_sha=${MERGE_COMMIT_SHA}" > runs.json; then
+              run_id=$(jq -r '[.workflow_runs[] | select(.event == "push" and .head_branch == "master")] | first | .id // empty' runs.json)
+              if [ -n "$run_id" ]; then
+                echo "push-triggered release.yml run ${run_id} was found; no fallback dispatch is needed"
+                exit 0
+              fi
+              echo "push-triggered release.yml run is not visible yet (${attempt}/12)"
+            else
+              echo "::warning::Failed to list release.yml runs (${attempt}/12); retrying"
+            fi
+            sleep 10
+          done
+
+          MASTER_HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/branches/master" --jq '.commit.sha')
+          if [ "$MASTER_HEAD" != "$MERGE_COMMIT_SHA" ]; then
+            echo "::error::master advanced from release merge commit ${MERGE_COMMIT_SHA} to ${MASTER_HEAD} while waiting; refusing automatic fallback because the release tag and GHCR image could diverge"
+            exit 1
+          fi
+
+          echo "::warning::No push-triggered release.yml run was found for ${MERGE_COMMIT_SHA}; dispatching release.yml manually"
+          gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --ref master -f target_sha="${MERGE_COMMIT_SHA}"
+          echo "::notice::Dispatched release.yml for master as a fallback"

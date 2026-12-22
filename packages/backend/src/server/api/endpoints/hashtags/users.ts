@@ -12,6 +12,10 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousHashtagUsers',
+		deny: { type: 'emptyArray' },
+	},
 	requireCredential: false,
 
 	tags: ['hashtags', 'users'],

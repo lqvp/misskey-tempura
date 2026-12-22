@@ -9,6 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<FormInfo v-if="isSafeMode" warn>{{ i18n.ts.customCssIsDisabledBecauseSafeMode }}</FormInfo>
 
+	<FormLink to="/settings/server-extensions"><template #icon><i class="ti ti-server-2"></i></template>{{ i18n.ts._serverExtensions.title }}</FormLink>
+
 	<MkCodeEditor v-model="localCustomCss" manualSave lang="css">
 		<template #label>CSS</template>
 	</MkCodeEditor>
@@ -19,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, watch, computed } from 'vue';
 import MkCodeEditor from '@/components/MkCodeEditor.vue';
 import FormInfo from '@/components/MkInfo.vue';
+import FormLink from '@/components/form/link.vue';
 import { isSafeMode } from '@@/js/config.js';
 import * as os from '@/os.js';
 import { unisonReload } from '@/utility/unison-reload.js';

@@ -10,10 +10,15 @@ import { FeaturedService } from '@/core/FeaturedService.js';
 import { HashtagService } from '@/core/HashtagService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousHashtagTrend',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['hashtags'],
 
 	requireCredential: false,
 	allowGet: true,
+	noStoreWhenAnonymous: true,
 	cacheSec: 60 * 1,
 
 	res: {
@@ -53,10 +58,11 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+
 		private featuredService: FeaturedService,
 		private hashtagService: HashtagService,
 	) {
-		super(meta, paramDef, async () => {
+		super(meta, paramDef, async (_ps, me) => {
 			const ranking = await this.featuredService.getHashtagsRanking(10);
 
 			const charts = ranking.length === 0 ? {} : await this.hashtagService.getCharts(ranking, 20);

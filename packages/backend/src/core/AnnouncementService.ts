@@ -161,19 +161,31 @@ export class AnnouncementService implements OnModuleInit {
 
 			const roleIds = values.roleIds;
 
-			this.announcementRolesRepository.insert(roleIds.map(roleId => ({
-				id: this.idService.gen(),
-				announcementId: announcement.id,
-				roleId: roleId,
-			})).flat());
+			try {
+				await this.announcementRolesRepository.insert(roleIds.map(roleId => ({
+					id: this.idService.gen(),
+					announcementId: announcement.id,
+					roleId: roleId,
+				})).flat());
+			} catch (err) {
+				await this.rollbackAnnouncement(announcement);
+				throw err;
+			}
 
 			if (announcement.isActive) {
-				const users = new Set(...(await Promise.all(roleIds.map(async (roleId) => await this.roleService.getRoleUsers(roleId)).flat())));
-				users.forEach(async (user) => {
-					this.globalEventService.publishMainStream(user.id, 'announcementCreated', {
-						announcement: packed,
-					});
-				});
+				try {
+					const userIds = new Set((await Promise.all(roleIds.map(roleId => this.roleService.getRoleUserIds(roleId)))).flat());
+					if (announcement.autoArchiveAt == null || announcement.autoArchiveAt > new Date()) {
+						for (const userId of userIds) {
+							this.globalEventService.publishMainStream(userId, 'announcementCreated', {
+								announcement: packed,
+							});
+						}
+					}
+				} catch (err) {
+					await this.rollbackAnnouncement(announcement);
+					throw err;
+				}
 			}
 
 			if (moderator) {
@@ -204,6 +216,15 @@ export class AnnouncementService implements OnModuleInit {
 			raw: announcement,
 			packed: packed,
 		};
+	}
+
+	@bindThis
+	private async rollbackAnnouncement(announcement: MiAnnouncement): Promise<void> {
+		await this.announcementRolesRepository.delete({ announcementId: announcement.id });
+		await this.announcementsRepository.delete(announcement.id);
+		if (announcement.autoArchiveAt != null) {
+			await this.queueService.clearAnnouncementArchive(announcement.id, announcement.autoArchiveAt);
+		}
 	}
 
 	@bindThis

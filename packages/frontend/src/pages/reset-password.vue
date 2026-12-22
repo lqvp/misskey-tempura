@@ -12,6 +12,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts.newPassword }}</template>
 			</MkInput>
 
+			<MkSwitch v-model="revokeTokens">
+				{{ i18n.ts.revokeTokensOnPasswordReset }}
+				<template #caption>{{ i18n.ts.revokeTokensOnPasswordResetDescription }}</template>
+			</MkSwitch>
+
 			<MkButton primary @click="save">{{ i18n.ts.save }}</MkButton>
 		</div>
 	</div>
@@ -22,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { defineAsyncComponent, onMounted, ref, computed } from 'vue';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
@@ -32,12 +38,14 @@ const props = defineProps<{
 }>();
 
 const password = ref('');
+const revokeTokens = ref(true);
 
 async function save() {
 	if (props.token == null) return;
 	await os.apiWithDialog('reset-password', {
 		token: props.token,
 		password: password.value,
+		revokeTokens: revokeTokens.value,
 	});
 	mainRouter.push('/');
 }

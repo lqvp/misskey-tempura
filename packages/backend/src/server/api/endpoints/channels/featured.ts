@@ -10,6 +10,10 @@ import { ChannelEntityService } from '@/core/entities/ChannelEntityService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousChannelsFeatured',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['channels'],
 
 	requireCredential: false,

@@ -60,6 +60,28 @@ test('queue release can skip trimming after a resync merge', () => {
 	expect(paginator.items.value[0].id).toBe('0031');
 });
 
+test('queue release keeps newest items when queued responses arrive out of order', () => {
+	const paginator = new Paginator('antennas/notes', {});
+	for (const note of notes(36, 5)) paginator.enqueue(note);
+	for (const note of notes(1, 35)) paginator.enqueue(note);
+
+	paginator.releaseQueue();
+	expect(paginator.items.value.map(item => item.id)).toEqual(
+		Array.from({ length: 30 }, (_, i) => String(40 - i).padStart(4, '0')),
+	);
+});
+
+test('queue release sorts the whole merged list when an older response arrives after newer items', () => {
+	const paginator = new Paginator('antennas/notes', {});
+	paginator.items.value = notes(46, 25).toReversed();
+	for (const note of notes(16, 25)) paginator.enqueue(note);
+
+	paginator.releaseQueue();
+	expect(paginator.items.value.map(item => item.id)).toEqual(
+		[...notes(46, 25).toReversed(), ...notes(36, 5).toReversed()].map(item => item.id),
+	);
+});
+
 test('newer fetches return their fetched count', async () => {
 	const api = vi.mocked(misskeyApi);
 	api.mockReset();
@@ -109,6 +131,58 @@ test('empty newer fetches can use a date cursor when enabled', async () => {
 	const newerData = api.mock.calls[1][1] as { sinceId?: string; sinceDate?: number };
 	expect(newerData.sinceId).toBeUndefined();
 	expect(typeof newerData.sinceDate).toBe('number');
+});
+
+test('newer fetches can trim the list to the retained window', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce(notes(1, 15) as never);
+	api.mockResolvedValueOnce(notes(16, 25) as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	await paginator.fetchNewer({ trim: true });
+	expect(paginator.items.value).toHaveLength(30);
+	expect(paginator.items.value[0].id).toBe('0040');
+	expect(paginator.items.value.at(-1)?.id).toBe('0011');
+	expect(paginator.canFetchOlder.value).toBe(true);
+});
+
+test('newer fetches with trim keep the newest items when responses arrive out of order', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	const olderResponse = Promise.withResolvers<Note[]>();
+	api.mockResolvedValueOnce(notes(1, 15) as never)
+		.mockReturnValueOnce(olderResponse.promise as never)
+		.mockResolvedValueOnce(notes(51, 10) as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	const olderFetch = paginator.fetchNewer({ trim: true });
+	paginator.unshiftItems(notes(41, 10), false);
+	await paginator.fetchNewer({ trim: true });
+
+	olderResponse.resolve(notes(16, 25) as never);
+	await olderFetch;
+
+	expect(paginator.items.value).toHaveLength(30);
+	expect(paginator.items.value.map(item => item.id)).toEqual(
+		Array.from({ length: 30 }, (_, i) => String(60 - i).padStart(4, '0')),
+	);
+});
+
+test('newer fetches keep accumulating without trim', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	api.mockResolvedValueOnce(notes(1, 15) as never);
+	api.mockResolvedValueOnce(notes(16, 25) as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	await paginator.fetchNewer();
+	expect(paginator.items.value).toHaveLength(40);
+	expect(paginator.items.value[0].id).toBe('0040');
+	expect(paginator.items.value.at(-1)?.id).toBe('0015');
 });
 
 const api = vi.mocked(misskeyApi);

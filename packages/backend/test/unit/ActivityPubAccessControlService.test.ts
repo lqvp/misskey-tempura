@@ -247,10 +247,21 @@ describe('ActivityPubAccessControlService', () => {
 			expect(await service.checkNoteAccess(includeNote(), signedRequest('https://other.example.com/users/a#main-key'))).toBe(false);
 		});
 
-		test('exclude リストのサーバーは名乗っただけで拒否', async () => {
+		test('exclude リスト付きノートは署名の無い取得を拒否', async () => {
 			const excludeNote = note({ mode: 'exclude', hosts: ['excluded.example.com'] });
 			expect(await service.checkNoteAccess(excludeNote, uaRequest('Misskey/13.0.0 (https://excluded.example.com/)'))).toBe(false);
-			expect(await service.checkNoteAccess(excludeNote, uaRequest('Misskey/13.0.0 (https://other.example.com/)'))).toBe(true);
+			expect(await service.checkNoteAccess(excludeNote, uaRequest('Misskey/13.0.0 (https://other.example.com/)'))).toBe(false);
+		});
+
+		test('exclude リストは検証済みの対象外サーバーだけ許可', async () => {
+			const excludeNote = note({ mode: 'exclude', hosts: ['excluded.example.com'] });
+			vi.mocked(httpSignature.verifySignature).mockReturnValue(true);
+
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('other.example.com'));
+			expect(await service.checkNoteAccess(excludeNote, signedRequest('https://other.example.com/users/a#main-key'))).toBe(true);
+
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('excluded.example.com'));
+			expect(await service.checkNoteAccess(excludeNote, signedRequest('https://excluded.example.com/users/a#main-key'))).toBe(false);
 		});
 	});
 
@@ -323,7 +334,9 @@ describe('ActivityPubAccessControlService', () => {
 
 		test('配送先のホスト名は大文字小文字を区別しない', async () => {
 			const excludeNote = note({ mode: 'exclude', hosts: ['Excluded.Example.com'] });
-			expect(await service.checkNoteAccess(excludeNote, uaRequest('Misskey/13.0.0 (https://excluded.example.com/)'))).toBe(false);
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('excluded.example.com'));
+			vi.mocked(httpSignature.verifySignature).mockReturnValue(true);
+			expect(await service.checkNoteAccess(excludeNote, signedRequest('https://excluded.example.com/users/a#main-key'))).toBe(false);
 		});
 
 		test('include の未正規化ホストと IDN を正規化して検証済みホストと比較する', async () => {
@@ -348,20 +361,18 @@ describe('ActivityPubAccessControlService', () => {
 			expect(await service.checkNoteAccess(includeNonDefaultPortNote, signedRequest('https://allowed.example.com/users/a#main-key'))).toBe(false);
 		});
 
-		test('exclude の空白と大文字小文字を正規化して UA のホストと比較する', async () => {
+		test('exclude の空白と大文字小文字を正規化して検証済みホストと比較する', async () => {
 			const excludeNote = note({ mode: 'exclude', hosts: [' Excluded.Example.com:443 '] });
-			expect(await service.checkNoteAccess(excludeNote, uaRequest('Misskey/13.0.0 (https://excluded.example.com/)'))).toBe(false);
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('excluded.example.com'));
+			vi.mocked(httpSignature.verifySignature).mockReturnValue(true);
+			expect(await service.checkNoteAccess(excludeNote, signedRequest('https://excluded.example.com/users/a#main-key'))).toBe(false);
 		});
 
-		test('汎用 UA からも既定以外のポート付きホストを除外判定できる', async () => {
+		test('exclude の既定以外のポート付きホストを検証済みホストと比較する', async () => {
 			const excludeNote = note({ mode: 'exclude', hosts: ['excluded.example.com:8443'] });
-			expect(await service.checkNoteAccess(excludeNote, uaRequest('CustomActivityPub/1.0 https://excluded.example.com:8443/'))).toBe(false);
-		});
-
-		test('汎用 UA のクエリやフラグメントをホスト判定から除く', async () => {
-			const excludeNote = note({ mode: 'exclude', hosts: ['excluded.example.com'] });
-			expect(await service.checkNoteAccess(excludeNote, uaRequest('CustomActivityPub/1.0 https://excluded.example.com?from=ap'))).toBe(false);
-			expect(await service.checkNoteAccess(excludeNote, uaRequest('CustomActivityPub/1.0 https://excluded.example.com#ap'))).toBe(false);
+			mockApDbResolverService.getAuthUserFromKeyId.mockResolvedValue(signerOf('excluded.example.com:8443'));
+			vi.mocked(httpSignature.verifySignature).mockReturnValue(true);
+			expect(await service.checkNoteAccess(excludeNote, signedRequest('https://excluded.example.com:8443/users/a#main-key'))).toBe(false);
 		});
 
 		test('署名が無くて拒否するときは WWW-Authenticate を付けて 401 を返す', async () => {

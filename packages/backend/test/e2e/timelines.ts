@@ -81,6 +81,8 @@ describe('Timelines', () => {
 	beforeAll(async () => {
 		redisForTimelines = new Redis(loadConfig().redisForTimelines);
 		root = await signup({ username: 'root' });
+		// endpoint フラグの既定 off ではなく、タイムラインの公開範囲を検証する
+		await api('admin/update-meta', { allowAnonymousUserNotes: true }, root);
 	}, 1000 * 60 * 2);
 
 	// afterEach(async () => {

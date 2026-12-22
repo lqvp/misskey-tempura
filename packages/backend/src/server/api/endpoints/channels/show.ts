@@ -11,6 +11,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousChannelsShow',
+		deny: { type: 'apiError', error: 'noSuchChannel' },
+	},
 	tags: ['channels'],
 
 	requireCredential: false,

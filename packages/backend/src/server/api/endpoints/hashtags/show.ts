@@ -12,6 +12,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousHashtagShow',
+		deny: { type: 'apiError', error: 'noSuchHashtag' },
+	},
 	tags: ['hashtags'],
 
 	requireCredential: false,
@@ -42,6 +46,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+
 		@Inject(DI.hashtagsRepository)
 		private hashtagsRepository: HashtagsRepository,
 

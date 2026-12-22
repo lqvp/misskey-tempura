@@ -2289,6 +2289,7 @@ declare namespace entities {
         IProfileCountsControlRequest,
         IReadAnnouncementRequest,
         IRegenerateTokenRequest,
+        IRegenerateTokenForceRequest,
         IRegistryGetRequest,
         IRegistryGetResponse,
         IRegistryGetAllRequest,
@@ -2474,6 +2475,7 @@ declare namespace entities {
         RolesUsersResponse,
         SearchAvatarDecorationsRequest,
         SearchAvatarDecorationsResponse,
+        ServerExtensionsResponse,
         ServerInfoResponse,
         StatsResponse,
         SwRegisterRequest,
@@ -3095,6 +3097,9 @@ type IProfileCountsControlRequest = operations['i___profile-counts-control']['re
 
 // @public (undocumented)
 type IReadAnnouncementRequest = operations['i___read-announcement']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IRegenerateTokenForceRequest = operations['i___regenerate-token-force']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type IRegenerateTokenRequest = operations['i___regenerate-token']['requestBody']['content']['application/json'];
@@ -3894,6 +3899,9 @@ type SearchAvatarDecorationsRequest = operations['search-avatar-decorations']['r
 
 // @public (undocumented)
 type SearchAvatarDecorationsResponse = operations['search-avatar-decorations']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type ServerExtensionsResponse = operations['server-extensions']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type ServerInfoResponse = operations['server-info']['responses']['200']['content']['application/json'];

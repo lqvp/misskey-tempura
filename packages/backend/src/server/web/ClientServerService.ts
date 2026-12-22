@@ -7,13 +7,13 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
-import sharp from 'sharp';
 import { In, IsNull } from 'typeorm';
 import fastifyStatic from '@fastify/static';
 import { vary } from 'vary';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
+import { loadSharp } from '@/misc/heavy-dependencies.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { PageEntityService } from '@/core/entities/PageEntityService.js';
@@ -41,7 +41,7 @@ import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
 import { escapeValue } from '@/misc/prelude/xml.js';
-import { isNoteVisibleToAnonymousVisitor } from '@/misc/visitor-note-visibility.js';
+import { isNoteVisibleToAnonymousVisitor, publicLikeNoteVisibilities } from '@/misc/visitor-note-visibility.js';
 import { IdService } from '@/core/IdService.js';
 import { FeedService } from './FeedService.js';
 import { UrlPreviewService } from './UrlPreviewService.js';
@@ -344,6 +344,7 @@ export class ClientServerService {
 				return;
 			}
 
+			const sharp = (await loadSharp()).default;
 			const mask = await sharp(
 				`${this.twemojiDir}/${path.replace('.png', '')}.svg`,
 				{ density: 1000 },
@@ -632,7 +633,7 @@ export class ClientServerService {
 			const note = await this.notesRepository.findOne({
 				where: {
 					id: request.params.note,
-					visibility: In(['public', 'home']),
+					visibility: In([...publicLikeNoteVisibilities]),
 				},
 				relations: {
 					user: true,

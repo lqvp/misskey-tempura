@@ -77,6 +77,7 @@ function createService() {
 		apiLoggerService as never,
 		telemetryService as never,
 		{} as never,
+		{} as never,
 	);
 	return { service, telemetryService };
 }

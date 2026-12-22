@@ -5,13 +5,19 @@
 
 import { Brackets } from 'typeorm';
 import { Inject, Injectable } from '@nestjs/common';
-import type { MiMeta, NotesRepository } from '@/models/_.js';
+import type { NotesRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { QueryService } from '@/core/QueryService.js';
-import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
+import { IdService } from '@/core/IdService.js';
+import { resolveGeneratedDateWindow } from '@/misc/timeline-cursor.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousReplies',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['notes'],
 
 	requireCredential: false,
@@ -43,45 +49,49 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		@Inject(DI.meta)
-		private serverSettings: MiMeta,
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 
-		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
+		private idService: IdService,
+		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (!me && !this.serverSettings.allowAnonymousReplies) {
-				return [];
-			}
-			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId, ps.sinceDate, ps.untilDate)
-				.andWhere(new Brackets(qb => {
-					qb
-						.where('note.replyId = :noteId', { noteId: ps.noteId })
-						.orWhere(new Brackets(qb => {
-							qb
-								.where('note.renoteId = :noteId', { noteId: ps.noteId })
-								.andWhere(new Brackets(qb => {
-									qb
-										.where('note.text IS NOT NULL')
-										.orWhere('note.fileIds != \'{}\'')
-										.orWhere('note.hasPoll = TRUE');
-								}));
-						}));
-				}))
-				.innerJoinAndSelect('note.user', 'user')
-				.leftJoinAndSelect('note.reply', 'reply')
-				.leftJoinAndSelect('note.renote', 'renote')
-				.leftJoinAndSelect('reply.user', 'replyUser')
-				.leftJoinAndSelect('renote.user', 'renoteUser');
+			const { sinceId, untilId } = resolveGeneratedDateWindow(ps, this.idService);
+			const createQuery = (sinceId: string | null, untilId: string | null) => {
+				const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)
+					.andWhere(new Brackets(qb => {
+						qb
+							.where('note.replyId = :noteId', { noteId: ps.noteId })
+							.orWhere(new Brackets(qb => {
+								qb
+									.where('note.renoteId = :noteId', { noteId: ps.noteId })
+									.andWhere(new Brackets(qb => {
+										qb
+											.where('note.text IS NOT NULL')
+											.orWhere('note.fileIds != \'{}\'')
+											.orWhere('note.hasPoll = TRUE');
+									}));
+							}));
+					}))
+					.innerJoinAndSelect('note.user', 'user')
+					.leftJoinAndSelect('note.reply', 'reply')
+					.leftJoinAndSelect('note.renote', 'renote')
+					.leftJoinAndSelect('reply.user', 'replyUser')
+					.leftJoinAndSelect('renote.user', 'renoteUser');
 
-			this.queryService.generateVisibilityQuery(query, me);
-			this.queryService.generateBaseNoteFilteringQuery(query, me);
+				this.queryService.generateVisibilityQuery(query, me);
+				this.queryService.generateBaseNoteFilteringQuery(query, me);
+				return query;
+			};
 
-			const notes = await query.limit(ps.limit).getMany();
-
-			const packedNotes = await this.noteEntityService.packMany(notes, me);
+			const packedNotes = await this.anonymousNoteVisibilityService.scanAndPackVisibleNotes({
+				sinceId,
+				untilId,
+				limit: ps.limit,
+				me,
+				fetchBatch: window => createQuery(window.sinceId ?? null, window.untilId ?? null).limit(window.limit).getMany(),
+			});
 
 			// Do not disclose internal scheduling/delivery metadata for notes
 			// hidden from the caller (matches the redaction notes/show applies

@@ -10,6 +10,10 @@ import { DI } from '@/di-symbols.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousHashtagSearch',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['hashtags'],
 
 	requireCredential: false,
@@ -37,6 +41,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+
 		@Inject(DI.hashtagsRepository)
 		private hashtagsRepository: HashtagsRepository,
 	) {

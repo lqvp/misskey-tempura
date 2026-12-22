@@ -4,12 +4,16 @@
  */
 
 import { describe, test, expect, vi } from 'vitest';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { SearchService } from '@/core/SearchService.js';
 import FeaturedEndpoint from '@/server/api/endpoints/notes/featured.js';
 import PollRecommendationEndpoint from '@/server/api/endpoints/notes/polls/recommendation.js';
 import { FeedService } from '@/server/web/FeedService.js';
+import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
+import { anonymousWebViewer, unsignedRemoteApViewer, verifiedRemoteApViewer } from '@/misc/viewer-context.js';
 import { RoleTimelineChannel } from '@/server/api/stream/channels/role-timeline.js';
+import { TIMELINE_SCAN_BUDGET, type TimelineScanBatchWindow } from '@/misc/timeline-cursor.js';
 
 const makeService = (type: any, fields: Record<string, unknown>): any => {
 	const service = Object.create(type.prototype);
@@ -30,6 +34,65 @@ describe('visitor visibility before limits', () => {
 		}
 	});
 
+	test('fanout timeline は verifiedRemoteAp を匿名フィルタの対象外として扱う', async () => {
+		const notes = [{ id: 'note' }];
+		const filterVisibleNotes = vi.fn(async (input: any[]) => input.slice(0, 0));
+		const service = makeService(FanoutTimelineEndpointService, {
+			anonymousNoteVisibilityService: { filterVisibleNotes },
+		});
+
+		expect(await service.filterForAnonymous(notes, null, verifiedRemoteApViewer)).toBe(notes);
+		expect(filterVisibleNotes).not.toHaveBeenCalled();
+
+		expect(await service.filterForAnonymous(notes, null, unsignedRemoteApViewer)).toEqual([]);
+		expect(filterVisibleNotes).toHaveBeenCalledWith(notes);
+	});
+
+	test('pack用のpoll取得は削除競争でpollが消えていてもundefinedを返す', async () => {
+		const service = makeService(NoteEntityService, {
+			pollsRepository: { findOneBy: async () => null },
+		});
+		expect(await service.populatePoll({ id: 'note' }, null)).toBeUndefined();
+	});
+
+	test('fanout redis path は verifiedRemoteAp をUGC floorの匿名制限から外す', async () => {
+		const note = {
+			id: 'note', userId: 'author', userHost: 'remote.example', user: { isSuspended: false },
+			renoteId: null, renoteUserId: null, renote: null, replyId: null, replyUserId: null, reply: null,
+			fileIds: [], visibility: 'public', localOnly: false,
+		};
+		const makeQuery = () => {
+			const query: any = {
+				where: () => query,
+				innerJoinAndSelect: () => query,
+				leftJoinAndSelect: () => query,
+				getMany: async () => [note],
+			};
+			return query;
+		};
+		const service = makeService(FanoutTimelineEndpointService, {
+			notesRepository: { createQueryBuilder: () => makeQuery() },
+			meta: { ugcVisibilityForVisitor: 'local', blockedHosts: [] },
+			fanoutTimelineService: { getMulti: async () => [[note.id]] },
+			utilityService: { isBlockedHost: () => false },
+			anonymousNoteVisibilityService: { filterVisibleNotes: async (notes: any[]) => notes },
+		});
+		const options = {
+			sinceId: null,
+			untilId: null,
+			limit: 1,
+			allowPartial: false,
+			me: null,
+			useDbFallback: false,
+			redisTimelines: ['userTimeline:author'],
+			excludePureRenotes: false,
+			dbFallback: async () => [],
+		};
+
+		expect(await service.getMiNotes({ ...options, viewer: verifiedRemoteApViewer } as any)).toEqual([note]);
+		expect(await service.getMiNotes({ ...options, viewer: anonymousWebViewer } as any)).toEqual([]);
+	});
+
 	test('featured fills the limit with local notes when remote notes rank first', async () => {
 		const rows = [{ id: '4', userHost: 'remote' }, { id: '3', userHost: 'remote' }, { id: '2', userHost: null }, { id: '1', userHost: null }];
 		let ids: string[] = [];
@@ -39,9 +102,9 @@ describe('visitor visibility before limits', () => {
 			innerJoinAndSelect: () => query, leftJoinAndSelect: () => query,
 			getMany: async () => rows.filter(n => ids.includes(n.id) && (!local || n.userHost == null)),
 		};
-		const endpoint = new FeaturedEndpoint({ entranceShowFeatured: true, allowAnonymousFeatured: true } as any, { createQueryBuilder: () => query } as any, {} as any,
+		const endpoint = new FeaturedEndpoint({ createQueryBuilder: () => query } as any, {} as any,
 			{ packMany: async (notes: any) => notes } as any, { getGlobalNotesRanking: async () => rows.map(n => n.id) } as any,
-			{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateUgcVisibilityQueryForVisitor: () => { local = true; } } as any);
+			{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateAnonymousNoteVisibilityQuery: () => { local = true; } } as any);
 		expect(await endpoint.exec({ limit: 2 }, null, null)).toEqual(rows.slice(2));
 	});
 
@@ -53,14 +116,14 @@ describe('visitor visibility before limits', () => {
 			innerJoinAndSelect: () => query, leftJoinAndSelect: () => query,
 			getMany: async () => rows.filter(n => ids.includes(n.id)),
 		};
-		const endpoint = new FeaturedEndpoint({ entranceShowFeatured: true, allowAnonymousFeatured: true } as any, { createQueryBuilder: () => query } as any, {
+		const endpoint = new FeaturedEndpoint({ createQueryBuilder: () => query } as any, {
 			userMutingsCache: { fetch: async () => new Set() },
 			userBlockedCache: { fetch: async () => new Set() },
 			userProfileCache: { fetch: async () => ({ blockedInstances: ['blocked.example'] }) },
 		} as any,
 		{ packMany: async (notes: any[]) => notes.filter(note => note.userHost !== 'blocked.example') } as any,
 		{ getGlobalNotesRanking: async () => rows.map(n => n.id) } as any,
-		{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateUgcVisibilityQueryForVisitor: () => {} } as any);
+		{ generateBlockedHostQueryForNote: () => {}, generateSuspendedUserQueryForNote: () => {}, generateAnonymousNoteVisibilityQuery: () => {} } as any);
 		expect(await endpoint.exec({ limit: 2 }, { id: 'me' } as any, null)).toEqual(rows.slice(2));
 	});
 
@@ -243,10 +306,29 @@ describe('visitor visibility before limits', () => {
 				{ id: 'old', visibility, fileIds: [] }, { id: 'new', visibility, fileIds: [] },
 			] },
 			userEntityService: { getIdenticonUrl: () => undefined },
-			idService: { parse: (id: string) => ({ date: new Date(id === 'old' ? 1000 : 10000) }) },
+			idService: {
+				parse: (id: string) => ({ date: new Date(id === 'old' ? 1000 : 10000) }),
+				genMinimum: () => 'threshold',
+			},
 		});
 		const feed = await service.packFeed({ id: 'user', username: 'user', makeNotesFollowersOnlyBefore: 5 });
 		expect(feed.items.map((item: any) => item.link)).toEqual(['https://local.example/notes/new']);
+	});
+
+	test('feeds exclude hidden public visibilities before limiting', async () => {
+		let requestedVisibilities: string[] = [];
+		const service = makeService(FeedService, {
+			config: { url: 'https://local.example', host: 'local.example' },
+			userProfilesRepository: { findOneByOrFail: async () => ({ followingVisibility: 'public', followersVisibility: 'public', hidePublicNotes: true, hideHomeNotes: false }) },
+			notesRepository: { find: async (options: any) => {
+				requestedVisibilities = options.where.visibility.value;
+				return [];
+			} },
+			userEntityService: { getIdenticonUrl: () => undefined },
+			idService: { parse: () => ({ date: new Date() }) },
+		});
+		await service.packFeed({ id: 'user', username: 'user', makeNotesHiddenBefore: null, makeNotesFollowersOnlyBefore: null });
+		expect(requestedVisibilities).toEqual(['home']);
 	});
 
 	test('an existing role subscription stops delivering after the role becomes private', async () => {
@@ -273,19 +355,31 @@ describe('visitor visibility before limits', () => {
 describe('reaction diff visitor visibility', () => {
 	test.each(['none', 'local', 'all'])('applies %s only to visitors and retains note visibility checks', async visibility => {
 		const notes = [
-			{ id: 'local', userHost: null, reactions: {} },
-			{ id: 'remote', userHost: 'remote.example', reactions: {} },
-			{ id: 'private', userHost: null, reactions: {} },
+			{ id: 'local', userId: 'local-author', userHost: null, visibility: 'public', localOnly: false, reactions: {} },
+			{ id: 'remote', userId: 'remote-author', userHost: 'remote.example', visibility: 'public', localOnly: false, reactions: {} },
+			{ id: 'private', userId: 'local-author', userHost: null, visibility: 'public', localOnly: false, reactions: {} },
 		];
 		const service = makeService(NoteEntityService, {
 			meta: { ugcVisibilityForVisitor: visibility }, notesRepository: { find: async () => notes },
+			userProfilesRepository: { findBy: async () => [
+				{ userId: 'local-author', hidePublicNotes: false, hideHomeNotes: false, hideLocalOnlyNotes: false },
+				{ userId: 'remote-author', hidePublicNotes: false, hideHomeNotes: false, hideLocalOnlyNotes: false },
+			] },
 			isVisibleForMe: vi.fn(async (note: any) => note.id !== 'private'),
 			reactionService: { convertLegacyReactions: (value: any) => value },
 			reactionsBufferingService: { mergeReactions: (value: any) => value },
 			customEmojiService: { populateEmojis: async () => [] },
 			idService: { parse: () => ({ date: new Date() }) },
 			roleService: { isAdministrator: async () => false },
-			cacheService: { findUserById: async () => ({}), userProfileCache: { fetch: async () => ({}) } },
+			cacheService: {
+				findUserById: async (userId: string) => ({
+					host: userId === 'remote-author' ? 'remote.example' : null,
+					requireSigninToViewContents: false,
+					makeNotesHiddenBefore: null,
+					makeNotesFollowersOnlyBefore: null,
+				}),
+				userProfileCache: { fetch: async () => ({}) },
+			},
 		});
 		expect((await service.fetchDiffs(notes.map(n => n.id))).map((n: any) => n.id))
 			.toEqual(visibility === 'none' ? [] : visibility === 'local' ? ['local'] : ['local', 'remote']);
@@ -298,6 +392,13 @@ describe('reaction diff visitor visibility', () => {
 		const seen: any[] = [];
 		const service = makeService(NoteEntityService, {
 			meta: { ugcVisibilityForVisitor: 'all' }, notesRepository: { find: async () => [note] },
+			userProfilesRepository: { findBy: async () => [{
+				userId,
+				hidePublicNotes: false,
+				hideHomeNotes: false,
+				hideLocalOnlyNotes: false,
+				...profile,
+			}] },
 			isVisibleForMe: vi.fn(async (n: any) => { seen.push(n); return true; }),
 			reactionService: { convertLegacyReactions: (value: any) => value },
 			reactionsBufferingService: { mergeReactions: (value: any) => value },
@@ -315,16 +416,15 @@ describe('reaction diff visitor visibility', () => {
 		expect((await service.fetchDiffs(['n1'], 'viewer')).map((n: any) => n.id)).toEqual(['n1']);
 	});
 
-	test.each([['public', 'hidePublicNotes'], ['home', 'hideHomeNotes']] as const)('profile %s notes keep diff entries for visitors as placeholder parity (#617 item 9)', async (visibility, flag) => {
+	test.each([['public', 'hidePublicNotes'], ['home', 'hideHomeNotes']] as const)('profile %s notes omit diff entries for visitors', async (visibility, flag) => {
 		const { service } = makeGateService({ requireSigninToViewContents: false }, { [flag]: true }, visibility);
-		// pack 層のプレースホルダ(isHidden)が id・件数を残すのと同じく、この部分形状でもエントリを落とさない
-		expect((await service.fetchDiffs(['n1'])).map((n: any) => n.id)).toEqual(['n1']);
+		expect((await service.fetchDiffs(['n1'])).map((n: any) => n.id)).toEqual([]);
 		expect((await service.fetchDiffs(['n1'], 'viewer')).map((n: any) => n.id)).toEqual(['n1']);
 	});
 
-	test('makeNotesHiddenBefore notes keep diff entries as placeholder parity (#617 item 9)', async () => {
+	test('makeNotesHiddenBefore notes omit diff entries for visitors', async () => {
 		const { service } = makeGateService({ makeNotesHiddenBefore: -1 }, {}, 'public', 'author', new Date(Date.now() - 10000));
-		expect((await service.fetchDiffs(['n1'])).map((n: any) => n.id)).toEqual(['n1']);
+		expect((await service.fetchDiffs(['n1'])).map((n: any) => n.id)).toEqual([]);
 		expect((await service.fetchDiffs(['n1'], 'viewer')).map((n: any) => n.id)).toEqual(['n1']);
 		expect((await service.fetchDiffs(['n1'], 'author')).map((n: any) => n.id)).toEqual(['n1']);
 	});
@@ -337,5 +437,31 @@ describe('reaction diff visitor visibility', () => {
 	test('admins are exempt from reaction diff privacy gates, mirroring shouldHideNote', async () => {
 		const { service } = makeGateService({ makeNotesHiddenBefore: -1, requireSigninToViewContents: true }, {}, 'public', 'author', new Date(Date.now() - 10000), true);
 		expect((await service.fetchDiffs(['n1'], 'admin')).map((n: any) => n.id)).toEqual(['n1']);
+	});
+
+	test('匿名可視ノート走査は可視ノートが0件でもリクエスト内の走査量を制限する', async () => {
+		const notes = Array.from({ length: TIMELINE_SCAN_BUDGET + 100 }, (_, i) => ({
+			id: String(i).padStart(8, '0'),
+		}));
+		let fetched = 0;
+		let fetchCalls = 0;
+		const service = makeService(AnonymousNoteVisibilityService, {
+			meta: { ugcVisibilityForVisitor: 'none' },
+		});
+
+		const result = await service.scanVisibleNotes({
+			limit: 10,
+			me: null,
+			fetchBatch: async (window: TimelineScanBatchWindow) => {
+				fetchCalls++;
+				const batch = notes.slice(fetched, fetched + window.limit);
+				fetched += batch.length;
+				return batch;
+			},
+		});
+
+		expect(result).toEqual([]);
+		expect(fetched).toBe(TIMELINE_SCAN_BUDGET);
+		expect(fetchCalls).toBe(TIMELINE_SCAN_BUDGET / 20);
 	});
 });

@@ -64,6 +64,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton danger @click="regenerateToken"><i class="ti ti-refresh"></i> <SearchLabel>{{ i18n.ts.regenerateLoginToken }}</SearchLabel></MkButton>
 					<template #caption>{{ i18n.ts.regenerateLoginTokenDescription }}</template>
 				</FormSlot>
+				<FormSlot>
+					<MkButton danger @click="regenerateTokenForce"><i class="ti ti-logout"></i> <SearchLabel>{{ i18n.ts.regenerateLoginTokenForce }}</SearchLabel></MkButton>
+					<template #caption>{{ i18n.ts.regenerateLoginTokenForceDescription }}</template>
+				</FormSlot>
 			</FormSection>
 		</SearchMarker>
 	</div>
@@ -141,23 +145,43 @@ async function change() {
 		return;
 	}
 
+	const { canceled: revokeCanceled, result: revokeChoice } = await os.select({
+		title: i18n.ts.revokeTokensOnPasswordChange,
+		text: i18n.ts.revokeTokensOnPasswordChangeDescription,
+		items: [{
+			value: 'logout', label: i18n.ts.logoutAll,
+		}, {
+			value: 'keep', label: i18n.ts.keepSessions,
+		}],
+		default: 'logout',
+	});
+	if (revokeCanceled) return;
+	const revokeTokens = revokeChoice === 'logout';
+
 	const auth = await os.authenticateDialog();
 	if (auth.canceled) return;
 
-	// パスワード変更でトークンが無効化されるため、先にバックアップを終わらせる
-	await backupBeforeCredentialLoss();
+	if (revokeTokens) {
+		// パスワード変更でトークンが無効化されるため、先にバックアップを終わらせる
+		await backupBeforeCredentialLoss();
+	}
 
 	try {
 		await os.apiWithDialog('i/change-password', {
 			currentPassword: auth.result.password,
 			token: auth.result.token,
 			newPassword,
+			revokeTokens,
 		});
 	} catch {
 		return;
 	}
 
-	await removeCurrentAccountAndReload();
+	if (revokeTokens) {
+		await removeCurrentAccountAndReload();
+	} else {
+		await os.success();
+	}
 }
 
 async function backupBeforeCredentialLoss() {
@@ -200,6 +224,41 @@ async function regenerateToken() {
 
 	try {
 		await misskeyApi('i/regenerate-token', {
+			password: auth.result.password,
+			token: auth.result.token,
+		});
+	} catch (err) {
+		hideWaiting();
+		const message = typeof err === 'object' && err !== null && 'message' in err && typeof err.message === 'string' && err.message.length > 0
+			? err.message
+			: i18n.ts.somethingHappened;
+		await os.alert({
+			type: 'error',
+			text: message,
+		});
+		return;
+	}
+
+	await removeCurrentAccountAndReload();
+}
+
+async function regenerateTokenForce() {
+	const confirm = await os.confirm({
+		type: 'warning',
+		text: i18n.ts.regenerateLoginTokenForceConfirm,
+	});
+	if (confirm.canceled) return;
+
+	const auth = await os.authenticateDialog();
+	if (auth.canceled) return;
+
+	const hideWaiting = os.waiting();
+
+	// トークンが消えるので先にバックアップを終わらせる
+	await backupBeforeCredentialLoss();
+
+	try {
+		await misskeyApi('i/regenerate-token-force', {
 			password: auth.result.password,
 			token: auth.result.token,
 		});

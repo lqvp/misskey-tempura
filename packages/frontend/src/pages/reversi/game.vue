@@ -4,7 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="game == null || (!game.isEnded && connection == null)"><MkLoading/></div>
+<MkError v-if="error" @retry="fetchGame()"/>
+<div v-else-if="game == null || (!game.isEnded && connection == null)"><MkLoading/></div>
 <GameSetting v-else-if="!game.isStarted" v-model:shareWhenStart="shareWhenStart" :game="game" :connection="connection!"/>
 <GameBoard v-else :game="game" :connection="connection"/>
 </template>
@@ -31,6 +32,7 @@ const props = defineProps<{
 }>();
 
 const game = shallowRef<Misskey.entities.ReversiGameDetailed | null>(null);
+const error = ref<any>(null);
 const connection = shallowRef<Misskey.IChannelConnection<Misskey.Channels['reversiGame']> | null>(null);
 const shareWhenStart = ref(false);
 
@@ -52,9 +54,16 @@ function start(_game: Misskey.entities.ReversiGameDetailed) {
 }
 
 async function fetchGame() {
-	const _game = await misskeyApi('reversi/show-game', {
-		gameId: props.gameId,
-	});
+	error.value = null;
+	let _game: Misskey.entities.ReversiGameDetailed;
+	try {
+		_game = await misskeyApi('reversi/show-game', {
+			gameId: props.gameId,
+		});
+	} catch (_error) {
+		error.value = _error;
+		return;
+	}
 
 	game.value = _game;
 	shareWhenStart.value = false;

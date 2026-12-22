@@ -12,6 +12,10 @@ import { QueryService } from '@/core/QueryService.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousUserListMemberships',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['lists', 'account'],
 
 	requireCredential: false,

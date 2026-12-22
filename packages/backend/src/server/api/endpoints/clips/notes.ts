@@ -11,10 +11,15 @@ import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { IdService } from '@/core/IdService.js';
 import { DI } from '@/di-symbols.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
-import { TIMELINE_SCAN_BUDGET, resolveInclusiveDateWindow, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
+import { TIMELINE_SCAN_BUDGET, resolveGeneratedDateWindow, resolveInclusiveDateWindow, scanIdOrderedWindow } from '@/misc/timeline-cursor.js';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousClipsNotes',
+		deny: { type: 'apiError', error: 'noSuchClip' },
+	},
 	tags: ['account', 'notes', 'clips'],
 
 	requireCredential: false,
@@ -72,6 +77,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private noteEntityService: NoteEntityService,
 		private queryService: QueryService,
 		private idService: IdService,
+		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// 訪問者への公開範囲が 'none' の間は匿名にクリップを返さない(users/show と同じ訪問者ポリシーの扱い)
@@ -118,10 +124,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				this.queryService.generateBlockedHostQueryForNote(query);
 				// this.queryService.generateSuspendedUserQueryForNote(query); // To avoid problems with removing notes, ignoring suspended user for now
 				if (me) {
-					this.queryService.generateMutedUserQueryForNotes(query, me);
-					this.queryService.generateBlockedUserQueryForNotes(query, me);
-					this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumn: 'renote' });
-					this.queryService.generateBlockedUserQueryForNotes(query, me, { noteColumn: 'renote' });
+					const noteAndRenoteColumns = ['note', 'renote'];
+					this.queryService.generateMutedUserQueryForNotes(query, me, { noteColumns: noteAndRenoteColumns });
+					this.queryService.generateBlockedUserQueryForNotes(query, me, { noteColumns: noteAndRenoteColumns });
 				}
 
 				if (hasSearchTerms) {
@@ -138,8 +143,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			};
 
 			if (ps.search == null) {
-				const notes = await buildQuery(ps.sinceId, ps.untilId, ps.limit, ps.sinceDate, ps.untilDate).getMany();
-				return await this.noteEntityService.packMany(notes, me);
+				const scanWindow = resolveGeneratedDateWindow(ps, this.idService);
+				return await this.anonymousNoteVisibilityService.scanAndPackVisibleNotes({
+					sinceId: scanWindow.sinceId,
+					untilId: scanWindow.untilId,
+					limit: ps.limit,
+					me,
+					fetchBatch: window => buildQuery(window.sinceId, window.untilId, window.limit).getMany(),
+				});
 			}
 
 			const matchesSearch = (note: { text?: string | null; cw?: string | null }) => searchWords.every(word => {

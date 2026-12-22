@@ -10,6 +10,10 @@ import { DI } from '@/di-symbols.js';
 import { FlashService } from '@/core/FlashService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousFlashSearch',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['flash'],
 
 	requireCredential: false,
@@ -41,6 +45,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+
 		private flashService: FlashService,
 		private flashEntityService: FlashEntityService,
 	) {

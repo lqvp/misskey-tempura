@@ -10,6 +10,7 @@ import { describe, beforeEach, afterEach, test, expect, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { Test } from '@nestjs/testing';
+import * as Redis from 'ioredis';
 import * as lolex from '@sinonjs/fake-timers';
 import type { TestingModule } from '@nestjs/testing';
 import { GlobalModule } from '@/GlobalModule.js';
@@ -891,6 +892,56 @@ describe('RoleService', () => {
 			expect(u2role.some(r => r.id === role2.id)).toBe(true);
 		});
 
+		test('条件ロールの roleAssignedTo 否定は実際のアサインで判定する', async () => {
+			const [user1, user2, manualRole] = await Promise.all([
+				createUser(),
+				createUser(),
+				createRole({ name: 'manual role' }),
+			]);
+			const condRole = await createConditionalRole({
+				id: aidx(),
+				type: 'not',
+				value: {
+					id: aidx(),
+					type: 'roleAssignedTo',
+					roleId: manualRole.id,
+				},
+			});
+			await roleService.assign(user2.id, manualRole.id);
+
+			const ids = await roleService.getRoleUserIds(condRole.id);
+			expect(ids).toContain(user1.id);
+			expect(ids).not.toContain(user2.id);
+		});
+
+		test('roleAssignedTo のアサイン失効後はキャッシュから除外する', async () => {
+			const [user, manualRole] = await Promise.all([
+				createUser(),
+				createRole({ name: 'manual role' }),
+			]);
+			const condRole = await createConditionalRole({
+				id: aidx(),
+				type: 'roleAssignedTo',
+				roleId: manualRole.id,
+			});
+			await roleService.assign(user.id, manualRole.id, new Date(Date.now() + 1000));
+
+			expect(await roleService.getRoleUserIds(condRole.id)).toContain(user.id);
+
+			clock.tick(1001);
+
+			expect(await roleService.getRoleUserIds(condRole.id)).not.toContain(user.id);
+		});
+
+		test('不正な condFormula でも getRoleUserIds が例外を出さない', async () => {
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'and',
+			} as RoleCondFormulaValue);
+
+			expect(await roleService.getRoleUserIds(role.id)).toEqual([]);
+		});
+
 		test('ローカルユーザのみ', async () => {
 			const [user1, user2] = await Promise.all([
 				createUser({ host: null }),
@@ -1203,6 +1254,239 @@ describe('RoleService', () => {
 			expect(actual1.some(r => r.id === role.id)).toBe(false);
 			expect(actual2.some(r => r.id === role.id)).toBe(true);
 			expect(actual3.some(r => r.id === role.id)).toBe(true);
+		});
+
+		test('条件ロールメンバーは必要カラムだけを取得し ID キャッシュを使う', async () => {
+			const [matchingUser, otherUser] = await Promise.all([
+				createUser({ isBot: true }),
+				createUser({ isBot: false }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+			const findSpy = vi.spyOn(usersRepository, 'find');
+
+			const ids = await roleService.getRoleUserIds(role.id);
+			const cachedIds = await roleService.getRoleUserIds(role.id);
+
+			expect(ids).toContain(matchingUser.id);
+			expect(ids).not.toContain(otherUser.id);
+			expect(cachedIds).toEqual(ids);
+			const users = await roleService.getRoleUsers(role.id);
+			expect(users.find(user => user.id === matchingUser.id)?.username).toBe(matchingUser.username);
+			expect(findSpy).toHaveBeenCalledTimes(1);
+			expect(findSpy.mock.calls[0][0]).toEqual(expect.objectContaining({
+				where: { host: expect.anything() },
+				select: expect.objectContaining({
+					id: true,
+					host: true,
+					isSuspended: true,
+					suspiciousLoginDetectedAt: true,
+					isLocked: true,
+					isBot: true,
+					isCat: true,
+					isExplorable: true,
+					followersCount: true,
+					followingCount: true,
+					notesCount: true,
+					lastActiveDate: true,
+				}),
+			}));
+			expect(findSpy.mock.calls[0][0]?.select).not.toHaveProperty('username');
+		});
+
+		test('物理削除された条件ロールメンバーは getRoleUsers から除外する', async () => {
+			const [deletedUser, activeUser] = await Promise.all([
+				createUser({ isBot: true }),
+				createUser({ isBot: true }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+
+			const ids = await roleService.getRoleUserIds(role.id);
+			expect(ids).toContain(deletedUser.id);
+			expect(ids).toContain(activeUser.id);
+
+			await usersRepository.delete(deletedUser.id);
+
+			const users = await roleService.getRoleUsers(role.id);
+			expect(users.some(user => user.id === deletedUser.id)).toBe(false);
+			expect(users.some(user => user.id === activeUser.id)).toBe(true);
+		});
+
+		test('無関係なロールの変更では条件ロールのキャッシュを破棄しない', async () => {
+			const [matchingUser, unrelatedRole] = await Promise.all([
+				createUser({ isBot: true }),
+				createRole({ name: 'unrelated role' }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+			const findSpy = vi.spyOn(usersRepository, 'find');
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(matchingUser.id);
+			expect(findSpy).toHaveBeenCalledTimes(1);
+
+			const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+			redisForSub.emit('message', 'internal', JSON.stringify({
+				channel: 'internal',
+				message: {
+					type: 'userRoleAssigned',
+					body: {
+						id: aidx(),
+						userId: matchingUser.id,
+						roleId: unrelatedRole.id,
+						expiresAt: null,
+					},
+				},
+			}));
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(matchingUser.id);
+			expect(findSpy).toHaveBeenCalledTimes(1);
+		});
+
+		test('条件式が参照するロールのアサイン変更ではキャッシュを無効化する', async () => {
+			const user = await createUser();
+			const manualRole = await createRole({ name: 'manual role' });
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'roleAssignedTo',
+				roleId: manualRole.id,
+			});
+			const findSpy = vi.spyOn(usersRepository, 'find');
+
+			expect(await roleService.getRoleUserIds(role.id)).not.toContain(user.id);
+			expect(findSpy).toHaveBeenCalledTimes(1);
+
+			const assignment = await assignRole({ userId: user.id, roleId: manualRole.id, expiresAt: null });
+			const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+			redisForSub.emit('message', 'internal', JSON.stringify({
+				channel: 'internal',
+				message: {
+					type: 'userRoleAssigned',
+					body: {
+						id: assignment.id,
+						userId: assignment.userId,
+						roleId: assignment.roleId,
+						expiresAt: null,
+					},
+				},
+			}));
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(user.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
+		});
+
+		test('in-flight 計算中に参照ロールが更新されたら古い結果をキャッシュしない', async () => {
+			const user = await createUser();
+			const manualRole = await createRole({ name: 'manual role' });
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'roleAssignedTo',
+				roleId: manualRole.id,
+			});
+
+			let releaseFirstFind!: () => void;
+			const firstFindGate = new Promise<void>(resolve => {
+				releaseFirstFind = resolve;
+			});
+			let notifyFirstFind!: () => void;
+			const firstFindStarted = new Promise<void>(resolve => {
+				notifyFirstFind = resolve;
+			});
+			const originalFind = usersRepository.find.bind(usersRepository);
+			const findSpy = vi.spyOn(usersRepository, 'find');
+			findSpy.mockImplementationOnce(async (options) => {
+				notifyFirstFind();
+				await firstFindGate;
+				return originalFind(options);
+			});
+
+			const resultPromise = roleService.getRoleUserIds(role.id);
+			await firstFindStarted;
+
+			const assignment = await assignRole({ userId: user.id, roleId: manualRole.id, expiresAt: null });
+			const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+			redisForSub.emit('message', 'internal', JSON.stringify({
+				channel: 'internal',
+				message: {
+					type: 'userRoleAssigned',
+					body: {
+						id: assignment.id,
+						userId: assignment.userId,
+						roleId: assignment.roleId,
+						expiresAt: null,
+					},
+				},
+			}));
+
+			releaseFirstFind();
+			expect(await resultPromise).toContain(user.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(user.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
+		});
+
+		test('in-flight 計算中に自身の条件式が更新されたら古い結果をキャッシュしない', async () => {
+			const [botUser, catUser] = await Promise.all([
+				createUser({ isBot: true, isCat: false }),
+				createUser({ isBot: false, isCat: true }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+
+			let releaseFirstFind!: () => void;
+			const firstFindGate = new Promise<void>(resolve => {
+				releaseFirstFind = resolve;
+			});
+			let notifyFirstFind!: () => void;
+			const firstFindStarted = new Promise<void>(resolve => {
+				notifyFirstFind = resolve;
+			});
+			const originalFind = usersRepository.find.bind(usersRepository);
+			const findSpy = vi.spyOn(usersRepository, 'find');
+			findSpy.mockImplementationOnce(async (options) => {
+				notifyFirstFind();
+				await firstFindGate;
+				return originalFind(options);
+			});
+
+			const resultPromise = roleService.getRoleUserIds(role.id);
+			await firstFindStarted;
+
+			const updatedCondFormula = { id: aidx(), type: 'isCat' } as const;
+			await rolesRepository.update(role.id, {
+				condFormula: updatedCondFormula,
+				updatedAt: new Date(),
+			});
+			const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+			redisForSub.emit('message', 'internal', JSON.stringify({
+				channel: 'internal',
+				message: {
+					type: 'roleUpdated',
+					body: {
+						...role,
+						condFormula: updatedCondFormula,
+						updatedAt: new Date(),
+					},
+				},
+			}));
+
+			releaseFirstFind();
+			const result = await resultPromise;
+			expect(result).toContain(catUser.id);
+			expect(result).not.toContain(botUser.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(catUser.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
 		});
 	});
 

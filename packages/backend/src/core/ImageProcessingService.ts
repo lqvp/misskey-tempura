@@ -4,8 +4,8 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import sharp from 'sharp';
 import type { Sharp, WebpOptions, AvifOptions } from 'sharp';
+import { loadSharp } from '@/misc/heavy-dependencies.js';
 
 export type IImage = {
 	data: Buffer;
@@ -59,6 +59,7 @@ export class ImageProcessingService {
 	 */
 	@bindThis
 	public async convertToWebp(path: string, width: number, height: number, options: WebpOptions = webpDefault): Promise<IImage> {
+		const sharp = (await loadSharp()).default;
 		return this.convertSharpToWebp(sharp(path), width, height, options);
 	}
 
@@ -74,7 +75,8 @@ export class ImageProcessingService {
 	}
 
 	@bindThis
-	public convertToWebpStream(path: string, width: number, height: number, options: WebpOptions = webpDefault): IImageSharp {
+	public async convertToWebpStream(path: string, width: number, height: number, options: WebpOptions = webpDefault): Promise<IImageSharp> {
+		const sharp = (await loadSharp()).default;
 		return this.convertSharpToWebpStream(sharp(path), width, height, options);
 	}
 
@@ -101,6 +103,7 @@ export class ImageProcessingService {
 	 */
 	@bindThis
 	public async convertToAvif(path: string, width: number, height: number, options: AvifOptions = avifDefault): Promise<IImage> {
+		const sharp = (await loadSharp()).default;
 		return this.convertSharpToAvif(sharp(path), width, height, options);
 	}
 
@@ -116,7 +119,8 @@ export class ImageProcessingService {
 	}
 
 	@bindThis
-	public convertToAvifStream(path: string, width: number, height: number, options: AvifOptions = avifDefault): IImageSharp {
+	public async convertToAvifStream(path: string, width: number, height: number, options: AvifOptions = avifDefault): Promise<IImageSharp> {
+		const sharp = (await loadSharp()).default;
 		return this.convertSharpToAvifStream(sharp(path), width, height, options);
 	}
 
@@ -143,6 +147,7 @@ export class ImageProcessingService {
 	 */
 	@bindThis
 	public async convertToPng(path: string, width: number, height: number): Promise<IImage> {
+		const sharp = (await loadSharp()).default;
 		return this.convertSharpToPng(sharp(path), width, height);
 	}
 

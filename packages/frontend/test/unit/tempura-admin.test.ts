@@ -119,9 +119,11 @@ const EXPECTED_CATEGORIES = [
 	},
 	{
 		markerId: 'tempuraAdminUserExperience',
-		label: () => i18n.ts._serverRecommendedPreferences.title,
+		label: () => i18n.ts._tempuraAdmin.groupUserExperience,
 		sections: [
+			'NotificationPersistenceSettings',
 			'RecommendedPreferencesSettings',
+			'ServerExtensionsSettings',
 		],
 	},
 ] as const;
@@ -200,7 +202,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		vi.restoreAllMocks();
 	});
 
-	test('definePage が独自機能のタイトルとアイコンを登録し、全30セクションが6カテゴリへ重複・漏れなく配置されている', async () => {
+	test('definePage が独自機能のタイトルとアイコンを登録し、全32セクションが6カテゴリへ重複・漏れなく配置されている', async () => {
 		apiMock.mockResolvedValue(metaFixture);
 		const XTempuraAdmin = await loadTempuraAdminWithStubbedSections();
 
@@ -425,7 +427,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		const indexed = genSearchIndexes(structuredClone(rawIndexes));
 		const filtered = excludeSearchIndexByPath(indexed, ['/admin/tempura-admin']);
 
-		expect(indexed.length - filtered.length).toBe(1 + EXPECTED_CATEGORIES.length + 30);
+		expect(indexed.length - filtered.length).toBe(1 + EXPECTED_CATEGORIES.length + 32);
 
 		const filteredIds = new Set(filtered.map((item) => item.id));
 		for (const category of EXPECTED_CATEGORIES) {
@@ -463,7 +465,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 		expect(excludeSearchIndexById(cyclic, ['rootUserTransfer'])).toHaveLength(2);
 	});
 
-	test('search-index:admin が全37項目(ルート1+カテゴリ6+セクション30)を非循環・解決済みラベルで含む', async () => {
+	test('search-index:admin が全39項目(ルート1+カテゴリ6+セクション32)を非循環・解決済みラベルで含む', async () => {
 		const { searchIndexes: rawIndexes } = await import('search-index:admin');
 
 		const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -497,7 +499,7 @@ describe('テンプラ管理画面 (/admin/tempura-admin) カテゴリ構成と�
 			}
 		}
 
-		expect(tempuraItems).toHaveLength(1 + EXPECTED_CATEGORIES.length + 30);
+		expect(tempuraItems).toHaveLength(1 + EXPECTED_CATEGORIES.length + 32);
 
 		// 全マーカーから親を辿ったときに循環せず /admin/tempura-admin へ解決すること
 		for (const item of tempuraItems) {

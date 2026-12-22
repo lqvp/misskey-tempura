@@ -3099,6 +3099,16 @@ export type paths = {
          */
         post: operations['i___regenerate-token'];
     };
+    '/i/regenerate-token-force': {
+        /**
+         * i/regenerate-token-force
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes*
+         */
+        post: operations['i___regenerate-token-force'];
+    };
     '/i/registry/get': {
         /**
          * i/registry/get
@@ -4207,6 +4217,15 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:account*
          */
         post: operations['search-avatar-decorations'];
+    };
+    '/server-extensions': {
+        /**
+         * server-extensions
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['server-extensions'];
     };
     '/server-info': {
         /**
@@ -12242,6 +12261,20 @@ export interface operations {
                             key: string;
                             value: string | number | boolean | null;
                         }[];
+                        providedClientExtensions: {
+                            id: string;
+                            /** @enum {string} */
+                            type: 'css' | 'plugin';
+                            name: string;
+                            description: string | null;
+                            author: string | null;
+                            version: string;
+                            source: string;
+                            featured: boolean;
+                            published: boolean;
+                            updatedAt: string;
+                        }[];
+                        providedClientExtensionsRevision: string;
                         description: string | null;
                         disableRegistration: boolean;
                         impressumUrl: string | null;
@@ -12419,15 +12452,59 @@ export interface operations {
                         allowAnonymousChartNotes: boolean;
                         allowAnonymousChartUsers: boolean;
                         allowAnonymousFederationUsers: boolean;
+                        allowAnonymousFederationInstances: boolean;
                         allowAnonymousFederationStats: boolean;
                         allowAnonymousShowInstance: boolean;
                         allowAnonymousReplies: boolean;
                         allowAnonymousRenotes: boolean;
                         allowAnonymousQuotes: boolean;
-                        allowAnonymousFederationInstances: boolean;
                         allowAnonymousFeatured: boolean;
                         allowAnonymousLocalTimeline: boolean;
                         allowAnonymousReactions: boolean;
+                        allowAnonymousNotes: boolean;
+                        allowAnonymousGlobalTimeline: boolean;
+                        allowAnonymousUserNotes: boolean;
+                        allowAnonymousNoteSearch: boolean;
+                        allowAnonymousNoteSearchByTag: boolean;
+                        allowAnonymousNoteConversation: boolean;
+                        allowAnonymousNoteClips: boolean;
+                        allowAnonymousUserShow: boolean;
+                        allowAnonymousUserSearch: boolean;
+                        allowAnonymousUserSearchByUsernameAndHost: boolean;
+                        allowAnonymousPinnedUsers: boolean;
+                        allowAnonymousHashtagSearch: boolean;
+                        allowAnonymousHashtagShow: boolean;
+                        allowAnonymousHashtagTrend: boolean;
+                        allowAnonymousHashtagUsers: boolean;
+                        allowAnonymousHashtagList: boolean;
+                        allowAnonymousPagesShow: boolean;
+                        allowAnonymousPagesFeatured: boolean;
+                        allowAnonymousClipsShow: boolean;
+                        allowAnonymousClipsNotes: boolean;
+                        allowAnonymousChannelsShow: boolean;
+                        allowAnonymousChannelsSearch: boolean;
+                        allowAnonymousChannelsFeatured: boolean;
+                        allowAnonymousFlashShow: boolean;
+                        allowAnonymousFlashSearch: boolean;
+                        allowAnonymousGalleryPostsShow: boolean;
+                        allowAnonymousUserListsShow: boolean;
+                        allowAnonymousUserListMemberships: boolean;
+                        allowAnonymousFrequentlyRepliedUsers: boolean;
+                        allowAnonymousReversiGames: boolean;
+                        allowAnonymousReversiShowGame: boolean;
+                        allowAnonymousBubbleGameRanking: boolean;
+                        allowAnonymousRoleShow: boolean;
+                        allowAnonymousRoleUsers: boolean;
+                        anonymousAccessSettings: {
+                            /** @enum {string} */
+                            key: 'allowAnonymousStats' | 'allowAnonymousOnlineUsersCount' | 'allowAnonymousChartActiveUsers' | 'allowAnonymousChartApRequest' | 'allowAnonymousChartDrive' | 'allowAnonymousChartFederation' | 'allowAnonymousChartInstance' | 'allowAnonymousChartNotes' | 'allowAnonymousChartUsers' | 'allowAnonymousFederationUsers' | 'allowAnonymousFederationInstances' | 'allowAnonymousFederationStats' | 'allowAnonymousShowInstance' | 'allowAnonymousReplies' | 'allowAnonymousRenotes' | 'allowAnonymousQuotes' | 'allowAnonymousFeatured' | 'allowAnonymousLocalTimeline' | 'allowAnonymousReactions' | 'allowAnonymousNotes' | 'allowAnonymousGlobalTimeline' | 'allowAnonymousUserNotes' | 'allowAnonymousNoteSearch' | 'allowAnonymousNoteSearchByTag' | 'allowAnonymousNoteConversation' | 'allowAnonymousNoteClips' | 'allowAnonymousUserShow' | 'allowAnonymousUserSearch' | 'allowAnonymousUserSearchByUsernameAndHost' | 'allowAnonymousPinnedUsers' | 'allowAnonymousHashtagSearch' | 'allowAnonymousHashtagShow' | 'allowAnonymousHashtagTrend' | 'allowAnonymousHashtagUsers' | 'allowAnonymousHashtagList' | 'allowAnonymousPagesShow' | 'allowAnonymousPagesFeatured' | 'allowAnonymousClipsShow' | 'allowAnonymousClipsNotes' | 'allowAnonymousChannelsShow' | 'allowAnonymousChannelsSearch' | 'allowAnonymousChannelsFeatured' | 'allowAnonymousFlashShow' | 'allowAnonymousFlashSearch' | 'allowAnonymousGalleryPostsShow' | 'allowAnonymousUserListsShow' | 'allowAnonymousUserListMemberships' | 'allowAnonymousFrequentlyRepliedUsers' | 'allowAnonymousReversiGames' | 'allowAnonymousReversiShowGame' | 'allowAnonymousBubbleGameRanking' | 'allowAnonymousRoleShow' | 'allowAnonymousRoleUsers';
+                            /** @enum {string} */
+                            group: 'stats' | 'federation' | 'notes' | 'users' | 'userContents' | 'discovery';
+                            /** @enum {string} */
+                            contentKind: 'serverStats' | 'federation' | 'note' | 'user' | 'hashtag' | 'page' | 'clip' | 'channel' | 'flash' | 'gallery' | 'userList' | 'game' | 'role';
+                            endpoints: string[];
+                            surfaces: ('rest' | 'stream' | 'ssr' | 'embed' | 'feed' | 'activityPub')[];
+                        }[];
                     };
                 };
             };
@@ -13484,6 +13561,8 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     userId: string;
+                    /** @default false */
+                    revokeAccessTokens?: boolean;
                 };
             };
         };
@@ -13752,6 +13831,8 @@ export interface operations {
                 'application/json': {
                     /** Format: misskey:id */
                     userId: string;
+                    /** @default false */
+                    revokeTokens?: boolean;
                 };
             };
         };
@@ -16282,6 +16363,20 @@ export interface operations {
                         key: string;
                         value: string | number | boolean | null;
                     }[];
+                    providedClientExtensions?: {
+                        id: string;
+                        /** @enum {string} */
+                        type: 'css' | 'plugin';
+                        name: string;
+                        description?: string | null;
+                        author?: string | null;
+                        version: string;
+                        source: string;
+                        featured: boolean;
+                        published: boolean;
+                        updatedAt?: string;
+                    }[];
+                    expectedProvidedClientExtensionsRevision?: string;
                     cacheRemoteFiles?: boolean;
                     cacheRemoteSensitiveFiles?: boolean;
                     emailRequiredForSignup?: boolean;
@@ -16488,15 +16583,49 @@ export interface operations {
                     allowAnonymousChartNotes?: boolean;
                     allowAnonymousChartUsers?: boolean;
                     allowAnonymousFederationUsers?: boolean;
+                    allowAnonymousFederationInstances?: boolean;
                     allowAnonymousFederationStats?: boolean;
                     allowAnonymousShowInstance?: boolean;
                     allowAnonymousReplies?: boolean;
                     allowAnonymousRenotes?: boolean;
                     allowAnonymousQuotes?: boolean;
-                    allowAnonymousFederationInstances?: boolean;
                     allowAnonymousFeatured?: boolean;
                     allowAnonymousLocalTimeline?: boolean;
                     allowAnonymousReactions?: boolean;
+                    allowAnonymousNotes?: boolean;
+                    allowAnonymousGlobalTimeline?: boolean;
+                    allowAnonymousUserNotes?: boolean;
+                    allowAnonymousNoteSearch?: boolean;
+                    allowAnonymousNoteSearchByTag?: boolean;
+                    allowAnonymousNoteConversation?: boolean;
+                    allowAnonymousNoteClips?: boolean;
+                    allowAnonymousUserShow?: boolean;
+                    allowAnonymousUserSearch?: boolean;
+                    allowAnonymousUserSearchByUsernameAndHost?: boolean;
+                    allowAnonymousPinnedUsers?: boolean;
+                    allowAnonymousHashtagSearch?: boolean;
+                    allowAnonymousHashtagShow?: boolean;
+                    allowAnonymousHashtagTrend?: boolean;
+                    allowAnonymousHashtagUsers?: boolean;
+                    allowAnonymousHashtagList?: boolean;
+                    allowAnonymousPagesShow?: boolean;
+                    allowAnonymousPagesFeatured?: boolean;
+                    allowAnonymousClipsShow?: boolean;
+                    allowAnonymousClipsNotes?: boolean;
+                    allowAnonymousChannelsShow?: boolean;
+                    allowAnonymousChannelsSearch?: boolean;
+                    allowAnonymousChannelsFeatured?: boolean;
+                    allowAnonymousFlashShow?: boolean;
+                    allowAnonymousFlashSearch?: boolean;
+                    allowAnonymousGalleryPostsShow?: boolean;
+                    allowAnonymousUserListsShow?: boolean;
+                    allowAnonymousUserListMemberships?: boolean;
+                    allowAnonymousFrequentlyRepliedUsers?: boolean;
+                    allowAnonymousReversiGames?: boolean;
+                    allowAnonymousReversiShowGame?: boolean;
+                    allowAnonymousBubbleGameRanking?: boolean;
+                    allowAnonymousRoleShow?: boolean;
+                    allowAnonymousRoleUsers?: boolean;
                     customSplashText?: string[] | null;
                     offlinePageConfig?: string | null;
                     defaultFollowedUsers?: string[] | null;
@@ -29576,6 +29705,16 @@ export interface operations {
                     statusOnly?: boolean;
                     /** @default false */
                     includeFollowers?: boolean;
+                    /** @default false */
+                    regenerate?: boolean;
+                    /** @default false */
+                    generateImage?: boolean;
+                    /** @default false */
+                    regenerateImage?: boolean;
+                    /** @default false */
+                    commitImage?: boolean;
+                    previewHash?: string;
+                    timeZone?: string;
                 };
             };
         };
@@ -29595,6 +29734,7 @@ export interface operations {
                             activeDays: number;
                             longestStreak: number;
                             months: number[];
+                            hourlyPosts: number[];
                             tag: {
                                 name: string;
                                 count: number;
@@ -29603,8 +29743,29 @@ export interface operations {
                                 name: string;
                                 count: number;
                             }[];
+                            receivedReactions: {
+                                name: string;
+                                count: number;
+                            }[];
+                            totalReceivedReactions: number;
+                            busiestDay: {
+                                month: number;
+                                day: number;
+                                count: number;
+                            } | null;
                             mostRenoted: components['schemas']['Note'] | null;
                             mostReacted: components['schemas']['Note'] | null;
+                            mostReplied: components['schemas']['Note'] | null;
+                        } | null;
+                        image: {
+                            file?: components['schemas']['DriveFile'];
+                            /** Format: date-time */
+                            generatedAt: string;
+                            timeZone: string;
+                            downloadUrl?: string;
+                            previewDataUrl?: string;
+                            previewHash?: string;
+                            stale: boolean;
                         } | null;
                     };
                 };
@@ -29829,6 +29990,8 @@ export interface operations {
                     currentPassword: string;
                     newPassword: string;
                     token?: string | null;
+                    /** @default false */
+                    revokeTokens?: boolean;
                 };
             };
         };
@@ -31896,6 +32059,78 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'i___regenerate-token-force': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    password: string;
+                    token?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39813,6 +40048,8 @@ export interface operations {
                 'application/json': {
                     token: string;
                     password: string;
+                    /** @default false */
+                    revokeTokens?: boolean;
                 };
             };
         };
@@ -41002,6 +41239,76 @@ export interface operations {
                         category?: string | null;
                         host: string | null;
                         isRemote: boolean;
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'server-extensions': {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        id: string;
+                        /** @enum {string} */
+                        type: 'css' | 'plugin';
+                        name: string;
+                        description: string | null;
+                        author: string | null;
+                        version: string;
+                        source: string;
+                        featured: boolean;
+                        published: boolean;
+                        updatedAt: string;
                     }[];
                 };
             };

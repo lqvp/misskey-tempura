@@ -147,6 +147,22 @@ describe('user server block', () => {
 		assert.deepStrictEqual(response.map(user => user.id), [alice.id]);
 	});
 
+	test('ブロック先ホストに関係するピン留めでもログイン済みの pinnedNoteIds を保持する', async () => {
+		await successfulApiCall({ endpoint: 'i/pin', parameters: { noteId: nestedQuoteNote.id }, user: alice });
+		await successfulApiCall({ endpoint: 'i/update', parameters: { blockedInstances: [REMOTE_HOST] }, user: alice });
+
+		const response = await successfulApiCall({
+			endpoint: 'users/show',
+			parameters: { userId: alice.id },
+			user: alice,
+		});
+
+		assert.deepStrictEqual(response.pinnedNoteIds, [nestedQuoteNote.id]);
+		assert.deepStrictEqual(response.pinnedNotes, []);
+
+		await successfulApiCall({ endpoint: 'i/unpin', parameters: { noteId: nestedQuoteNote.id }, user: alice });
+	});
+
 	test('ブロックしたサーバーのノートを notes/show で表示しない', async () => {
 		await successfulApiCall({ endpoint: 'i/update', parameters: { blockedInstances: [REMOTE_HOST] }, user: alice });
 

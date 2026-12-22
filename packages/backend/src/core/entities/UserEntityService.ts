@@ -506,6 +506,11 @@ export class UserEntityService implements OnModuleInit {
 			}
 		}
 
+		const packedPinnedNotes = isDetailed
+			? await this.noteEntityService.packMany(pins.map(pin => pin.note!), me, { detail: true })
+			: [];
+		const visiblePinnedNoteIds = new Set(packedPinnedNotes.map(note => note.id));
+
 		const followingCount = profile == null ? null :
 			(profile.followingVisibility === 'public') || isMe || iAmModerator ? user.followingCount :
 			(profile.followingVisibility === 'followers') && (relation && relation.isFollowing) ? user.followingCount :
@@ -543,15 +548,7 @@ export class UserEntityService implements OnModuleInit {
 			host: user.host,
 			avatarUrl: (user.avatarId == null ? null : user.avatarUrl) ?? this.getIdenticonUrl(user),
 			avatarBlurhash: (user.avatarId == null ? null : user.avatarBlurhash),
-			avatarDecorations: isAvatarDecorationMuted ? [] : user.avatarDecorations.length > 0 ? this.avatarDecorationService.getAll().then(decorations => user.avatarDecorations.filter(ud => decorations.some(d => d.id === ud.id)).map(ud => ({
-				id: ud.id,
-				angle: ud.angle || undefined,
-				flipH: ud.flipH || undefined,
-				offsetX: ud.offsetX || undefined,
-				offsetY: ud.offsetY || undefined,
-				showBehind: ud.showBehind || undefined,
-				url: decorations.find(d => d.id === ud.id)!.url,
-			}))) : [],
+			avatarDecorations: isAvatarDecorationMuted ? [] : this.avatarDecorationService.packUserAvatarDecorations(user.avatarDecorations),
 			isBot: user.isBot,
 			isCat: user.isCat,
 			requireSigninToViewContents: user.requireSigninToViewContents === false ? undefined : true,
@@ -606,10 +603,10 @@ export class UserEntityService implements OnModuleInit {
 				followersCount: followersCount ?? 0,
 				followingCount: followingCount ?? 0,
 				notesCount: user.notesCount,
-				pinnedNoteIds: pins.map(pin => pin.noteId),
-				pinnedNotes: this.noteEntityService.packMany(pins.map(pin => pin.note!), me, {
-					detail: true,
-				}),
+				pinnedNoteIds: me == null
+					? pins.map(pin => pin.noteId).filter(noteId => visiblePinnedNoteIds.has(noteId))
+					: pins.map(pin => pin.noteId),
+				pinnedNotes: packedPinnedNotes,
 				pinnedPageId: profile!.pinnedPageId,
 				pinnedPage: profile!.pinnedPageId ? this.pageEntityService.pack(profile!.pinnedPageId, me) : null,
 				publicReactions: this.isLocalUser(user) ? profile!.publicReactions : false, // https://github.com/misskey-dev/misskey/issues/12964

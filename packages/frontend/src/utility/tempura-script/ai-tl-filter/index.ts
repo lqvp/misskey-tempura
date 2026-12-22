@@ -52,7 +52,7 @@ type TargetRecordState = 'new' | 'waitingBio' | 'queued' | 'running' | 'done' | 
 interface TargetRecord {
 	key: string;
 	settingsFingerprint: string;
-	target: AiTlFilterTarget;
+	target: Omit<AiTlFilterTarget, 'note'> & { note: Misskey.entities.Note | null };
 	content: string;
 	authorId: string;
 	state: TargetRecordState;
@@ -307,6 +307,11 @@ function pruneTargetRecords(): void {
 	}
 }
 
+function markTargetRecordSettled(record: TargetRecord, state: 'done' | 'failed'): void {
+	record.state = state;
+	record.target.note = null;
+}
+
 function queueScore(record: TargetRecord): number {
 	return record.lastSeenAt + (record.priority * 60 * 1000);
 }
@@ -346,7 +351,7 @@ function evaluateTargetRecord(record: TargetRecord): void {
 	if (!isAiTlFilterRuntimeEnabled()) return;
 	if (record.state === 'done' || record.state === 'failed' || record.state === 'running' || record.state === 'queued') return;
 	if (isCurrentAccountVerdict(aiTlFilterVerdicts.value[record.key])) {
-		record.state = 'done';
+		markTargetRecordSettled(record, 'done');
 		return;
 	}
 
@@ -527,7 +532,7 @@ async function flushLlmQueue(): Promise<void> {
 			record.state = 'skipped';
 			llmQueue.delete(key);
 		} else if (isCurrentAccountVerdict(aiTlFilterVerdicts.value[record.key])) {
-			record.state = 'done';
+			markTargetRecordSettled(record, 'done');
 			llmQueue.delete(key);
 		} else if (!isTargetRecordNearViewport(record)) {
 			// 高速スクロールで通り過ぎた候補は課金対象にしない。再び画面に出たときに再登録される
@@ -606,7 +611,7 @@ async function classifyBatch(batch: TargetRecord[]): Promise<void> {
 	}
 
 	if (results == null) {
-		for (const record of batch) record.state = 'failed';
+		for (const record of batch) markTargetRecordSettled(record, 'failed');
 		return;
 	}
 
@@ -631,7 +636,7 @@ async function classifyBatch(batch: TargetRecord[]): Promise<void> {
 			labels: shouldFilter ? result.labels : [],
 			createdAt: now,
 		};
-		record.state = 'done';
+		markTargetRecordSettled(record, 'done');
 	}
 	aiTlFilterVerdicts.value = pruneVerdictMap(nextVerdicts);
 	schedulePersistVerdicts();

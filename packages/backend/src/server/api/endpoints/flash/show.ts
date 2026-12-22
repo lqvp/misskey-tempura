@@ -11,6 +11,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousFlashShow',
+		deny: { type: 'apiError', error: 'noSuchFlash' },
+	},
 	tags: ['flashs'],
 
 	requireCredential: false,
@@ -41,6 +45,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+
 		@Inject(DI.flashsRepository)
 		private flashsRepository: FlashsRepository,
 

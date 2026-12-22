@@ -14,6 +14,10 @@ import { GetterService } from '@/server/api/GetterService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousFrequentlyRepliedUsers',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['users'],
 
 	requireCredential: false,
@@ -61,6 +65,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
 

@@ -11,6 +11,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousUserListsShow',
+		deny: { type: 'apiError', error: 'noSuchList' },
+	},
 	tags: ['lists', 'account'],
 
 	requireCredential: false,
@@ -65,6 +69,7 @@ export const paramDef = {
 @Injectable() // eslint-disable-next-line import/no-default-export
 export default class extends Endpoint<typeof meta, typeof paramDef> {
 	constructor(
+
 		@Inject(DI.userListsRepository)
 		private userListsRepository: UserListsRepository,
 

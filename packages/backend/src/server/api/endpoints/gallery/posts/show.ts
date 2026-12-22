@@ -11,6 +11,10 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousGalleryPostsShow',
+		deny: { type: 'apiError', error: 'noSuchPost' },
+	},
 	tags: ['gallery'],
 
 	requireCredential: false,

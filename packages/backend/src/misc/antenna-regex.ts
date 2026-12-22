@@ -146,25 +146,86 @@ export function validateAntennaRegexKeywords(keywordGroups: string[][][]): Anten
 // (test() が lastIndex を書き換えると exec ループの位置がずれる)。
 // そこで「判定用 (非グローバル)」と「走査用 (グローバル)」を別のキャッシュに分け、
 // 走査用は同期ループの中で毎回 lastIndex をリセットして使う。
-const testRegexCache = new Map<string, RE2>();
-const scanRegexCache = new Map<string, RE2>();
-// 1件あたり数MBのネイティブメモリを使い得るため、件数で総量の上限を抑える
-const REGEX_CACHE_MAX = 1000;
+type CachedRegex = {
+	regex: RE2;
+	expiresAt: number;
+};
 
-function getCached(cache: Map<string, RE2>, cacheKey: string, pattern: string, flags: string): RE2 {
-	let regex = cache.get(cacheKey);
-	if (regex != null) {
+const testRegexCache = new Map<string, CachedRegex>();
+const scanRegexCache = new Map<string, CachedRegex>();
+// 1件あたり数MBのネイティブメモリを使い得るため、件数で総量の上限を抑える
+export const REGEX_CACHE_MAX = 1000;
+// 式は作成・更新時にしか変わらず、受信経路では同じ式が繰り返し使われる。
+// 1時間は再利用の効果を十分に残しつつ、使われなくなった式を長期間抱え続けない目安。
+// TTL はアクセスで延長せず、コンパイル時刻から固定で数える (古い式を入れ替わりに残さないため)。
+export const REGEX_CACHE_TTL = 1000 * 60 * 60;
+// 期限切れの解放は set ごとの全件走査ではなく、この間隔の一括 prune で行う。
+export const REGEX_CACHE_PRUNE_INTERVAL = 1000 * 60 * 5;
+
+let regexCompileCount = 0;
+
+function pruneExpired(cache: Map<string, CachedRegex>, now: number): void {
+	for (const [key, entry] of cache) {
+		if (entry.expiresAt <= now) cache.delete(key);
+	}
+}
+
+/**
+ * 期限切れのキャッシュエントリを両キャッシュから削除する。
+ * 通常は下の setInterval から定期的に呼ばれる。
+ */
+export function pruneAntennaRegexCaches(now = Date.now()): void {
+	pruneExpired(testRegexCache, now);
+	pruneExpired(scanRegexCache, now);
+}
+
+function getCached(cache: Map<string, CachedRegex>, cacheKey: string, pattern: string, flags: string): RE2 {
+	const now = Date.now();
+	const entry = cache.get(cacheKey);
+	if (entry != null && entry.expiresAt > now) {
 		// Map は挿入順を保つので、使ったものを末尾に移して LRU にする
 		cache.delete(cacheKey);
-	} else {
-		regex = new RE2(pattern, flags);
-		if (cache.size >= REGEX_CACHE_MAX) {
-			const oldest = cache.keys().next().value;
-			if (oldest != null) cache.delete(oldest);
-		}
+		cache.set(cacheKey, entry);
+		return entry.regex;
 	}
-	cache.set(cacheKey, regex);
+	// 期限切れのエントリは捨てて再コンパイルする
+	if (entry != null) cache.delete(cacheKey);
+
+	const regex = new RE2(pattern, flags);
+	regexCompileCount++;
+	if (cache.size >= REGEX_CACHE_MAX) {
+		const oldest = cache.keys().next().value;
+		if (oldest != null) cache.delete(oldest);
+	}
+	cache.set(cacheKey, { regex, expiresAt: now + REGEX_CACHE_TTL });
 	return regex;
+}
+
+const pruneTimer = setInterval(() => {
+	pruneAntennaRegexCaches();
+}, REGEX_CACHE_PRUNE_INTERVAL);
+// unref してプロセス終了を妨げない (テストやCLIでモジュールを読み込むだけの経路でも残らない)
+pruneTimer.unref();
+
+/** テスト用: キャッシュの件数とコンパイル回数を返す */
+export function getAntennaRegexCacheStats(): { testCacheSize: number; scanCacheSize: number; compileCount: number } {
+	return {
+		testCacheSize: testRegexCache.size,
+		scanCacheSize: scanRegexCache.size,
+		compileCount: regexCompileCount,
+	};
+}
+
+/** テスト用: 両キャッシュとコンパイル回数を初期化する */
+export function resetAntennaRegexCaches(): void {
+	testRegexCache.clear();
+	scanRegexCache.clear();
+	regexCompileCount = 0;
+}
+
+/** テスト用: prune 用タイマーを止める */
+export function disposeAntennaRegexCacheTimer(): void {
+	clearInterval(pruneTimer);
 }
 
 /**

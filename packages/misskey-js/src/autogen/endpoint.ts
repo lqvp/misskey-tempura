@@ -511,6 +511,7 @@ import type {
 	IProfileCountsControlRequest,
 	IReadAnnouncementRequest,
 	IRegenerateTokenRequest,
+	IRegenerateTokenForceRequest,
 	IRegistryGetRequest,
 	IRegistryGetResponse,
 	IRegistryGetAllRequest,
@@ -696,6 +697,7 @@ import type {
 	RolesUsersResponse,
 	SearchAvatarDecorationsRequest,
 	SearchAvatarDecorationsResponse,
+	ServerExtensionsResponse,
 	ServerInfoResponse,
 	StatsResponse,
 	SwRegisterRequest,
@@ -1109,6 +1111,7 @@ export type Endpoints = {
 	'i/profile-counts-control': { req: IProfileCountsControlRequest; res: EmptyResponse };
 	'i/read-announcement': { req: IReadAnnouncementRequest; res: EmptyResponse };
 	'i/regenerate-token': { req: IRegenerateTokenRequest; res: EmptyResponse };
+	'i/regenerate-token-force': { req: IRegenerateTokenForceRequest; res: EmptyResponse };
 	'i/registry/get': { req: IRegistryGetRequest; res: IRegistryGetResponse };
 	'i/registry/get-all': { req: IRegistryGetAllRequest; res: IRegistryGetAllResponse };
 	'i/registry/get-detail': { req: IRegistryGetDetailRequest; res: IRegistryGetDetailResponse };
@@ -1231,6 +1234,7 @@ export type Endpoints = {
 	'roles/update': { req: RolesUpdateRequest; res: EmptyResponse };
 	'roles/users': { req: RolesUsersRequest; res: RolesUsersResponse };
 	'search-avatar-decorations': { req: SearchAvatarDecorationsRequest; res: SearchAvatarDecorationsResponse };
+	'server-extensions': { req: EmptyRequest; res: ServerExtensionsResponse };
 	'server-info': { req: EmptyRequest; res: ServerInfoResponse };
 	'stats': { req: EmptyRequest; res: StatsResponse };
 	'sw/register': { req: SwRegisterRequest; res: SwRegisterResponse };

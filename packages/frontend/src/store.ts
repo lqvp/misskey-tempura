@@ -135,6 +135,14 @@ export const store = markRaw(
 			where: 'deviceAccount',
 			default: {} as Record<string, string>, // plugin id, token
 		},
+		pluginTokenPermissions: {
+			where: 'deviceAccount',
+			default: {} as Record<string, (typeof Misskey.permissions)[number][]>, // plugin id, permissions approved for the token
+		},
+		pluginTokenApprovedVersions: {
+			where: 'deviceAccount',
+			default: {} as Record<string, string>, // plugin id, server extension updatedAt approved for the token
+		},
 		accountTokens: {
 			where: 'device',
 			default: {} as Record<string, string>, // host/userId, token

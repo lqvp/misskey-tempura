@@ -12,6 +12,10 @@ import type { MiMeta, ReversiGamesRepository } from '@/models/_.js';
 import { QueryService } from '@/core/QueryService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousReversiGames',
+		deny: { type: 'emptyArray' },
+	},
 	requireCredential: false,
 
 	res: {

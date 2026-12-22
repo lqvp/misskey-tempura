@@ -10,6 +10,10 @@ import { UserSearchService } from '@/core/UserSearchService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousUserSearchByUsernameAndHost',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['users'],
 
 	requireCredential: false,

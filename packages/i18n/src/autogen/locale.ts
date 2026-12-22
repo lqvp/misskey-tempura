@@ -3151,6 +3151,58 @@ export interface Locale extends ILocale {
      */
     "regenerateLoginTokenDescription": string;
     /**
+     * 全てのセッション・連携アプリからログアウト
+     */
+    "regenerateLoginTokenForce": string;
+    /**
+     * 全てのデバイスと連携アプリからログアウトしますか？連携中のアプリや bot のトークンも全て無効化され、元に戻すことはできません。
+     */
+    "regenerateLoginTokenForceConfirm": string;
+    /**
+     * ログインに使用される内部トークンの再生成に加えて、連携アプリや bot に発行された全てのアクセストークンを無効化します。この操作を行うと現在のセッションを含む全てのデバイスでログアウトされます。連携中のアプリや bot は再設定が必要になります。
+     */
+    "regenerateLoginTokenForceDescription": string;
+    /**
+     * トークンも失効させる
+     */
+    "revokeTokensAlso": string;
+    /**
+     * 全てのデバイスと連携アプリから強制的にログアウトさせます。パスワード漏洩やアカウント乗っ取りへの対応時に有効です。
+     */
+    "revokeTokensAlsoDescription": string;
+    /**
+     * 連携アプリのトークンも無効化
+     */
+    "revokeAccessTokensAlso": string;
+    /**
+     * 連携アプリや bot に発行された全てのアクセストークンも無効化します。連携中のアプリや bot は再設定が必要になります。
+     */
+    "revokeAccessTokensAlsoDescription": string;
+    /**
+     * 全てのデバイス・連携アプリからログアウトしますか？
+     */
+    "revokeTokensOnPasswordChange": string;
+    /**
+     * ログイン状態を維持する場合は、パスワード変更後も現在のデバイスと連携アプリをそのまま利用できます。漏洩の疑いがある場合はログアウトすることを推奨します。
+     */
+    "revokeTokensOnPasswordChangeDescription": string;
+    /**
+     * 全てのデバイス・連携アプリからログアウトする
+     */
+    "revokeTokensOnPasswordReset": string;
+    /**
+     * オフにすると、パスワード再設定後もログイン済みのデバイスや連携アプリをそのまま利用できます。パスワード漏洩やアカウント乗っ取りへの対応時はオンにすることを推奨します。
+     */
+    "revokeTokensOnPasswordResetDescription": string;
+    /**
+     * 全てログアウトする
+     */
+    "logoutAll": string;
+    /**
+     * ログイン状態を維持する
+     */
+    "keepSessions": string;
+    /**
      * カスタム絵文字を検索する時のキーワードになります。
      */
     "theKeywordWhenSearchingForCustomEmoji": string;
@@ -8004,6 +8056,278 @@ export interface Locale extends ILocale {
          */
         "allowAnonymousReactions_description": string;
         /**
+         * ノート一覧APIの匿名公開
+         */
+        "allowAnonymousNotes": string;
+        /**
+         * 有効にすると、ログインしていない人も公開ノート一覧(/api/notes)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousNotes_description": string;
+        /**
+         * グローバルタイムラインの匿名公開
+         */
+        "allowAnonymousGlobalTimeline": string;
+        /**
+         * 有効にすると、ログインしていない人もグローバルタイムライン(/api/notes/global-timeline)を取得できます。ローカル投稿を含めるかは「ローカル投稿の匿名タイムライン公開」で別途制御されます。初期値は無効です。
+         */
+        "allowAnonymousGlobalTimeline_description": string;
+        /**
+         * プロフィール投稿一覧の匿名公開
+         */
+        "allowAnonymousUserNotes": string;
+        /**
+         * 有効にすると、ログインしていない人もユーザーごとの投稿一覧(/api/users/notes)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousUserNotes_description": string;
+        /**
+         * ノート検索の匿名公開
+         */
+        "allowAnonymousNoteSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もノート検索(/api/notes/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousNoteSearch_description": string;
+        /**
+         * ハッシュタグ検索の匿名公開
+         */
+        "allowAnonymousNoteSearchByTag": string;
+        /**
+         * 有効にすると、ログインしていない人もタグ指定のノート検索(/api/notes/search-by-tag)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousNoteSearchByTag_description": string;
+        /**
+         * ノート会話の匿名公開
+         */
+        "allowAnonymousNoteConversation": string;
+        /**
+         * 有効にすると、ログインしていない人もノートの会話遡及(/api/notes/conversation)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousNoteConversation_description": string;
+        /**
+         * ノート所属クリップの匿名公開
+         */
+        "allowAnonymousNoteClips": string;
+        /**
+         * 有効にすると、ログインしていない人もノートを含む公開クリップ一覧(/api/notes/clips)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousNoteClips_description": string;
+        /**
+         * ユーザー詳細の匿名公開
+         */
+        "allowAnonymousUserShow": string;
+        /**
+         * 有効にすると、ログインしていない人もユーザー詳細(/api/users/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousUserShow_description": string;
+        /**
+         * ユーザー検索の匿名公開
+         */
+        "allowAnonymousUserSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もユーザー検索(/api/users/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousUserSearch_description": string;
+        /**
+         * 名前・ホスト指定ユーザー検索の匿名公開
+         */
+        "allowAnonymousUserSearchByUsernameAndHost": string;
+        /**
+         * 有効にすると、ログインしていない人もユーザー名やホスト指定のユーザー検索(/api/users/search-by-username-and-host)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousUserSearchByUsernameAndHost_description": string;
+        /**
+         * ピン留めユーザー一覧の匿名公開
+         */
+        "allowAnonymousPinnedUsers": string;
+        /**
+         * 有効にすると、ログインしていない人もピン留めユーザー一覧(/api/pinned-users)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousPinnedUsers_description": string;
+        /**
+         * ハッシュタグ検索の匿名公開
+         */
+        "allowAnonymousHashtagSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もハッシュタグ検索(/api/hashtags/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagSearch_description": string;
+        /**
+         * ハッシュタグ詳細の匿名公開
+         */
+        "allowAnonymousHashtagShow": string;
+        /**
+         * 有効にすると、ログインしていない人もハッシュタグ詳細(/api/hashtags/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagShow_description": string;
+        /**
+         * トレンドハッシュタグの匿名公開
+         */
+        "allowAnonymousHashtagTrend": string;
+        /**
+         * 有効にすると、ログインしていない人もトレンドハッシュタグ(/api/hashtags/trend)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagTrend_description": string;
+        /**
+         * ハッシュタグ使用者一覧の匿名公開
+         */
+        "allowAnonymousHashtagUsers": string;
+        /**
+         * 有効にすると、ログインしていない人もハッシュタグ使用者一覧(/api/hashtags/users)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagUsers_description": string;
+        /**
+         * ハッシュタグ一覧の匿名公開
+         */
+        "allowAnonymousHashtagList": string;
+        /**
+         * 有効にすると、ログインしていない人もハッシュタグ一覧(/api/hashtags/list)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousHashtagList_description": string;
+        /**
+         * ページ詳細の匿名公開
+         */
+        "allowAnonymousPagesShow": string;
+        /**
+         * 有効にすると、ログインしていない人もページ詳細(/api/pages/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousPagesShow_description": string;
+        /**
+         * 注目のページ一覧の匿名公開
+         */
+        "allowAnonymousPagesFeatured": string;
+        /**
+         * 有効にすると、ログインしていない人も注目のページ一覧(/api/pages/featured)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousPagesFeatured_description": string;
+        /**
+         * クリップ詳細の匿名公開
+         */
+        "allowAnonymousClipsShow": string;
+        /**
+         * 有効にすると、ログインしていない人もクリップ詳細(/api/clips/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousClipsShow_description": string;
+        /**
+         * クリップ内ノート一覧の匿名公開
+         */
+        "allowAnonymousClipsNotes": string;
+        /**
+         * 有効にすると、ログインしていない人もクリップ内ノート一覧(/api/clips/notes)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousClipsNotes_description": string;
+        /**
+         * チャンネル詳細の匿名公開
+         */
+        "allowAnonymousChannelsShow": string;
+        /**
+         * 有効にすると、ログインしていない人もチャンネル詳細(/api/channels/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousChannelsShow_description": string;
+        /**
+         * チャンネル検索の匿名公開
+         */
+        "allowAnonymousChannelsSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もチャンネル検索(/api/channels/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousChannelsSearch_description": string;
+        /**
+         * 注目のチャンネル一覧の匿名公開
+         */
+        "allowAnonymousChannelsFeatured": string;
+        /**
+         * 有効にすると、ログインしていない人も注目のチャンネル一覧(/api/channels/featured)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousChannelsFeatured_description": string;
+        /**
+         * Play詳細の匿名公開
+         */
+        "allowAnonymousFlashShow": string;
+        /**
+         * 有効にすると、ログインしていない人もPlay詳細(/api/flash/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousFlashShow_description": string;
+        /**
+         * Play検索の匿名公開
+         */
+        "allowAnonymousFlashSearch": string;
+        /**
+         * 有効にすると、ログインしていない人もPlay検索(/api/flash/search)を利用できます。初期値は無効です。
+         */
+        "allowAnonymousFlashSearch_description": string;
+        /**
+         * ギャラリー投稿詳細の匿名公開
+         */
+        "allowAnonymousGalleryPostsShow": string;
+        /**
+         * 有効にすると、ログインしていない人もギャラリー投稿詳細(/api/gallery/posts/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousGalleryPostsShow_description": string;
+        /**
+         * 公開リスト詳細の匿名公開
+         */
+        "allowAnonymousUserListsShow": string;
+        /**
+         * 有効にすると、ログインしていない人も公開リスト詳細(/api/users/lists/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousUserListsShow_description": string;
+        /**
+         * 公開リストメンバー一覧の匿名公開
+         */
+        "allowAnonymousUserListMemberships": string;
+        /**
+         * 有効にすると、ログインしていない人も公開リストメンバー一覧(/api/users/lists/get-memberships)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousUserListMemberships_description": string;
+        /**
+         * よく返信するユーザー一覧の匿名公開
+         */
+        "allowAnonymousFrequentlyRepliedUsers": string;
+        /**
+         * 有効にすると、ログインしていない人もよく返信するユーザー一覧(/api/users/get-frequently-replied-users)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousFrequentlyRepliedUsers_description": string;
+        /**
+         * リバーシ対局一覧の匿名公開
+         */
+        "allowAnonymousReversiGames": string;
+        /**
+         * 有効にすると、ログインしていない人もリバーシ対局一覧(/api/reversi/games)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousReversiGames_description": string;
+        /**
+         * リバーシ対局詳細の匿名公開
+         */
+        "allowAnonymousReversiShowGame": string;
+        /**
+         * 有効にすると、ログインしていない人もリバーシ対局詳細(/api/reversi/show-game)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousReversiShowGame_description": string;
+        /**
+         * バブルゲームランキングの匿名公開
+         */
+        "allowAnonymousBubbleGameRanking": string;
+        /**
+         * 有効にすると、ログインしていない人もバブルゲームランキング(/api/bubble-game/ranking)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousBubbleGameRanking_description": string;
+        /**
+         * ロール詳細の匿名公開
+         */
+        "allowAnonymousRoleShow": string;
+        /**
+         * 有効にすると、ログインしていない人も公開ロール詳細(/api/roles/show)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousRoleShow_description": string;
+        /**
+         * ロール所属ユーザー一覧の匿名公開
+         */
+        "allowAnonymousRoleUsers": string;
+        /**
+         * 有効にすると、ログインしていない人もロール所属ユーザー一覧(/api/roles/users)を取得できます。初期値は無効です。
+         */
+        "allowAnonymousRoleUsers_description": string;
+        /**
          * 匿名アクセスの公開設定
          */
         "anonymousVisitorAccess": string;
@@ -8019,6 +8343,18 @@ export interface Locale extends ILocale {
          * ノート・タイムライン
          */
         "anonymousVisitorAccessNotes": string;
+        /**
+         * ユーザー・プロフィール
+         */
+        "anonymousVisitorAccessUsers": string;
+        /**
+         * ユーザー作成コンテンツ
+         */
+        "anonymousVisitorAccessUserContents": string;
+        /**
+         * ハッシュタグ・ゲーム
+         */
+        "anonymousVisitorAccessDiscovery": string;
         /**
          * すべて on
          */
@@ -16859,6 +17195,10 @@ export interface Locale extends ILocale {
          * 見た目・エントランス
          */
         "groupAppearance": string;
+        /**
+         * ユーザー体験
+         */
+        "groupUserExperience": string;
     };
     "_earthquakeWarning": {
         /**
@@ -19447,13 +19787,135 @@ export interface Locale extends ILocale {
          */
         "featureNotificationDescription": string;
     };
+    "_serverExtensions": {
+        /**
+         * サーバー拡張
+         */
+        "title": string;
+        /**
+         * サーバー管理者が提供するカスタムCSSとプラグインです。使うものだけを有効化またはインストールできます。
+         */
+        "description": string;
+        /**
+         * 有効にしているCSSは、サーバー側の更新が自動で反映されます。自分のカスタムCSSはサーバー拡張より後に適用されます。
+         */
+        "cssAutoUpdateDescription": string;
+        /**
+         * プラグインはインストール後も自動更新されません。更新がある場合は内容を確認して適用できます。
+         */
+        "pluginManualUpdateDescription": string;
+        /**
+         * 提供されているサーバー拡張はまだありません
+         */
+        "noItems": string;
+        /**
+         * サーバー拡張を読み込めませんでした
+         */
+        "loadFailed": string;
+        /**
+         * カスタムCSS
+         */
+        "cssSection": string;
+        /**
+         * プラグイン
+         */
+        "pluginSection": string;
+        /**
+         * 有効化（サーバー更新に追従）
+         */
+        "enableCss": string;
+        /**
+         * 更新があります
+         */
+        "updateAvailable": string;
+        /**
+         * この拡張は配布終了しました。インストール済みのプラグインは引き続き利用できます。
+         */
+        "distributionEnded": string;
+        /**
+         * プラグインのインストールに失敗しました
+         */
+        "installFailed": string;
+        /**
+         * プラグインの更新に失敗しました
+         */
+        "updateFailed": string;
+        /**
+         * このプラグインをサーバー提供の最新版に更新しますか？権限が変わっている場合は再承認が必要です。
+         */
+        "updatePluginConfirm": string;
+        /**
+         * プラグインを更新しました
+         */
+        "pluginUpdated": string;
+        /**
+         * プラグインは更新しましたが、旧トークンの失効が完了していません。次回起動時に再試行します。
+         */
+        "tokenRevocationPending": string;
+        /**
+         * 保存は完了しましたが、最新の状態を取得できませんでした。再読み込みしてから編集を続けてください。
+         */
+        "reloadAfterSaveFailed": string;
+        /**
+         * サーバー提供
+         */
+        "serverProvided": string;
+        /**
+         * ユーザーがopt-inで利用できるカスタムCSSとAiScriptプラグインを管理します。公開した項目だけがユーザーのカタログに表示されます。
+         */
+        "adminDescription": string;
+        /**
+         * CSSは画面表示を大きく変えられるため、外部URLを含む場合はプライバシーへの影響も確認してください。プラグインの権限はユーザー側で個別に承認されます。
+         */
+        "adminWarning": string;
+        /**
+         * CSSを追加
+         */
+        "addCss": string;
+        /**
+         * プラグインを追加
+         */
+        "addPlugin": string;
+        /**
+         * 公開する
+         */
+        "published": string;
+        /**
+         * おすすめとして表示
+         */
+        "featuredItem": string;
+        /**
+         * ソース
+         */
+        "source": string;
+        /**
+         * AiScriptプラグインを解析できません。言語バージョンとメタ情報を確認してください。
+         */
+        "invalidPlugin": string;
+        /**
+         * プラグインの名前・説明・作者・バージョンは、保存時にAiScriptのメタ情報から自動で反映されます。
+         */
+        "pluginMetadataNote": string;
+        /**
+         * 名前・バージョン・ソースが空の項目があります
+         */
+        "invalidItems": string;
+        /**
+         * サーバーCSS
+         */
+        "defaultCssName": string;
+        /**
+         * サーバープラグイン
+         */
+        "defaultPluginName": string;
+    };
     "_annualRecap": {
         /**
          * 年末振り返り
          */
         "title": string;
         /**
-         * 1年間の活動を1枚の画像にまとめて共有できます。
+         * 1年間の活動を1枚の画像にまとめて共有できます。集計結果は保存され、画像はサーバーで生成されます。共有するときに画像がドライブに保存されます。
          */
         "description": string;
         /**
@@ -19473,9 +19935,25 @@ export interface Locale extends ILocale {
          */
         "loadFailed": string;
         /**
+         * 別の集計処理が実行中です。完了してから再度お試しください。
+         */
+        "generationInProgress": string;
+        /**
          * 再試行
          */
         "retry": string;
+        /**
+         * 再集計する
+         */
+        "regenerate": string;
+        /**
+         * 再集計しています…
+         */
+        "regenerating": string;
+        /**
+         * 集計日時
+         */
+        "generatedAt": string;
         /**
          * 年末振り返りは12月10日から12月31日まで利用できます。
          */
@@ -19489,11 +19967,31 @@ export interface Locale extends ILocale {
          */
         "generating": string;
         /**
+         * 画像を生成
+         */
+        "generateImage": string;
+        /**
+         * 画像を再生成
+         */
+        "regenerateImage": string;
+        /**
+         * 画像生成日時
+         */
+        "imageGeneratedAt": string;
+        /**
+         * 集計、タイムゾーン、表示言語、または代表投稿の内容が更新されたため、画像は古くなっています。再生成してから共有してください。
+         */
+        "imageOutdated": string;
+        /**
+         * 別の画像生成処理が実行中です。完了してから再度お試しください。
+         */
+        "imageGenerationInProgress": string;
+        /**
          * 画像の生成に失敗しました。
          */
         "generateFailed": string;
         /**
-         * 共有用画像のアップロードに失敗しました。
+         * 共有に失敗しました。
          */
         "shareFailed": string;
         /**
@@ -19521,13 +20019,37 @@ export interface Locale extends ILocale {
          */
         "monthlyPosts": string;
         /**
+         * 時間帯別の投稿数
+         */
+        "hourlyPosts": string;
+        /**
          * よく使ったハッシュタグ
          */
         "topTag": string;
         /**
+         * 最多投稿日
+         */
+        "busiestDay": string;
+        /**
+         * よく投稿する時間帯
+         */
+        "mostActiveHour": string;
+        /**
+         * {hour}時台 ×{count}
+         */
+        "mostActiveHourValue": ParameterizedString<"hour" | "count">;
+        /**
          * よく使ったリアクション
          */
         "reactionsGiven": string;
+        /**
+         * もらったリアクション
+         */
+        "reactionsReceived": string;
+        /**
+         * もらったリアクション総数
+         */
+        "totalReceivedReactions": string;
         /**
          * 最もリノートされた投稿
          */
@@ -19537,9 +20059,17 @@ export interface Locale extends ILocale {
          */
         "mostReacted": string;
         /**
-         * センシティブなメディア{count}件は表示していません
+         * 最もリプライされた投稿
+         */
+        "mostReplied": string;
+        /**
+         * センシティブ{count}件
          */
         "sensitiveMediaHidden": ParameterizedString<"count">;
+        /**
+         * メディア{count}件
+         */
+        "mediaCount": ParameterizedString<"count">;
         /**
          * CWの内容は画像に含めていません
          */

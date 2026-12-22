@@ -189,7 +189,10 @@ export class MiDriveFile {
 	})
 	public requestIp: string | null;
 
-	@Index()
+	// 本番では migration が部分インデックス ("cachedAt", "id") WHERE "userHost" IS NOT NULL AND "isLink" = false を作る。
+	// 既存の単体 cachedAt インデックスも migration 外で残すため、TypeORM schema builder に削除させない。
+	@Index('IDX_1aeb4c35264aa5537e925fede8', { synchronize: false })
+	@Index('IDX_DRIVE_FILE_EXPIRED_REMOTE_CACHE', { synchronize: false })
 	@Column('timestamp with time zone', {
 		default: null, nullable: true,
 		comment: 'Cache Timestamp',

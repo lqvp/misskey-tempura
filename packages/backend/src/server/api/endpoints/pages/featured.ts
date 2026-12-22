@@ -10,6 +10,10 @@ import { PageEntityService } from '@/core/entities/PageEntityService.js';
 import { DI } from '@/di-symbols.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousPagesFeatured',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['pages'],
 
 	requireCredential: false,

@@ -19,6 +19,7 @@ import { RoleService } from '@/core/RoleService.js';
 import { canUseRolePolicy, satisfiesModerationRequirement } from '@/core/RoleAuthorizationPolicy.js';
 import { TelemetryService } from '@/core/telemetry/TelemetryService.js';
 import { MetaService } from '@/core/MetaService.js';
+import { AnonymousAccessPolicyService } from '@/core/AnonymousAccessPolicyService.js';
 import type { Config } from '@/config.js';
 import { ApiError } from './error.js';
 import { RateLimiterService } from './RateLimiterService.js';
@@ -120,6 +121,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		private apiLoggerService: ApiLoggerService,
 		private telemetryService: TelemetryService,
 		private metaService: MetaService,
+		private anonymousAccessPolicyService: AnonymousAccessPolicyService,
 	) {
 		this.logger = this.apiLoggerService.logger;
 		this.userIpHistories = new Map<MiUser['id'], Set<string>>();
@@ -676,6 +678,25 @@ export class ApiCallService implements OnApplicationShutdown {
 						});
 					}
 				}
+			}
+		}
+
+		if (ep.meta.anonymousAccess != null) {
+			const access = ep.meta.anonymousAccess;
+			const viewer = this.anonymousAccessPolicyService.viewerForLocalUser(user);
+			if (!await this.anonymousAccessPolicyService.canUseEndpoint(access.flag, viewer)) {
+				// 従来は executor 内のバリデーション通過後に匿名ゲートへ入っていた。
+				// deny する場合だけ先に同じバリデーションを通し、deny応答とINVALID_PARAMの順序を維持する。
+				if (user == null) {
+					(ep as IEndpoint & { exec: any; validateParams?: (params: any) => void }).validateParams?.(data);
+				}
+				if (access.deny.type === 'emptyArray') return [];
+				if (access.deny.type === 'null') return null;
+				const error = ep.meta.errors?.[access.deny.error];
+				if (error == null) {
+					throw new Error(`anonymousAccess deny error ${access.deny.error} is not defined for ${ep.name}`);
+				}
+				throw new ApiError(error);
 			}
 		}
 

@@ -7,13 +7,12 @@ import { URL } from 'node:url';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { Injectable } from '@nestjs/common';
-import { DeleteObjectCommand, ListObjectsCommand, S3Client } from '@aws-sdk/client-s3';
-import { NodeHttpHandler, NodeHttpHandlerOptions } from '@smithy/node-http-handler';
 import type { MiMeta } from '@/models/Meta.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
-import { loadLibStorage } from '@/misc/heavy-dependencies.js';
+import { loadLibStorage, loadS3Client, loadSmithyNodeHttpHandler } from '@/misc/heavy-dependencies.js';
 import { bindThis } from '@/decorators.js';
-import type { DeleteObjectCommandInput, ListObjectsCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
+import type { DeleteObjectCommandInput, GetObjectCommandInput, ListObjectsCommandInput, PutObjectCommandInput, S3Client } from '@aws-sdk/client-s3';
+import type { NodeHttpHandlerOptions } from '@smithy/node-http-handler';
 
 @Injectable()
 export class S3Service {
@@ -23,7 +22,11 @@ export class S3Service {
 	}
 
 	@bindThis
-	public getS3Client(meta: MiMeta): S3Client {
+	public async getS3Client(meta: MiMeta): Promise<S3Client> {
+		const [{ S3Client: S3ClientImpl }, { NodeHttpHandler }] = await Promise.all([
+			loadS3Client(),
+			loadSmithyNodeHttpHandler(),
+		]);
 		const u = meta.objectStorageEndpoint
 			? `${meta.objectStorageUseSSL ? 'https' : 'http'}://${meta.objectStorageEndpoint}`
 			: `${meta.objectStorageUseSSL ? 'https' : 'http'}://example.net`; // dummy url to select http(s) agent
@@ -43,7 +46,7 @@ export class S3Service {
 			handlerOption.httpAgent = agent as http.Agent;
 		}
 
-		return new S3Client({
+		return new S3ClientImpl({
 			endpoint: meta.objectStorageEndpoint ? u : undefined,
 			credentials: (meta.objectStorageAccessKey !== null && meta.objectStorageSecretKey !== null) ? {
 				accessKeyId: meta.objectStorageAccessKey,
@@ -60,7 +63,7 @@ export class S3Service {
 
 	@bindThis
 	public async upload(meta: MiMeta, input: PutObjectCommandInput) {
-		const client = this.getS3Client(meta);
+		const client = await this.getS3Client(meta);
 		const { Upload } = await loadLibStorage();
 		return new Upload({
 			client,
@@ -72,13 +75,23 @@ export class S3Service {
 	}
 
 	@bindThis
-	public delete(meta: MiMeta, input: DeleteObjectCommandInput) {
-		const client = this.getS3Client(meta);
+	public async getObject(meta: MiMeta, input: GetObjectCommandInput) {
+		const client = await this.getS3Client(meta);
+		const { GetObjectCommand } = await loadS3Client();
+		return client.send(new GetObjectCommand(input));
+	}
+
+	@bindThis
+	public async delete(meta: MiMeta, input: DeleteObjectCommandInput) {
+		const client = await this.getS3Client(meta);
+		const { DeleteObjectCommand } = await loadS3Client();
 		return client.send(new DeleteObjectCommand(input));
 	}
 
-	@bindThis list(meta: MiMeta, input: ListObjectsCommandInput) {
-		const client = this.getS3Client(meta);
+	@bindThis
+	public async list(meta: MiMeta, input: ListObjectsCommandInput) {
+		const client = await this.getS3Client(meta);
+		const { ListObjectsCommand } = await loadS3Client();
 		return client.send(new ListObjectsCommand(input));
 	}
 }

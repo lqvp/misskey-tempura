@@ -14,6 +14,8 @@ describe('Channel', () => {
 	let alice: misskey.entities.SignupResponse;
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
+		// チャンネル参照の可否ではなくピン留めの packing を検証するため有効化する
+		await api('admin/update-meta', { allowAnonymousChannelsShow: true }, alice);
 	});
 
 	describe('Pinned notes', () => {
@@ -32,10 +34,23 @@ describe('Channel', () => {
 			const updated = await api('channels/update', { channelId, pinnedNoteIds }, alice);
 			assert.strictEqual(updated.status, 200);
 
-			const shown = await api('channels/show', { channelId });
+			const shown = await api('channels/show', { channelId }, alice);
 			assert.strictEqual(shown.status, 200);
 			assert.deepStrictEqual(shown.body.pinnedNoteIds, pinnedNoteIds);
 			assert.deepStrictEqual(shown.body.pinnedNotes?.map(note => note.id), pinnedNoteIds);
+		});
+
+		test('omits anonymous-hidden pinned channel notes and their ids', async () => {
+			const first = await post(alice, { channelId, text: 'First anonymous-hidden note' });
+			const second = await post(alice, { channelId, text: 'Second anonymous-hidden note' });
+			const pinnedNoteIds = [second.id, first.id];
+			const updated = await api('channels/update', { channelId, pinnedNoteIds }, alice);
+			assert.strictEqual(updated.status, 200);
+
+			const shown = await api('channels/show', { channelId });
+			assert.strictEqual(shown.status, 200);
+			assert.deepStrictEqual(shown.body.pinnedNoteIds, []);
+			assert.deepStrictEqual(shown.body.pinnedNotes, []);
 		});
 
 		test('rejects pin changes from other users', async () => {

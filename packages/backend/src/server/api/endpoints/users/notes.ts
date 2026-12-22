@@ -14,11 +14,16 @@ import { IdService } from '@/core/IdService.js';
 import { QueryService } from '@/core/QueryService.js';
 import { MiLocalUser } from '@/models/User.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
 import { FanoutTimelineName } from '@/core/FanoutTimelineService.js';
 import { ApiError } from '@/server/api/error.js';
 import { ChannelMutingService } from '@/core/ChannelMutingService.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousUserNotes',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['users', 'notes'],
 
 	requireCredential: false,
@@ -86,6 +91,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private idService: IdService,
 		private fanoutTimelineEndpointService: FanoutTimelineEndpointService,
 		private channelMutingService: ChannelMutingService,
+		private anonymousNoteVisibilityService: AnonymousNoteVisibilityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const untilId = ps.untilId ?? (ps.untilDate ? this.idService.gen(ps.untilDate!) : null);
@@ -175,64 +181,72 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			: [];
 		const isSelf = me && (me.id === ps.userId);
 
-		const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), ps.sinceId, ps.untilId)
-			.andWhere('note.userId = :userId', { userId: ps.userId })
-			.innerJoinAndSelect('note.user', 'user')
-			.leftJoinAndSelect('note.reply', 'reply')
-			.leftJoinAndSelect('note.renote', 'renote')
-			.leftJoinAndSelect('note.channel', 'channel')
-			.leftJoinAndSelect('reply.user', 'replyUser')
-			.leftJoinAndSelect('renote.user', 'renoteUser');
+		const createQuery = (sinceId: string | null, untilId: string | null) => {
+			const query = this.queryService.makePaginationQuery(this.notesRepository.createQueryBuilder('note'), sinceId, untilId)
+				.andWhere('note.userId = :userId', { userId: ps.userId })
+				.innerJoinAndSelect('note.user', 'user')
+				.leftJoinAndSelect('note.reply', 'reply')
+				.leftJoinAndSelect('note.renote', 'renote')
+				.leftJoinAndSelect('note.channel', 'channel')
+				.leftJoinAndSelect('reply.user', 'replyUser')
+				.leftJoinAndSelect('renote.user', 'renoteUser');
 
-		if (ps.withChannelNotes) {
-			query.andWhere(new Brackets(qb => {
-				if (mutingChannelIds.length > 0) {
-					qb.andWhere(new Brackets(qb2 => {
-						qb2.orWhere('note.channelId IS NULL');
-						qb2.orWhere('note.channelId NOT IN (:...mutingChannelIds)', { mutingChannelIds });
-					}));
-				}
+			if (ps.withChannelNotes) {
+				query.andWhere(new Brackets(qb => {
+					if (mutingChannelIds.length > 0) {
+						qb.andWhere(new Brackets(qb2 => {
+							qb2.orWhere('note.channelId IS NULL');
+							qb2.orWhere('note.channelId NOT IN (:...mutingChannelIds)', { mutingChannelIds });
+						}));
+					}
 
-				if (!isSelf) {
-					qb.andWhere(new Brackets(qb2 => {
-						qb2.orWhere('note.channelId IS NULL');
-						qb2.orWhere('channel.isSensitive = false');
-					}));
-				}
-			}));
-		} else {
-			query.andWhere('note.channelId IS NULL');
-		}
+					if (!isSelf) {
+						qb.andWhere(new Brackets(qb2 => {
+							qb2.orWhere('note.channelId IS NULL');
+							qb2.orWhere('channel.isSensitive = false');
+						}));
+					}
+				}));
+			} else {
+				query.andWhere('note.channelId IS NULL');
+			}
 
-		// -- ミュートされたチャンネルのリノート対策
-		if (mutingChannelIds.length > 0) {
-			query.andWhere(new Brackets(qb => {
-				qb.orWhere('note.renoteChannelId IS NULL');
-				qb.orWhere('note.renoteChannelId NOT IN (:...mutingChannelIds)', { mutingChannelIds });
-			}));
-		}
+			// -- ミュートされたチャンネルのリノート対策
+			if (mutingChannelIds.length > 0) {
+				query.andWhere(new Brackets(qb => {
+					qb.orWhere('note.renoteChannelId IS NULL');
+					qb.orWhere('note.renoteChannelId NOT IN (:...mutingChannelIds)', { mutingChannelIds });
+				}));
+			}
 
-		this.queryService.generateVisibilityQuery(query, me);
-		if (me == null) this.queryService.generateUgcVisibilityQueryForVisitor(query);
-		this.queryService.generateBaseNoteFilteringQuery(query, me, {
-			excludeAuthor: true,
-			excludeUserFromMute: ps.userId,
+			this.queryService.generateVisibilityQuery(query, me);
+			this.queryService.generateBaseNoteFilteringQuery(query, me, {
+				excludeAuthor: true,
+				excludeUserFromMute: ps.userId,
+			});
+
+			if (ps.withFiles) {
+				query.andWhere('note.fileIds != \'{}\'');
+			}
+
+			if (ps.withRenotes === false) {
+				query.andWhere(new Brackets(qb => {
+					qb.orWhere('note.userId != :userId', { userId: ps.userId });
+					qb.orWhere('note.renoteId IS NULL');
+					qb.orWhere('note.text IS NOT NULL');
+					qb.orWhere('note.fileIds != \'{}\'');
+					qb.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
+				}));
+			}
+			return query;
+		};
+
+		return await this.anonymousNoteVisibilityService.scanVisibleNotes({
+			sinceId: ps.sinceId,
+			untilId: ps.untilId,
+			limit: ps.limit,
+			me,
+			fetchBatch: window => createQuery(window.sinceId ?? null, window.untilId ?? null).limit(window.limit).getMany(),
 		});
-
-		if (ps.withFiles) {
-			query.andWhere('note.fileIds != \'{}\'');
-		}
-
-		if (ps.withRenotes === false) {
-			query.andWhere(new Brackets(qb => {
-				qb.orWhere('note.userId != :userId', { userId: ps.userId });
-				qb.orWhere('note.renoteId IS NULL');
-				qb.orWhere('note.text IS NOT NULL');
-				qb.orWhere('note.fileIds != \'{}\'');
-				qb.orWhere('0 < (SELECT COUNT(*) FROM poll WHERE poll."noteId" = note.id)');
-			}));
-		}
-
-		return await query.limit(ps.limit).getMany();
 	}
 }

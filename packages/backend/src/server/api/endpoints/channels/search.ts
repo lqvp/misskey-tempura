@@ -13,6 +13,10 @@ import { DI } from '@/di-symbols.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousChannelsSearch',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['channels'],
 
 	requireCredential: false,
@@ -45,6 +49,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
+
 		@Inject(DI.channelsRepository)
 		private channelsRepository: ChannelsRepository,
 

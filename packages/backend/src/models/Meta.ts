@@ -19,6 +19,19 @@ export type RecommendedClientPreference = {
 	value: string | number | boolean | null;
 };
 
+export type ProvidedClientExtension = {
+	id: string;
+	type: 'css' | 'plugin';
+	name: string;
+	description: string | null;
+	author: string | null;
+	version: string;
+	source: string;
+	featured: boolean;
+	published: boolean;
+	updatedAt: string;
+};
+
 @Entity('meta')
 @Check(
 	'chk_signup_ip_country_allowlist_not_empty',
@@ -858,6 +871,11 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	})
 	public recommendedClientPreferences: RecommendedClientPreference[];
 
+	@Column('jsonb', {
+		default: [],
+	})
+	public providedClientExtensions: ProvidedClientExtension[];
+
 	// Contact Form Settings
 
 	// tempura: フォーク独自の設定
@@ -1166,6 +1184,96 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 	public allowAnonymousLocalTimeline: boolean;
 	@anonymousAccessFlagColumn()
 	public allowAnonymousReactions: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNotes: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousGlobalTimeline: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserNotes: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteSearch: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteSearchByTag: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteConversation: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousNoteClips: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserShow: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserSearch: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserSearchByUsernameAndHost: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousPinnedUsers: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagSearch: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagTrend: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagUsers: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousHashtagList: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousPagesShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousPagesFeatured: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousClipsShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousClipsNotes: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousChannelsShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousChannelsSearch: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousChannelsFeatured: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousFlashShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousFlashSearch: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousGalleryPostsShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserListsShow: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousUserListMemberships: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousFrequentlyRepliedUsers: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousReversiGames: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousReversiShowGame: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousBubbleGameRanking: boolean;
+
+	@anonymousAccessFlagColumn()
+	public allowAnonymousRoleShow: boolean;
+	@anonymousAccessFlagColumn()
+	public allowAnonymousRoleUsers: boolean;
 
 	@Column('varchar', {
 		length: 1024,

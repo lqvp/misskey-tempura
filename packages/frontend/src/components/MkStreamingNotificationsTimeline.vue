@@ -92,9 +92,16 @@ const POLLING_INTERVAL =
 
 if (!store.s.realtimeMode) {
 	useInterval(async () => {
-		paginator.fetchNewer({
+		const fetched = await paginator.fetchNewer({
 			toQueue: false,
+			trim: false,
 		});
+		// 取得中にスクロール位置が変わっている可能性があるため、応答反映時に現在位置で判断する
+		if (fetched > 0 && isTop()) {
+			// 並行取得の応答が逆順で届いても新しい通知を残すため、切り詰め前にID降順へ整列する
+			paginator.sortItemsNewestFirst(false);
+			paginator.trim(true);
+		}
 	}, POLLING_INTERVAL, {
 		immediate: false,
 		afterMounted: true,

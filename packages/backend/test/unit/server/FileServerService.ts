@@ -5,10 +5,12 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { Readable } from 'node:stream';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, expect, test, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import sharp from 'sharp';
+import { Response as NodeFetchResponse } from 'node-fetch';
 import { DataSource, type Repository } from 'typeorm';
 import { initTestDb, randomString } from '../../utils.js';
 import type { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
@@ -20,8 +22,12 @@ import { InternalStorageService } from '@/core/InternalStorageService.js';
 import { IdService } from '@/core/IdService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { VideoProcessingService } from '@/core/VideoProcessingService.js';
+import { S3Service } from '@/core/S3Service.js';
 import { loadConfig, type Config } from '@/config.js';
 import { MiDriveFile } from '@/models/DriveFile.js';
+import { MiAnnualRecap } from '@/models/AnnualRecap.js';
+import { MiUser } from '@/models/User.js';
+import type { MiMeta } from '@/models/Meta.js';
 import { FileServerService } from '@/server/FileServerService.js';
 import { FileServerFileResolver } from '@/server/file/FileServerFileResolver.js';
 
@@ -77,6 +83,8 @@ describe('FileServerService', () => {
 	let fastify: FastifyInstance;
 	let externalFastify: FastifyInstance;
 	let driveFilesRepository: Repository<MiDriveFile>;
+	let annualRecapsRepository: Repository<MiAnnualRecap>;
+	let usersRepository: Repository<MiUser>;
 	let internalStorageService: InternalStorageService;
 	let idService: IdService;
 	let config: Config;
@@ -88,6 +96,9 @@ describe('FileServerService', () => {
 	let remoteSvgUrl: string;
 	let remoteTextUrl: string;
 	let remoteFlatPngUrl: string;
+	let meta: MiMeta;
+	let s3Service: S3Service;
+	let httpRequestService: HttpRequestService;
 	const storedPaths: string[] = [];
 	let createdFallbackAssets = false;
 	let fallbackAssetsDir = '';
@@ -112,8 +123,9 @@ describe('FileServerService', () => {
 	}) {
 		const accessKey = params.accessKey;
 		const url = params.uri ?? `${config.url}/files/${accessKey}`;
+		const fileId = idService.gen();
 		await driveFilesRepository.insert({
-			id: idService.gen(),
+			id: fileId,
 			userId: null,
 			userHost: null,
 			md5: '00000000000000000000000000000000',
@@ -141,12 +153,34 @@ describe('FileServerService', () => {
 			requestHeaders: {},
 			requestIp: null,
 		});
+		return fileId;
+	}
+
+	async function insertRecapImageReference(fileId: string) {
+		const userId = idService.gen();
+		const username = randomString();
+		await usersRepository.insert({
+			id: userId,
+			username,
+			usernameLower: username.toLowerCase(),
+		});
+		await annualRecapsRepository.insert({
+			id: idService.gen(),
+			userId,
+			year: 2024,
+			includeFollowers: false,
+			generatedAt: new Date(),
+			payload: {},
+			imageFileId: fileId,
+		});
 	}
 
 	beforeAll(async () => {
 		config = loadConfig();
 		db = await initTestDb(false);
 		driveFilesRepository = db.getRepository(MiDriveFile);
+		annualRecapsRepository = db.getRepository(MiAnnualRecap);
+		usersRepository = db.getRepository(MiUser);
 
 		const loggerService = new LoggerService();
 		const sensitiveMediaDetectionService = {
@@ -154,7 +188,9 @@ describe('FileServerService', () => {
 			detectSensitiveMany: async (sources: Buffer[]) => sources.map(() => null),
 		} as unknown as SensitiveMediaDetectionService;
 		const fileInfoService = new FileInfoService(sensitiveMediaDetectionService, loggerService);
-		const httpRequestService = new HttpRequestService(config);
+		httpRequestService = new HttpRequestService(config);
+		s3Service = new S3Service(httpRequestService);
+		meta = { useObjectStorage: false, objectStorageBucket: null } as MiMeta;
 		const downloadService = new DownloadService(config, httpRequestService, loggerService);
 		const imageProcessingService = new ImageProcessingService();
 		const videoProcessingService = new VideoProcessingService(config, imageProcessingService);
@@ -163,12 +199,15 @@ describe('FileServerService', () => {
 		idService = new IdService(config);
 		fileServerService = new FileServerService(
 			config,
+			meta,
 			driveFilesRepository as any,
+			annualRecapsRepository as any,
 			fileInfoService,
 			downloadService,
 			imageProcessingService,
 			videoProcessingService,
 			internalStorageService,
+			s3Service,
 			loggerService,
 			httpRequestService,
 		);
@@ -188,12 +227,15 @@ describe('FileServerService', () => {
 		} as Config;
 		externalFileServerService = new FileServerService(
 			externalConfig,
+			meta,
 			driveFilesRepository as any,
+			annualRecapsRepository as any,
 			fileInfoService,
 			downloadService,
 			imageProcessingService,
 			videoProcessingService,
 			internalStorageService,
+			s3Service,
 			loggerService,
 			httpRequestService,
 		);
@@ -221,6 +263,8 @@ describe('FileServerService', () => {
 	});
 
 	afterEach(async () => {
+		await annualRecapsRepository.createQueryBuilder().delete().execute();
+		await usersRepository.createQueryBuilder().delete().execute();
 		await driveFilesRepository.createQueryBuilder().delete().execute();
 		for (const filePath of storedPaths) {
 			try {
@@ -289,6 +333,274 @@ describe('FileServerService', () => {
 			expect(res.statusCode).toBe(301);
 			expect(res.headers.location).toBe('/files/app-default.jpg');
 			expect(res.headers['content-security-policy']).toBe('default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
+		});
+	});
+
+	describe('GET /files/download/recap/*', () => {
+		test('内蔵ストレージの年末振り返り画像をinlineで配信する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+				name: 'annual-recap-2024.png',
+			});
+			await insertRecapImageReference(fileId);
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/download/recap/${accessKey}`,
+			});
+
+			expect(res.statusCode).toBe(200);
+			expect(res.headers['content-type']).toBe('image/png');
+			expect(res.headers['content-disposition'] ?? '').toMatch(/^inline;/);
+			expect(res.headers['content-disposition'] ?? '').toContain('annual-recap-2024.png');
+			expect(res.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+			expect(res.headers['content-length']).toBe(String(dummySize));
+			expect(res.rawPayload).toEqual(dummyBuffer);
+		});
+
+		test('年末振り返り画像として参照されていないファイルは配信しない', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/download/recap/${accessKey}`,
+			});
+
+			expect(res.statusCode).toBe(404);
+			expect(res.headers['cache-control']).toBe('no-store');
+		});
+
+		test('PNGでないファイルは年末振り返り画像として配信しない', async () => {
+			const accessKey = randomString();
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+				type: 'text/plain',
+			});
+			await insertRecapImageReference(fileId);
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/download/recap/${accessKey}`,
+			});
+
+			expect(res.statusCode).toBe(404);
+		});
+
+		test('上限を超える年末振り返り画像は配信しない', async () => {
+			const accessKey = randomString();
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+				size: 16 * 1024 * 1024 + 1,
+			});
+			await insertRecapImageReference(fileId);
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/download/recap/${accessKey}`,
+			});
+
+			expect(res.statusCode).toBe(413);
+		});
+
+		test('object storage原本を読めないとき保存済みURLから配信する', async () => {
+			const accessKey = 'legacy/original/object.png';
+			const storedUrl = 'https://cdn.example/legacy/original/object.png';
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				uri: storedUrl,
+				name: 'annual-recap-2024.png',
+				size: dummySize,
+			});
+			await insertRecapImageReference(fileId);
+			const getObjectSpy = vi.spyOn(s3Service, 'getObject').mockRejectedValue(Object.assign(new Error('denied'), { name: 'AccessDenied' }));
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockResolvedValue(new NodeFetchResponse(dummyBuffer, {
+				status: 200,
+				headers: {
+					'content-type': 'application/octet-stream',
+				},
+			}) as any);
+			meta.useObjectStorage = true;
+			meta.objectStorageBucket = 'new-bucket';
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/recap/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(200);
+				expect(res.headers['content-type']).toBe('image/png');
+				expect(res.headers['content-disposition'] ?? '').toMatch(/^inline;/);
+				expect(res.headers['content-length']).toBe(String(dummySize));
+				expect(res.rawPayload).toEqual(dummyBuffer);
+				expect(sendSpy).toHaveBeenCalledExactlyOnceWith(storedUrl, expect.objectContaining({
+					method: 'GET',
+					timeout: 60_000,
+					size: dummySize,
+					isLocalAddressAllowed: true,
+					redirect: 'manual',
+				}), expect.objectContaining({
+					throwErrorWhenResponseNotOk: false,
+				}));
+			} finally {
+				getObjectSpy.mockRestore();
+				sendSpy.mockRestore();
+				meta.useObjectStorage = false;
+				meta.objectStorageBucket = null;
+			}
+		});
+
+		test('object storage無効化後も保存済みURLから配信する', async () => {
+			const accessKey = 'legacy/original/object.png';
+			const storedUrl = 'https://cdn.example/legacy/original/object.png';
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				uri: storedUrl,
+				name: 'annual-recap-2024.png',
+				size: dummySize,
+			});
+			await insertRecapImageReference(fileId);
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockResolvedValue(new NodeFetchResponse(dummyBuffer, {
+				status: 200,
+				headers: {
+					'content-type': 'image/png',
+				},
+			}) as any);
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/recap/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(200);
+				expect(res.headers['content-type']).toBe('image/png');
+				expect(res.rawPayload).toEqual(dummyBuffer);
+			} finally {
+				sendSpy.mockRestore();
+			}
+		});
+
+		test('object storageの年末振り返り画像をスラッシュを含むkeyで配信する', async () => {
+			const accessKey = 'prefix/original/object.png';
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				name: 'annual-recap-2024.png',
+				size: dummySize,
+			});
+			await insertRecapImageReference(fileId);
+			const getObjectSpy = vi.spyOn(s3Service, 'getObject').mockResolvedValue({
+				Body: Readable.from(dummyBuffer),
+				ContentType: 'image/png',
+				ContentLength: dummySize,
+			} as any);
+			meta.useObjectStorage = true;
+			meta.objectStorageBucket = 'bucket';
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/recap/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(200);
+				expect(res.headers['content-type']).toBe('image/png');
+				expect(res.headers['content-disposition'] ?? '').toMatch(/^inline;/);
+				expect(res.headers['content-length']).toBe(String(dummySize));
+				expect(res.rawPayload).toEqual(dummyBuffer);
+				expect(getObjectSpy).toHaveBeenCalledExactlyOnceWith(meta, {
+					Bucket: 'bucket',
+					Key: accessKey,
+					Range: `bytes=0-${dummySize - 1}`,
+				});
+			} finally {
+				getObjectSpy.mockRestore();
+				meta.useObjectStorage = false;
+				meta.objectStorageBucket = null;
+			}
+		});
+
+		test('object storage原本も保存済みURLも読めないとき404をno-storeで返す', async () => {
+			const accessKey = 'legacy/original/missing.png';
+			const storedUrl = 'https://cdn.example/legacy/original/missing.png';
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				uri: storedUrl,
+				size: dummySize,
+			});
+			await insertRecapImageReference(fileId);
+			const getObjectSpy = vi.spyOn(s3Service, 'getObject').mockRejectedValue(Object.assign(new Error('missing'), { name: 'NoSuchKey' }));
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockRejectedValue(new Error('unavailable'));
+			meta.useObjectStorage = true;
+			meta.objectStorageBucket = 'bucket';
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/recap/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(404);
+				expect(res.headers['cache-control']).toBe('no-store');
+			} finally {
+				getObjectSpy.mockRestore();
+				sendSpy.mockRestore();
+				meta.useObjectStorage = false;
+				meta.objectStorageBucket = null;
+			}
+		});
+
+		test('object storage取得が例外になるとき500をno-storeで返す', async () => {
+			const accessKey = 'legacy/original/denied.png';
+			const fileId = await insertDriveFile({
+				accessKey,
+				storedInternal: false,
+				isLink: false,
+				name: 'annual-recap-2024.png',
+				size: dummySize,
+			});
+			await insertRecapImageReference(fileId);
+			const getObjectSpy = vi.spyOn(s3Service, 'getObject').mockRejectedValue(Object.assign(new Error('denied'), { name: 'AccessDenied' }));
+			const sendSpy = vi.spyOn(httpRequestService, 'send').mockRejectedValue(new Error('unavailable'));
+			meta.useObjectStorage = true;
+			meta.objectStorageBucket = 'bucket';
+
+			try {
+				const res = await fastify.inject({
+					method: 'GET',
+					url: `/files/download/recap/${accessKey}`,
+				});
+
+				expect(res.statusCode).toBe(500);
+				expect(res.headers['cache-control']).toBe('no-store');
+			} finally {
+				getObjectSpy.mockRestore();
+				sendSpy.mockRestore();
+				meta.useObjectStorage = false;
+				meta.objectStorageBucket = null;
+			}
 		});
 	});
 
@@ -384,6 +696,120 @@ describe('FileServerService', () => {
 			expect(res.headers['content-range']).toBe(`bytes 0-${dummySize - 1}/${dummySize}`);
 			expect(res.headers['accept-ranges']).toBe('bytes');
 			expect(res.headers['content-length']).toBe(String(dummySize));
+		});
+
+		test('GET /files/:key Range の終端がちょうどファイルサイズでも補正する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range: `bytes=0-${dummySize}`,
+				},
+			});
+
+			expect(res.statusCode).toBe(206);
+			expect(res.headers['content-range']).toBe(`bytes 0-${dummySize - 1}/${dummySize}`);
+			expect(res.headers['content-length']).toBe(String(dummySize));
+		});
+
+		test('GET /files/:key Range の終端が桁あふれしてもファイル末尾へ補正する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range: 'bytes=0-18446744073709551615',
+				},
+			});
+
+			expect(res.statusCode).toBe(206);
+			expect(res.headers['content-range']).toBe(`bytes 0-${dummySize - 1}/${dummySize}`);
+			expect(res.headers['accept-ranges']).toBe('bytes');
+			expect(res.headers['content-length']).toBe(String(dummySize));
+		});
+
+		test('GET /files/:key Range の末尾指定を配信する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range: 'bytes=-4',
+				},
+			});
+
+			expect(res.statusCode).toBe(206);
+			expect(res.headers['content-range']).toBe(`bytes ${dummySize - 4}-${dummySize - 1}/${dummySize}`);
+			expect(res.headers['content-length']).toBe('4');
+		});
+
+		test.each([
+			`bytes=${dummySize}-`,
+			'bytes=10-6',
+			'bytes=-0',
+			'bytes=abc-',
+		])('GET /files/:key 不正なRange %s は416を返す', async (range) => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range,
+				},
+			});
+
+			expect(res.statusCode).toBe(416);
+		});
+
+		test('GET /files/:key ゼロ長suffixの後ろにある有効なRangeを配信する', async () => {
+			const accessKey = randomString();
+			writeInternalFile(accessKey);
+			await insertDriveFile({
+				accessKey,
+				storedInternal: true,
+				isLink: false,
+			});
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/files/${accessKey}`,
+				headers: {
+					range: 'bytes=-0,0-3',
+				},
+			});
+
+			expect(res.statusCode).toBe(206);
+			expect(res.headers['content-range']).toBe(`bytes 0-3/${dummySize}`);
+			expect(res.headers['content-length']).toBe('4');
 		});
 
 		/** Content-Range の総量と範囲は、応答対象のサムネイルのバイト列に基づく。 */
@@ -660,6 +1086,38 @@ describe('FileServerService', () => {
 			expect(res.headers.location).toContain('url=https%3A%2F%2Fexample.com%2Fimg.png');
 			expect(res.headers.location).toContain('static=1');
 			expect(res.headers['content-security-policy']).toBe('default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
+		});
+
+		test('GET /proxy/:url* fallback なしの not-found は空の 404 を返す', async () => {
+			const accessKey = randomString();
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/proxy/any?url=${encodeURIComponent(`${config.url}/files/${accessKey}`)}`,
+				headers: {
+					'user-agent': 'Mozilla/5.0',
+				},
+			});
+
+			expect(res.statusCode).toBe(404);
+			expect(res.headers['cache-control']).toBe('max-age=86400');
+			expect(res.rawPayload.length).toBe(0);
+		});
+
+		test('GET /proxy/:url* fallback ありの not-found はダミー画像を返す', async () => {
+			const accessKey = randomString();
+
+			const res = await fastify.inject({
+				method: 'GET',
+				url: `/proxy/any?url=${encodeURIComponent(`${config.url}/files/${accessKey}`)}&fallback=1`,
+				headers: {
+					'user-agent': 'Mozilla/5.0',
+				},
+			});
+
+			expect(res.statusCode).toBe(404);
+			expect(res.headers['content-type']).toBe('image/png');
+			expect(res.rawPayload).toEqual(dummyBuffer);
 		});
 
 		test('GET /proxy/:url* misskey User-Agent を拒否する', async () => {

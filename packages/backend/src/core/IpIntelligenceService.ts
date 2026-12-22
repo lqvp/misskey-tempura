@@ -8,8 +8,7 @@ import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { Reader } from 'mmdb-lib';
-import type { Response as MmdbResponse } from 'mmdb-lib';
+import type { Reader, Response as MmdbResponse } from 'mmdb-lib';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import type { MiMeta } from '@/models/_.js';
@@ -17,6 +16,7 @@ import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { IpRangeSet } from '@/misc/ip-range-set.js';
 import { normalizeIp } from '@/misc/ip-prefix.js';
+import { loadMmdbLib } from '@/misc/heavy-dependencies.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
@@ -102,9 +102,10 @@ function isCidrOrIp(line: string): boolean {
 }
 
 /** 壊れたデータなら例外を投げる */
-function parseSource(format: IpIntelSourceFormat, buf: Buffer): ParsedSource {
+async function parseSource(format: IpIntelSourceFormat, buf: Buffer): Promise<ParsedSource> {
 	switch (format) {
 		case 'mmdb': {
+			const { Reader } = await loadMmdbLib();
 			return { kind: 'mmdb', reader: new Reader<MmdbResponse>(buf), entries: null };
 		}
 		case 'lines':
@@ -163,6 +164,8 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	private sources = new Map<IpIntelSourceName, LoadedSource>();
 	/** 更新処理を直列化する */
 	private running: Promise<void> = Promise.resolve();
+	private diskDataLoaded = false;
+	private inspectionDiskDataUsers = 0;
 
 	constructor(
 		@Inject(DI.config)
@@ -191,10 +194,10 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 
 	/** 起動時はファイルを読むだけで、ネットワークには出ない */
 	public async onModuleInit(): Promise<void> {
-		await this.serialize(() => this.loadAllFromDisk());
+		if (!this.isEnabled()) return;
+		await this.loadAllFromDiskIfEnabled();
 
-		// 機能が無効の間は外部へ取りに行かない
-		if (process.env.NODE_ENV !== 'test' && this.isEnabled()) {
+		if (process.env.NODE_ENV !== 'test') {
 			// 他のプロセスが更新した版に追いつく。起動は待たせない
 			this.syncWithRemoteVersions().catch(err => {
 				this.logger.warn(`failed to sync ip data: ${err}`);
@@ -207,11 +210,19 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		const obj = JSON.parse(data);
 
 		if (obj.channel === 'internal') {
-			const { type } = obj.message as GlobalEvents['internal']['payload'];
-			if (type === 'ipIntelligenceUpdated' && this.isEnabled()) {
-				this.syncWithRemoteVersions().catch(err => {
-					this.logger.warn(`failed to sync ip data: ${err}`);
-				});
+			const { type, body } = obj.message as GlobalEvents['internal']['payload'];
+			if (type === 'metaUpdated') {
+				const wasEnabled = body.before == null ? null : body.before.enableLoginRiskDetection || body.before.enableSignupIpRestriction;
+				const enabled = body.after.enableLoginRiskDetection || body.after.enableSignupIpRestriction;
+				if (enabled && wasEnabled !== true) {
+					this.loadAndSyncInBackground();
+				} else if (!enabled && wasEnabled !== false) {
+					this.releaseIfDisabled().catch(err => {
+						this.logger.warn(`failed to release ip data: ${err}`);
+					});
+				}
+			} else if (type === 'ipIntelligenceUpdated' && this.isEnabled()) {
+				this.loadAndSyncInBackground();
 			}
 		}
 	}
@@ -268,8 +279,14 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	@bindThis
 	public updateAll(): Promise<void> {
 		return this.serialize(async () => {
+			if (!this.isEnabled()) {
+				this.sources.clear();
+				this.diskDataLoaded = false;
+				return;
+			}
+
 			if (!this.config.loginRisk.autoUpdate) {
-				await this.loadAllFromDisk();
+				await this.loadAllFromDiskAndMarkLoaded();
 				// 他のプロセスにも再読み込みさせる
 				this.globalEventService.publishInternalEvent('ipIntelligenceUpdated', {});
 				return;
@@ -303,37 +320,45 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	/** 起動時と ipIntelligenceUpdated の受信時に呼ぶ。手元の版が Redis の版と違えば取り直す */
 	@bindThis
 	public syncWithRemoteVersions(): Promise<void> {
-		return this.serialize(async () => {
-			// autoUpdate=false では Redis に版が記録されないので、ファイルを読み直すだけにする
-			if (!this.config.loginRisk.autoUpdate) {
-				await this.loadAllFromDisk();
-				return;
+		return this.serialize(() => this.syncWithRemoteVersionsInner());
+	}
+
+	private async syncWithRemoteVersionsInner(): Promise<void> {
+		if (!this.isEnabled()) {
+			this.sources.clear();
+			this.diskDataLoaded = false;
+			return;
+		}
+
+		// autoUpdate=false では Redis に版が記録されないので、ファイルを読み直すだけにする
+		if (!this.config.loginRisk.autoUpdate) {
+			await this.loadAllFromDiskAndMarkLoaded();
+			return;
+		}
+
+		const remote = await this.redisClient.hgetall(VERSIONS_KEY);
+
+		for (const source of IP_INTEL_SOURCES) {
+			const record = remote[source.name];
+			if (record == null) continue;
+			const remoteVersion = record.split('|')[0];
+			if (this.sources.get(source.name)?.version === remoteVersion) continue;
+
+			try {
+				// 保存先を共有している構成では、ファイルがすでに新しい版になっている
+				await this.loadFromDisk(source);
+			} catch (err) {
+				// 手元のファイルが壊れていても取り直せるよう、ダウンロードに進む
+				this.logger.warn(`failed to load ${source.fileName}, downloading it again: ${err}`);
 			}
+			if (this.sources.get(source.name)?.version === remoteVersion) continue;
 
-			const remote = await this.redisClient.hgetall(VERSIONS_KEY);
-
-			for (const source of IP_INTEL_SOURCES) {
-				const record = remote[source.name];
-				if (record == null) continue;
-				const remoteVersion = record.split('|')[0];
-				if (this.sources.get(source.name)?.version === remoteVersion) continue;
-
-				try {
-					// 保存先を共有している構成では、ファイルがすでに新しい版になっている
-					await this.loadFromDisk(source);
-				} catch (err) {
-					// 手元のファイルが壊れていても取り直せるよう、ダウンロードに進む
-					this.logger.warn(`failed to load ${source.fileName}, downloading it again: ${err}`);
-				}
-				if (this.sources.get(source.name)?.version === remoteVersion) continue;
-
-				try {
-					await this.downloadAndApply(source);
-				} catch (err) {
-					this.logger.warn(`failed to sync ${source.name}, keeping the current data: ${err}`);
-				}
+			try {
+				await this.downloadAndApply(source);
+			} catch (err) {
+				this.logger.warn(`failed to sync ${source.name}, keeping the current data: ${err}`);
 			}
-		});
+		}
 	}
 
 	@bindThis
@@ -352,12 +377,12 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 
 	/** テスト用: Buffer やテキストを直接読み込む */
 	@bindThis
-	public loadFromBuffers(data: Partial<Record<IpIntelSourceName, Buffer>>): void {
+	public async loadFromBuffers(data: Partial<Record<IpIntelSourceName, Buffer>>): Promise<void> {
 		for (const source of IP_INTEL_SOURCES) {
 			const buf = data[source.name];
 			if (buf == null) continue;
 			try {
-				this.apply(source, buf, new Date());
+				await this.apply(source, buf, new Date());
 			} catch (err) {
 				this.logger.warn(`failed to load ${source.name}: ${err}`);
 			}
@@ -368,6 +393,71 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		const next = this.running.then(fn);
 		this.running = next.catch(() => {});
 		return next;
+	}
+
+	/** 判定前に保存済みデータの初回ロードを待つ。管理画面の診断だけ force で無効時も読めるようにする */
+	@bindThis
+	public ensureDiskLoaded(opts: { force?: boolean } = {}): Promise<void> {
+		if (this.diskDataLoaded) return Promise.resolve();
+		return this.serialize(async () => {
+			if (this.diskDataLoaded) return;
+			if (!opts.force && !this.isEnabled()) return;
+			await this.loadAllFromDiskAndMarkLoaded();
+		});
+	}
+
+	/** 無効時の診断では共有キャッシュへ残さず、再診断時にファイル更新を読み直せるようにする */
+	@bindThis
+	public async withDiskDataForInspection<T>(fn: () => T): Promise<T> {
+		this.inspectionDiskDataUsers++;
+		try {
+			await this.ensureDiskLoaded({ force: true });
+			return fn();
+		} finally {
+			this.inspectionDiskDataUsers--;
+			if (this.inspectionDiskDataUsers === 0) {
+				await this.releaseIfDisabledAndUnused();
+			}
+		}
+	}
+
+	private releaseIfDisabledAndUnused(): Promise<void> {
+		return this.serialize(async () => {
+			if (!this.isEnabled() && this.inspectionDiskDataUsers === 0) {
+				this.sources.clear();
+				this.diskDataLoaded = false;
+			}
+		});
+	}
+
+	private async loadAllFromDiskAndMarkLoaded(): Promise<void> {
+		await this.loadAllFromDisk();
+		this.diskDataLoaded = true;
+	}
+
+	private loadAllFromDiskIfEnabled(): Promise<void> {
+		return this.serialize(async () => {
+			if (!this.isEnabled()) return;
+			await this.loadAllFromDiskAndMarkLoaded();
+		});
+	}
+
+	private loadAndSyncInBackground(): void {
+		// ロード済みの場合はディスク上の旧ファイルでメモリ上の新版を上書きしない
+		this.ensureDiskLoaded()
+			.then(() => this.isEnabled() ? this.syncWithRemoteVersions() : undefined)
+			.catch(err => {
+				this.logger.warn(`failed to load ip data: ${err}`);
+			});
+	}
+
+	private releaseIfDisabled(): Promise<void> {
+		return this.serialize(async () => {
+			if (!this.isEnabled()) {
+				this.sources.clear();
+				this.diskDataLoaded = false;
+			}
+		});
 	}
 
 	private getReader(name: 'country' | 'asn'): Reader<MmdbResponse> | null {
@@ -386,8 +476,8 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	}
 
 	/** 解析に失敗したら例外を投げ、今のデータはそのまま残す */
-	private apply(source: typeof IP_INTEL_SOURCES[number], buf: Buffer, updatedAt: Date): LoadedSource {
-		const loaded = { data: parseSource(source.format, buf), version: sha256(buf), updatedAt };
+	private async apply(source: typeof IP_INTEL_SOURCES[number], buf: Buffer, updatedAt: Date): Promise<LoadedSource> {
+		const loaded = { data: await parseSource(source.format, buf), version: sha256(buf), updatedAt };
 		this.sources.set(source.name, loaded);
 		return loaded;
 	}
@@ -414,7 +504,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 			throw err;
 		}
 		if (this.sources.get(source.name)?.version === sha256(buf)) return;
-		this.apply(source, buf, mtime);
+		await this.apply(source, buf, mtime);
 	}
 
 	private async download(url: string, validator?: IpIntelSourceValidator): Promise<DownloadedResponse> {
@@ -515,7 +605,7 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 		}
 
 		// parse 検証を通ったものだけを保存・反映する
-		const loaded = this.apply(source, data.body, new Date());
+		const loaded = await this.apply(source, data.body, new Date());
 		await this.save(source.fileName, data.body);
 		await this.saveValidator(source, data);
 		return { loaded, applied: true };

@@ -14,6 +14,10 @@ import { RoleService } from '@/core/RoleService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
+	anonymousAccess: {
+		flag: 'allowAnonymousRoleUsers',
+		deny: { type: 'emptyArray' },
+	},
 	tags: ['role', 'users'],
 
 	requireCredential: false,

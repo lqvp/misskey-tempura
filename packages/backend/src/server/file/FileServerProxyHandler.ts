@@ -4,8 +4,6 @@
  */
 
 import * as fs from 'node:fs';
-import sharp from 'sharp';
-import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import type { Config } from '@/config.js';
 import { FILE_TYPE_BROWSERSAFE } from '@/const.js';
 import { StatusError } from '@/misc/status-error.js';
@@ -13,6 +11,7 @@ import { contentDisposition } from '@/misc/content-disposition.js';
 import { correctFilename } from '@/misc/correct-filename.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { IImageStreamable, ImageProcessingService, webpDefault } from '@/core/ImageProcessingService.js';
+import { loadSharp, loadSharpBmp } from '@/misc/heavy-dependencies.js';
 import { createRangeStream, attachStreamCleanup, needsCleanup } from './FileServerUtils.js';
 import type { DownloadedFileResult, FileResolveResult, FileServerFileResolver } from './FileServerFileResolver.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -27,6 +26,7 @@ type ProxyQuery = {
 	preview?: string;
 	badge?: string;
 	origin?: string;
+	fallback?: string;
 	url?: string;
 };
 
@@ -60,7 +60,10 @@ export class FileServerProxyHandler {
 		if (file.kind === 'not-found') {
 			reply.code(404);
 			reply.header('Cache-Control', 'max-age=86400');
-			return reply.sendFile('/dummy.png', this.assetsPath);
+			if ('fallback' in request.query) {
+				return reply.sendFile('/dummy.png', this.assetsPath);
+			}
+			return;
 		}
 
 		if (file.kind === 'unavailable') {
@@ -142,10 +145,12 @@ export class FileServerProxyHandler {
 		}
 
 		if ('static' in query) {
+			const { sharpBmp } = await loadSharpBmp();
 			return this.imageProcessingService.convertSharpToWebpStream(await sharpBmp(file.path, file.mime), 498, 422);
 		}
 
 		if ('preview' in query) {
+			const { sharpBmp } = await loadSharpBmp();
 			return this.imageProcessingService.convertSharpToWebpStream(await sharpBmp(file.path, file.mime), 200, 200);
 		}
 
@@ -180,6 +185,7 @@ export class FileServerProxyHandler {
 			};
 		}
 
+		const { sharpBmp } = await loadSharpBmp();
 		const data = (await sharpBmp(file.path, file.mime, { animated: !('static' in query) }))
 			.resize({
 				height: 'emoji' in query ? 128 : 320,
@@ -198,6 +204,8 @@ export class FileServerProxyHandler {
 	 * バッジ用の画像を処理する
 	 */
 	private async processBadge(file: AvailableFile): Promise<IImageStreamable> {
+		const [{ sharpBmp }, sharpModule] = await Promise.all([loadSharpBmp(), loadSharp()]);
+		const sharp = sharpModule.default;
 		const mask = (await sharpBmp(file.path, file.mime))
 			.resize(96, 96, {
 				fit: 'contain',

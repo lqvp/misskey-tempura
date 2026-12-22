@@ -44,7 +44,7 @@ describe('defaultRequireSigninToViewContents', () => {
 
 	// 未認証訪問者から当該ユーザーのノートが見えるかを、実際の API 経路で確認する。
 	// notes/show は作者の requireSigninToViewContents が true なら
-	// contentRestrictedByUser エラー（クライアントエラー = 400）を返す。
+	// 匿名には存在ごと隠して NO_SUCH_NOTE エラー（クライアントエラー = 400）を返す。
 	async function createNoteAndProbeAnonymously(user: Record<string, unknown>): Promise<{ status: number, code: string | undefined }> {
 		const note = await post({ token: user.token as string }, { text: 'reqsignin visibility probe' });
 		const res = await api('notes/show', { noteId: note.id });
@@ -74,7 +74,7 @@ describe('defaultRequireSigninToViewContents', () => {
 		const created = await signupRaw('reqsignin_on');
 		assert.strictEqual(created.requireSigninToViewContents, true);
 		const probe = await createNoteAndProbeAnonymously(created);
-		assert.strictEqual(probe.code, 'CONTENT_RESTRICTED_BY_USER', '既定 true のアカウントのノートは未認証では見えないべき');
+		assert.strictEqual(probe.code, 'NO_SUCH_NOTE', '既定 true のアカウントのノートは未認証では見えないべき');
 	});
 
 	test('false にすると新規アカウントで無効になり、未認証からノートが見える', async () => {

@@ -57,8 +57,8 @@ export class ApDbResolverService implements OnApplicationShutdown {
 		private utilityService: UtilityService,
 	) {
 		// 存在しない鍵 (null) はリモートから任意に送られてくるkeyIdで溜まり得るので、キャッシュしない
-		this.publicKeyCache = new MemoryKVCache<MiUserPublickey>(1000 * 60 * 60 * 12); // 12h
-		this.publicKeyByUserIdCache = new MemoryKVCache<MiUserPublickey>(1000 * 60 * 60 * 12); // 12h
+		this.publicKeyCache = new MemoryKVCache<MiUserPublickey>(1000 * 60 * 60 * 12, 20000); // 12h
+		this.publicKeyByUserIdCache = new MemoryKVCache<MiUserPublickey>(1000 * 60 * 60 * 12, 20000); // 12h
 	}
 
 	@bindThis
