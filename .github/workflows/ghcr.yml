@@ -63,6 +63,18 @@ jobs:
           # release.ymlからdispatchされた場合はタグと同じcommitを固定する。
           # pushトリガではgithub.sha（pushされたmasterのcommit）になる
           ref: ${{ inputs.target_sha || github.sha }}
+      - name: Validate target_sha is master HEAD
+        if: inputs.target_sha != ''
+        env:
+          INPUT_TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin master
+          MASTER_HEAD=$(git rev-parse FETCH_HEAD)
+          if [ "$INPUT_TARGET_SHA" != "$MASTER_HEAD" ]; then
+            echo "::error::target_sha ${INPUT_TARGET_SHA} is not the current master HEAD (${MASTER_HEAD}); refusing to publish an unreviewed commit"
+            exit 1
+          fi
       - name: Parse version from package.json
         id: parse_version
         run: |
