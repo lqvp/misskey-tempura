@@ -29711,6 +29711,8 @@ export interface operations {
                     generateImage?: boolean;
                     /** @default false */
                     regenerateImage?: boolean;
+                    /** @default false */
+                    commitImage?: boolean;
                     timeZone?: string;
                 };
             };
@@ -29755,11 +29757,12 @@ export interface operations {
                             mostReplied: components['schemas']['Note'] | null;
                         } | null;
                         image: {
-                            file: components['schemas']['DriveFile'];
+                            file?: components['schemas']['DriveFile'];
                             /** Format: date-time */
                             generatedAt: string;
                             timeZone: string;
-                            downloadUrl: string;
+                            downloadUrl?: string;
+                            previewDataUrl?: string;
                             stale: boolean;
                         } | null;
                     };

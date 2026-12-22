@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton primary :disabled="sharing || generating || image.stale" @click="share">
 						<i class="ti ti-share"></i> {{ i18n.ts._annualRecap.share }}
 					</MkButton>
-					<a class="_button" :class="$style.download" :href="image.downloadUrl" :download="fileName">
+					<a class="_button" :class="$style.download" :href="downloadHref" :download="fileName">
 						<i class="ti ti-download"></i> {{ i18n.ts._annualRecap.download }}
 					</a>
 					<MkButton :disabled="generating || sharing" @click="generateServerImage(true)">
@@ -140,7 +140,8 @@ const mostActiveHour = computed(() => {
 });
 const hasActivity = computed(() => stats.value != null && (stats.value.notesCount > 0 || stats.value.reactions.length > 0 || stats.value.totalReceivedReactions > 0));
 const fileName = computed(() => `annual-recap-${year.value}.png`);
-const imagePreviewUrl = computed(() => image.value?.file.url ?? '');
+const imagePreviewUrl = computed(() => image.value?.file?.url ?? image.value?.previewDataUrl ?? '');
+const downloadHref = computed(() => image.value?.downloadUrl ?? image.value?.previewDataUrl ?? '');
 
 type RecapStats = NonNullable<Misskey.entities.IAnnualRecapResponse['stats']>;
 type RecapNote = NonNullable<RecapStats['mostRenoted']>;
@@ -236,9 +237,28 @@ async function share() {
 	if (recapImage == null || recapImage.stale || sharing.value) return;
 	sharing.value = true;
 	try {
+		let file = recapImage.file;
+		if (file == null) {
+			// 生成直後の画像はまだドライブに保存されていないため、共有時に保存する
+			const res = await misskeyApi('i/annual-recap', {
+				includeFollowers: includeFollowers.value,
+				commitImage: true,
+				timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+			});
+			recap.value = res;
+			if (res.image == null || res.image.file == null) return;
+			if (res.image.stale) {
+				await os.alert({
+					type: 'warning',
+					text: i18n.ts._annualRecap.imageOutdated,
+				});
+				return;
+			}
+			file = res.image.file;
+		}
 		await os.post({
 			initialText: i18n.tsx._annualRecap.shareText({ year: year.value }),
-			initialFiles: [recapImage.file],
+			initialFiles: [file],
 			instant: true,
 		});
 	} catch {

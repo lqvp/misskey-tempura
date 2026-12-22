@@ -69,13 +69,14 @@ const imageSchema = {
 	properties: {
 		file: {
 			type: 'object',
-			optional: false,
+			optional: true,
 			nullable: false,
 			ref: 'DriveFile',
 		},
 		generatedAt: { type: 'string', format: 'date-time', optional: false, nullable: false },
 		timeZone: { type: 'string', optional: false, nullable: false },
-		downloadUrl: { type: 'string', optional: false, nullable: false },
+		downloadUrl: { type: 'string', optional: true, nullable: false },
+		previewDataUrl: { type: 'string', optional: true, nullable: false },
 		stale: { type: 'boolean', optional: false, nullable: false },
 	},
 } as const;
@@ -251,6 +252,7 @@ export const paramDef = {
 		regenerate: { type: 'boolean', default: false },
 		generateImage: { type: 'boolean', default: false },
 		regenerateImage: { type: 'boolean', default: false },
+		commitImage: { type: 'boolean', default: false },
 		timeZone: { type: 'string', maxLength: 64 },
 	},
 	required: [],
@@ -544,7 +546,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				};
 			};
 
-			const generateImageArtifact = async (recap: MiAnnualRecap, payload: AnnualRecapPayload, stats: MaterializedStats, currentImageStatsHash: string, lang: string | null) => {
+			const validateImageGeneration = (stats: MaterializedStats) => {
 				if (me.movedToUri) {
 					throw new ApiError({
 						message: 'You have moved your account.',
@@ -556,7 +558,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (stats.notesCount === 0 && stats.reactions.length === 0 && stats.totalReceivedReactions === 0) {
 					throw new ApiError(meta.errors.noAnnualRecapActivity);
 				}
+			};
 
+			const getAvatarInput = async () => {
+				const avatarFile = me.avatarId == null ? null : await this.driveFilesRepository.findOneBy({ id: me.avatarId });
+				return {
+					avatarFileUrl: avatarFile == null ? null : (avatarFile.webpublicUrl ?? avatarFile.url),
+					avatarFileId: avatarFile == null ? null : avatarFile.id,
+				};
+			};
+
+			const withImageLock = async <T>(fn: () => Promise<T>): Promise<T> => {
 				const imageLockKey = `annual-recap:image:${me.id}:${year}:${includeFollowers ? 1 : 0}`;
 				const imageLockToken = secureRndstr(16);
 				const imageLockTtl = ms('5minutes');
@@ -576,7 +588,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				imageLockRenewal.unref();
 
 				try {
-					const avatarFile = me.avatarId == null ? null : await this.driveFilesRepository.findOneBy({ id: me.avatarId });
+					return await fn();
+				} finally {
+					clearInterval(imageLockRenewal);
+					await this.redisClient.eval(
+						'if redis.call(\'get\', KEYS[1]) == ARGV[1] then return redis.call(\'del\', KEYS[1]) end return 0',
+						1, imageLockKey, imageLockToken,
+					).catch(() => undefined);
+				}
+			};
+
+			const generateImageArtifact = async (recap: MiAnnualRecap, payload: AnnualRecapPayload, stats: MaterializedStats, currentImageStatsHash: string, lang: string | null) => {
+				validateImageGeneration(stats);
+				return await withImageLock(async () => {
+					const avatarInput = await getAvatarInput();
 					let file;
 					try {
 						file = await this.annualRecapImageService.generate({
@@ -585,8 +610,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 							year,
 							includeFollowers,
 							lang,
-							avatarFileUrl: avatarFile == null ? null : (avatarFile.webpublicUrl ?? avatarFile.url),
-							avatarFileId: avatarFile == null ? null : avatarFile.id,
+							...avatarInput,
 						});
 					} catch {
 						throw new ApiError(meta.errors.imageGenerationFailed);
@@ -666,20 +690,48 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						if (err instanceof ApiError) throw err;
 						throw new ApiError(meta.errors.imageGenerationFailed);
 					}
-				} finally {
-					clearInterval(imageLockRenewal);
-					await this.redisClient.eval(
-						'if redis.call(\'get\', KEYS[1]) == ARGV[1] then return redis.call(\'del\', KEYS[1]) end return 0',
-						1, imageLockKey, imageLockToken,
-					).catch(() => undefined);
-				}
+				});
+			};
+
+			const renderImagePreview = async (recap: MiAnnualRecap, payload: AnnualRecapPayload, stats: MaterializedStats, currentImageStatsHash: string, lang: string | null) => {
+				validateImageGeneration(stats);
+				return await withImageLock(async () => {
+					const avatarInput = await getAvatarInput();
+					let png: Buffer;
+					try {
+						png = await this.annualRecapImageService.render({
+							user: me,
+							stats,
+							year,
+							includeFollowers,
+							lang,
+							...avatarInput,
+						});
+					} catch {
+						throw new ApiError(meta.errors.imageGenerationFailed);
+					}
+					const [latestStats, latestProfile] = await Promise.all([
+						materializePayload(payload),
+						this.userProfilesRepository.findOneBy({ userId: me.id }),
+					]);
+					const latestImageStatsHash = imageStatsHash(hashableImageStats(latestStats, latestProfile?.lang ?? null));
+					const imageGeneratedAt = new Date();
+					const currentRecap = await this.annualRecapsRepository.findOneByOrFail({ id: recap.id });
+					return {
+						generatedAt: imageGeneratedAt.toISOString(),
+						timeZone,
+						previewDataUrl: `data:image/png;base64,${png.toString('base64')}`,
+						stale: currentRecap.generatedAt.getTime() > recap.generatedAt.getTime() || latestImageStatsHash !== currentImageStatsHash,
+					};
+				});
 			};
 
 			const resolveImageArtifact = async (recap: MiAnnualRecap, payload: AnnualRecapPayload, stats: MaterializedStats, currentImageStatsHash: string, lang: string | null) => {
 				const existing = await packImageArtifact(recap, currentImageStatsHash);
+				if (ps.commitImage === true) return await generateImageArtifact(recap, payload, stats, currentImageStatsHash, lang);
 				if (ps.generateImage !== true && ps.regenerateImage !== true) return existing;
 				if (existing != null && !existing.stale && ps.regenerateImage !== true) return existing;
-				return await generateImageArtifact(recap, payload, stats, currentImageStatsHash, lang);
+				return await renderImagePreview(recap, payload, stats, currentImageStatsHash, lang);
 			};
 
 			const trackReturnedRejection = <T>(promise: Promise<T>): Promise<T> => {

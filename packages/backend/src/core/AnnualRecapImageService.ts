@@ -52,7 +52,7 @@ export type AnnualRecapImageStats = {
 	mostReplied: Packed<'Note'> | null;
 };
 
-type RenderImageInput = {
+export type RenderImageInput = {
 	user: MiUser;
 	stats: AnnualRecapImageStats;
 	year: number;
@@ -773,7 +773,7 @@ export class AnnualRecapImageService {
 		return parts.join('');
 	}
 
-	private async render(input: RenderImageInput): Promise<Buffer> {
+	public async render(input: RenderImageInput): Promise<Buffer> {
 		const [recapLocale, jaRecapLocale, recapTheme] = await Promise.all([
 			this.loadRecapLocale(input.lang),
 			this.loadRecapLocale('ja-JP'),
