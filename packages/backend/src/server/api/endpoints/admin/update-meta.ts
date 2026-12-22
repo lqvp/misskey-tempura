@@ -1452,9 +1452,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				await this.metaService.update(set, expectsLlmUsageRetention ? {
 					llmUsageRetentionMonths: ps.expectedLlmUsageRetentionMonths,
 					llmUsageStartedAt: new Date(ps.expectedLlmUsageStartedAt as string),
-				} : undefined);
+				} : undefined, ps.providedClientExtensions !== undefined ? ps.expectedProvidedClientExtensionsRevision : undefined);
 			} catch (error) {
 				if (error instanceof MetaUpdateConflictError) {
+					if (error.reason === 'providedClientExtensions') {
+						throw new ApiError(meta.errors.conflictingProvidedClientExtensions);
+					}
 					throw new ApiError(meta.errors.conflictingLlmUsageRetention);
 				}
 				throw error;

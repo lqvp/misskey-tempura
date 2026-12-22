@@ -14,14 +14,17 @@ import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { FeaturedService } from '@/core/FeaturedService.js';
 import { llmUsageRetentionLockKey } from '@/core/LlmUsageService.js';
 import { ensureServerOpenAIDestinationKey } from '@/misc/ensure-server-openai-destination-key.js';
+import { providedClientExtensionsRevision } from '@/misc/provided-client-extensions.js';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
 export class MetaUpdateConflictError extends Error {
-	constructor() {
+	constructor(public readonly reason: 'llmUsageRetention' | 'providedClientExtensions' = 'llmUsageRetention') {
 		super('server settings were changed concurrently');
 		this.name = 'MetaUpdateConflictError';
 	}
 }
+
+const providedClientExtensionsLockKey = 'providedClientExtensions';
 
 function sameMetaValue(a: unknown, b: unknown): boolean {
 	if (a instanceof Date || b instanceof Date) {
@@ -118,12 +121,15 @@ export class MetaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async update(data: Partial<MiMeta>, expected?: Partial<MiMeta>): Promise<MiMeta> {
+	public async update(data: Partial<MiMeta>, expected?: Partial<MiMeta>, expectedProvidedClientExtensionsRevision?: string): Promise<MiMeta> {
 		let before: MiMeta | undefined;
 
 		const updated = await this.db.transaction(async transactionalEntityManager => {
 			if (data.llmUsageRetentionMonths !== undefined || expected?.llmUsageRetentionMonths !== undefined) {
 				await transactionalEntityManager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [llmUsageRetentionLockKey]);
+			}
+			if (expectedProvidedClientExtensionsRevision !== undefined) {
+				await transactionalEntityManager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [providedClientExtensionsLockKey]);
 			}
 
 			const metas = await transactionalEntityManager.find(MiMeta, {
@@ -133,6 +139,13 @@ export class MetaService implements OnApplicationShutdown {
 			});
 
 			before = metas[0];
+
+			if (expectedProvidedClientExtensionsRevision !== undefined) {
+				const currentRevision = providedClientExtensionsRevision(before?.providedClientExtensions ?? []);
+				if (currentRevision !== expectedProvidedClientExtensionsRevision) {
+					throw new MetaUpdateConflictError('providedClientExtensions');
+				}
+			}
 
 			if (before && expected) {
 				for (const [key, value] of Object.entries(expected)) {

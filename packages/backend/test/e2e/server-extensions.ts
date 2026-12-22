@@ -173,6 +173,35 @@ describe('server-extensions', () => {
 		assert.strictEqual(finalMeta.body.providedClientExtensionsRevision, after.body.providedClientExtensionsRevision);
 	});
 
+	test('同じ revision からの並行保存は片方だけ成功し、もう片方は競合になる', async () => {
+		const before = await api('admin/meta', {}, admin);
+		const revision = before.body.providedClientExtensionsRevision;
+
+		const [first, second] = await Promise.all([
+			api('admin/update-meta', {
+				providedClientExtensions: [
+					{ ...publishedCss, version: '1.0.2' },
+					unpublishedPlugin,
+				],
+				expectedProvidedClientExtensionsRevision: revision,
+			}, admin),
+			api('admin/update-meta', {
+				providedClientExtensions: [
+					{ ...publishedCss, version: '1.0.3' },
+					unpublishedPlugin,
+				],
+				expectedProvidedClientExtensionsRevision: revision,
+			}, admin),
+		]);
+
+		const statuses = [first.status, second.status].sort();
+		assert.deepStrictEqual(statuses, [204, 400]);
+		const conflict = first.status === 400 ? first : second;
+		assert.strictEqual((conflict.body as any).error.code, 'CONFLICTING_PROVIDED_CLIENT_EXTENSIONS');
+
+		extensionUpdateCount++;
+	});
+
 	test('内容が変わった項目だけ updatedAt が更新される', async () => {
 		const before = await api('admin/meta', {}, admin);
 		const beforeCss = before.body.providedClientExtensions.find((x: any) => x.id === publishedCss.id);
