@@ -13,7 +13,7 @@ import { describe, beforeAll, beforeEach, test, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 
 import { MockResolver } from '../misc/mock-resolver.js';
-import type { IActor, IApDocument, ICollection, IObject, IPost } from '@/core/activitypub/type.js';
+import type { IActor, IApDocument, IApEmoji, ICollection, IObject, IPost } from '@/core/activitypub/type.js';
 import type { MiRemoteUser } from '@/models/User.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { ApImageService } from '@/core/activitypub/models/ApImageService.js';
@@ -27,12 +27,13 @@ import { CoreModule } from '@/core/CoreModule.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { CacheService } from '@/core/CacheService.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { MiMeta, MiNote, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import { EmojisRepository, MiMeta, MiNote, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DownloadService } from '@/core/DownloadService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
+import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { genAidx } from '@/misc/id/aidx.js';
 
 const _filename = fileURLToPath(import.meta.url);
@@ -108,6 +109,8 @@ describe('ActivityPub', () => {
 	let cacheService: CacheService;
 	let httpRequestService: HttpRequestService;
 	let avatarDecorationService: AvatarDecorationService;
+	let customEmojiService: CustomEmojiService;
+	let emojisRepository: EmojisRepository;
 
 	const metaInitial = {
 		cacheRemoteFiles: true,
@@ -167,6 +170,8 @@ describe('ActivityPub', () => {
 		cacheService = app.get<CacheService>(CacheService);
 		httpRequestService = app.get<HttpRequestService>(HttpRequestService);
 		avatarDecorationService = app.get<AvatarDecorationService>(AvatarDecorationService);
+		customEmojiService = app.get<CustomEmojiService>(CustomEmojiService);
+		emojisRepository = app.get<EmojisRepository>(DI.emojisRepository);
 	});
 
 	beforeEach(() => {
@@ -1479,6 +1484,32 @@ describe('ActivityPub', () => {
 				'https://example.org/ns#unknown': 'test test bar',
 				// undefined: 'test test baz',
 			});
+		});
+	});
+
+	describe('extractEmojis', () => {
+		test('負キャッシュされたリモート絵文字も登録後に解決できる', async () => {
+			const name = `emoji${secureRndstr(8).toLowerCase()}`;
+			const host = 'remote.example';
+			const url = `https://${host}/${name}.png`;
+
+			try {
+				assert.strictEqual(await customEmojiService.populateEmoji(`${name}@${host}`, null), null);
+
+				const tag: IApEmoji = {
+					type: 'Emoji',
+					name: `:${name}:`,
+					host,
+					updated: new Date().toISOString(),
+					keywords: [],
+					icon: { type: 'Image', url },
+				};
+				await noteService.extractEmojis([tag], host);
+
+				assert.strictEqual(await customEmojiService.populateEmoji(`${name}@${host}`, null), url);
+			} finally {
+				await emojisRepository.delete({ name, host });
+			}
 		});
 	});
 });

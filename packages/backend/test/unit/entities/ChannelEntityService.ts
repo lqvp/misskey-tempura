@@ -36,12 +36,18 @@ describe('ChannelEntityService pinned notes', () => {
 		channels.find.mockResolvedValue([]);
 		const driveFiles = mock<DriveFilesRepository>();
 		driveFiles.findBy.mockResolvedValue([]);
+		const followings = mock<ChannelFollowingsRepository>();
+		followings.findBy.mockResolvedValue([]);
+		const favorites = mock<ChannelFavoritesRepository>();
+		favorites.findBy.mockResolvedValue([]);
+		const muting = mock<ChannelMutingRepository>();
+		muting.findBy.mockResolvedValue([]);
 		const ids = mock<IdService>();
 		ids.parse.mockReturnValue({ date: new Date(0) });
 
 		service = new ChannelEntityService(
-			channels, mock<ChannelFollowingsRepository>(), mock<ChannelFavoritesRepository>(),
-			mock<ChannelMutingRepository>(), notes, driveFiles, noteEntities, mock<DriveFileEntityService>(), ids,
+			channels, followings, favorites,
+			muting, notes, driveFiles, noteEntities, mock<DriveFileEntityService>(), ids,
 		);
 	});
 
@@ -81,6 +87,19 @@ describe('ChannelEntityService pinned notes', () => {
 		expect(noteEntities.packMany).toHaveBeenCalledTimes(2);
 		expect(result.pinnedNoteIds).toEqual([firstNote.id, lastNote.id]);
 		expect(batchResult.pinnedNoteIds).toEqual([firstNote.id, lastNote.id]);
+		expect(result.pinnedNotes).toBeUndefined();
+		expect(batchResult.pinnedNotes).toBeUndefined();
+	});
+
+	test('skips loading and packing pinned notes for logged-in summaries', async () => {
+		const result = await service.pack(channel, { id: 'me' });
+		const [batchResult] = await service.packMany([channel], { id: 'me' });
+
+		expect(notes.findBy).not.toHaveBeenCalled();
+		expect(notes.find).not.toHaveBeenCalled();
+		expect(noteEntities.packMany).not.toHaveBeenCalled();
+		expect(result.pinnedNoteIds).toEqual(pinIds);
+		expect(batchResult.pinnedNoteIds).toEqual(pinIds);
 		expect(result.pinnedNotes).toBeUndefined();
 		expect(batchResult.pinnedNotes).toBeUndefined();
 	});

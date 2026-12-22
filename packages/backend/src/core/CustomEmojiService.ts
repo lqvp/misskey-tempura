@@ -530,6 +530,16 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	}
 
 	/**
+	 * リモート絵文字の登録・更新後に、その絵文字の解決キャッシュと未登録の負キャッシュを無効化する
+	 */
+	@bindThis
+	public invalidateEmojiCache(name: string, host: string | null): void {
+		const key = `${name} ${host}`;
+		this.emojisCache.delete(key);
+		this.missingEmojisCache.delete(key);
+	}
+
+	/**
 	 * 与えられた絵文字のリストをデータベースから取得し、キャッシュに追加します
 	 */
 	@bindThis

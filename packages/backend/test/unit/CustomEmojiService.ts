@@ -845,5 +845,41 @@ describe('CustomEmojiService', () => {
 				find.mockRestore();
 			}
 		});
+
+		test('invalidating a cached missing emoji resolves it after registration', async () => {
+			const name = `registered-${idService.gen()}`;
+			const host = 'remote.example';
+			const url = `https://${host}/${name}.png`;
+			const emojiName = `${name}@${host}`;
+			const findOneBy = vi.spyOn(emojisRepository, 'findOneBy');
+			findOneBy.mockClear();
+
+			try {
+				await expect(service.populateEmoji(emojiName, null)).resolves.toBeNull();
+				expect(findOneBy).toHaveBeenCalledTimes(1);
+
+				await emojisRepository.insert({
+					id: idService.gen(),
+					updatedAt: new Date(),
+					name,
+					host,
+					originalUrl: url,
+					publicUrl: url,
+					type: 'image/png',
+					aliases: [],
+					license: null,
+					isSensitive: false,
+					localOnly: false,
+					roleIdsThatCanBeUsedThisEmojiAsReaction: [],
+				});
+				service.invalidateEmojiCache(name, host);
+
+				await expect(service.populateEmoji(emojiName, null)).resolves.toBe(url);
+				expect(findOneBy).toHaveBeenCalledTimes(2);
+			} finally {
+				findOneBy.mockRestore();
+				await emojisRepository.delete({ name, host });
+			}
+		});
 	});
 });

@@ -192,6 +192,42 @@ describe('IpIntelligenceService', () => {
 				await app.close();
 			}
 		});
+
+		test('update notification does not overwrite newer in-memory data with old disk files', async () => {
+			const dataDir = join(tmpDir, 'keep-newer-memory');
+			fs.mkdirSync(dataDir, { recursive: true });
+			fs.writeFileSync(join(dataDir, 'torbulkexitlist'), '192.0.2.1\n');
+
+			const app = await createService({ dataDir, autoUpdate: true });
+			try {
+				setIpIntelligenceEnabled(app, true);
+				const svc = app.get(IpIntelligenceService);
+				const redis = app.get(DI.redis) as Redis.Redis;
+				await redis.del(VERSIONS_KEY);
+
+				await svc.ensureDiskLoaded();
+				expect(svc.lookup('192.0.2.1', {}).tor).toBe(true);
+
+				// 保存に失敗してメモリにだけ新版が残っている状態
+				await svc.loadFromBuffers({ tor: Buffer.from('171.25.193.25\n') });
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+
+				const sync = vi.spyOn(svc, 'syncWithRemoteVersions');
+				const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+				redisForSub.emit('message', 'internal', JSON.stringify({
+					channel: 'internal',
+					message: { type: 'ipIntelligenceUpdated', body: {} },
+				}));
+				await vi.waitFor(() => {
+					expect(sync).toHaveBeenCalledTimes(1);
+				});
+				await (svc as any).running;
+
+				expect(svc.lookup('171.25.193.25', {}).tor).toBe(true);
+			} finally {
+				await app.close();
+			}
+		});
 	});
 
 	describe('lookup', () => {

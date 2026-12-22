@@ -10,11 +10,23 @@ export type ProvidedClientExtensionMetadata = Omit<ProvidedClientExtension, 'sou
 
 /**
  * カタログ全体の置換を競合検出するためのリビジョンを返す。
- * 各拡張の id と updatedAt を配列順のまま JSON 化して SHA-256 でハッシュ化する。
+ * 各拡張の内容 (更新時刻・ソース・公開状態を含む全フィールド) を配列順のまま
+ * JSON 化して SHA-256 でハッシュ化する。
  */
 export function providedClientExtensionsRevision(extensions: readonly ProvidedClientExtension[]): string {
 	return createHash('sha256')
-		.update(JSON.stringify(extensions.map(({ id, updatedAt }) => ({ id, updatedAt }))), 'utf8')
+		.update(JSON.stringify(extensions.map(({ id, type, name, description, author, version, source, featured, published, updatedAt }) => ({
+			id,
+			type,
+			name,
+			description,
+			author,
+			version,
+			source,
+			featured,
+			published,
+			updatedAt,
+		}))), 'utf8')
 		.digest('hex');
 }
 

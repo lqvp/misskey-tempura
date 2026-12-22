@@ -443,7 +443,8 @@ export class IpIntelligenceService implements OnModuleInit, OnApplicationShutdow
 	}
 
 	private loadAndSyncInBackground(): void {
-		this.loadAllFromDiskIfEnabled()
+		// ロード済みの場合はディスク上の旧ファイルでメモリ上の新版を上書きしない
+		this.ensureDiskLoaded()
 			.then(() => this.isEnabled() ? this.syncWithRemoteVersions() : undefined)
 			.catch(err => {
 				this.logger.warn(`failed to load ip data: ${err}`);

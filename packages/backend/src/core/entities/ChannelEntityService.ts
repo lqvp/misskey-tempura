@@ -100,7 +100,7 @@ export class ChannelEntityService {
 		const pinnedNoteIds = getPinnedNoteIds(channel);
 		let visiblePinnedNoteIds = pinnedNoteIds;
 		let pinnedNotes: Packed<'Note'>[] | undefined;
-		if (pinnedNoteIds.length > 0) {
+		if (pinnedNoteIds.length > 0 && (detailed === true || me == null)) {
 			const notesById = opts?.pinnedNotes ?? new Map(
 				await this.notesRepository.findBy({ id: In(pinnedNoteIds) })
 					.then(notes => notes.map(note => [note.id, note] as const)),
@@ -195,9 +195,9 @@ export class ChannelEntityService {
 			: new Set<MiChannel['id']>();
 
 		// 簡易表示でも pinnedNoteIds を返す以上、匿名には hidden note の ID を
-		// 漏らさないようノートの実体は常に取得しておく
+		// 漏らさないようノートの実体を取得しておく（ログイン済みの簡易表示では不要）
 		const pinnedNoteIds = [...new Set(channels.flatMap(getPinnedNoteIds))];
-		const pinnedNotes = pinnedNoteIds.length > 0
+		const pinnedNotes = pinnedNoteIds.length > 0 && (detailed === true || me == null)
 			? await this.notesRepository.find({ where: { id: In(pinnedNoteIds) } })
 				.then(notes => new Map(notes.map(note => [note.id, note])))
 			: undefined;
@@ -211,4 +211,3 @@ export class ChannelEntityService {
 		})));
 	}
 }
-

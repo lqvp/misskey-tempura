@@ -10,6 +10,7 @@ import { describe, beforeEach, afterEach, test, expect, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { Test } from '@nestjs/testing';
+import * as Redis from 'ioredis';
 import * as lolex from '@sinonjs/fake-timers';
 import type { TestingModule } from '@nestjs/testing';
 import { GlobalModule } from '@/GlobalModule.js';
@@ -1314,6 +1315,121 @@ describe('RoleService', () => {
 			const users = await roleService.getRoleUsers(role.id);
 			expect(users.some(user => user.id === deletedUser.id)).toBe(false);
 			expect(users.some(user => user.id === activeUser.id)).toBe(true);
+		});
+
+		test('無関係なロールの変更では条件ロールのキャッシュを破棄しない', async () => {
+			const [matchingUser, unrelatedRole] = await Promise.all([
+				createUser({ isBot: true }),
+				createRole({ name: 'unrelated role' }),
+			]);
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'isBot',
+			});
+			const findSpy = vi.spyOn(usersRepository, 'find');
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(matchingUser.id);
+			expect(findSpy).toHaveBeenCalledTimes(1);
+
+			const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+			redisForSub.emit('message', 'internal', JSON.stringify({
+				channel: 'internal',
+				message: {
+					type: 'userRoleAssigned',
+					body: {
+						id: aidx(),
+						userId: matchingUser.id,
+						roleId: unrelatedRole.id,
+						expiresAt: null,
+					},
+				},
+			}));
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(matchingUser.id);
+			expect(findSpy).toHaveBeenCalledTimes(1);
+		});
+
+		test('条件式が参照するロールのアサイン変更ではキャッシュを無効化する', async () => {
+			const user = await createUser();
+			const manualRole = await createRole({ name: 'manual role' });
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'roleAssignedTo',
+				roleId: manualRole.id,
+			});
+			const findSpy = vi.spyOn(usersRepository, 'find');
+
+			expect(await roleService.getRoleUserIds(role.id)).not.toContain(user.id);
+			expect(findSpy).toHaveBeenCalledTimes(1);
+
+			const assignment = await assignRole({ userId: user.id, roleId: manualRole.id, expiresAt: null });
+			const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+			redisForSub.emit('message', 'internal', JSON.stringify({
+				channel: 'internal',
+				message: {
+					type: 'userRoleAssigned',
+					body: {
+						id: assignment.id,
+						userId: assignment.userId,
+						roleId: assignment.roleId,
+						expiresAt: null,
+					},
+				},
+			}));
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(user.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
+		});
+
+		test('in-flight 計算中に参照ロールが更新されたら古い結果をキャッシュしない', async () => {
+			const user = await createUser();
+			const manualRole = await createRole({ name: 'manual role' });
+			const role = await createConditionalRole({
+				id: aidx(),
+				type: 'roleAssignedTo',
+				roleId: manualRole.id,
+			});
+
+			let releaseFirstFind!: () => void;
+			const firstFindGate = new Promise<void>(resolve => {
+				releaseFirstFind = resolve;
+			});
+			let notifyFirstFind!: () => void;
+			const firstFindStarted = new Promise<void>(resolve => {
+				notifyFirstFind = resolve;
+			});
+			const originalFind = usersRepository.find.bind(usersRepository);
+			const findSpy = vi.spyOn(usersRepository, 'find');
+			findSpy.mockImplementationOnce(async (options) => {
+				notifyFirstFind();
+				await firstFindGate;
+				return originalFind(options);
+			});
+
+			const resultPromise = roleService.getRoleUserIds(role.id);
+			await firstFindStarted;
+
+			const assignment = await assignRole({ userId: user.id, roleId: manualRole.id, expiresAt: null });
+			const redisForSub = app.get(DI.redisForSub) as Redis.Redis;
+			redisForSub.emit('message', 'internal', JSON.stringify({
+				channel: 'internal',
+				message: {
+					type: 'userRoleAssigned',
+					body: {
+						id: assignment.id,
+						userId: assignment.userId,
+						roleId: assignment.roleId,
+						expiresAt: null,
+					},
+				},
+			}));
+
+			releaseFirstFind();
+			expect(await resultPromise).toContain(user.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
+
+			expect(await roleService.getRoleUserIds(role.id)).toContain(user.id);
+			expect(findSpy).toHaveBeenCalledTimes(2);
 		});
 	});
 

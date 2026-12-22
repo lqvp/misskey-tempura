@@ -17,6 +17,7 @@ import type { MiEmoji } from '@/models/Emoji.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { NoteCreateService } from '@/core/NoteCreateService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import type Logger from '@/logger.js';
 import { IdService } from '@/core/IdService.js';
 import { PollService } from '@/core/PollService.js';
@@ -75,6 +76,7 @@ export class ApNoteService {
 		private pollService: PollService,
 		private noteCreateService: NoteCreateService,
 		private noteEntityService: NoteEntityService,
+		private customEmojiService: CustomEmojiService,
 		private apDbResolverService: ApDbResolverService,
 		private apLoggerService: ApLoggerService,
 	) {
@@ -439,6 +441,7 @@ export class ApNoteService {
 
 					const emoji = await this.emojisRepository.findOneBy({ host, name });
 					if (emoji == null) throw new Error('emoji update failed');
+					this.customEmojiService.invalidateEmojiCache(name, host);
 					return emoji;
 				}
 
@@ -447,7 +450,7 @@ export class ApNoteService {
 
 			this.logger.info(`register emoji host=${host}, name=${name}`);
 
-			return await this.emojisRepository.insertOne({
+			const emoji = await this.emojisRepository.insertOne({
 				id: this.idService.gen(),
 				host,
 				name,
@@ -459,6 +462,8 @@ export class ApNoteService {
 				// _misskey_license が存在しなければ `null`
 				license: (tag._misskey_license?.freeText ?? null)
 			});
+			this.customEmojiService.invalidateEmojiCache(name, host);
+			return emoji;
 		}));
 	}
 }
