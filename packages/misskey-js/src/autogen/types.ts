@@ -12264,6 +12264,7 @@ export interface operations {
                             published: boolean;
                             updatedAt: string;
                         }[];
+                        providedClientExtensionsRevision: string;
                         description: string | null;
                         disableRegistration: boolean;
                         impressumUrl: string | null;
@@ -16361,6 +16362,7 @@ export interface operations {
                         published: boolean;
                         updatedAt?: string;
                     }[];
+                    expectedProvidedClientExtensionsRevision?: string;
                     cacheRemoteFiles?: boolean;
                     cacheRemoteSensitiveFiles?: boolean;
                     emailRequiredForSignup?: boolean;

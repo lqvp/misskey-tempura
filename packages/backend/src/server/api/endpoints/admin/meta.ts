@@ -11,6 +11,7 @@ import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 import { anonymousAccessFlagResponseSchemas, anonymousAccessSettingMetadataSchema, extractAnonymousAccessFlagValues, getAnonymousAccessSettingMetadata } from '@/misc/anonymous-access-settings.js';
+import { providedClientExtensionsRevision } from '@/misc/provided-client-extensions.js';
 
 const DEFAULT_OPEN_LLM_MODERATION_VISIBILITIES = [
 	'public',
@@ -571,6 +572,10 @@ export const meta = {
 						updatedAt: { type: 'string', optional: false, nullable: false },
 					},
 				},
+			},
+			providedClientExtensionsRevision: {
+				type: 'string',
+				optional: false, nullable: false,
 			},
 			description: {
 				type: 'string',
@@ -1261,6 +1266,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				];
 
 			const proxy = await this.systemAccountService.fetch('proxy');
+			const providedClientExtensions = instance.providedClientExtensions ?? [];
 
 			return {
 				maintainerName: instance.maintainerName,
@@ -1309,7 +1315,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				defaultDarkTheme: instance.defaultDarkTheme,
 				clientOptions: instance.clientOptions,
 				recommendedClientPreferences: instance.recommendedClientPreferences,
-				providedClientExtensions: instance.providedClientExtensions ?? [],
+				providedClientExtensions,
+				providedClientExtensionsRevision: providedClientExtensionsRevision(providedClientExtensions),
 				enableEmail: instance.enableEmail,
 				enableServiceWorker: instance.enableServiceWorker,
 				translatorAvailable: instance.deeplAuthKey != null,

@@ -10,9 +10,31 @@ import { beforeAll, describe, test } from 'vitest';
 import { api, initTestDb, signup } from '../utils.js';
 import type * as misskey from 'misskey-js';
 
+type ModerationLogEntry = {
+	id: string;
+	info: {
+		before?: Record<string, unknown>;
+		after?: Record<string, unknown>;
+	};
+};
+
+const PROVIDED_EXTENSION_METADATA_KEYS = [
+	'author',
+	'description',
+	'featured',
+	'id',
+	'name',
+	'published',
+	'type',
+	'updatedAt',
+	'version',
+];
+
 describe('server-extensions', () => {
 	let admin: misskey.entities.SignupResponse;
 	let user: misskey.entities.SignupResponse;
+	// providedClientExtensions を含む更新が成功した回数 (監査ログの待ち合わせに使う)
+	let extensionUpdateCount = 0;
 
 	const publishedCss = {
 		id: 'server-css',
@@ -45,6 +67,28 @@ describe('server-extensions', () => {
 		await db.destroy();
 	}, 1000 * 60 * 2);
 
+	async function fetchExtensionLogs(): Promise<ModerationLogEntry[]> {
+		const res = await api('admin/show-moderation-logs', {
+			type: 'updateServerSettings',
+			limit: 100,
+		}, admin);
+		assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+		const logs = res.body as unknown as ModerationLogEntry[];
+		return logs.filter(log =>
+			Array.isArray(log.info.before?.providedClientExtensions) ||
+			Array.isArray(log.info.after?.providedClientExtensions),
+		);
+	}
+
+	async function waitForExtensionLogs(minCount: number): Promise<ModerationLogEntry[]> {
+		for (let i = 0; i < 100; i++) {
+			const logs = await fetchExtensionLogs();
+			if (logs.length >= minCount) return logs;
+			await new Promise(resolve => setTimeout(resolve, 50));
+		}
+		assert.fail('timed out waiting for moderation logs');
+	}
+
 	test('未認証では取得できない', async () => {
 		const res = await api('server-extensions', {});
 		assert.strictEqual(res.status, 401);
@@ -52,16 +96,23 @@ describe('server-extensions', () => {
 	});
 
 	test('admin/update-meta で登録でき admin/meta に返る', async () => {
+		const initialMeta = await api('admin/meta', {}, admin);
+		assert.strictEqual(initialMeta.status, 200, JSON.stringify(initialMeta.body));
+		assert.match(initialMeta.body.providedClientExtensionsRevision, /^[0-9a-f]{64}$/);
+
 		const update = await api('admin/update-meta', {
 			providedClientExtensions: [publishedCss, unpublishedPlugin],
+			expectedProvidedClientExtensionsRevision: initialMeta.body.providedClientExtensionsRevision,
 		}, admin);
 		assert.strictEqual(update.status, 204, JSON.stringify(update.body));
+		extensionUpdateCount++;
 
 		const meta = await api('admin/meta', {}, admin);
 		assert.strictEqual(meta.status, 200);
 		assert.strictEqual(meta.body.providedClientExtensions.length, 2);
 		assert.strictEqual(meta.body.providedClientExtensions[0].id, publishedCss.id);
 		assert.ok(meta.body.providedClientExtensions[0].updatedAt);
+		assert.notStrictEqual(meta.body.providedClientExtensionsRevision, initialMeta.body.providedClientExtensionsRevision);
 	});
 
 	test('ログイン済みユーザーには公開済みだけ配布される', async () => {
@@ -79,6 +130,49 @@ describe('server-extensions', () => {
 		assert.strictEqual((res.body as Record<string, unknown>).providedClientExtensions, undefined);
 	});
 
+	test('revision を指定しない更新は拒否される', async () => {
+		const before = await api('admin/meta', {}, admin);
+		const res = await api('admin/update-meta', {
+			providedClientExtensions: [
+				{ ...publishedCss, source: 'body { --server-extension-test: rejected; }' },
+				unpublishedPlugin,
+			],
+		}, admin);
+		assert.strictEqual(res.status, 400, JSON.stringify(res.body));
+		assert.strictEqual((res.body as any).error.code, 'CONFLICTING_PROVIDED_CLIENT_EXTENSIONS');
+
+		const after = await api('admin/meta', {}, admin);
+		assert.strictEqual(after.body.providedClientExtensionsRevision, before.body.providedClientExtensionsRevision);
+	});
+
+	test('最新の revision なら更新でき、古い revision は拒否される', async () => {
+		const before = await api('admin/meta', {}, admin);
+		const revision = before.body.providedClientExtensionsRevision;
+
+		const updated = await api('admin/update-meta', {
+			providedClientExtensions: [
+				{ ...publishedCss, version: '1.0.1' },
+				unpublishedPlugin,
+			],
+			expectedProvidedClientExtensionsRevision: revision,
+		}, admin);
+		assert.strictEqual(updated.status, 204, JSON.stringify(updated.body));
+		extensionUpdateCount++;
+
+		const after = await api('admin/meta', {}, admin);
+		assert.notStrictEqual(after.body.providedClientExtensionsRevision, revision);
+
+		const stale = await api('admin/update-meta', {
+			providedClientExtensions: [publishedCss, unpublishedPlugin],
+			expectedProvidedClientExtensionsRevision: revision,
+		}, admin);
+		assert.strictEqual(stale.status, 400, JSON.stringify(stale.body));
+		assert.strictEqual((stale.body as any).error.code, 'CONFLICTING_PROVIDED_CLIENT_EXTENSIONS');
+
+		const finalMeta = await api('admin/meta', {}, admin);
+		assert.strictEqual(finalMeta.body.providedClientExtensionsRevision, after.body.providedClientExtensionsRevision);
+	});
+
 	test('内容が変わった項目だけ updatedAt が更新される', async () => {
 		const before = await api('admin/meta', {}, admin);
 		const beforeCss = before.body.providedClientExtensions.find((x: any) => x.id === publishedCss.id);
@@ -87,11 +181,13 @@ describe('server-extensions', () => {
 		await new Promise(resolve => setTimeout(resolve, 10));
 		const update = await api('admin/update-meta', {
 			providedClientExtensions: [
-				{ ...publishedCss, source: 'body { --server-extension-test: 2; }' },
+				{ ...publishedCss, version: '1.0.1', source: 'body { --server-extension-test: 2; }' },
 				unpublishedPlugin,
 			],
+			expectedProvidedClientExtensionsRevision: before.body.providedClientExtensionsRevision,
 		}, admin);
 		assert.strictEqual(update.status, 204, JSON.stringify(update.body));
+		extensionUpdateCount++;
 
 		const after = await api('admin/meta', {}, admin);
 		const afterCss = after.body.providedClientExtensions.find((x: any) => x.id === publishedCss.id);
@@ -100,5 +196,35 @@ describe('server-extensions', () => {
 		assert.ok(afterPlugin != null && beforePlugin != null);
 		assert.notStrictEqual(afterCss.updatedAt, beforeCss.updatedAt);
 		assert.strictEqual(afterPlugin.updatedAt, beforePlugin.updatedAt);
+	});
+
+	test('監査ログの before/after に拡張の source は含まれない', async () => {
+		const logs = await waitForExtensionLogs(extensionUpdateCount);
+		assert.ok(logs.length >= extensionUpdateCount);
+		let hasNonEmptyCatalog = false;
+
+		for (const log of logs) {
+			for (const phase of ['before', 'after'] as const) {
+				const entry = log.info[phase];
+				assert.ok(entry != null);
+				assert.strictEqual(Object.hasOwn(entry, 'serverOpenAIDestinationKey'), false);
+				assert.strictEqual(Object.hasOwn(entry, 'capSecretKey'), false);
+
+				const catalog = entry.providedClientExtensions;
+				assert.ok(Array.isArray(catalog));
+				if (catalog.length > 0) hasNonEmptyCatalog = true;
+				for (const extension of catalog) {
+					const item = extension as Record<string, unknown>;
+					assert.strictEqual(Object.hasOwn(item, 'source'), false);
+					assert.deepStrictEqual(Object.keys(item).sort(), PROVIDED_EXTENSION_METADATA_KEYS);
+				}
+			}
+
+			const serialized = JSON.stringify(log.info);
+			assert.strictEqual(serialized.includes('--server-extension-test'), false);
+			assert.strictEqual(serialized.includes('/// @ 1.0.0'), false);
+		}
+
+		assert.ok(hasNonEmptyCatalog);
 	});
 });
