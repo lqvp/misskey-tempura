@@ -260,6 +260,7 @@ async function regenerateTokenForce() {
 	try {
 		await misskeyApi('i/regenerate-token-force', {
 			password: auth.result.password,
+			token: auth.result.token,
 		});
 	} catch (err) {
 		hideWaiting();

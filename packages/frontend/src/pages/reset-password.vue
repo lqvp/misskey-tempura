@@ -13,8 +13,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkInput>
 
 			<MkSwitch v-model="revokeTokens">
-				{{ i18n.ts.regenerateLoginTokenForce }}
-				<template #caption>{{ i18n.ts.revokeTokensAlsoDescription }}</template>
+				{{ i18n.ts.revokeTokensOnPasswordReset }}
+				<template #caption>{{ i18n.ts.revokeTokensOnPasswordResetDescription }}</template>
 			</MkSwitch>
 
 			<MkButton primary @click="save">{{ i18n.ts.save }}</MkButton>

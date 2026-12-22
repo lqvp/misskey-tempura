@@ -434,7 +434,7 @@ async function regenerateLoginToken() {
 		revokeAccessTokens: {
 			type: 'boolean',
 			label: i18n.ts.revokeAccessTokensAlso,
-			description: i18n.ts.revokeTokensAlsoDescription,
+			description: i18n.ts.revokeAccessTokensAlsoDescription,
 			default: false,
 		},
 	});

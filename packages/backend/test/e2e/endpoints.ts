@@ -6,13 +6,14 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { randomUUID } from 'node:crypto';
 import { describe, beforeAll, afterAll, test, expect, vi } from 'vitest';
 // node-fetch only supports it's own Blob yet
 // https://github.com/node-fetch/node-fetch/pull/1664
 import { Blob } from 'node-fetch';
-import { api, castAsError, initTestDb, post, relativeFetch, role, signup, simpleGet, uploadFile } from '../utils.js';
+import { api, castAsError, createAppToken, initTestDb, post, relativeFetch, role, signup, simpleGet, uploadFile } from '../utils.js';
 import type * as misskey from 'misskey-js';
-import { MiSignin, MiUser } from '@/models/_.js';
+import { MiPasswordResetRequest, MiSignin, MiUser } from '@/models/_.js';
 import { genAidx } from '@/misc/id/aidx.js';
 
 const waitForPushToTlOptions = { timeout: 3000, interval: 25 };
@@ -1487,72 +1488,144 @@ describe('Endpoints', () => {
 	describe('トークン失効の制御', () => {
 		test('admin/reset-password は既定でトークンを失効させない', async () => {
 			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
 
 			const res = await api('admin/reset-password', { userId: target.id }, alice);
 			assert.strictEqual(res.status, 200);
 
 			const me = await api('i', {}, target);
 			assert.strictEqual(me.status, 200);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 200);
 		});
 
 		test('admin/reset-password revokeTokens: true でトークンが失効する', async () => {
 			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
 
 			const res = await api('admin/reset-password', { userId: target.id, revokeTokens: true }, alice);
 			assert.strictEqual(res.status, 200);
 
 			const me = await api('i', {}, target);
 			assert.strictEqual(me.status, 401);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 401);
 		});
 
-		test('i/change-password revokeTokens: false ではトークンが失効しない', async () => {
+		test('i/change-password は既定でトークンを失効させない', async () => {
 			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
 
-			const res = await api('i/change-password', { currentPassword: 'test', newPassword: 'test2', revokeTokens: false }, target);
+			const res = await api('i/change-password', { currentPassword: 'test', newPassword: 'test2' }, target);
 			assert.strictEqual(res.status, 204);
 
 			const me = await api('i', {}, target);
 			assert.strictEqual(me.status, 200);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 200);
 		});
 
 		test('i/change-password revokeTokens: true でトークンが失効する', async () => {
 			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
 
 			const res = await api('i/change-password', { currentPassword: 'test', newPassword: 'test2', revokeTokens: true }, target);
 			assert.strictEqual(res.status, 204);
 
 			const me = await api('i', {}, target);
 			assert.strictEqual(me.status, 401);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 401);
 		});
 
 		test('i/regenerate-token-force でトークンが失効する', async () => {
 			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
 
 			const res = await api('i/regenerate-token-force', { password: 'test' }, target);
 			assert.strictEqual(res.status, 204);
 
 			const me = await api('i', {}, target);
 			assert.strictEqual(me.status, 401);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 401);
 		});
 
 		test('i/regenerate-token-force はパスワードが違うと失敗する', async () => {
 			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
 
 			const res = await api('i/regenerate-token-force', { password: 'wrong' }, target);
-			assert.notStrictEqual(res.status, 204);
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body as any).error.code, 'INCORRECT_PASSWORD');
 
 			const me = await api('i', {}, target);
 			assert.strictEqual(me.status, 200);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 200);
 		});
 
 		test('admin/regenerate-user-token revokeAccessTokens: true でトークンが失効する', async () => {
 			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
 
 			const res = await api('admin/regenerate-user-token', { userId: target.id, revokeAccessTokens: true }, alice);
 			assert.strictEqual(res.status, 204);
 
 			const me = await api('i', {}, target);
 			assert.strictEqual(me.status, 401);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 401);
+		});
+
+		test('admin/regenerate-user-token は既定でアクセストークンを失効させない', async () => {
+			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
+
+			const res = await api('admin/regenerate-user-token', { userId: target.id }, alice);
+			assert.strictEqual(res.status, 204);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 401);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 200);
+		});
+
+		async function seedPasswordResetRequest(userId: string, token: string): Promise<void> {
+			const connection = await initTestDb(true);
+			const requests = connection.getRepository(MiPasswordResetRequest);
+			await requests.insert({ id: genAidx(Date.now()), token, userId });
+			await connection.destroy();
+		}
+
+		test('reset-password は既定でトークンを失効させない', async () => {
+			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
+			const resetToken = randomUUID();
+			await seedPasswordResetRequest(target.id, resetToken);
+
+			const res = await api('reset-password', { token: resetToken, password: 'new-password' });
+			assert.strictEqual(res.status, 204);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 200);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 200);
+		});
+
+		test('reset-password revokeTokens: true でトークンが失効する', async () => {
+			const target = await signup();
+			const appToken = await createAppToken(target, ['read:account']);
+			const resetToken = randomUUID();
+			await seedPasswordResetRequest(target.id, resetToken);
+
+			const res = await api('reset-password', { token: resetToken, password: 'new-password', revokeTokens: true });
+			assert.strictEqual(res.status, 204);
+
+			const me = await api('i', {}, target);
+			assert.strictEqual(me.status, 401);
+			const appMe = await api('i', {}, { token: appToken, bearer: true });
+			assert.strictEqual(appMe.status, 401);
 		});
 	});
 

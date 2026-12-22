@@ -89,6 +89,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				userId: user.id,
 				userUsername: user.username,
 				userHost: user.host,
+				revokeAccessTokens: ps.revokeAccessTokens,
 			});
 		});
 	}

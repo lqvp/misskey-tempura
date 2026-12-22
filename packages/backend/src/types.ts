@@ -332,11 +332,13 @@ export type ModerationLogPayloads = {
 		userId: string;
 		userUsername: string;
 		userHost: string | null;
+		revokeTokens: boolean;
 	};
 	regenerateUserToken: {
 		userId: string;
 		userUsername: string;
 		userHost: string | null;
+		revokeAccessTokens: boolean;
 	};
 	suspendRemoteInstance: {
 		id: string;
