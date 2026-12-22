@@ -122,8 +122,31 @@ test('newer fetches can trim the list to the retained window', async () => {
 	await paginator.fetchNewer({ trim: true });
 	expect(paginator.items.value).toHaveLength(30);
 	expect(paginator.items.value[0].id).toBe('0040');
-	expect(paginator.items.value.at(-1)?.id).toBe('0005');
+	expect(paginator.items.value.at(-1)?.id).toBe('0011');
 	expect(paginator.canFetchOlder.value).toBe(true);
+});
+
+test('newer fetches with trim keep the newest items when responses arrive out of order', async () => {
+	const api = vi.mocked(misskeyApi);
+	api.mockReset();
+	const olderResponse = Promise.withResolvers<Note[]>();
+	api.mockResolvedValueOnce(notes(1, 15) as never)
+		.mockReturnValueOnce(olderResponse.promise as never)
+		.mockResolvedValueOnce(notes(51, 10) as never);
+
+	const paginator = new Paginator('notes/custom-timeline', {});
+	await paginator.init();
+	const olderFetch = paginator.fetchNewer({ trim: true });
+	paginator.unshiftItems(notes(41, 10), false);
+	await paginator.fetchNewer({ trim: true });
+
+	olderResponse.resolve(notes(16, 25) as never);
+	await olderFetch;
+
+	expect(paginator.items.value).toHaveLength(30);
+	expect(paginator.items.value.map(item => item.id)).toEqual(
+		Array.from({ length: 30 }, (_, i) => String(60 - i).padStart(4, '0')),
+	);
 });
 
 test('newer fetches keep accumulating without trim', async () => {

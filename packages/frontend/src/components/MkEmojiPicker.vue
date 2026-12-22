@@ -507,11 +507,21 @@ function done(query?: string, waitForEmojiData = false): boolean | void {
 
 		const pendingQuery = query;
 		deferredDoneQuery = pendingQuery;
-		void loadEmojilist().then(() => {
-			if (!pickerDisposed && deferredDoneQuery === pendingQuery && q.value === pendingQuery) {
+		void loadEmojilist().then(data => {
+			if (pickerDisposed) return;
+			// 初回読み込みが失敗した後の再試行でも確定できるよう、取得したデータを反映する
+			emojiData.value = data;
+			search(false);
+			if (deferredDoneQuery === pendingQuery && q.value === pendingQuery) {
 				done(pendingQuery, true);
 			}
-		}).catch(() => {}).finally(() => {
+		}).catch(() => {
+			// Unicode データを取得できなくても、表示済みのカスタム候補はキーボードから確定できるようにする
+			if (!pickerDisposed && deferredDoneQuery === pendingQuery && q.value === pendingQuery) {
+				const customEmoji = searchResultCustom.value[0];
+				if (customEmoji != null) chosen(customEmoji);
+			}
+		}).finally(() => {
 			if (deferredDoneQuery === pendingQuery) deferredDoneQuery = null;
 		});
 		return true;

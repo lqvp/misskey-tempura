@@ -409,7 +409,12 @@ export class Paginator<
 			if (this.order.value === 'oldest') {
 				this.pushItems(oldestFirst);
 			} else {
-				this.unshiftItems(newestFirst, options.trim ?? false);
+				this.unshiftItems(newestFirst, false);
+				if (options.trim ?? false) {
+					// 応答が逆順で届いても新しい項目が切り詰めで消えないよう、ID 降順に整列してから切り詰める
+					this.sortItemsNewestFirst(false);
+					this.trim(true);
+				}
 			}
 		}
 

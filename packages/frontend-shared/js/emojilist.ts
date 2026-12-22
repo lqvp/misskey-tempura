@@ -19,7 +19,11 @@ let emojilistDataPromise: Promise<EmojilistData> | null = null;
  * emojilist.json と派生 Map を必要になるまで初期バンドルへ入れずに読み込む。
  */
 export function loadEmojilist(): Promise<EmojilistData> {
-	return emojilistDataPromise ??= import('./emojilist-data.js');
+	return emojilistDataPromise ??= import('./emojilist-data.js').catch(err => {
+		// 読み込みに失敗した Promise をキャッシュし続けると再試行できないため、次回呼び出しで再取得する
+		emojilistDataPromise = null;
+		throw err;
+	});
 }
 
 export async function getUnicodeEmojiOrNull(char: string) {
