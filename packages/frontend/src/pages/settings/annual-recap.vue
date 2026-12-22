@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkInfo>{{ i18n.ts._annualRecap.description }}</MkInfo>
 
 		<div :class="$style.controls">
-			<MkSwitch v-model="includeFollowers" :disabled="loading || regenerating || generating">
+			<MkSwitch v-model="includeFollowers" :disabled="loading || regenerating || generating || sharing">
 				<template #label>{{ i18n.ts._annualRecap.includeFollowers }}</template>
 			</MkSwitch>
 			<MkButton :disabled="loading || regenerating || generating || !available" @click="regenerate">
@@ -64,7 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<div v-else-if="!generationFailed" :class="$style.generateFirst">
-				<MkButton primary :disabled="generating || loading || regenerating" @click="generateServerImage()">
+				<MkButton primary :disabled="generating || loading || regenerating || sharing" @click="generateServerImage()">
 					<i class="ti ti-photo-plus"></i> {{ i18n.ts._annualRecap.generateImage }}
 				</MkButton>
 			</div>
@@ -235,6 +235,7 @@ async function generateServerImage(regenerateImage = false) {
 async function share() {
 	const recapImage = image.value;
 	if (recapImage == null || recapImage.stale || sharing.value) return;
+	const shareGeneration = loadGeneration;
 	sharing.value = true;
 	try {
 		let file = recapImage.file;
@@ -243,8 +244,15 @@ async function share() {
 			const res = await misskeyApi('i/annual-recap', {
 				includeFollowers: includeFollowers.value,
 				commitImage: true,
+				previewHash: recapImage.previewHash,
 				timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 			});
+			if (shareGeneration !== loadGeneration) {
+				if (res.image?.file != null) {
+					await misskeyApi('drive/files/delete', { fileId: res.image.file.id }).catch(() => undefined);
+				}
+				return;
+			}
 			recap.value = res;
 			if (res.image == null || res.image.file == null) return;
 			if (res.image.stale) {
@@ -261,11 +269,15 @@ async function share() {
 			initialFiles: [file],
 			instant: true,
 		});
-	} catch {
-		await os.alert({
-			type: 'error',
-			text: i18n.ts._annualRecap.shareFailed,
-		});
+	} catch (err) {
+		if (shareGeneration === loadGeneration) {
+			const previewOutdated = err != null && typeof err === 'object' && (err as { code?: unknown }).code === 'ANNUAL_RECAP_IMAGE_PREVIEW_OUTDATED';
+			await os.alert({
+				type: 'error',
+				text: previewOutdated ? i18n.ts._annualRecap.imageOutdated : i18n.ts._annualRecap.shareFailed,
+			});
+			if (previewOutdated) await load();
+		}
 	} finally {
 		sharing.value = false;
 	}
