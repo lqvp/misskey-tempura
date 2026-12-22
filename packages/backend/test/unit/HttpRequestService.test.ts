@@ -263,6 +263,26 @@ describe('HttpRequestService.send abort and timeout lifecycle', () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	test('applies isLocalAddressAllowed only to the initial origin across redirects', async () => {
+		fetchMock.mockResolvedValueOnce(makeMockResponse({ body: null }));
+
+		await service.send('https://public.example/start', {
+			timeout: 10_000,
+			isLocalAddressAllowed: true,
+		});
+
+		const init = fetchMock.mock.calls[0][1] as RequestInit;
+		const getAgent = init.agent as unknown as (url: URL) => unknown;
+		const serviceInternals = service as unknown as {
+			httpsNative: unknown;
+			https: unknown;
+		};
+
+		expect(getAgent(new URL('https://public.example/redirect'))).toBe(serviceInternals.httpsNative);
+		expect(getAgent(new URL('https://internal.example/secret'))).toBe(serviceInternals.https);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	test('tears down real TCP connection when caller signal aborts mid-body with real node-fetch', async () => {
 		vi.useRealTimers();
 

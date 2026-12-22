@@ -248,7 +248,8 @@ export class FileInfoService {
 					.format('image2')
 					.output(join(outDir, '%d.png'))
 					.outputOptions(['-vsync', '0']); // 可変フレームレートにすることで穴埋めをさせない
-				// 判定対象フレームを逐次読み込み、チャンク送信分だけを保持して外部サービスへ送る。
+				// 判定対象フレームを逐次読み込み、上限付きキューを介してチャンク送信分だけを保持して外部サービスへ送る。
+				// フレームの読み捨て・削除は判定 API の応答待ちから独立して進む。
 				const predictions = await this.sensitiveMediaDetectionService.detectSensitiveMany(this.iterateSelectedFrameBuffers(outDir, command));
 				const results = predictions.filter((x): x is Prediction[] => x != null).map(x => judgePrediction(x));
 				// 判定に成功したフレームが 0 件のとき（接続先未設定・通信失敗等）は、
@@ -285,21 +286,76 @@ export class FileInfoService {
 	}
 
 	private async *iterateSelectedFrameBuffers(cwd: string, command: FFmpeg.FfmpegCommand): AsyncGenerator<Buffer, void> {
-		let frameIndex = 0;
-		let targetIndex = 0;
-		let nextIndex = 1;
-		for await (const path of this.asyncIterateFrames(cwd, command)) {
+		// 判定 API の応答待ちで consumer が停止しても、FFmpeg が書き出すフレームを
+		// 読み捨てて削除し続けられるよう、producer を consumer から独立させる。
+		// 選定フレームは fibonacci sequence で間引かれるため実際の本数は少ないが、
+		// 念のため上限付きキューにしてメモリ使用量を抑える。
+		const maxQueuedFrames = 32;
+		const queue: Buffer[] = [];
+		const waiters = new Set<() => void>();
+		let producerDone = false;
+		let producerError: unknown = null;
+		let closed = false;
+		const wakeAll = () => {
+			for (const resolve of waiters) resolve();
+			waiters.clear();
+		};
+		const waitForChange = () => new Promise<void>(resolve => {
+			waiters.add(resolve);
+		});
+
+		const producer = (async () => {
 			try {
-				const index = frameIndex++;
-				if (index !== targetIndex) {
+				let frameIndex = 0;
+				let targetIndex = 0;
+				let nextIndex = 1;
+				for await (const path of this.asyncIterateFrames(cwd, command)) {
+					let buffer: Buffer | null = null;
+					try {
+						if (closed) break;
+						const index = frameIndex++;
+						if (index !== targetIndex) {
+							continue;
+						}
+						targetIndex = nextIndex;
+						nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
+						buffer = await fs.promises.readFile(path);
+					} finally {
+						fs.promises.unlink(path);
+					}
+					if (buffer == null) continue;
+					while (!closed && queue.length >= maxQueuedFrames) {
+						await waitForChange();
+					}
+					if (closed) break;
+					queue.push(buffer);
+					wakeAll();
+				}
+			} catch (err) {
+				producerError = err;
+			} finally {
+				producerDone = true;
+				wakeAll();
+			}
+		})();
+
+		try {
+			for (;;) {
+				if (queue.length > 0) {
+					const buffer = queue.shift()!;
+					wakeAll();
+					yield buffer;
 					continue;
 				}
-				targetIndex = nextIndex;
-				nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
-				yield await fs.promises.readFile(path);
-			} finally {
-				fs.promises.unlink(path);
+				if (producerError != null) throw producerError;
+				if (producerDone) return;
+				await waitForChange();
 			}
+		} finally {
+			closed = true;
+			queue.length = 0;
+			wakeAll();
+			await producer;
 		}
 	}
 

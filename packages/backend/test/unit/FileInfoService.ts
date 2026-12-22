@@ -9,10 +9,10 @@ import * as assert from 'assert';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { Test } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, test } from 'vitest';
+import { afterAll, beforeAll, describe, test, vi } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { GlobalModule } from '@/GlobalModule.js';
 import { FileInfo, FileInfoService } from '@/core/FileInfoService.js';
@@ -331,6 +331,44 @@ describe('FileInfoService', () => {
 				const error = new Error('ffmpeg failed');
 				command.emit('error', error);
 				await assert.rejects(iterator.next(), (err: unknown) => err === error);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		});
+
+		test('consumer が待機中でもフレームを読み捨てて削除する', async () => {
+			const dir = mkdtempSync(join(tmpdir(), 'file-info-frames-'));
+			const command = new EventEmitter() as EventEmitter & { run: () => void };
+			command.run = () => {
+				setImmediate(() => {
+					command.emit('end');
+				});
+			};
+			for (let i = 1; i <= 20; i++) {
+				writeFileSync(join(dir, `${i}.png`), String(i));
+			}
+
+			try {
+				const iterator = (fileInfoService as unknown as {
+					iterateSelectedFrameBuffers: (cwd: string, command: EventEmitter & { run: () => void }) => AsyncGenerator<Buffer>;
+				}).iterateSelectedFrameBuffers(dir, command);
+				const first = await iterator.next();
+				assert.ok(Buffer.isBuffer(first.value));
+				assert.strictEqual(first.value.toString(), '1');
+
+				// consumer が次のフレームを要求していなくても producer が削除を進める
+				await vi.waitFor(() => {
+					for (let i = 1; i <= 20; i++) {
+						assert.strictEqual(existsSync(join(dir, `${i}.png`)), false, `${i}.png should be deleted`);
+					}
+				});
+
+				const rest: string[] = [];
+				for (let next = await iterator.next(); !next.done; next = await iterator.next()) {
+					rest.push(next.value.toString());
+				}
+				assert.ok(rest.length > 0);
+				assert.strictEqual(rest[0], '2');
 			} finally {
 				rmSync(dir, { recursive: true, force: true });
 			}

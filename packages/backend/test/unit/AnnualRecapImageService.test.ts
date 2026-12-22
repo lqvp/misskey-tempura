@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import JSON5 from 'json5';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
@@ -378,6 +378,35 @@ describe('AnnualRecapImageService', () => {
 		expect(s3GetObject).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
 			Key: file.accessKey,
 		}));
+	});
+	it('discards non-image HTTP responses instead of leaving their body unread', async () => {
+		const body = new PassThrough();
+		const arrayBuffer = vi.fn(async () => Buffer.alloc(0));
+		const send = vi.fn(async () => ({
+			headers: new Headers({ 'content-type': 'text/html' }),
+			body,
+			arrayBuffer,
+		}));
+		const file = {
+			size: 0,
+			accessKey: 'prefix/original/object.png',
+			webpublicAccessKey: null,
+			thumbnailAccessKey: null,
+			url: 'http://minio:9000/bucket/prefix/original/object.png',
+			webpublicUrl: null,
+			thumbnailUrl: null,
+			uri: null,
+			storedInternal: false,
+		} as MiDriveFile;
+		const { service } = createService({ file, objectBody: Buffer.alloc(0), send });
+		const fetchRasterImage = (service as unknown as { fetchRasterImage: FetchRasterImage }).fetchRasterImage.bind(service);
+
+		const rasterized = await fetchRasterImage('https://remote.example/page.html', 116, 68, 'cover', new Map());
+
+		expect(rasterized).toBeNull();
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(arrayBuffer).not.toHaveBeenCalled();
+		expect(body.destroyed).toBe(true);
 	});
 	it('compiles Night Pink through the same base dark theme pipeline as the frontend', () => {
 		const rootDir = findRepositoryRoot();

@@ -21,7 +21,7 @@ import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/val
 import { assertActivityMatchesUrl, FetchAllowSoftFailMask } from '@/core/activitypub/misc/check-against-url.js';
 import type { IObject } from '@/core/activitypub/type.js';
 import type { BodyInit, RequestRedirect, Response } from 'node-fetch';
-import type { URL } from 'node:url';
+import { URL } from 'node:url';
 
 export type HttpRequestSendOptions = {
 	throwErrorWhenResponseNotOk: boolean;
@@ -337,6 +337,7 @@ export class HttpRequestService {
 			throw externalSignal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
 		}
 
+		const initialOrigin = new URL(url).origin;
 		const timeout = args.timeout ?? 5000;
 
 		const controller = new AbortController();
@@ -369,7 +370,10 @@ export class HttpRequestService {
 				body: args.body,
 				size: args.size ?? 10 * 1024 * 1024,
 				redirect: args.redirect ?? 'follow',
-				agent: (url) => this.getAgentByUrl(url, false, isLocalAddressAllowed),
+				// リダイレクト先は初期URLと同じオリジンのときだけローカル接続を許可する。
+				// isLocalAddressAllowed を全ホップに適用すると、同一オリジンのリダイレクト先から
+				// 内部アドレスへ誘導された場合に SSRF の防御が効かなくなる。
+				agent: (hopUrl) => this.getAgentByUrl(hopUrl, false, isLocalAddressAllowed && hopUrl.origin === initialOrigin),
 				signal: combinedSignal,
 			});
 		} catch (err) {

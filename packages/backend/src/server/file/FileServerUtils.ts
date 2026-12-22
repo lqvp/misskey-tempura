@@ -75,13 +75,11 @@ export function createRangeStream(rangeHeader: string, size: number, path: strin
 			if (!/^\d+$/.test(endText)) {
 				throw new StatusError('Range Not Satisfiable', 416);
 			}
-			end = Number.parseInt(endText, 10);
-			if (!Number.isSafeInteger(end) || end < start) {
+			const endBigInt = BigInt(endText);
+			if (endBigInt < BigInt(start)) {
 				throw new StatusError('Range Not Satisfiable', 416);
 			}
-			if (end >= size) {
-				end = size - 1;
-			}
+			end = endBigInt >= BigInt(size) ? size - 1 : Number(endBigInt);
 		}
 
 		return {

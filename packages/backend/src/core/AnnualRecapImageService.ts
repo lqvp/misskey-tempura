@@ -21,7 +21,7 @@ import type { DriveFilesRepository } from '@/models/_.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { DriveService } from '@/core/DriveService.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { HttpRequestService, discardResponseBody } from '@/core/HttpRequestService.js';
 import { InternalStorageService } from '@/core/InternalStorageService.js';
 import { S3Service } from '@/core/S3Service.js';
 import { createTemp } from '@/misc/create-temp.js';
@@ -579,7 +579,10 @@ export class AnnualRecapImageService {
 					throwErrorWhenResponseNotOk: true,
 				});
 				const contentType = response.headers.get('content-type') ?? '';
-				if (!contentType.startsWith('image/') && contentType !== 'application/octet-stream') return null;
+				if (!contentType.startsWith('image/') && contentType !== 'application/octet-stream') {
+					discardResponseBody(response);
+					return null;
+				}
 				const buffer = Buffer.from(await response.arrayBuffer());
 				return await this.rasterizeImageBuffer(buffer, width, height, fit);
 			} catch {
