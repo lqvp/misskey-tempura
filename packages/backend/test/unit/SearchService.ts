@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Index, Meilisearch } from 'meilisearch';
 import { type Config, loadConfig } from '@/config.js';
@@ -662,6 +662,7 @@ describe('SearchService', () => {
 		let createdOperator = false;
 		let createdConditionType = false;
 		let createdConditionOperator = false;
+		let createdTestIndex = false;
 
 		beforeAll(async () => {
 			const baseConfig = loadConfig();
@@ -748,9 +749,27 @@ describe('SearchService', () => {
 				`);
 				createdConditionOperator = true;
 			}
+
+			const pgroongaAccessMethods = await ctx.notesRepository.query(
+				"SELECT COUNT(*)::int AS count FROM pg_am WHERE amname = 'pgroonga'",
+			) as { count: number }[];
+			if (pgroongaAccessMethods[0].count > 0) {
+				// 実 PGroonga 環境では存在しない index_name を渡すとエラーになるため、
+				// 順序付き走査のテストが参照する索引を用意する。
+				const existingIndex = await ctx.notesRepository.query(
+					"SELECT to_regclass('custom-note-text-index') IS NOT NULL AS exists",
+				) as { exists: boolean }[];
+				if (!existingIndex[0].exists) {
+					await ctx.notesRepository.query('CREATE INDEX "custom-note-text-index" ON note USING pgroonga (text)');
+					createdTestIndex = true;
+				}
+			}
 		});
 
 		afterAll(async () => {
+			if (createdTestIndex) {
+				await ctx.notesRepository.query('DROP INDEX IF EXISTS "custom-note-text-index"');
+			}
 			if (createdConditionOperator) {
 				await ctx.notesRepository.query('DROP OPERATOR IF EXISTS &@~ (text, pgroonga_full_text_search_condition)');
 				await ctx.notesRepository.query('DROP FUNCTION IF EXISTS pgroonga_test_match_condition(text, pgroonga_full_text_search_condition)');
@@ -830,6 +849,7 @@ describe('SearchService', () => {
 
 			const rows = await (ctx.service as any).scanPgroongaOrderedWindow(
 				'orderedscan',
+				null,
 				{},
 				{},
 				'DESC',
@@ -839,6 +859,28 @@ describe('SearchService', () => {
 
 			expect(rows.find(row => row.id === matched.id)?.matched).toBe(true);
 			expect(rows.find(row => row.id === unmatched.id)?.matched).toBe(false);
+		});
+
+		test('applies visibility and base filters before hydrating ordered scan candidates', async () => {
+			const me = await createUser(ctx, { username: 'me', usernameLower: 'me', host: null });
+			const author = await createUser(ctx, { username: 'author', usernameLower: 'author', host: null });
+			const muted = await createUser(ctx, { username: 'muted', usernameLower: 'muted', host: null });
+
+			await createNote(ctx, author, { text: 'followers only', visibility: 'followers' });
+			await createNote(ctx, muted, { text: 'muted public', visibility: 'public' });
+			const visible = await createNote(ctx, author, { text: 'visible public', visibility: 'public' });
+			await createMuting(ctx, me, muted);
+
+			const hydrateSpy = vi.spyOn(ctx.service as any, 'hydratePgroongaCandidates');
+			try {
+				const result = await ctx.service.searchNote('', me, {}, { limit: 10 });
+
+				expect(result.map(note => note.id)).toEqual([visible.id]);
+				const hydratedIds = hydrateSpy.mock.calls.flatMap(call => call[0] as string[]);
+				expect(hydratedIds).toEqual([visible.id]);
+			} finally {
+				hydrateSpy.mockRestore();
+			}
 		});
 	});
 

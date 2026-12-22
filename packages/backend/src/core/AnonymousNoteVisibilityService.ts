@@ -115,7 +115,7 @@ export class AnonymousNoteVisibilityService {
 
 	/**
 	 * pack後に匿名非表示へなる候補で limit が埋まらないよう、カーソルを進めながら MiNote を集める。
-	 * 空配列を履歴終端と解釈する呼び出し側があるため、scanLimit 後も0件なら走査を継続する。
+	 * 可視ノートが0件でも1リクエストの走査は scanLimit で打ち切る。
 	 */
 	@bindThis
 	public async scanVisibleNotes(options: ScanOptions): Promise<MiNote[]> {
@@ -134,7 +134,6 @@ export class AnonymousNoteVisibilityService {
 			targetCount: options.limit,
 			batchSize: Math.min(100, Math.max(options.limit * 2, 20)),
 			scanLimit: TIMELINE_SCAN_BUDGET,
-			continueWhenEmptyAfterScanLimit: true,
 			fetchBatch: options.fetchBatch,
 			getId: note => note.id,
 			selectBatch: batch => this.filterVisibleNotes(batch),
@@ -161,7 +160,6 @@ export class AnonymousNoteVisibilityService {
 			targetCount: options.limit,
 			batchSize: Math.min(100, Math.max(options.limit * 2, 20)),
 			scanLimit: TIMELINE_SCAN_BUDGET,
-			continueWhenEmptyAfterScanLimit: true,
 			fetchBatch: options.fetchBatch,
 			getId: note => note.id,
 			selectBatch: async batch => await this.noteEntityService.packMany(await this.filterVisibleNotes(batch), null),

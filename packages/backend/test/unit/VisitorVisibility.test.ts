@@ -4,6 +4,7 @@
  */
 
 import { describe, test, expect, vi } from 'vitest';
+import { AnonymousNoteVisibilityService } from '@/core/AnonymousNoteVisibilityService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { SearchService } from '@/core/SearchService.js';
 import FeaturedEndpoint from '@/server/api/endpoints/notes/featured.js';
@@ -12,6 +13,7 @@ import { FeedService } from '@/server/web/FeedService.js';
 import { FanoutTimelineEndpointService } from '@/core/FanoutTimelineEndpointService.js';
 import { anonymousWebViewer, unsignedRemoteApViewer, verifiedRemoteApViewer } from '@/misc/viewer-context.js';
 import { RoleTimelineChannel } from '@/server/api/stream/channels/role-timeline.js';
+import { TIMELINE_SCAN_BUDGET, type TimelineScanBatchWindow } from '@/misc/timeline-cursor.js';
 
 const makeService = (type: any, fields: Record<string, unknown>): any => {
 	const service = Object.create(type.prototype);
@@ -435,5 +437,31 @@ describe('reaction diff visitor visibility', () => {
 	test('admins are exempt from reaction diff privacy gates, mirroring shouldHideNote', async () => {
 		const { service } = makeGateService({ makeNotesHiddenBefore: -1, requireSigninToViewContents: true }, {}, 'public', 'author', new Date(Date.now() - 10000), true);
 		expect((await service.fetchDiffs(['n1'], 'admin')).map((n: any) => n.id)).toEqual(['n1']);
+	});
+
+	test('匿名可視ノート走査は可視ノートが0件でもリクエスト内の走査量を制限する', async () => {
+		const notes = Array.from({ length: TIMELINE_SCAN_BUDGET + 100 }, (_, i) => ({
+			id: String(i).padStart(8, '0'),
+		}));
+		let fetched = 0;
+		let fetchCalls = 0;
+		const service = makeService(AnonymousNoteVisibilityService, {
+			meta: { ugcVisibilityForVisitor: 'none' },
+		});
+
+		const result = await service.scanVisibleNotes({
+			limit: 10,
+			me: null,
+			fetchBatch: async (window: TimelineScanBatchWindow) => {
+				fetchCalls++;
+				const batch = notes.slice(fetched, fetched + window.limit);
+				fetched += batch.length;
+				return batch;
+			},
+		});
+
+		expect(result).toEqual([]);
+		expect(fetched).toBe(TIMELINE_SCAN_BUDGET);
+		expect(fetchCalls).toBe(TIMELINE_SCAN_BUDGET / 20);
 	});
 });

@@ -471,11 +471,22 @@ export class SearchService {
 	private buildPgroongaStage1Query(
 		opts: SearchOpts,
 		pagination: Pick<SearchPagination, 'sinceId' | 'untilId'>,
+		me: MiUser | null,
 	): SelectQueryBuilder<MiNote> {
 		const query = this.notesRepository.createQueryBuilder('note')
-			.select('note.id', 'id');
+			.select('note.id', 'id')
+			.innerJoin('note.user', 'user')
+			.leftJoin('note.reply', 'reply')
+			.leftJoin('note.renote', 'renote')
+			.leftJoin('reply.user', 'replyUser')
+			.leftJoin('renote.user', 'renoteUser');
 		this.applyPgroongaIdWindow(query, pagination.sinceId, pagination.untilId);
 		this.applyNoteSearchOptionFilters(query, opts);
+		// 可視性・ブロック・ミュート等の条件を候補抽出時に適用し、不可視候補を
+		// ハイドレーションへ渡さない。ハイドレーション側の条件は取得時点の
+		// 変更に備えた最終防衛として残す。
+		this.queryService.generateVisibilityQuery(query, me);
+		this.queryService.generateBaseNoteFilteringQuery(query, me);
 		return query;
 	}
 
@@ -548,13 +559,14 @@ export class SearchService {
 
 	private async scanPgroongaOrderedWindow(
 		q: string,
+		me: MiUser | null,
 		opts: SearchOpts,
 		pagination: Pick<SearchPagination, 'sinceId' | 'untilId'>,
 		direction: 'ASC' | 'DESC',
 		rowLimit: number,
 		pgroongaIndexName: string | null,
 	): Promise<{ id: MiNote['id']; matched: boolean }[]> {
-		const boundedQuery = this.buildPgroongaStage1Query(opts, pagination)
+		const boundedQuery = this.buildPgroongaStage1Query(opts, pagination, me)
 			.addSelect('note.text', 'text')
 			.orderBy('note.id', direction)
 			.limit(rowLimit);
@@ -599,7 +611,7 @@ export class SearchService {
 		const pgroongaIndexName = await this.findPgroongaTextIndexName();
 
 		while (notes.length < pagination.limit) {
-			const rows = await this.scanPgroongaOrderedWindow(q, opts, { sinceId, untilId }, direction, PGROONGA_ORDERED_SCAN_BATCH_ROWS, pgroongaIndexName);
+			const rows = await this.scanPgroongaOrderedWindow(q, me, opts, { sinceId, untilId }, direction, PGROONGA_ORDERED_SCAN_BATCH_ROWS, pgroongaIndexName);
 			if (rows.length === 0) break;
 
 			const candidateIds = rows.filter(row => row.matched).map(row => row.id);
@@ -676,7 +688,7 @@ export class SearchService {
 			// これが全件なので、MATERIALIZED CTE の外側でだけ ID 順に並べられる。
 			// ORDER BY/LIMIT を候補抽出へ直接置かないことで、プランナが PGroonga の
 			// 選択性に関係なく PK 逆順スキャンへ逃げる経路を断つ。
-			const candidateQuery = this.buildPgroongaStage1Query(opts, pagination)
+			const candidateQuery = this.buildPgroongaStage1Query(opts, pagination, me)
 				.limit(PGROONGA_INDEX_SCAN_LIMIT + 1);
 			this.addPgroongaTextCondition(candidateQuery, textCondition);
 
