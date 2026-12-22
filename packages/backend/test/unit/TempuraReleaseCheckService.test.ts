@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, expect, test } from 'vitest';
-import { extractTempuraVersion, selectLatestRelease } from '../../src/core/TempuraReleaseCheckService.js';
+import { describe, expect, test, vi } from 'vitest';
+import { extractTempuraVersion, selectLatestRelease, TempuraReleaseCheckService } from '../../src/core/TempuraReleaseCheckService.js';
 
 describe('TempuraReleaseCheckService', () => {
 	describe('extractTempuraVersion', () => {
@@ -64,6 +64,85 @@ describe('TempuraReleaseCheckService', () => {
 				prerelease: false,
 				draft: false,
 			}], false)).toBeNull();
+		});
+	});
+
+	describe('getState', () => {
+		const createService = (packageVersion = '2026.12.0-tempura-2.0.32') => {
+			const redis = {
+				get: vi.fn(),
+				set: vi.fn(),
+			};
+			const config = { packageVersion };
+			const service = new TempuraReleaseCheckService(
+				config as any,
+				redis as any,
+				{} as any,
+			);
+			return { service, redis, config };
+		};
+
+		const state = (currentVersion: string, status: 'latest' | 'outdated' | 'unknown', checkedAt = '2026-12-22T11:39:48.271Z') => ({
+			status,
+			currentVersion,
+			latestVersion: status === 'unknown' ? null : '2.0.32',
+			releaseUrl: status === 'unknown' ? null : 'https://github.com/lqvp/misskey-tempura/releases/tag/v2.0.32',
+			checkedAt: status === 'unknown' ? null : checkedAt,
+		});
+
+		test('ignores a state saved by the previous version and immediately picks up a fresh state', async () => {
+			const { service, redis } = createService();
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.31', 'outdated')));
+			await expect(service.getState()).resolves.toEqual({
+				status: 'unknown',
+				currentVersion: '2.0.32',
+				latestVersion: null,
+				releaseUrl: null,
+				checkedAt: null,
+			});
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+			await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+			expect(redis.get).toHaveBeenCalledTimes(2);
+		});
+
+		test('does not reuse a memory-cached state from the previous version', async () => {
+			const { service, redis, config } = createService('2026.12.0-tempura-2.0.31');
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.31', 'latest')));
+			await expect(service.getState()).resolves.toEqual(state('2.0.31', 'latest'));
+
+			config.packageVersion = '2026.12.0-tempura-2.0.32';
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.31', 'outdated')));
+			await expect(service.getState()).resolves.toEqual({
+				status: 'unknown',
+				currentVersion: '2.0.32',
+				latestVersion: null,
+				releaseUrl: null,
+				checkedAt: null,
+			});
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+			await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+			expect(redis.get).toHaveBeenCalledTimes(3);
+		});
+
+		test('does not cache an unknown state', async () => {
+			const { service, redis } = createService();
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'unknown')));
+			await expect(service.getState()).resolves.toEqual({
+				status: 'unknown',
+				currentVersion: '2.0.32',
+				latestVersion: null,
+				releaseUrl: null,
+				checkedAt: null,
+			});
+
+			redis.get.mockResolvedValueOnce(JSON.stringify(state('2.0.32', 'latest')));
+			await expect(service.getState()).resolves.toEqual(state('2.0.32', 'latest'));
+			expect(redis.get).toHaveBeenCalledTimes(2);
 		});
 	});
 });

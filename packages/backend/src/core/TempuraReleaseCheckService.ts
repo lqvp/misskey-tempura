@@ -108,28 +108,44 @@ export class TempuraReleaseCheckService {
 
 	@bindThis
 	public async getState(): Promise<TempuraReleaseCheckState> {
-		if (this.memoryCache != null && Date.now() - this.memoryCacheAt < MEMORY_CACHE_LIFETIME) {
+		const currentVersion = extractTempuraVersion(this.config.packageVersion);
+		if (
+			currentVersion != null &&
+			this.memoryCache != null &&
+			this.memoryCache.status !== 'unknown' &&
+			this.memoryCache.currentVersion === currentVersion &&
+			Date.now() - this.memoryCacheAt < MEMORY_CACHE_LIFETIME
+		) {
 			return this.memoryCache;
 		}
 
 		try {
 			const raw = await this.redisClient.get(STATE_KEY);
-			if (raw == null) return this.unknownState();
-
-			const parsed = JSON.parse(raw) as unknown;
-			if (isState(parsed)) {
-				this.memoryCache = parsed;
-				this.memoryCacheAt = Date.now();
-				return parsed;
+			if (raw != null) {
+				const parsed = JSON.parse(raw) as unknown;
+				// アップグレード直後は、旧バージョンのプロセスが保存した state が Redis に残っている。
+				// currentVersion が現在の packageVersion と一致しない state は採用せず、
+				// 起動時のバックグラウンドチェックが更新するまで unknown として扱う。
+				if (isState(parsed) && currentVersion != null && parsed.currentVersion === currentVersion) {
+					if (parsed.status !== 'unknown') {
+						this.memoryCache = parsed;
+						this.memoryCacheAt = Date.now();
+					} else {
+						this.memoryCache = null;
+						this.memoryCacheAt = 0;
+					}
+					return parsed;
+				}
 			}
 		} catch {
 			// Redis 障害時は meta 応答を落とさず unknown として扱う
 		}
 
-		const state = this.unknownState();
-		this.memoryCache = state;
-		this.memoryCacheAt = Date.now();
-		return state;
+		// unknown はキャッシュしない。バックグラウンドチェックが Redis を更新したあと、
+		// 別プロセスの /api/meta も次のリクエストから新しい状態を返せるようにする。
+		this.memoryCache = null;
+		this.memoryCacheAt = 0;
+		return this.unknownState();
 	}
 
 	private async saveState(state: TempuraReleaseCheckState): Promise<void> {
