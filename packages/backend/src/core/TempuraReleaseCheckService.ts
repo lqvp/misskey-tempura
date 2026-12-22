@@ -15,6 +15,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 const STATE_KEY = 'tempuraReleaseCheck:state';
 const NOTIFIED_VERSION_KEY_PREFIX = 'tempuraReleaseCheck:notified:';
 const MEMORY_CACHE_LIFETIME = 1000 * 60 * 5;
+const UNKNOWN_MEMORY_CACHE_LIFETIME = 1000 * 10;
 // 未認証の GitHub REST API は共有 IP で rate limit されやすいため Atom feed を使う
 const RELEASES_FEED_URL = 'https://github.com/lqvp/misskey-tempura/releases.atom';
 
@@ -108,28 +109,50 @@ export class TempuraReleaseCheckService {
 
 	@bindThis
 	public async getState(): Promise<TempuraReleaseCheckState> {
-		if (this.memoryCache != null && Date.now() - this.memoryCacheAt < MEMORY_CACHE_LIFETIME) {
-			return this.memoryCache;
+		const currentVersion = extractTempuraVersion(this.config.packageVersion);
+		const cacheAge = Date.now() - this.memoryCacheAt;
+		if (currentVersion != null && this.memoryCache != null && this.memoryCache.currentVersion === currentVersion) {
+			if (this.memoryCache.status === 'unknown') {
+				if (cacheAge < UNKNOWN_MEMORY_CACHE_LIFETIME) return this.memoryCache;
+			} else if (cacheAge < MEMORY_CACHE_LIFETIME) {
+				return this.memoryCache;
+			}
 		}
 
+		let raw: string | null;
 		try {
-			const raw = await this.redisClient.get(STATE_KEY);
-			if (raw == null) return this.unknownState();
+			raw = await this.redisClient.get(STATE_KEY);
+		} catch {
+			// Redis 障害時は meta 応答を落とさず unknown として扱う。
+			// 全リクエストで Redis を叩き続けないよう、unknown だけ短時間キャッシュする。
+			const state = this.unknownState();
+			this.memoryCache = state;
+			this.memoryCacheAt = Date.now();
+			return state;
+		}
 
-			const parsed = JSON.parse(raw) as unknown;
-			if (isState(parsed)) {
+		if (raw != null) {
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(raw) as unknown;
+			} catch {
+				parsed = null;
+			}
+
+			// アップグレード直後は、旧バージョンのプロセスが保存した state が Redis に残っている。
+			// currentVersion が現在の packageVersion と一致しない state は採用せず、
+			// 起動時のバックグラウンドチェックが更新するまで unknown として扱う。
+			if (isState(parsed) && currentVersion != null && parsed.currentVersion === currentVersion) {
 				this.memoryCache = parsed;
 				this.memoryCacheAt = Date.now();
 				return parsed;
 			}
-		} catch {
-			// Redis 障害時は meta 応答を落とさず unknown として扱う
 		}
 
-		const state = this.unknownState();
-		this.memoryCache = state;
-		this.memoryCacheAt = Date.now();
-		return state;
+		// ここで memoryCache をクリアすると、Redis GET 待ちの間に同じプロセスの
+		// saveState() が保存した新しい状態まで消してしまう。期限切れ・バージョン不一致は
+		// 冒頭のチェックで既に除外しているため、既存のキャッシュには触れない。
+		return this.unknownState();
 	}
 
 	private async saveState(state: TempuraReleaseCheckState): Promise<void> {
