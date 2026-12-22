@@ -82,8 +82,8 @@ function realtimeCaptureDequeue(note: Pick<Misskey.entities.Note, 'id'>): number
 	if (data == null) return 0;
 
 	if (data.referenceCount === 1) {
+		// 保留中の再同期要求が参照するリビジョンを再利用しないため、リビジョンは削除しない
 		realtimeCaptureQueue.delete(note.id);
-		realtimeNoteUpdateRevisions.delete(note.id);
 		return 0;
 	}
 
@@ -107,13 +107,15 @@ function markNoteUnavailable(noteId: string): void {
 
 const REALTIME_NOTE_UPDATE_REVISION_LIMIT = 2000;
 const realtimeNoteUpdateRevisions = new Map<string, number>();
+let realtimeNoteUpdateRevisionSequence = 0;
 
 function getRealtimeNoteUpdateRevision(noteId: string): number {
 	return realtimeNoteUpdateRevisions.get(noteId) ?? 0;
 }
 
 function bumpRealtimeNoteUpdateRevision(noteId: string): void {
-	const nextRevision = getRealtimeNoteUpdateRevision(noteId) + 1;
+	// 上限超過で削除されたリビジョンを再利用しないよう、全ノート共通の単調増加値を使う
+	const nextRevision = ++realtimeNoteUpdateRevisionSequence;
 	realtimeNoteUpdateRevisions.delete(noteId);
 	realtimeNoteUpdateRevisions.set(noteId, nextRevision);
 	if (realtimeNoteUpdateRevisions.size > REALTIME_NOTE_UPDATE_REVISION_LIMIT) {

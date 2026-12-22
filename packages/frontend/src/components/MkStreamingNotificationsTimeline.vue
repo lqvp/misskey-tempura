@@ -92,10 +92,14 @@ const POLLING_INTERVAL =
 
 if (!store.s.realtimeMode) {
 	useInterval(async () => {
-		paginator.fetchNewer({
+		const fetched = await paginator.fetchNewer({
 			toQueue: false,
-			trim: isTop(),
+			trim: false,
 		});
+		// 取得中にスクロール位置が変わっている可能性があるため、応答反映時に現在位置で判断する
+		if (fetched > 0 && isTop()) {
+			paginator.trim();
+		}
 	}, POLLING_INTERVAL, {
 		immediate: false,
 		afterMounted: true,

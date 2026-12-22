@@ -343,22 +343,25 @@ const POLLING_INTERVAL =
 	MIN_POLLING_INTERVAL;
 
 if (!store.s.realtimeMode) {
+	async function fetchNewerKeepingView(): Promise<void> {
+		await paginator.fetchNewer({ toQueue: true });
+		if (timelineDisposed) return;
+		// 取得中にスクロール位置が変わっている可能性があるため、応答反映時に現在位置で判断する
+		if (isTop() && !isPausingUpdate) {
+			releaseQueue({ scroll: false });
+		}
+	}
+
 	// TODO: 先頭のノートの作成日時が1日以上前であれば流速が遅いTLと見做してインターバルを通常より延ばす
 	useInterval(async () => {
-		paginator.fetchNewer({
-			toQueue: !isTop() || isPausingUpdate,
-			trim: true,
-		});
+		await fetchNewerKeepingView();
 	}, POLLING_INTERVAL, {
 		immediate: false,
 		afterMounted: true,
 	});
 
 	useGlobalEvent('notePosted', (note) => {
-		paginator.fetchNewer({
-			toQueue: !isTop() || isPausingUpdate,
-			trim: true,
-		});
+		void fetchNewerKeepingView();
 	});
 }
 

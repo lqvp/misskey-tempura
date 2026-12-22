@@ -46,6 +46,7 @@ vi.mock('@@/js/interval.js', () => ({
 }));
 
 import { useNoteCapture } from '@/composables/use-note-capture.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 
 function createNote(id: string): Misskey.entities.Note {
 	return {
@@ -59,6 +60,14 @@ function createNote(id: string): Misskey.entities.Note {
 		myReaction: null,
 		myReactions: [],
 		poll: null,
+	} as unknown as Misskey.entities.Note;
+}
+
+function createNoteWithReactions(id: string, reactions: Record<string, number>): Misskey.entities.Note {
+	return {
+		...createNote(id),
+		reactions,
+		reactionCount: Object.values(reactions).reduce((a, b) => a + b, 0),
 	} as unknown as Misskey.entities.Note;
 }
 
@@ -78,6 +87,25 @@ function mountCapture(note: Misskey.entities.Note) {
 		root,
 		capture: capture as unknown as ReturnType<typeof useNoteCapture>,
 	};
+}
+
+function mountBatchCaptures(notes: Misskey.entities.Note[]) {
+	const app = createApp(defineComponent({
+		setup() {
+			for (const note of notes) {
+				useNoteCapture({ note, parentNote: null });
+			}
+			return () => h('div');
+		},
+	}));
+	const root = document.createElement('div');
+	document.body.append(root);
+	app.mount(root);
+	return { app, root };
+}
+
+async function flushMicrotasks(): Promise<void> {
+	for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
 describe('useNoteCapture realtime stream listeners', () => {
@@ -145,5 +173,130 @@ describe('useNoteCapture realtime stream listeners', () => {
 
 		second.app.unmount();
 		second.root.remove();
+	});
+});
+
+describe('useNoteCapture realtime resync revisions', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		mocks.connection = Object.assign(new EventEmitter(), {
+			state: 'connected',
+			send: vi.fn(),
+			heartbeat: vi.fn(),
+		}) as never;
+	});
+
+	afterEach(() => {
+		vi.clearAllTimers();
+		vi.useRealTimers();
+		mocks.connection = null;
+		document.body.innerHTML = '';
+	});
+
+	test('rejects a stale resync response after the last subscriber unsubscribes and a new update arrives', async () => {
+		const api = vi.mocked(misskeyApi);
+		api.mockReset();
+		const note = createNoteWithReactions('stale-unsubscribe', { '👍': 1 });
+		const first = mountCapture(note);
+		const connection = mocks.connection!;
+
+		connection.emit('noteUpdated', {
+			type: 'reacted',
+			id: note.id,
+			body: { userId: 'user1', reaction: '👍' },
+		});
+		expect(first.capture.$note.reactionCount).toBe(2);
+
+		const delayed = Promise.withResolvers<unknown>();
+		api.mockReturnValueOnce(delayed.promise as never);
+		connection.state = 'reconnecting';
+		connection.emit('_disconnected_');
+		connection.state = 'connected';
+		connection.emit('_connected_');
+		expect(api).toHaveBeenCalledWith('notes/show-partial-bulk', { noteIds: [note.id] });
+
+		first.app.unmount();
+		first.root.remove();
+
+		const second = mountCapture(note);
+		connection.emit('noteUpdated', {
+			type: 'reacted',
+			id: note.id,
+			body: { userId: 'user2', reaction: '👍' },
+		});
+		expect(second.capture.$note.reactionCount).toBe(2);
+
+		delayed.resolve([{
+			id: note.id,
+			reactions: { '👍': 1 },
+			reactionEmojis: {},
+		}]);
+		await flushMicrotasks();
+
+		expect(second.capture.$note.reactionCount).toBe(2);
+		expect(second.capture.$note.reactions).toEqual({ '👍': 2 });
+
+		second.app.unmount();
+		second.root.remove();
+		await vi.advanceTimersByTimeAsync(1000);
+		await flushMicrotasks();
+	});
+
+	test('does not reuse a revision after the revision limit evicts it', async () => {
+		const api = vi.mocked(misskeyApi);
+		api.mockReset();
+		const note = createNoteWithReactions('stale-evict', { '👍': 1 });
+		const capture = mountCapture(note);
+		const connection = mocks.connection!;
+
+		connection.emit('noteUpdated', {
+			type: 'reacted',
+			id: note.id,
+			body: { userId: 'user1', reaction: '👍' },
+		});
+		expect(capture.capture.$note.reactionCount).toBe(2);
+
+		const delayed = Promise.withResolvers<unknown>();
+		api.mockReturnValueOnce(delayed.promise as never);
+		connection.state = 'reconnecting';
+		connection.emit('_disconnected_');
+		connection.state = 'connected';
+		connection.emit('_connected_');
+		expect(api).toHaveBeenCalledWith('notes/show-partial-bulk', { noteIds: [note.id] });
+
+		const otherNotes = Array.from({ length: 2000 }, (_, i) => createNote(`stale-evict-other-${i}`));
+		const batch = mountBatchCaptures(otherNotes);
+		for (const otherNote of otherNotes) {
+			connection.emit('noteUpdated', {
+				type: 'reacted',
+				id: otherNote.id,
+				body: { userId: 'other-user', reaction: '👍' },
+			});
+		}
+
+		connection.emit('noteUpdated', {
+			type: 'reacted',
+			id: note.id,
+			body: { userId: 'user2', reaction: '👍' },
+		});
+		expect(capture.capture.$note.reactionCount).toBe(3);
+
+		batch.app.unmount();
+		batch.root.remove();
+
+		delayed.resolve([{
+			id: note.id,
+			reactions: { '👍': 1 },
+			reactionEmojis: {},
+		}]);
+		await flushMicrotasks();
+
+		expect(capture.capture.$note.reactionCount).toBe(3);
+		expect(capture.capture.$note.reactions).toEqual({ '👍': 3 });
+
+		capture.app.unmount();
+		capture.root.remove();
+		await vi.advanceTimersByTimeAsync(1000);
+		await flushMicrotasks();
 	});
 });
