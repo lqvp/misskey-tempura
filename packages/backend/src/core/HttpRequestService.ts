@@ -337,7 +337,6 @@ export class HttpRequestService {
 			throw externalSignal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
 		}
 
-		const initialOrigin = new URL(url).origin;
 		const timeout = args.timeout ?? 5000;
 
 		const controller = new AbortController();
@@ -360,7 +359,10 @@ export class HttpRequestService {
 		const isLocalAddressAllowed = args.isLocalAddressAllowed ?? false;
 
 		let res: Response;
+		let initialOrigin: string;
 		try {
+			// URL 解析に失敗してもタイマーを確実に解放するため、タイマー開始後に解析する
+			initialOrigin = new URL(url).origin;
 			res = await fetch(url, {
 				method: args.method ?? 'GET',
 				headers: {
