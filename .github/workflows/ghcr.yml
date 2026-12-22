@@ -5,6 +5,11 @@ on:
     branches:
       - master
   workflow_dispatch:
+    inputs:
+      target_sha:
+        description: '公開対象にするmaster HEADの完全なcommit SHA（通常は空。release.ymlからのdispatch専用）'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -42,8 +47,22 @@ jobs:
         run: |
           set -euo pipefail
           echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
+      - name: Validate target_sha
+        if: inputs.target_sha != ''
+        env:
+          INPUT_TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$INPUT_TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::target_sha must be a full lowercase commit SHA: '${INPUT_TARGET_SHA}'"
+            exit 1
+          fi
       - name: Check out the repo
         uses: actions/checkout@v7.0.1
+        with:
+          # release.ymlからdispatchされた場合はタグと同じcommitを固定する。
+          # pushトリガではgithub.sha（pushされたmasterのcommit）になる
+          ref: ${{ inputs.target_sha || github.sha }}
       - name: Parse version from package.json
         id: parse_version
         run: |

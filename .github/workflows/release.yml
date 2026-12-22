@@ -39,10 +39,11 @@ jobs:
     runs-on: ubuntu-latest
     # CI待ちの上限(60分)に、PR作成などの前後処理の余裕を加えた値
     timeout-minutes: 90
-    # 同じブランチの実行を直列化する。release PRのhead更新では古いCI待ちだけを打ち切る
-    # (master公開をdevelopの待機と分けるため、pull_request時もdevelop側と同じgroup名に揃える)
+    # 同じブランチの実行を直列化する。pull_requestはgithub.ref(refs/pull/<N>/merge)で
+    # push実行から分離し、PR監視がbeta公開などのpush実行を公開前に中断しないようにする。
+    # PRのhead更新では古いPR監視だけを打ち切る
     concurrency:
-      group: release-${{ github.event_name == 'pull_request' && 'refs/heads/develop' || github.ref }}
+      group: release-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - name: Checkout code
@@ -790,11 +791,16 @@ jobs:
           !(github.event_name == 'push' && github.ref_name == 'master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_COMMITISH: ${{ steps.parse_version.outputs.target_commitish }}
         run: |
           set -euo pipefail
 
-          gh workflow run ghcr.yml --ref master
-          echo "::notice::Dispatched GHCR publish workflow for ref master"
+          if [ -z "$TARGET_COMMITISH" ]; then
+            echo "::error::target_commitish is empty; refusing to dispatch GHCR publish without a pinned commit"
+            exit 1
+          fi
+          gh workflow run ghcr.yml --ref master -f target_sha="${TARGET_COMMITISH}"
+          echo "::notice::Dispatched GHCR publish workflow for ref master at commit ${TARGET_COMMITISH}"
 
       - name: Output release result
         if: steps.parse_version.outputs.skip_release != 'true'
@@ -808,6 +814,7 @@ jobs:
           IS_STABLE: ${{ steps.parse_version.outputs.is_stable }}
           BUMPED: ${{ steps.update_version.outputs.bumped }}
           NEW_VERSION: ${{ steps.update_version.outputs.new_version }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
 
@@ -819,6 +826,8 @@ jobs:
             if [ "$IS_STABLE" = "true" ] && [ "$BUMPED" = "true" ]; then
               echo "::notice::Successfully updated version to ${NEW_VERSION} in develop branch"
             fi
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "::notice::Release PR monitoring run (pull_request): release creation is skipped; ${TAG_NAME} was not published"
           else
             echo "::notice::Successfully created release ${RELEASE_NAME}"
             echo "::notice::Release URL: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
