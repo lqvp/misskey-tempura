@@ -98,7 +98,9 @@ if (!store.s.realtimeMode) {
 		});
 		// 取得中にスクロール位置が変わっている可能性があるため、応答反映時に現在位置で判断する
 		if (fetched > 0 && isTop()) {
-			paginator.trim();
+			// 並行取得の応答が逆順で届いても新しい通知を残すため、切り詰め前にID降順へ整列する
+			paginator.sortItemsNewestFirst(false);
+			paginator.trim(true);
 		}
 	}, POLLING_INTERVAL, {
 		immediate: false,

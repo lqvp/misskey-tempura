@@ -60,6 +60,17 @@ test('queue release can skip trimming after a resync merge', () => {
 	expect(paginator.items.value[0].id).toBe('0031');
 });
 
+test('queue release keeps newest items when queued responses arrive out of order', () => {
+	const paginator = new Paginator('antennas/notes', {});
+	for (const note of notes(36, 5)) paginator.enqueue(note);
+	for (const note of notes(1, 35)) paginator.enqueue(note);
+
+	paginator.releaseQueue();
+	expect(paginator.items.value.map(item => item.id)).toEqual(
+		Array.from({ length: 30 }, (_, i) => String(40 - i).padStart(4, '0')),
+	);
+});
+
 test('newer fetches return their fetched count', async () => {
 	const api = vi.mocked(misskeyApi);
 	api.mockReset();
