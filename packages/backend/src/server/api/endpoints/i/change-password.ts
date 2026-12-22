@@ -23,6 +23,7 @@ export const paramDef = {
 		currentPassword: { type: 'string' },
 		newPassword: { type: 'string', minLength: 1 },
 		token: { type: 'string', nullable: true },
+		revokeTokens: { type: 'boolean', default: false },
 	},
 	required: ['currentPassword', 'newPassword'],
 } as const;
@@ -66,7 +67,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				password: hash,
 			});
 
-			await this.userService.revokeCredentialTokens(me.id);
+			if (ps.revokeTokens) {
+				await this.userService.revokeCredentialTokens(me.id);
+			}
 		});
 	}
 }

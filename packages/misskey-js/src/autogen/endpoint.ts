@@ -511,6 +511,7 @@ import type {
 	IProfileCountsControlRequest,
 	IReadAnnouncementRequest,
 	IRegenerateTokenRequest,
+	IRegenerateTokenForceRequest,
 	IRegistryGetRequest,
 	IRegistryGetResponse,
 	IRegistryGetAllRequest,
@@ -1109,6 +1110,7 @@ export type Endpoints = {
 	'i/profile-counts-control': { req: IProfileCountsControlRequest; res: EmptyResponse };
 	'i/read-announcement': { req: IReadAnnouncementRequest; res: EmptyResponse };
 	'i/regenerate-token': { req: IRegenerateTokenRequest; res: EmptyResponse };
+	'i/regenerate-token-force': { req: IRegenerateTokenForceRequest; res: EmptyResponse };
 	'i/registry/get': { req: IRegistryGetRequest; res: IRegistryGetResponse };
 	'i/registry/get-all': { req: IRegistryGetAllRequest; res: IRegistryGetAllResponse };
 	'i/registry/get-detail': { req: IRegistryGetDetailRequest; res: IRegistryGetDetailResponse };

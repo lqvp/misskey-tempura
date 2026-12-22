@@ -304,6 +304,7 @@ export * as 'i/pages' from './endpoints/i/pages.js';
 export * as 'i/pin' from './endpoints/i/pin.js';
 export * as 'i/read-announcement' from './endpoints/i/read-announcement.js';
 export * as 'i/regenerate-token' from './endpoints/i/regenerate-token.js';
+export * as 'i/regenerate-token-force' from './endpoints/i/regenerate-token-force.js';
 export * as 'i/registry/get' from './endpoints/i/registry/get.js';
 export * as 'i/registry/get-all' from './endpoints/i/registry/get-all.js';
 export * as 'i/registry/get-detail' from './endpoints/i/registry/get-detail.js';

@@ -2289,6 +2289,7 @@ declare namespace entities {
         IProfileCountsControlRequest,
         IReadAnnouncementRequest,
         IRegenerateTokenRequest,
+        IRegenerateTokenForceRequest,
         IRegistryGetRequest,
         IRegistryGetResponse,
         IRegistryGetAllRequest,
@@ -3095,6 +3096,9 @@ type IProfileCountsControlRequest = operations['i___profile-counts-control']['re
 
 // @public (undocumented)
 type IReadAnnouncementRequest = operations['i___read-announcement']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IRegenerateTokenForceRequest = operations['i___regenerate-token-force']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type IRegenerateTokenRequest = operations['i___regenerate-token']['requestBody']['content']['application/json'];
