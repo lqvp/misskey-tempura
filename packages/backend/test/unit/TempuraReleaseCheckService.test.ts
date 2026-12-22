@@ -249,5 +249,22 @@ describe('TempuraReleaseCheckService', () => {
 				vi.useRealTimers();
 			}
 		});
+
+		test('keeps a state saved while a Redis read is in flight', async () => {
+			const httpRequestService = { getHtml: vi.fn().mockRejectedValue(new Error('GitHub unavailable')) };
+			const { service, redis } = createService('2026.12.0-tempura-2.0.32', httpRequestService);
+
+			let resolveGet!: (value: string | null) => void;
+			redis.get.mockImplementationOnce(() => new Promise<string | null>((resolve) => {
+				resolveGet = resolve;
+			}));
+
+			const pending = service.getState();
+			await service.checkNow();
+			resolveGet(null);
+			await expect(pending).resolves.toMatchObject({ status: 'unknown' });
+			await expect(service.getState()).resolves.toMatchObject({ status: 'unknown' });
+			expect(redis.get).toHaveBeenCalledTimes(1);
+		});
 	});
 });

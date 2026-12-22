@@ -149,11 +149,9 @@ export class TempuraReleaseCheckService {
 			}
 		}
 
-		// state がまだ無い場合や旧バージョン・不正な state の場合はキャッシュしない。
-		// バックグラウンドチェックが Redis を更新したあと、別プロセスの /api/meta も
-		// 次のリクエストから拾えるようにする。
-		this.memoryCache = null;
-		this.memoryCacheAt = 0;
+		// ここで memoryCache をクリアすると、Redis GET 待ちの間に同じプロセスの
+		// saveState() が保存した新しい状態まで消してしまう。期限切れ・バージョン不一致は
+		// 冒頭のチェックで既に除外しているため、既存のキャッシュには触れない。
 		return this.unknownState();
 	}
 
