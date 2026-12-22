@@ -144,11 +144,12 @@ describe('Streaming', () => {
 				});
 
 				try {
-					await api('i/change-password', {
+					const res = await api('i/change-password', {
 						currentPassword: 'test',
 						newPassword: 'new-password',
 						revokeTokens: true,
 					}, user);
+					assert.strictEqual(res.status, 204, JSON.stringify(res.body));
 
 					assert.strictEqual(await closed, true);
 					await assert.rejects(connectStream(streamUser, 'main', () => {}));
@@ -168,10 +169,11 @@ describe('Streaming', () => {
 				const ws = await connectStream(streamUser, 'main', () => {});
 
 				try {
-					await api('i/change-password', {
+					const res = await api('i/change-password', {
 						currentPassword: 'test',
 						newPassword: 'new-password',
 					}, user);
+					assert.strictEqual(res.status, 204, JSON.stringify(res.body));
 
 					await new Promise(resolve => setTimeout(resolve, 500));
 					assert.strictEqual(ws.readyState, WebSocket.OPEN);

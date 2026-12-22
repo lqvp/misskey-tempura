@@ -18,6 +18,18 @@ type ModerationLogEntry = {
 	};
 };
 
+type ProvidedClientExtension = {
+	id: string;
+	type: 'css' | 'plugin';
+	name: string;
+	description?: string | null;
+	author?: string | null;
+	version: string;
+	source: string;
+	featured: boolean;
+	published: boolean;
+};
+
 const PROVIDED_EXTENSION_METADATA_KEYS = [
 	'author',
 	'description',
@@ -33,8 +45,6 @@ const PROVIDED_EXTENSION_METADATA_KEYS = [
 describe('server-extensions', () => {
 	let admin: misskey.entities.SignupResponse;
 	let user: misskey.entities.SignupResponse;
-	// providedClientExtensions を含む更新が成功した回数 (監査ログの待ち合わせに使う)
-	let extensionUpdateCount = 0;
 
 	const publishedCss = {
 		id: 'server-css',
@@ -67,6 +77,16 @@ describe('server-extensions', () => {
 		await db.destroy();
 	}, 1000 * 60 * 2);
 
+	async function setExtensions(extensions: ProvidedClientExtension[]): Promise<void> {
+		const meta = await api('admin/meta', {}, admin);
+		assert.strictEqual(meta.status, 200, JSON.stringify(meta.body));
+		const res = await api('admin/update-meta', {
+			providedClientExtensions: extensions,
+			expectedProvidedClientExtensionsRevision: meta.body.providedClientExtensionsRevision,
+		}, admin);
+		assert.strictEqual(res.status, 204, JSON.stringify(res.body));
+	}
+
 	async function fetchExtensionLogs(): Promise<ModerationLogEntry[]> {
 		const res = await api('admin/show-moderation-logs', {
 			type: 'updateServerSettings',
@@ -80,10 +100,10 @@ describe('server-extensions', () => {
 		);
 	}
 
-	async function waitForExtensionLogs(minCount: number): Promise<ModerationLogEntry[]> {
+	async function waitForExtensionLogs(minCount: number, predicate?: (logs: ModerationLogEntry[]) => boolean): Promise<ModerationLogEntry[]> {
 		for (let i = 0; i < 100; i++) {
 			const logs = await fetchExtensionLogs();
-			if (logs.length >= minCount) return logs;
+			if (logs.length >= minCount && (predicate == null || predicate(logs))) return logs;
 			await new Promise(resolve => setTimeout(resolve, 50));
 		}
 		assert.fail('timed out waiting for moderation logs');
@@ -96,6 +116,7 @@ describe('server-extensions', () => {
 	});
 
 	test('admin/update-meta で登録でき admin/meta に返る', async () => {
+		await setExtensions([]);
 		const initialMeta = await api('admin/meta', {}, admin);
 		assert.strictEqual(initialMeta.status, 200, JSON.stringify(initialMeta.body));
 		assert.match(initialMeta.body.providedClientExtensionsRevision, /^[0-9a-f]{64}$/);
@@ -105,7 +126,6 @@ describe('server-extensions', () => {
 			expectedProvidedClientExtensionsRevision: initialMeta.body.providedClientExtensionsRevision,
 		}, admin);
 		assert.strictEqual(update.status, 204, JSON.stringify(update.body));
-		extensionUpdateCount++;
 
 		const meta = await api('admin/meta', {}, admin);
 		assert.strictEqual(meta.status, 200);
@@ -116,6 +136,7 @@ describe('server-extensions', () => {
 	});
 
 	test('ログイン済みユーザーには公開済みだけ配布される', async () => {
+		await setExtensions([publishedCss, unpublishedPlugin]);
 		const res = await api('server-extensions', {}, user);
 		assert.strictEqual(res.status, 200, JSON.stringify(res.body));
 		assert.strictEqual(res.body.length, 1);
@@ -125,12 +146,14 @@ describe('server-extensions', () => {
 	});
 
 	test('公開metaにはソースを含むカタログを出さない', async () => {
+		await setExtensions([publishedCss, unpublishedPlugin]);
 		const res = await api('meta', {});
 		assert.strictEqual(res.status, 200);
 		assert.strictEqual((res.body as Record<string, unknown>).providedClientExtensions, undefined);
 	});
 
 	test('revision を指定しない更新は拒否される', async () => {
+		await setExtensions([publishedCss, unpublishedPlugin]);
 		const before = await api('admin/meta', {}, admin);
 		const res = await api('admin/update-meta', {
 			providedClientExtensions: [
@@ -146,6 +169,7 @@ describe('server-extensions', () => {
 	});
 
 	test('最新の revision なら更新でき、古い revision は拒否される', async () => {
+		await setExtensions([publishedCss, unpublishedPlugin]);
 		const before = await api('admin/meta', {}, admin);
 		const revision = before.body.providedClientExtensionsRevision;
 
@@ -157,7 +181,6 @@ describe('server-extensions', () => {
 			expectedProvidedClientExtensionsRevision: revision,
 		}, admin);
 		assert.strictEqual(updated.status, 204, JSON.stringify(updated.body));
-		extensionUpdateCount++;
 
 		const after = await api('admin/meta', {}, admin);
 		assert.notStrictEqual(after.body.providedClientExtensionsRevision, revision);
@@ -174,6 +197,7 @@ describe('server-extensions', () => {
 	});
 
 	test('同じ revision からの並行保存は片方だけ成功し、もう片方は競合になる', async () => {
+		await setExtensions([publishedCss, unpublishedPlugin]);
 		const before = await api('admin/meta', {}, admin);
 		const revision = before.body.providedClientExtensionsRevision;
 
@@ -198,11 +222,10 @@ describe('server-extensions', () => {
 		assert.deepStrictEqual(statuses, [204, 400]);
 		const conflict = first.status === 400 ? first : second;
 		assert.strictEqual((conflict.body as any).error.code, 'CONFLICTING_PROVIDED_CLIENT_EXTENSIONS');
-
-		extensionUpdateCount++;
 	});
 
 	test('内容が変わった項目だけ updatedAt が更新される', async () => {
+		await setExtensions([publishedCss, unpublishedPlugin]);
 		const before = await api('admin/meta', {}, admin);
 		const beforeCss = before.body.providedClientExtensions.find((x: any) => x.id === publishedCss.id);
 		const beforePlugin = before.body.providedClientExtensions.find((x: any) => x.id === unpublishedPlugin.id);
@@ -216,7 +239,6 @@ describe('server-extensions', () => {
 			expectedProvidedClientExtensionsRevision: before.body.providedClientExtensionsRevision,
 		}, admin);
 		assert.strictEqual(update.status, 204, JSON.stringify(update.body));
-		extensionUpdateCount++;
 
 		const after = await api('admin/meta', {}, admin);
 		const afterCss = after.body.providedClientExtensions.find((x: any) => x.id === publishedCss.id);
@@ -228,8 +250,20 @@ describe('server-extensions', () => {
 	});
 
 	test('監査ログの before/after に拡張の source は含まれない', async () => {
-		const logs = await waitForExtensionLogs(extensionUpdateCount);
-		assert.ok(logs.length >= extensionUpdateCount);
+		const auditCss = { ...publishedCss, version: '9.9.9', source: 'body { --server-extension-test: audit; }' };
+		await setExtensions([]);
+		const beforeLogs = await fetchExtensionLogs();
+		await setExtensions([auditCss, unpublishedPlugin]);
+		const hasAuditLog = (logs: ModerationLogEntry[]) => logs.some(log => {
+			const catalog = log.info.after?.providedClientExtensions;
+			return Array.isArray(catalog) && catalog.some(extension => {
+				if (extension == null || typeof extension !== 'object') return false;
+				const item = extension as Record<string, unknown>;
+				return item.id === auditCss.id && item.version === auditCss.version;
+			});
+		});
+		const logs = await waitForExtensionLogs(beforeLogs.length + 1, hasAuditLog);
+		assert.ok(logs.length >= beforeLogs.length + 1);
 		let hasNonEmptyCatalog = false;
 
 		for (const log of logs) {
