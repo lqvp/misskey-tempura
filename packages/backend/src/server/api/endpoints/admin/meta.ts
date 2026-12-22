@@ -11,6 +11,7 @@ import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 import { anonymousAccessFlagResponseSchemas, anonymousAccessSettingMetadataSchema, extractAnonymousAccessFlagValues, getAnonymousAccessSettingMetadata } from '@/misc/anonymous-access-settings.js';
+import { providedClientExtensionsRevision } from '@/misc/provided-client-extensions.js';
 
 const DEFAULT_OPEN_LLM_MODERATION_VISIBILITIES = [
 	'public',
@@ -551,6 +552,30 @@ export const meta = {
 						},
 					},
 				},
+			},
+			providedClientExtensions: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'object',
+					optional: false, nullable: false,
+					properties: {
+						id: { type: 'string', optional: false, nullable: false },
+						type: { type: 'string', optional: false, nullable: false, enum: ['css', 'plugin'] },
+						name: { type: 'string', optional: false, nullable: false },
+						description: { type: 'string', optional: false, nullable: true },
+						author: { type: 'string', optional: false, nullable: true },
+						version: { type: 'string', optional: false, nullable: false },
+						source: { type: 'string', optional: false, nullable: false },
+						featured: { type: 'boolean', optional: false, nullable: false },
+						published: { type: 'boolean', optional: false, nullable: false },
+						updatedAt: { type: 'string', optional: false, nullable: false },
+					},
+				},
+			},
+			providedClientExtensionsRevision: {
+				type: 'string',
+				optional: false, nullable: false,
 			},
 			description: {
 				type: 'string',
@@ -1241,6 +1266,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				];
 
 			const proxy = await this.systemAccountService.fetch('proxy');
+			const providedClientExtensions = instance.providedClientExtensions ?? [];
 
 			return {
 				maintainerName: instance.maintainerName,
@@ -1289,6 +1315,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				defaultDarkTheme: instance.defaultDarkTheme,
 				clientOptions: instance.clientOptions,
 				recommendedClientPreferences: instance.recommendedClientPreferences,
+				providedClientExtensions,
+				providedClientExtensionsRevision: providedClientExtensionsRevision(providedClientExtensions),
 				enableEmail: instance.enableEmail,
 				enableServiceWorker: instance.enableServiceWorker,
 				translatorAvailable: instance.deeplAuthKey != null,

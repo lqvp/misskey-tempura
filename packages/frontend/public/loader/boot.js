@@ -260,11 +260,35 @@ document.addEventListener('DOMContentLoaded', async () => {
 	}
 
 	if (!isSafeMode) {
+		const serverExtensionCss = localStorage.getItem('serverExtensionCss');
+		if (serverExtensionCss && serverExtensionCss.length > 0) {
+			await systemd.startSync('Apply server extension CSS', () => {
+				let entries = [];
+				try {
+					const parsed = JSON.parse(serverExtensionCss);
+					if (Array.isArray(parsed)) {
+						entries = parsed.filter(entry => entry != null && typeof entry.id === 'string' && typeof entry.source === 'string');
+					}
+				} catch {
+					entries = [{ id: 'legacy', source: serverExtensionCss }];
+				}
+
+				for (const entry of entries) {
+					const style = document.createElement('style');
+					style.dataset.serverExtensionCss = 'true';
+					style.dataset.serverExtensionId = entry.id;
+					style.textContent = entry.source;
+					document.head.appendChild(style);
+				}
+			});
+		}
+
 		const customCss = localStorage.getItem('customCss');
 		if (customCss && customCss.length > 0) {
 			await systemd.startSync('Apply custom CSS', () => {
 				const style = document.createElement('style');
-				style.innerHTML = customCss;
+				style.dataset.userCustomCss = 'true';
+				style.textContent = customCss;
 				document.head.appendChild(style);
 			});
 		}

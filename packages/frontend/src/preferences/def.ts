@@ -858,6 +858,10 @@ export const PREF_DEF = definePreferences({
 		serverDependent: true,
 		default: null as string | null,
 	},
+	serverExtensionCssOptIns: {
+		serverDependent: true,
+		default: {} as Record<string, true>,
+	},
 	viewedRenotes: {
 		default: [] as string[],
 	},

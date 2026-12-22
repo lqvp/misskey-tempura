@@ -52,7 +52,7 @@ import MkUrl from '@/components/global/MkUrl.vue';
 import FormSection from '@/components/form/section.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { parsePluginMeta, installPlugin } from '@/plugin.js';
+import { parsePluginMeta, installPlugin, PluginAuthorizationCanceledError } from '@/plugin.js';
 import { installTheme } from '@/theme.js';
 import { parseThemeCode } from '@@/js/theme-code.js';
 import { unisonReload } from '@/utility/unison-reload.js';
@@ -213,6 +213,7 @@ async function install() {
 					close_();
 				}, 3000);
 			} catch (err) {
+				if (err instanceof PluginAuthorizationCanceledError) return;
 				errorKV.value = {
 					title: i18n.ts._externalResourceInstaller._errors._pluginInstallFailed.title,
 					description: i18n.ts._externalResourceInstaller._errors._pluginInstallFailed.description,

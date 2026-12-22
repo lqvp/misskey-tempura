@@ -19,6 +19,19 @@ export type RecommendedClientPreference = {
 	value: string | number | boolean | null;
 };
 
+export type ProvidedClientExtension = {
+	id: string;
+	type: 'css' | 'plugin';
+	name: string;
+	description: string | null;
+	author: string | null;
+	version: string;
+	source: string;
+	featured: boolean;
+	published: boolean;
+	updatedAt: string;
+};
+
 @Entity('meta')
 @Check(
 	'chk_signup_ip_country_allowlist_not_empty',
@@ -857,6 +870,11 @@ export class MiMeta implements Record<AnonymousAccessFlagKey, boolean> {
 		default: [],
 	})
 	public recommendedClientPreferences: RecommendedClientPreference[];
+
+	@Column('jsonb', {
+		default: [],
+	})
+	public providedClientExtensions: ProvidedClientExtension[];
 
 	// Contact Form Settings
 
