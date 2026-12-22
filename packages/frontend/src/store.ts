@@ -143,10 +143,6 @@ export const store = markRaw(
 			where: 'deviceAccount',
 			default: {} as Record<string, string>, // plugin id, server extension updatedAt approved for the token
 		},
-		pendingTokenRevocations: {
-			where: 'deviceAccount',
-			default: [] as string[], // tokens whose revocation failed and must be retried
-		},
 		accountTokens: {
 			where: 'device',
 			default: {} as Record<string, string>, // host/userId, token

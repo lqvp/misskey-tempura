@@ -12,7 +12,6 @@ const h = vi.hoisted(() => ({
 		pluginTokens: {} as Record<string, string>,
 		pluginTokenPermissions: {} as Record<string, string[]>,
 		pluginTokenApprovedVersions: {} as Record<string, string>,
-		pendingTokenRevocations: [] as string[],
 	} as Record<string, any>,
 	popupMock: vi.fn(),
 	misskeyApiMock: vi.fn(),
@@ -56,6 +55,10 @@ vi.mock('@/os.js', () => ({
 
 vi.mock('@/utility/misskey-api.js', () => ({
 	misskeyApi: h.misskeyApiMock,
+}));
+
+vi.mock('@/i.js', () => ({
+	$i: { id: 'user-1' },
 }));
 
 vi.mock('@/i18n.js', () => ({
@@ -168,13 +171,24 @@ function setStoredToken(installId: string, token: string, permissions: string[],
 	h.storeState.pluginTokenApprovedVersions = { [installId]: approvedVersion };
 }
 
+function pendingRevocationTokens(): string[] {
+	const tokens: string[] = [];
+	for (let index = 0; index < window.localStorage.length; index++) {
+		const key = window.localStorage.key(index);
+		if (key == null || !key.startsWith('pluginTokenRevocation:')) continue;
+		const value = JSON.parse(window.localStorage.getItem(key) ?? 'null') as { token?: unknown } | null;
+		if (typeof value?.token === 'string') tokens.push(value.token);
+	}
+	return tokens.sort();
+}
+
 beforeEach(() => {
+	window.localStorage.clear();
 	h.plugins = [];
 	h.storeState = {
 		pluginTokens: {},
 		pluginTokenPermissions: {},
 		pluginTokenApprovedVersions: {},
-		pendingTokenRevocations: [],
 	};
 	h.popupMock.mockReset();
 	h.misskeyApiMock.mockReset();
@@ -257,7 +271,7 @@ describe('サーバー提供プラグインの更新', () => {
 		expect(result.revocationPending).toBe(true);
 		expect(h.plugins[0].permissions).toEqual([]);
 		expect(h.storeState.pluginTokens[plugin.installId]).toBeUndefined();
-		expect(h.storeState.pendingTokenRevocations).toEqual(['old-token']);
+		expect(pendingRevocationTokens()).toEqual(['old-token']);
 		expect(h.envOpts.at(-1)?.token).toBeUndefined();
 		expect(h.interpreterExecMock).toHaveBeenCalled();
 
@@ -265,7 +279,7 @@ describe('サーバー提供プラグインの更新', () => {
 		h.misskeyApiMock.mockResolvedValue(undefined);
 		await flushPendingTokenRevocations();
 
-		expect(h.storeState.pendingTokenRevocations).toEqual([]);
+		expect(pendingRevocationTokens()).toEqual([]);
 		expect(h.misskeyApiMock).toHaveBeenCalledWith('i/revoke-token', { token: 'old-token' });
 	});
 
@@ -386,7 +400,57 @@ describe('サーバー提供プラグインの更新', () => {
 
 		expect(h.plugins).toEqual([]);
 		expect(h.storeState.pluginTokens[plugin.installId]).toBeUndefined();
-		expect(h.storeState.pendingTokenRevocations).toEqual(['old-token']);
+		expect(pendingRevocationTokens()).toEqual(['old-token']);
+	});
+
+	test('トークンがない更新でも適用前に承認を求め、取り消したら旧版を維持する', async () => {
+		const plugin = makePlugin();
+		h.plugins = [plugin];
+		h.metadata = {
+			name: 'Old Plugin',
+			version: '2.0.0',
+			author: 'admin',
+			permissions: ['read:account'],
+		};
+		h.popupMock.mockImplementation((_component: unknown, _props: unknown, events: { closed?: () => void }) => {
+			events.closed?.();
+			return Promise.resolve({ dispose: () => {} });
+		});
+
+		await expect(updateServerProvidedPlugin(plugin, makeExtension())).rejects.toBeInstanceOf(PluginAuthorizationCanceledError);
+
+		expect(h.plugins[0].version).toBe('1.0.0');
+		expect(h.plugins[0].src).toBe(plugin.src);
+		expect(h.plugins[0].active).toBe(true);
+		expect(h.storeState.pluginTokens[plugin.installId]).toBeUndefined();
+		expect(h.interpreterExecMock).not.toHaveBeenCalled();
+	});
+
+	test('保存済み承認が宣言を超える更新の再認可で失効が失敗したら結果に反映する', async () => {
+		const plugin = makePlugin();
+		h.plugins = [plugin];
+		setStoredToken(plugin.installId, 'old-token', ['read:account', 'write:notes'], '2026-01-01T00:00:00.000Z');
+		h.metadata = {
+			name: 'Old Plugin',
+			version: '2.0.0',
+			author: 'admin',
+			permissions: ['read:account'],
+		};
+		h.popupMock.mockImplementation((_component: unknown, _props: unknown, events: { done?: (result: unknown) => void }) => {
+			void events.done?.({ name: 'Old Plugin', permissions: ['read:account'] });
+			return Promise.resolve({ dispose: () => {} });
+		});
+		h.misskeyApiMock.mockImplementation(async (endpoint: string) => {
+			if (endpoint === 'miauth/gen-token') return { token: 'new-token' };
+			if (endpoint === 'i/revoke-token') throw new Error('network');
+			return undefined;
+		});
+
+		const result = await updateServerProvidedPlugin(plugin, makeExtension());
+
+		expect(result.revocationPending).toBe(true);
+		expect(pendingRevocationTokens()).toEqual(['old-token']);
+		expect(h.storeState.pluginTokens[plugin.installId]).toBe('new-token');
 	});
 });
 

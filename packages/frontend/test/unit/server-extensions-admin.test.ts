@@ -189,4 +189,64 @@ describe('サーバー拡張の管理画面', () => {
 			}, undefined);
 		});
 	});
+
+	test('保存後の再取得に失敗したら警告を出し、再試行で復旧できる', async () => {
+		h.parsePluginMetaMock.mockResolvedValue({
+			name: 'Updated Name',
+			version: '2.0.0',
+			author: 'admin',
+			description: null,
+			permissions: ['read:account'],
+		});
+		const refreshedMeta = makeMeta({
+			providedClientExtensions: [
+				{
+					id: 'ext-1',
+					type: 'plugin',
+					name: 'Updated Name',
+					description: null,
+					author: 'admin',
+					version: '2.0.0',
+					source: '/// @ 1.0.0\n',
+					featured: false,
+					published: false,
+					updatedAt: '2026-01-02T00:00:00.000Z',
+				},
+			],
+			providedClientExtensionsRevision: 'rev-2',
+		});
+		h.misskeyApiMock
+			.mockRejectedValueOnce(new Error('network'))
+			.mockResolvedValue(refreshedMeta);
+		const page = await mountPage();
+
+		await clickSave(page);
+
+		await vi.waitFor(() => {
+			expect(page.container.textContent).toContain(i18n.ts._serverExtensions.reloadAfterSaveFailed);
+		});
+		const retryButton = [...page.container.querySelectorAll<HTMLButtonElement>('button')]
+			.find(x => (x.textContent ?? '').includes(i18n.ts.retry));
+		assert.exists(retryButton, '再試行ボタンが存在する');
+		await fireEvent.click(retryButton!);
+
+		await vi.waitFor(() => {
+			expect(page.container.textContent).not.toContain(i18n.ts._serverExtensions.reloadAfterSaveFailed);
+		});
+		expect(h.misskeyApiMock).toHaveBeenCalledTimes(2);
+
+		h.apiWithDialogMock.mockClear();
+		await clickSave(page);
+		await vi.waitFor(() => {
+			expect(h.apiWithDialogMock).toHaveBeenCalledWith('admin/update-meta', {
+				providedClientExtensions: [
+					expect.objectContaining({
+						id: 'ext-1',
+						updatedAt: '2026-01-02T00:00:00.000Z',
+					}),
+				],
+				expectedProvidedClientExtensionsRevision: 'rev-2',
+			}, undefined);
+		});
+	});
 });

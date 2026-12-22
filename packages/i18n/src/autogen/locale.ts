@@ -19801,6 +19801,10 @@ export interface Locale extends ILocale {
          */
         "tokenRevocationPending": string;
         /**
+         * 保存は完了しましたが、最新の状態を取得できませんでした。再読み込みしてから編集を続けてください。
+         */
+        "reloadAfterSaveFailed": string;
+        /**
          * サーバー提供
          */
         "serverProvided": string;
