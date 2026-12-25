@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { comment, defaultDescription } from '@/server/web/views/_.js';
 import { Splash } from '@/server/web/views/_splash.js';
 import type { CommonProps } from '@/server/web/views/_.js';
@@ -29,6 +30,11 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 	// 変数名をsafeで始めることでエラーをスキップ
 	const safeMetaJson = props.metaJson;
+	const safeBootConfigJson = htmlSafeJsonStringify({
+		version: props.version,
+		clientEntry: props.frontendViteFiles?.entryJs ?? null,
+		langs: props.langs,
+	});
 	const safeClientCtxJson = props.clientCtxJson;
 
 	return (
@@ -79,16 +85,12 @@ export function Layout(props: PropsWithChildren<CommonProps<{
 
 					{props.frontendBootloaderCss != null ? <style safe>{props.frontendBootloaderCss}</style> : <link rel="stylesheet" href="/vite/loader/style.css" />}
 
-					<script>
-						const VERSION = '{props.version}';
-						const CLIENT_ENTRY = {JSON.stringify(props.frontendViteFiles?.entryJs ?? null)};
-						const LANGS = {JSON.stringify(props.langs)};
-					</script>
+					<script type="application/json" id="misskey_boot_config">{safeBootConfigJson}</script>
 
 					{safeMetaJson != null ? <script type="application/json" id="misskey_meta" data-generated-at={now}>{safeMetaJson}</script> : null}
 					{safeClientCtxJson != null ? <script type="application/json" id="misskey_clientCtx" data-generated-at={now}>{safeClientCtxJson}</script> : null}
 
-					{props.frontendBootloaderJs != null ? <script>{props.frontendBootloaderJs}</script> : <script src="/vite/loader/boot.js"></script>}
+					<script src={`/vite/loader/boot.js?v=${props.frontendBootloaderHash ?? props.version}`}></script>
 				</head>
 				<body>
 					<noscript>

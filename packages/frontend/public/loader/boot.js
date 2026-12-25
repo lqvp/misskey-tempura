@@ -5,6 +5,15 @@
 
 'use strict';
 
+const bootConfigElement = document.getElementById('misskey_boot_config');
+if (bootConfigElement == null) {
+	throw new Error('Misskey boot config is missing.');
+}
+const bootConfig = JSON.parse(bootConfigElement.textContent);
+const VERSION = bootConfig.version;
+const CLIENT_ENTRY = bootConfig.clientEntry;
+const LANGS = bootConfig.langs;
+
 let isSafeMode = (localStorage.getItem('isSafeMode') === 'true');
 
 if (!isSafeMode) {
