@@ -50,13 +50,20 @@
 		"test-and-coverage": "pnpm -r test-and-coverage",
 		"clean": "node scripts/clean.mjs",
 		"clean-all": "node scripts/clean-all.mjs",
-		"cleanall": "pnpm clean-all"
+		"cleanall": "pnpm clean-all",
+		"tempura:release": "node scripts/tempura-release.mjs prepare",
+		"tempura:release:prepare": "node scripts/tempura-release.mjs prepare",
+		"tempura:release:sign": "node scripts/tempura-release.mjs sign",
+		"tempura:release:verify": "node scripts/tempura-release.mjs verify",
+		"tempura:release:refresh": "node scripts/tempura-release.mjs refresh",
+		"tempura:release:keygen": "node scripts/tempura-release-keygen.mjs"
 	},
 	"dependencies": {
 		"esbuild": "0.28.2",
 		"execa": "10.2.1",
 		"ignore-walk": "9.0.1",
 		"js-yaml": "5.6.0",
+		"semver": "7.8.6",
 		"tar": "8.1.9"
 	},
 	"devDependencies": {
