@@ -28,18 +28,18 @@ import MkResult from '@/components/global/MkResult.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import * as os from '@/os.js';
-import { federationWidgets, widgets as widgetNames } from '@/widgets/index.js';
+import { federationWidgets, moderatorWidgets, widgets as widgetNames } from '@/widgets/index.js';
+import { iAmModerator } from '@/i.js';
 import { moveNestedWidget } from '@/widgets/nested-widget.js';
 import { buildWidgetSelectItems } from '@/widgets/widget-select-items.js';
 
 const widgets = defineModel<NestedWidget[]>({ required: true });
 const emit = defineEmits<{ (ev: 'edit', id: string): void }>();
 
-const availableWidgetNames = computed(() => (
-	instance.federation === 'none'
-		? widgetNames.filter(widgetName => !(federationWidgets as readonly WidgetName[]).includes(widgetName))
-		: widgetNames
-));
+const availableWidgetNames = computed(() => widgetNames.filter(widgetName => (
+	(iAmModerator || !(moderatorWidgets as readonly WidgetName[]).includes(widgetName)) &&
+	(instance.federation !== 'none' || !(federationWidgets as readonly WidgetName[]).includes(widgetName))
+)));
 
 function widgetLabel(widget: NestedWidget) {
 	return i18n.ts._widgets[widget.name as WidgetName] ?? widget.name;

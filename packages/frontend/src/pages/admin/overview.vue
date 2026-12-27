@@ -56,12 +56,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<XUsers/>
 		</MkFoldableSection>
 
-		<MkFoldableSection class="item">
+		<MkFoldableSection v-if="iAmModerator" class="item">
 			<template #header>Deliver queue</template>
 			<XQueue domain="deliver"/>
 		</MkFoldableSection>
 
-		<MkFoldableSection class="item">
+		<MkFoldableSection v-if="iAmModerator" class="item">
 			<template #header>Inbox queue</template>
 			<XQueue domain="inbox"/>
 		</MkFoldableSection>
@@ -88,6 +88,7 @@ import * as os from '@/os.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
+import { iAmModerator } from '@/i.js';
 import { definePage } from '@/page.js';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 import { genId } from '@/utility/id.js';
@@ -102,7 +103,7 @@ const federationSubActive = ref<number | null>(null);
 const federationSubActiveDiff = ref<number | null>(null);
 const newUsers = ref<Misskey.entities.UserDetailed[] | null>(null);
 const activeInstances = shallowRef<Misskey.entities.FederationInstancesResponse | null>(null);
-const queueStatsConnection = markRaw(useStream().useChannel('queueStats'));
+const queueStatsConnection = iAmModerator ? markRaw(useStream().useChannel('queueStats')) : null;
 const now = new Date();
 const filesPagination = {
 	endpoint: 'admin/drive/files' as const,
@@ -175,16 +176,18 @@ onMounted(async () => {
 		activeInstances.value = res;
 	});
 
-	nextTick(() => {
-		queueStatsConnection.send('requestLog', {
-			id: genId(),
-			length: 100,
+	if (queueStatsConnection) {
+		nextTick(() => {
+			queueStatsConnection.send('requestLog', {
+				id: genId(),
+				length: 100,
+			});
 		});
-	});
+	}
 });
 
 onBeforeUnmount(() => {
-	queueStatsConnection.dispose();
+	queueStatsConnection?.dispose();
 });
 
 const headerActions = computed(() => []);
