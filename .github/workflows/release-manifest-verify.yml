@@ -8,13 +8,6 @@ on:
     branches:
       - master
       - develop
-    paths:
-      - 'scripts/tempura-release-manifest-*.json'
-      - 'scripts/tempura-release*.mjs'
-      - 'packages/backend/src/core/TempuraReleaseManifest.ts'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/release-manifest-verify.yml'
   push:
     branches:
       - master
@@ -71,9 +64,11 @@ jobs:
               pnpm tempura:release:verify --channel=stable --require-version-match --check-dev "${base_args[@]}"
             else
               pnpm tempura:release:verify --channel=dev "${base_args[@]}"
+              pnpm tempura:release:verify --channel=stable --check-dev "${base_args[@]}"
             fi
           elif [ "$PUSH_REF_NAME" = "master" ]; then
             pnpm tempura:release:verify --channel=stable --require-version-match --check-dev
           else
             pnpm tempura:release:verify --channel=dev
+            pnpm tempura:release:verify --channel=stable --check-dev
           fi
