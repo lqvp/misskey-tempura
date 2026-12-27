@@ -80,28 +80,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template #label><i class="ti ti-mail"></i> {{ i18n.ts._contactForm._userForm.email }} *</template>
 					<MkInput
 						v-model="email"
-						:debounce="true"
 						type="email"
 						:required="replyMethod === 'email'"
 						:placeholder="i18n.ts._contactForm._userForm.emailPlaceholder"
 						:max="512"
-						@update:modelValue="onChangeEmail"
-					>
-						<template v-if="emailState === 'wait'" #suffix><i class="ti ti-loader ti-fw" style="animation: spin 1s linear infinite;"></i></template>
-						<template v-else-if="emailState === 'ok'" #suffix><i class="ti ti-check ti-fw" style="color: var(--MI_THEME-success);"></i></template>
-						<template v-else-if="emailState && emailState.startsWith('unavailable')" #suffix><i class="ti ti-exclamation-triangle ti-fw" style="color: var(--MI_THEME-error);"></i></template>
-						<template v-else-if="emailState === 'error'" #suffix><i class="ti ti-alert-circle ti-fw" style="color: var(--MI_THEME-error);"></i></template>
-					</MkInput>
-					<div v-if="emailState && emailState !== 'wait' && emailState !== 'ok'" style="margin-top: 8px; color: var(--MI_THEME-error); font-size: 0.9em;">
-						<i class="ti ti-exclamation-triangle" style="margin-right: 4px;"></i>
-						<span v-if="emailState === 'unavailable:format'">{{ i18n.ts._emailUnavailable.format }}</span>
-						<span v-else-if="emailState === 'unavailable:disposable'">{{ i18n.ts._emailUnavailable.disposable }}</span>
-						<span v-else-if="emailState === 'unavailable:banned'">{{ i18n.ts._emailUnavailable.banned }}</span>
-						<span v-else-if="emailState === 'unavailable:mx'">{{ i18n.ts._emailUnavailable.mx }}</span>
-						<span v-else-if="emailState === 'unavailable:smtp'">{{ i18n.ts._emailUnavailable.smtp }}</span>
-						<span v-else-if="emailState === 'unavailable'">Invalid email address</span>
-						<span v-else-if="emailState === 'error'">Email validation error</span>
-					</div>
+					/>
 				</FormSection>
 
 				<FormSection v-if="replyMethod === 'misskey'">
@@ -223,7 +206,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -251,11 +234,6 @@ const name = ref('');
 const replyMethod = ref<'email' | 'misskey'>('email');
 const email = ref('');
 const misskeyUsername = ref('');
-
-// Email validation state
-const emailState = ref<null | 'wait' | 'ok' | 'unavailable:format' | 'unavailable:disposable' | 'unavailable:banned' | 'unavailable:mx' | 'unavailable:smtp' | 'unavailable' | 'error'>(null);
-let emailAbortController: AbortController | null = null;
-let emailValidationDebounceTimer: number | null = null;
 
 // Misskey username validation state
 const misskeyUsernameError = ref<string | null>(null);
@@ -325,75 +303,12 @@ function onChangeMisskeyUsername(): void {
 	misskeyUsernameError.value = null;
 }
 
-function cancelEmailValidation(): void {
-	if (emailValidationDebounceTimer != null) {
-		window.clearTimeout(emailValidationDebounceTimer);
-		emailValidationDebounceTimer = null;
-	}
-	emailAbortController?.abort();
-	emailAbortController = null;
-}
-
-// Email validation function (based on Signup implementation)
-function onChangeEmail(): void {
-	cancelEmailValidation();
-
-	if (email.value === '') {
-		emailState.value = null;
-		return;
-	}
-
-	// 基本的なフォーマットチェックを先に実行（フロントエンド）
-	const basicEmailFormat = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-	if (!basicEmailFormat.test(email.value)) {
-		emailState.value = 'unavailable:format';
-		return;
-	}
-
-	// Active Email Validationが有効な場合のみAPI呼び出し
-	// （サーバー設定に応じて詳細検証をスキップ）
-	const enableActiveEmailValidation = instance.enableActiveEmailValidation ?? false;
-	if (!enableActiveEmailValidation) {
-		emailState.value = 'ok';
-		return;
-	}
-
-	emailState.value = 'wait';
-	emailValidationDebounceTimer = window.setTimeout(() => {
-		emailValidationDebounceTimer = null;
-		const abortController = new AbortController();
-		emailAbortController = abortController;
-
-		misskeyApi('email-address/available', {
-			emailAddress: email.value,
-		}, undefined, abortController.signal).then(result => {
-			if (abortController.signal.aborted) return;
-			emailState.value = result.available || result.reason === 'used' ? 'ok' :
-				result.reason === 'format' ? 'unavailable:format' :
-				result.reason === 'disposable' ? 'unavailable:disposable' :
-				result.reason === 'banned' ? 'unavailable:banned' :
-				result.reason === 'mx' ? 'unavailable:mx' :
-				result.reason === 'smtp' ? 'unavailable:smtp' :
-				'unavailable';
-		}).catch((err) => {
-			if (abortController.signal.aborted) return;
-			if (err.name !== 'AbortError') {
-				emailState.value = 'error';
-			}
-		});
-	}, 500);
-}
-
-onBeforeUnmount(cancelEmailValidation);
-
 // Validation
 const canSubmit = computed(() => {
 	if (!subject.value.trim()) return false;
 	if (!content.value.trim() || content.value.length < 20) return false;
 	if (replyMethod.value === 'email') {
 		if (!email.value.trim()) return false;
-		// メール検証が失敗している場合は送信不可
-		if (emailState.value && emailState.value !== 'ok' && emailState.value !== 'wait') return false;
 	}
 	if (replyMethod.value === 'misskey') {
 		if (!misskeyUsername.value.trim()) return false;
