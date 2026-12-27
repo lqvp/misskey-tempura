@@ -412,12 +412,27 @@ export class ApiCallService implements OnApplicationShutdown {
 					return;
 				}
 
-				const fields = {} as Record<string, unknown>;
-				for (const [k, v] of Object.entries(multipartData.fields)) {
-					fields[k] = typeof v === 'object' && 'value' in v ? v.value : undefined;
-				}
+					const fields = {} as Record<string, unknown>;
+					for (const [k, v] of Object.entries(multipartData.fields)) {
+						fields[k] = typeof v === 'object' && 'value' in v ? v.value : undefined;
+					}
 
-				return await this.call(endpoint, user, app, fields, {
+					// ファイル受信前に認証しているため、受信中に凍結・削除・トークン失効が起きていないか再確認する
+					if (user != null && token != null) {
+						let valid = false;
+						try {
+							valid = await this.authenticateService.isCredentialValid(token, user.id, app);
+						} catch {
+							valid = false;
+						}
+						if (!valid) {
+							if (isClientDisconnected()) return;
+							this.#sendAuthenticationError(reply, new AuthenticationError('Credential is no longer valid'));
+							return;
+						}
+					}
+
+					return await this.call(endpoint, user, app, fields, {
 					name: multipartData.filename,
 					path,
 				}, request, signal).then((res) => {

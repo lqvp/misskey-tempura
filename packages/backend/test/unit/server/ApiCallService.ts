@@ -60,9 +60,10 @@ function createRawReply(init: { writableEnded?: boolean; destroyed?: boolean } =
 
 /** APIサービスの依存関係を最小限の仮実装へ差し替えます。 */
 function createService() {
-	const authenticateService = {
-		authenticate: vi.fn().mockResolvedValue([null, null]),
-	};
+		const authenticateService = {
+			authenticate: vi.fn().mockResolvedValue([null, null]),
+			isCredentialValid: vi.fn().mockResolvedValue(true),
+		};
 	const telemetryService = {
 		startSpan: vi.fn((_name: string, callback: () => unknown) => callback()),
 		captureMessage: vi.fn(),
@@ -82,7 +83,13 @@ function createService() {
 		{} as never,
 		{} as never,
 	);
-	return { service, telemetryService, authenticate: authenticateService.authenticate, limit };
+	return {
+		service,
+		telemetryService,
+		authenticate: authenticateService.authenticate,
+		isCredentialValid: authenticateService.isCredentialValid,
+		limit,
+	};
 }
 
 describe('ApiCallService structured error logging', () => {
@@ -534,12 +541,13 @@ describe('ApiCallService multipart requests', () => {
 
 	let service: ApiCallService;
 	let authenticate: ReturnType<typeof vi.fn>;
+	let isCredentialValid: ReturnType<typeof vi.fn>;
 	let limit: ReturnType<typeof vi.fn>;
 	let exec: ReturnType<typeof vi.fn>;
 	let app: FastifyInstance;
 
 	beforeEach(async () => {
-		({ service, authenticate, limit } = createService());
+		({ service, authenticate, isCredentialValid, limit } = createService());
 		authenticate.mockImplementation(async token => {
 			if (token == null) return [null, null];
 			if (token !== 'token') throw new AuthenticationError('invalid token');
@@ -641,6 +649,14 @@ describe('ApiCallService multipart requests', () => {
 		expect(authenticate).toHaveBeenCalledExactlyOnceWith('token');
 		expect(limit).toHaveBeenCalledOnce();
 		expect(exec).toHaveBeenCalledOnce();
+	});
+
+	test('rejects when the credential becomes invalid while receiving the file', async () => {
+		isCredentialValid.mockResolvedValue(false);
+		const res = await post(createBody([file]), undefined, 'Bearer token');
+
+		expect(res.statusCode).toBe(401);
+		expect(exec).not.toHaveBeenCalled();
 	});
 
 	test('fields sent after the file are passed to the endpoint', async () => {
