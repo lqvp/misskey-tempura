@@ -9,6 +9,7 @@ import { IdService } from '@/core/IdService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import Logger from '@/logger.js';
 import type { AntennasRepository } from '@/models/_.js';
+import { antennaUsersSchema } from '@/models/Antenna.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { Schema, SchemaType } from '@/misc/json-schema.js';
@@ -19,16 +20,15 @@ import type * as Bull from 'bullmq';
 
 const Ajv = _Ajv.default;
 
+const importedAntennaUsersSchema = { ...antennaUsersSchema, maxItems: 256 } as const;
+
 const exportedAntennaSchema = {
 	type: 'object',
 	properties: {
 		name: { type: 'string', minLength: 1, maxLength: 100 },
 		src: { type: 'string', enum: ['home', 'all', 'users', 'list', 'users_blacklist'] },
 		userListAccts: {
-			type: 'array',
-			items: {
-				type: 'string',
-			},
+			...importedAntennaUsersSchema,
 			nullable: true,
 		},
 		keywords: { type: 'array', items: {
@@ -48,9 +48,10 @@ const exportedAntennaSchema = {
 		} },
 		expression: { type: 'string', nullable: true },
 		keywordMode: { type: 'string', enum: ['literal', 'regex', null], nullable: true },
-		users: { type: 'array', items: {
-			type: 'string',
-		} },
+		// キーワード配列の上限はハンドラで判定する (create/update と同じく、上限超過を
+		// invalidShape ではなく keywordLimitExceeded として記録するため maxItems を課さない)
+		// users は create/update と同じ上限 (256) と upstream の文字列長制約を併用する
+		users: importedAntennaUsersSchema,
 		caseSensitive: { type: 'boolean' },
 		localOnly: { type: 'boolean' },
 		excludeBots: { type: 'boolean' },

@@ -10,7 +10,7 @@ import { ApiError } from '@/server/api/error.js';
 import { ContactFormService } from '@/core/ContactFormService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { CaptchaService } from '@/core/CaptchaService.js';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 
 export const meta = {
 	tags: ['contact'],

@@ -18,6 +18,8 @@ export class ServerStatsChannel extends Channel {
 	public readonly chName = 'serverStats';
 	public static shouldShare = true;
 	public static requireCredential = true as const;
+	public static requireModerator = true;
+	public static kind = 'read:admin:server-info';
 
 	constructor(
 		@Inject(REQUEST)

@@ -5,7 +5,7 @@
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 import type { Config } from '@/config.js';
 import type { MiMeta, UserProfilesRepository } from '@/models/_.js';
 import type { LoggerService } from '@/core/LoggerService.js';
@@ -14,7 +14,6 @@ import type { HttpRequestService } from '@/core/HttpRequestService.js';
 import type Logger from '@/logger.js';
 
 const transport = vi.hoisted(() => ({
-	juiceLoaded: false,
 	nodemailerLoaded: false,
 	sendMail: vi.fn(),
 	createTransport: vi.fn(),
@@ -24,11 +23,6 @@ vi.mock('nodemailer', () => {
 	transport.nodemailerLoaded = true;
 	transport.createTransport.mockReturnValue({ sendMail: transport.sendMail });
 	return { createTransport: transport.createTransport };
-});
-
-vi.mock('juice', async importOriginal => {
-	transport.juiceLoaded = true;
-	return importOriginal();
 });
 
 describe('EmailService lazy send dependencies', () => {
@@ -61,18 +55,16 @@ describe('EmailService lazy send dependencies', () => {
 		transport.createTransport.mockClear();
 	});
 
-	test('disabled email does not import CSS processing', async () => {
+	test('disabled email does not import nodemailer', async () => {
 		meta.enableEmail = false;
 		await service.sendEmail('recipient@example.com', '', '', '');
-		expect(transport.juiceLoaded).toBe(false);
 		expect(transport.nodemailerLoaded).toBe(false);
 		expect(transport.createTransport).not.toHaveBeenCalled();
 	});
 
-	test('sends sanitized HTML with inlined CSS after enabling email', async () => {
+	test('sends sanitized HTML after enabling email', async () => {
 		meta.enableEmail = true;
 		await service.sendEmail('recipient@example.com', 'Subject', '<p>Hello</p><script>bad()</script>', 'Hello');
-		expect(transport.juiceLoaded).toBe(true);
 		expect(transport.nodemailerLoaded).toBe(true);
 		const mail = transport.sendMail.mock.calls[0][0];
 		expect(mail).toMatchObject({ to: 'recipient@example.com', subject: 'Subject', text: 'Hello' });

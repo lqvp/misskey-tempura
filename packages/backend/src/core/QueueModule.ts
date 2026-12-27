@@ -5,10 +5,10 @@
 
 import { Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import * as Bull from 'bullmq';
-import * as Redis from 'ioredis';
+import { Redis, type RedisOptions } from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
-import { baseQueueOptions, QUEUE } from '@/queue/const.js';
+import { baseQueueOptions, QUEUE, queueRedisOptions } from '@/queue/const.js';
 import { allSettled } from '@/misc/promise-tracker.js';
 import {
 	DeliverJobData,
@@ -37,109 +37,50 @@ export type ScheduledNoteDeleteQueue = Bull.Queue<ScheduledNoteDeleteJobData>;
 export type BackfillQueue = Bull.Queue<Record<string, unknown>>;
 export type LlmQueue = Bull.Queue<LlmJobData>;
 
-export const SHARED_QUEUE_PRODUCER_CONNECTION = 'queue:sharedProducerConnection';
-
-function createQueue<T extends object>(queueName: string, config: Config, connection?: Redis.Redis): Bull.Queue<T> {
-	const options = baseQueueOptions(config, queueName);
-	if (connection != null) options.connection = connection;
-	return new Bull.Queue<T>(queueName, options);
-}
+// 互換用の別名。実体は DI.redisForQueueProducers が提供する共有プロデューサー接続
+export const SHARED_QUEUE_PRODUCER_CONNECTION = DI.redisForQueueProducers;
 
 type SharedProducerRedisOptions = Omit<Config['redisForJobQueue'], 'retryStrategy'> & {
 	retryStrategy?: Config['redisForJobQueue']['retryStrategy'] | null;
 };
 
-export function createSharedProducerConnection(redisForJobQueue: SharedProducerRedisOptions): Redis.Redis {
+export function createSharedProducerConnection(redisForJobQueue: SharedProducerRedisOptions): Redis {
 	const { url, ...redisOptions } = redisForJobQueue;
-	const options: Redis.RedisOptions = {
+	const options: RedisOptions = {
 		...redisOptions,
 		keyPrefix: undefined,
 		// BullMQ が自分で接続を作るときと同じ再試行間隔に合わせる
 		retryStrategy: redisOptions.retryStrategy === undefined ? (times: number) => Math.max(Math.min(Math.exp(times), 20000), 1000) : redisOptions.retryStrategy,
 	};
-	return url != null ? new Redis.Redis(url, options) : new Redis.Redis(options);
+	return url != null ? new Redis(url, options) : new Redis(options);
 }
 
-const $sharedProducerConnection: Provider = {
-	provide: SHARED_QUEUE_PRODUCER_CONNECTION,
-	useFactory: (config: Config) => createSharedProducerConnection(config.redisForJobQueue),
+const $redisForQueueProducers: Provider = {
+	provide: DI.redisForQueueProducers,
+	useFactory: (config: Config) => createSharedProducerConnection(queueRedisOptions(config)),
 	inject: [DI.config],
 };
 
-function createSharedQueueProvider<T extends object>(provide: string, queueName: string): Provider {
+const queueProviders: Provider[] = Object.values(QUEUE).map(queueName => {
+	// 配送と受信はコマンドが集中するため、それぞれ専用の接続を使う
+	// (バースト投入時の Head-of-Line Blocking を避けるため共有プロデューサー接続に含めない)
+	const dedicated = queueName === QUEUE.DELIVER || queueName === QUEUE.INBOX;
 	return {
-		provide,
-		useFactory: (config: Config, connection: Redis.Redis) => createQueue<T>(queueName, config, connection),
-		inject: [DI.config, SHARED_QUEUE_PRODUCER_CONNECTION],
+		provide: `queue:${queueName}`,
+		useFactory: (config: Config, connection?: Redis) => new Bull.Queue(queueName, baseQueueOptions(config, queueName, connection)),
+		inject: dedicated ? [DI.config] : [DI.config, DI.redisForQueueProducers],
 	};
-}
-
-const $system = createSharedQueueProvider<Record<string, unknown>>('queue:system', QUEUE.SYSTEM);
-const $endedPollNotification = createSharedQueueProvider<EndedPollNotificationJobData>('queue:endedPollNotification', QUEUE.ENDED_POLL_NOTIFICATION);
-const $postScheduledNote = createSharedQueueProvider<PostScheduledNoteJobData>('queue:postScheduledNote', QUEUE.POST_SCHEDULED_NOTE);
-const $db = createSharedQueueProvider<Record<string, unknown>>('queue:db', QUEUE.DB);
-const $relationship = createSharedQueueProvider<RelationshipJobData>('queue:relationship', QUEUE.RELATIONSHIP);
-const $objectStorage = createSharedQueueProvider<Record<string, unknown>>('queue:objectStorage', QUEUE.OBJECT_STORAGE);
-const $userWebhookDeliver = createSharedQueueProvider<UserWebhookDeliverJobData>('queue:userWebhookDeliver', QUEUE.USER_WEBHOOK_DELIVER);
-const $systemWebhookDeliver = createSharedQueueProvider<SystemWebhookDeliverJobData>('queue:systemWebhookDeliver', QUEUE.SYSTEM_WEBHOOK_DELIVER);
-const $llm = createSharedQueueProvider<LlmJobData>('queue:llm', QUEUE.LLM);
-const $scheduledNoteDeleted = createSharedQueueProvider<ScheduledNoteDeleteJobData>('queue:scheduledNoteDelete', QUEUE.SCHEDULED_NOTE_DELETE);
-const $backfill = createSharedQueueProvider<Record<string, unknown>>('queue:backfill', QUEUE.BACKFILL);
-const $truncateAccount = createSharedQueueProvider<object>('queue:truncateAccount', QUEUE.TRUNCATE_ACCOUNT);
-
-// deliver/inbox はバースト投入時の Head-of-Line Blocking を避けるため共有接続に含めない
-const $deliver: Provider = {
-	provide: 'queue:deliver',
-	useFactory: (config: Config) => createQueue<DeliverJobData>(QUEUE.DELIVER, config),
-	inject: [DI.config],
-};
-
-const $inbox: Provider = {
-	provide: 'queue:inbox',
-	useFactory: (config: Config) => createQueue<InboxJobData>(QUEUE.INBOX, config),
-	inject: [DI.config],
-};
+});
 
 @Module({
-	imports: [
-	],
-	providers: [
-		$sharedProducerConnection,
-		$system,
-		$endedPollNotification,
-		$postScheduledNote,
-		$deliver,
-		$inbox,
-		$db,
-		$relationship,
-		$objectStorage,
-		$userWebhookDeliver,
-		$systemWebhookDeliver,
-		$scheduledNoteDeleted,
-		$backfill,
-		$llm,
-		$truncateAccount,
-	],
-	exports: [
-		$system,
-		$endedPollNotification,
-		$postScheduledNote,
-		$deliver,
-		$inbox,
-		$db,
-		$relationship,
-		$objectStorage,
-		$userWebhookDeliver,
-		$systemWebhookDeliver,
-		$scheduledNoteDeleted,
-		$backfill,
-		$truncateAccount,
-		$llm,
-	],
+	providers: [$redisForQueueProducers, ...queueProviders],
+	exports: queueProviders,
 })
 export class QueueModule implements OnApplicationShutdown {
+	private closing?: Promise<void>;
+
 	constructor(
-		@Inject(SHARED_QUEUE_PRODUCER_CONNECTION) private sharedProducerConnection: Redis.Redis,
+		@Inject(DI.redisForQueueProducers) private readonly sharedConnection: Redis,
 		@Inject('queue:system') public systemQueue: SystemQueue,
 		@Inject('queue:endedPollNotification') public endedPollNotificationQueue: EndedPollNotificationQueue,
 		@Inject('queue:postScheduledNote') public postScheduledNoteQueue: PostScheduledNoteQueue,
@@ -156,11 +97,15 @@ export class QueueModule implements OnApplicationShutdown {
 		@Inject('queue:truncateAccount') public truncateAccountQueue: Bull.Queue,
 	) {}
 
-	public async dispose(): Promise<void> {
+	public dispose(): Promise<void> {
+		return this.closing ??= this.closeQueues();
+	}
+
+	private async closeQueues(): Promise<void> {
 		// Wait for all potential queue jobs
 		await allSettled();
 		// And then close all queues
-		await Promise.all([
+		const results = await Promise.allSettled([
 			this.systemQueue.close(),
 			this.endedPollNotificationQueue.close(),
 			this.postScheduledNoteQueue.close(),
@@ -176,10 +121,16 @@ export class QueueModule implements OnApplicationShutdown {
 			this.llmQueue.close(),
 			this.truncateAccountQueue.close(),
 		]);
-		// BullMQ は外部から渡した接続を close しないため、全 queue を閉じてから解放する
-		if (this.sharedProducerConnection.status !== 'end') {
-			await this.sharedProducerConnection.quit();
+
+		// BullMQ は外部から渡された接続を閉じない。再接続中は QUIT を待たずに切断
+		if (this.sharedConnection.status === 'ready') {
+			await this.sharedConnection.quit();
+		} else if (this.sharedConnection.status !== 'end') {
+			this.sharedConnection.disconnect();
 		}
+
+		const failure = results.find(result => result.status === 'rejected');
+		if (failure) throw failure.reason;
 	}
 
 	async onApplicationShutdown(signal: string): Promise<void> {

@@ -83,18 +83,16 @@ const fixture = {
 describe('MkTwitterEmbed', () => {
 	afterEach(() => {
 		cleanup();
+		vi.restoreAllMocks();
 	});
 
 	const renderEmbed = async (): Promise<RenderResult> => {
 		preferState.defaultFxTwitterEmbedProvider = 'fxtwitter.com';
-		fetchMock.mockOnceIf((req) => {
-			const url = new URL(req.url);
-			return url.hostname === 'api.fxtwitter.com';
-		}, () => {
-			return {
-				status: 200,
-				body: JSON.stringify(fixture),
-			};
+		const originalFetch = window.fetch.bind(window);
+		vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+			const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+			if (url.hostname !== 'api.fxtwitter.com') return originalFetch(input, init);
+			return Response.json(fixture);
 		});
 		const result = render(MkTwitterEmbed, {
 			props: { tweetId: '1000000000000000001', screenName: 'sampleuser' },

@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
+import { antennaUsersSchema } from '@/models/Antenna.js';
 import { IdService } from '@/core/IdService.js';
 import type { UserListsRepository, AntennasRepository } from '@/models/_.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
@@ -88,9 +89,7 @@ export const paramDef = {
 		expression: { type: 'string', nullable: true, maxLength: 2048 },
 		keywordMode: { type: 'string', enum: ['literal', 'regex'] },
 		// 件数の上限。上限がないと受信した全ノートの判定がユーザー数に比例して重くなる
-		users: { type: 'array', maxItems: 256, items: {
-			type: 'string',
-		} },
+		users: { ...antennaUsersSchema, maxItems: 256 },
 		caseSensitive: { type: 'boolean' },
 		localOnly: { type: 'boolean' },
 		excludeBots: { type: 'boolean' },

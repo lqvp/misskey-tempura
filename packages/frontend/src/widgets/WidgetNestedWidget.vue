@@ -32,11 +32,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.wrapper" :style="wrapperStyle">
 				<component
 					:is="`widget-${currentWidget?.name}`"
-					v-if="currentWidget?.name"
+					v-if="currentWidget?.name && hasWidgetPermission(currentWidget.name)"
 					:key="currentWidget.id"
 					:widget="currentWidget"
 					:onUpdateProps="childUpdater(currentWidget.id)"
 				/>
+				<MkInfo v-else-if="currentWidget?.name">{{ i18n.ts.unavailable }}</MkInfo>
 			</div>
 		</div>
 	</div>
@@ -54,8 +55,11 @@ import type { GetFormResultType } from '@/utility/form.js';
 import type { WidgetName } from '@/widgets/index.js';
 import MkContainer from '@/components/MkContainer.vue';
 import MkButton from '@/components/MkButton.vue';
+import MkInfo from '@/components/MkInfo.vue';
 import MkResult from '@/components/global/MkResult.vue';
 import { i18n } from '@/i18n.js';
+import { iAmModerator } from '@/i.js';
+import { moderatorWidgets } from '@/widgets/index.js';
 import { createTlDigestControllerStore, TL_DIGEST_CONTROLLER_STORE_KEY } from '@/utility/tempura-script/tl-digest/digest.js';
 
 const name = 'nestedWidget' as const;
@@ -92,6 +96,7 @@ const wrapperStyle = computed(() => {
 
 const currentIndex = ref(0);
 const preview = inject(widgetPreviewContext, undefined);
+const hasWidgetPermission = (name: string) => iAmModerator || !moderatorWidgets.some(x => x === name);
 const currentWidget = computed(() => {
 	const widget = widgetProps.widgets[currentIndex.value];
 	return widget as { id: string; name: WidgetName; data: Record<string, any> } | null;

@@ -22,7 +22,7 @@ const mkConn = (opts: {
 		userMutingsCache: { fetch: async () => new Set<string>() },
 	};
 	const metaService = { fetch: async () => ({ ugcVisibilityForVisitor: opts.ugc ?? 'local' }) };
-	const conn: any = new (Connection as any)(null, null, cacheService, null, null, metaService, { user: opts.user ?? null, token: null });
+	const conn: any = new (Connection as any)(null, null, null, cacheService, null, null, metaService, null, { user: opts.user ?? null, token: null });
 	conn.wsConnection = ws;
 	conn.userIdsWhoMeMutingAvatarDecorations = new Set<string>();
 	return { conn, sent };

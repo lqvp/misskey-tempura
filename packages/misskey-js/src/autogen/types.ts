@@ -2037,7 +2037,7 @@ export type paths = {
          * drive/files/attached-chat-messages
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:drive*
+         *     **Credential required**: *Yes* / **Permission**: *read:chat*
          */
         post: operations['drive___files___attached-chat-messages'];
     };
@@ -2071,7 +2071,7 @@ export type paths = {
     '/drive/files/create': {
         /**
          * drive/files/create
-         * @description Upload a new drive file.
+         * @description Upload a new drive file. Send a Bearer token in the Authorization header or place the `i` field before the `file` part.
          *
          *     **Credential required**: *Yes* / **Permission**: *write:drive*
          */
@@ -2220,15 +2220,6 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:drive*
          */
         post: operations['drive___stream'];
-    };
-    '/email-address/available': {
-        /**
-         * email-address/available
-         * @description No description provided.
-         *
-         *     **Credential required**: *No*
-         */
-        post: operations['email-address___available'];
     };
     '/emoji': {
         /**
@@ -25345,83 +25336,6 @@ export interface operations {
             };
         };
     };
-    'email-address___available': {
-        requestBody: {
-            content: {
-                'application/json': {
-                    emailAddress: string;
-                };
-            };
-        };
-        responses: {
-            /** @description OK (with results) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': {
-                        available: boolean;
-                        reason: string | null;
-                    };
-                };
-            };
-            /** @description Client error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Authentication error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Forbidden error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description I'm Ai */
-            418: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Too many requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Internal server error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-        };
-    };
     emoji: {
         requestBody: {
             content: {
@@ -41555,6 +41469,15 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

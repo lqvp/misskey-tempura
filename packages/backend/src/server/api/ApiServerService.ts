@@ -7,27 +7,23 @@ import { Inject, Injectable } from '@nestjs/common';
 import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import { ModuleRef } from '@nestjs/core';
-import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { Config } from '@/config.js';
 import type { InstancesRepository, AccessTokensRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
-import endpoints from './endpoints.js';
+import { endpointRegistry, type EndpointHandler, type RegisteredEndpoint } from './endpoint-registry.js';
+import { createParamValidator } from './endpoint-base.js';
 import type { IEndpoint } from './endpoints.js';
 import { ApiCallService } from './ApiCallService.js';
 import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
 import { SigninWithPasskeyApiService } from './SigninWithPasskeyApiService.js';
-import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
+import type { FastifyInstance, FastifyPluginOptions, FastifyRequest } from 'fastify';
 
 const MULTIPART_MAX_FIELDS = 16;
 const MULTIPART_MAX_FIELD_SIZE = 16 * 1024;
-
-type RegisteredEndpoint = IEndpoint & {
-	exec: any;
-	validateParams: (params: any) => void;
-};
 
 const unknownEndpointResponse = {
 	error: {
@@ -37,6 +33,33 @@ const unknownEndpointResponse = {
 		kind: 'client',
 	},
 };
+
+type LazyEndpoint = IEndpoint & EndpointHandler & {
+	validateParams: (params: any) => void;
+};
+
+function createLazyEndpoint(moduleRef: ModuleRef, { name, meta, params, handler }: RegisteredEndpoint): LazyEndpoint {
+	let initializing: Promise<EndpointHandler> | undefined;
+	const endpoint: LazyEndpoint = {
+		name,
+		meta,
+		params,
+		// anonymousAccess deny 時に INVALID_PARAM の順序を保つため、ハンドラ初期化前でも検証できるようにする
+		validateParams: createParamValidator(params),
+		async exec(...args) {
+			// 認証・権限チェック後の初回実行でのみ生成し、同時リクエストでは初期化を共有する
+			initializing ??= moduleRef.create(handler).catch(err => {
+				initializing = undefined;
+				throw err;
+			});
+			const instance = await initializing;
+			// 以降は初期化用の Promise を保持せず、直接実行する
+			endpoint.exec = instance.exec;
+			return instance.exec(...args);
+		},
+	};
+	return endpoint;
+}
 
 @Injectable()
 export class ApiServerService {
@@ -81,77 +104,6 @@ export class ApiServerService {
 		fastify.addHook('onRequest', (request, reply, done) => {
 			reply.header('Cache-Control', 'private, max-age=0, must-revalidate');
 			done();
-		});
-
-		// Resolve all endpoints up front, then dispatch them from a single wildcard route.
-		// Registering one route per endpoint made Fastify's router hold hundreds of
-		// entries (several MiB of startup memory) for the same dispatch logic.
-		const endpointMap = new Map<string, RegisteredEndpoint>();
-		for (const endpoint of endpoints) {
-			const endpointInstance = this.moduleRef.get('ep:' + endpoint.name, { strict: false });
-			endpointMap.set(endpoint.name, {
-				name: endpoint.name,
-				meta: endpoint.meta,
-				params: endpoint.params,
-				exec: endpointInstance.exec,
-				validateParams: endpointInstance.validateParams,
-			});
-		}
-
-		fastify.route<{
-			Params: { '*': string; },
-			Body: Record<string, unknown>,
-			Querystring: Record<string, unknown>,
-		}>({
-			method: ['GET', 'POST'],
-			exposeHeadRoute: false,
-			url: '/*',
-			bodyLimit: 1024 * 1024,
-			handler: async (request, reply) => {
-				// Fastify decodes wildcard params, so `%2F` would otherwise be treated as
-				// a path separator. Keep the previous single-segment matching behavior.
-				const rawPath = request.raw.url?.split('?', 1)[0] ?? '';
-				if (/%2f/i.test(rawPath)) {
-					reply.code(404);
-					reply.send(unknownEndpointResponse);
-					return reply;
-				}
-
-				const ep = endpointMap.get(request.params['*']);
-
-				if (ep == null) {
-					reply.code(404);
-					// Mock ApiCallService.send's error handling
-					reply.send(unknownEndpointResponse);
-					return reply;
-				}
-
-				if (request.method === 'GET' && !ep.meta.allowGet) {
-					reply.code(405);
-					reply.send();
-					return reply;
-				}
-
-				// Await so that any error can automatically be translated to HTTP 500
-				if (ep.meta.requireFile) {
-					await this.apiCallService.handleMultipartRequest(ep, request, reply);
-				} else {
-					await this.apiCallService.handleRequest(ep, request, reply);
-				}
-				return reply;
-			},
-		});
-
-		// The wildcard GET/POST route disables automatic HEAD exposure (as the
-		// per-endpoint routes did). Keep returning 404 for HEAD under /api so it does
-		// not fall through to the client catch-all route and serve the HTML app.
-		fastify.route({
-			method: 'HEAD',
-			url: '/*',
-			handler: (request, reply) => {
-				reply.code(404);
-				reply.send();
-			},
 		});
 
 		fastify.post<{
@@ -239,6 +191,56 @@ export class ApiServerService {
 			},
 		});
 
+		// エンドポイントごとにFastifyのGET・HEAD・POSTルートを保持しないよう、名前で振り分ける
+		const endpointsByName = new Map(endpointRegistry.map(endpoint => [
+			endpoint.name, createLazyEndpoint(this.moduleRef, endpoint),
+		]));
+
+		const getEndpoint = (request: FastifyRequest) => {
+			// ワイルドカードは %2F もデコードするため、従来の固定ルートと同じくパス区切りとして扱わない
+			if (/^[^?]*%2f/i.test(request.url)) return undefined;
+			return endpointsByName.get((request.params as { '*': string })['*']);
+		};
+
+		fastify.route<{
+			Body: Record<string, unknown>,
+			Querystring: Record<string, unknown>,
+		}>({
+			method: ['GET', 'POST'],
+			url: '/*',
+			bodyLimit: 1024 * 1024,
+			config: {
+				getAccessLogRoute: request => {
+					const endpoint = getEndpoint(request);
+					return endpoint && fastify.prefix + '/' + endpoint.name;
+				},
+			},
+			handler: async (request, reply) => {
+				const endpoint = getEndpoint(request);
+				if (!endpoint) {
+					// ClientServerServiceのHTMLへフォールバックさせない
+					return reply.code(404).send(unknownEndpointResponse);
+				}
+
+				// Tempura: HEAD は allowGet なエンドポイントにのみ許可する (暗黙の HEAD ルートで
+				// POST 専用エンドポイントが実行されないようにする)
+				if (request.method === 'HEAD' && !endpoint.meta.allowGet) {
+					return reply.code(404).send();
+				}
+
+				if (request.method === 'GET' && !endpoint.meta.allowGet) {
+					return reply.code(405).send();
+				}
+
+				// Await so that any error can automatically be translated to HTTP 500
+				if (endpoint.meta.requireFile) {
+					await this.apiCallService.handleMultipartRequest(endpoint, request, reply);
+				} else {
+					await this.apiCallService.handleRequest(endpoint, request, reply);
+				}
+				return reply;
+			},
+		});
 		done();
 	}
 }

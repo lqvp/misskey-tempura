@@ -9,7 +9,6 @@ import { extractLLMText } from '@/utility/tempura-script/llm-response.js';
 import { i18n } from '@/i18n.js';
 import { preferState } from '../../setup.unit.js';
 import type { LLMResponse } from '@/utility/tempura-script/llm-response.js';
-import type { RequestInput } from 'vitest-fetch-mock';
 
 /**
  * llm.ts が import 時に取りに行くサーバー情報 (/api/meta)
@@ -481,7 +480,114 @@ const i18nCorsMessage = i18n.ts._llm._error.cors;
 /** テストで使う正常な Chat Completions 形式のレスポンス */
 const okBody = JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'まとめました' } }] });
 
-type FetchCall = [input: RequestInput, init?: RequestInit];
+type FetchInput = RequestInfo | URL;
+type FetchCall = [input: FetchInput, init?: RequestInit];
+type MockResponseLike = Response | {
+	status?: number;
+	statusText?: string;
+	headers?: Record<string, string>;
+	body?: string;
+	url?: string;
+};
+type MockResponseProvider = (request: Request) => MockResponseLike | Promise<MockResponseLike>;
+type RequestMatcher = string | RegExp | ((request: Request) => boolean);
+type OnceResponse =
+	| { kind: 'response'; provider: MockResponseLike | MockResponseProvider; matches?: RequestMatcher }
+	| { kind: 'reject'; error: Error };
+
+/**
+ * fetch モックの簡易ヘルパー (このファイルで使う API だけを再現する)
+ *
+ * - mockIf: 述語つきの既定応答。呼ぶたびに置き換わる (一番新しいものだけが有効)
+ * - mockResponseOnce / mockRejectOnce / mockOnceIf: 呼ばれた順に消費する一度きりの応答
+ * - calls: fetch に渡された引数を呼び出し順に記録する
+ *
+ * 一致しないリクエストは setup.unit.ts の既定 fetch に委譲する。
+ */
+function createFetchStub() {
+	let originalFetch: typeof window.fetch = window.fetch.bind(window);
+	const calls: FetchCall[] = [];
+	const onceResponses: OnceResponse[] = [];
+	let baseMatches: (request: Request) => boolean = () => true;
+	let baseProvider: MockResponseProvider | null = null;
+
+	function normalizeRequest(input: FetchInput, init?: RequestInit): Request {
+		if (input instanceof Request) return input;
+		const url = typeof input === 'string' ? input : input.toString();
+		// Node の Request は相対 URL を受け付けないため window.location.href を基準に解決する
+		const resolved = /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : new URL(url, window.location.href).toString();
+		return new Request(resolved, init);
+	}
+
+	function matches(matcher: RequestMatcher, request: Request): boolean {
+		if (matcher instanceof RegExp) return matcher.test(request.url);
+		if (typeof matcher === 'string') return request.url === matcher;
+		return matcher(request);
+	}
+
+	async function buildResponse(provider: MockResponseLike | MockResponseProvider, request: Request): Promise<Response> {
+		const responseLike = typeof provider === 'function' ? await provider(request) : provider;
+		if (request.signal?.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
+		if (responseLike instanceof Response) return responseLike;
+		const init: ResponseInit = {};
+		if (responseLike.status != null) init.status = responseLike.status;
+		if (responseLike.statusText != null) init.statusText = responseLike.statusText;
+		if (responseLike.headers != null) init.headers = responseLike.headers;
+		const response = new Response(responseLike.body ?? null, init);
+		if (responseLike.url != null) {
+			Object.defineProperty(response, 'url', { value: responseLike.url });
+		}
+		return response;
+	}
+
+	async function mockFetch(input: FetchInput, init?: RequestInit): Promise<Response> {
+		calls.push([input, init]);
+		const request = normalizeRequest(input, init);
+		const once = onceResponses.shift();
+		if (once != null) {
+			if (once.kind === 'reject') throw once.error;
+			if (once.matches != null) {
+				if (!matches(once.matches, request)) return originalFetch(input, init);
+			} else if (!baseMatches(request)) {
+				return originalFetch(input, init);
+			}
+			return buildResponse(once.provider, request);
+		}
+		if (baseProvider != null && baseMatches(request)) {
+			return buildResponse(baseProvider, request);
+		}
+		return originalFetch(input, init);
+	}
+
+	return {
+		calls,
+		enableMocks(): void {
+			originalFetch = window.fetch.bind(window);
+			vi.spyOn(window, 'fetch').mockImplementation((input, init) => mockFetch(input, init));
+		},
+		resetMocks(): void {
+			calls.length = 0;
+			onceResponses.length = 0;
+			baseMatches = () => true;
+			baseProvider = null;
+		},
+		mockIf(matcher: RequestMatcher, provider: MockResponseProvider): void {
+			baseMatches = (request) => matches(matcher, request);
+			baseProvider = provider;
+		},
+		mockResponseOnce(provider: MockResponseLike | MockResponseProvider): void {
+			onceResponses.push({ kind: 'response', provider });
+		},
+		mockRejectOnce(error: Error): void {
+			onceResponses.push({ kind: 'reject', error });
+		},
+		mockOnceIf(matcher: RequestMatcher, provider: MockResponseLike | MockResponseProvider): void {
+			onceResponses.push({ kind: 'response', provider, matches: matcher });
+		},
+	};
+}
+
+const fetchStub = createFetchStub();
 
 /** 直指定モードで generateLLMResponse を呼べる設定にする */
 function setupDirectMode(): void {
@@ -494,22 +600,22 @@ function setupDirectMode(): void {
 /**
  * 直指定 API 宛の fetch をモックする
  *
- * vitest-fetch-mock の mockResponses() は既定の isMocking が実 fetch へ素通しするため、
- * mockIf で土台を敷いてから mockResponseOnce / mockRejectOnce で試行ごとの応答を積む。
+ * mockIf で述語つきの既定応答を敷き、試行ごとの応答は mockResponseOnce /
+ * mockRejectOnce で上に積む (一度きりの応答が先に消費される)。
  */
 function mockDirectAPI(base: () => { status: number; body: string }): void {
-	fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), base);
+	fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), base);
 }
 
 /**
  * 任意のホスト宛の直指定 API をモックする (接続先を切り替えるテスト用)
  */
 function mockDirectAPIForHost(host: string, base: () => { status: number; body: string }): void {
-	fetchMock.mockIf((req) => req.url.startsWith(`https://${host}/v1/`), base);
+	fetchStub.mockIf((req) => req.url.startsWith(`https://${host}/v1/`), base);
 }
 
 function fetchCalls(): FetchCall[] {
-	return fetchMock.mock.calls as unknown as FetchCall[];
+	return fetchStub.calls;
 }
 
 /**
@@ -603,20 +709,20 @@ describe('generateLLMResponse のリトライ', () => {
 		vi.useFakeTimers();
 		// ジッターを固定しないと待機時間が 0ms になり得て、テストが時間依存になる
 		stubRetryJitter();
-		fetchMock.enableMocks();
-		fetchMock.resetMocks();
+		fetchStub.enableMocks();
+		fetchStub.resetMocks();
 		setupDirectMode();
 	});
 
 	afterEach(() => {
-		fetchMock.resetMocks();
+		fetchStub.resetMocks();
 		vi.useRealTimers();
 		vi.restoreAllMocks();
 	});
 
 	it.each([408, 425, 429])('ディスパッチ前の拒否 (%i) のあと成功したら、呼び出し元には通常どおりレスポンスを返す', async (status) => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status, body: 'retryable pre-dispatch rejection' }));
+		fetchStub.mockResponseOnce(() => ({ status, body: 'retryable pre-dispatch rejection' }));
 
 		const tracked = startGeneration();
 		// バックオフ待機 (250ms) を経過するまでは再送しない
@@ -631,9 +737,9 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it('一時的な失敗 (429 / 408 / 425) が続いたら 3 回で打ち切り、最後の失敗を既存の API エラーで投げる', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'too many requests' }));
-		fetchMock.mockResponseOnce(() => ({ status: 408, body: 'request timeout' }));
-		fetchMock.mockResponseOnce(() => ({ status: 425, body: 'too early' }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'too many requests' }));
+		fetchStub.mockResponseOnce(() => ({ status: 408, body: 'request timeout' }));
+		fetchStub.mockResponseOnce(() => ({ status: 425, body: 'too early' }));
 
 		const tracked = startGeneration();
 		await advanceUntil(() => tracked.settled());
@@ -646,7 +752,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it.each([400, 401, 403, 404, 422])('%i はリトライせず、その場で既存の API エラーを投げる', async (status) => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status, body: 'not retryable' }));
+		fetchStub.mockResponseOnce(() => ({ status, body: 'not retryable' }));
 
 		const tracked = startGeneration();
 		await advanceUntil(() => tracked.settled());
@@ -659,7 +765,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it.each([500, 502, 503, 504])('課金される POST は %i をリトライせず、その場で既存の API エラーを投げる (二重課金の防止)', async (status) => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status, body: 'upstream server error' }));
+		fetchStub.mockResponseOnce(() => ({ status, body: 'upstream server error' }));
 
 		const tracked = startGeneration();
 		// バックオフ待機に入らず即座に決着する
@@ -676,7 +782,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it('バックオフ待機中に中断されたら、再送せず即座に中断を伝える', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
 
 		const controller = new AbortController();
 		const tracked = startGeneration({ signal: controller.signal });
@@ -702,7 +808,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it('Retry-After: 30 は全体予算 (120 秒) 内なので、8 秒で頭打ちにせず 30 秒待って再送する', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': '30' } }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': '30' } }));
 
 		const tracked = startGeneration();
 		// サーバーの指定より前に再送しない (自前バックオフの 250ms でも再送しない)
@@ -729,7 +835,7 @@ describe('generateLLMResponse のリトライ', () => {
 	it('Retry-After が残り予算を超えるなら、切り詰めて再送せず即座に失敗する', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
 		// 120 秒の予算に対して 600 秒待てと言われた場合
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': '600' } }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': '600' } }));
 
 		const tracked = startGeneration();
 		// タイマーを進めなくても決着する (実装が待機を打ち切って再送するなら 2 回目が飛ぶ)
@@ -746,7 +852,7 @@ describe('generateLLMResponse のリトライ', () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
 		// 現在時刻 (フェイクタイマー開始時) から 20 秒後を指定する
 		const retryAt = new Date(Date.now() + 20_000).toUTCString();
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': retryAt } }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': retryAt } }));
 
 		const tracked = startGeneration();
 		await vi.advanceTimersByTimeAsync(19_000);
@@ -763,7 +869,7 @@ describe('generateLLMResponse のリトライ', () => {
 	it('全体予算を使い切る前に失敗したら、予算内ならリトライし、超過ならリトライしない', async () => {
 		// 1 回目が予算 (120 秒) を使い切った直後に失敗するケース: 待つ余地が無いので再送しない
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => {
+		fetchStub.mockResponseOnce(() => {
 			// 応答を返すまでに予算をほぼ使い切らせる (実処理中に時間が経過した状況)
 			vi.advanceTimersByTime(119_999);
 			return { status: 429, body: 'slow down' };
@@ -790,7 +896,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it('課金される POST はネットワーク層の失敗 (TypeError / status 0) をリトライせず、即座に CORS エラーを投げる (二重課金の防止)', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockRejectOnce(new TypeError('Failed to fetch'));
+		fetchStub.mockRejectOnce(new TypeError('Failed to fetch'));
 
 		const tracked = startGeneration();
 		// 推論中の切断や送信後の CORS 拒否と区別できないため、再送せず即座に CORS エラーで決着する
@@ -806,7 +912,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it('バックオフ待機中に同意が取り消されたら、2 回目を送らずに設定変更エラーで打ち切る', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
 
 		// 1 回目は同意あり、2 回目の検証 (リトライ直前) で同意が取り消されている状況を再現する
 		let consent = true;
@@ -835,7 +941,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it('バックオフ待機中に送信先が変わったら、2 回目を送らずに設定変更エラーで打ち切る', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
 
 		const tracked = startGeneration({ expectedDestination: 'direct:https://api.example.com/v1' });
 		await flushMicrotasks(16);
@@ -860,7 +966,7 @@ describe('generateLLMResponse のリトライ', () => {
 		preferState.openaiForceImageInput = true;
 
 		let releaseImage: (() => void) | null = null;
-		fetchMock.mockIf(() => true, async (req) => {
+		fetchStub.mockIf(() => true, async (req) => {
 			const url = new URL(req.url);
 			if (url.host === 'cdn.example.com') {
 				// 画像の取得を保留し、その間に設定が変わる状況を作る
@@ -897,7 +1003,7 @@ describe('generateLLMResponse のリトライ', () => {
 		preferState.openaiForceImageInput = true;
 
 		let releaseImage: (() => void) | null = null;
-		fetchMock.mockIf(() => true, async (req) => {
+		fetchStub.mockIf(() => true, async (req) => {
 			const url = new URL(req.url);
 			if (url.host === 'cdn.example.com') {
 				await new Promise<void>((resolve) => { releaseImage = resolve; });
@@ -941,7 +1047,7 @@ describe('generateLLMResponse のリトライ', () => {
 		// direct:https://api.example.com/v1 を返すため、expectedDestination の比較は通る。
 		// つまりこの中止は「輸送手段の不一致」だけを根拠にしている。
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
 		instanceMeta.current = { serverOpenAIEnabled: false };
 
 		const tracked = startGeneration({ expectedDestination: 'direct:https://api.example.com/v1' });
@@ -961,7 +1067,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it('設定変更が無ければ、リトライのたびに検証しても通常どおり再送して成功する', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
 
 		const beforeSend = vi.fn();
 		const tracked = startGeneration({ beforeSend });
@@ -979,7 +1085,7 @@ describe('generateLLMResponse のリトライ', () => {
 
 	it('Retry-After: 0 は待たずに再送する (待つ必要が無いのに諦めない)', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': '0' } }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': '0' } }));
 
 		const tracked = startGeneration();
 		// 待機時間が 0 なので、タイマーを進めなくても再送が観測できる
@@ -1011,7 +1117,7 @@ describe('generateLLMResponse のリトライ', () => {
 		// ただし試行そのものの締切 (= 残り予算) は発火させない: 発火させると
 		// 「本文が来ないまま時間切れ」の扱いになり、予算切れの経路を確かめられない。
 		// 実処理中に時間が経過した状況を、締切タイマーの満了前に再現する。
-		fetchMock.mockResponseOnce(() => {
+		fetchStub.mockResponseOnce(() => {
 			vi.advanceTimersByTime(119_999);
 			return { status: 429, body: 'slow down' };
 		});
@@ -1041,8 +1147,8 @@ describe('サーバー無効時のユーザーキーへのフォールバック'
 	beforeEach(() => {
 		vi.useFakeTimers();
 		stubRetryJitter();
-		fetchMock.enableMocks();
-		fetchMock.resetMocks();
+		fetchStub.enableMocks();
+		fetchStub.resetMocks();
 		// サーバー提供モードだが、サーバー側の LLM API は無効 (instance の既定)
 		preferState.useGeminiLLMAPI = true;
 		preferState.openaiToken = 'sk-test';
@@ -1052,7 +1158,7 @@ describe('サーバー無効時のユーザーキーへのフォールバック'
 	});
 
 	afterEach(() => {
-		fetchMock.resetMocks();
+		fetchStub.resetMocks();
 		instanceMeta.current = {};
 		llmFallbackDialog.respond = null;
 		vi.useRealTimers();
@@ -1087,7 +1193,7 @@ describe('サーバー無効時のユーザーキーへのフォールバック'
 
 	it('フォールバックした直指定のリトライも、設定が変わっていなければ送信する', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down' }));
 		llmFallbackDialog.respond = () => Promise.resolve({ canceled: false, result: 'fallback' });
 		const beforeSend = vi.fn();
 
@@ -1307,15 +1413,15 @@ describe('fetchAvailableModels のリトライ', () => {
 		vi.useFakeTimers();
 		// ジッターを固定しないと待機時間が 0ms になり得て、テストが時間依存になる
 		stubRetryJitter();
-		fetchMock.enableMocks();
-		fetchMock.resetMocks();
+		fetchStub.enableMocks();
+		fetchStub.resetMocks();
 		preferState.useGeminiLLMAPI = false;
 		preferState.openaiToken = 'sk-test';
 		preferState.openaiBaseUrl = 'https://api.example.com/v1';
 	});
 
 	afterEach(() => {
-		fetchMock.resetMocks();
+		fetchStub.resetMocks();
 		llmModelsEndpoint.respond = null;
 		vi.useRealTimers();
 		vi.restoreAllMocks();
@@ -1325,7 +1431,7 @@ describe('fetchAvailableModels のリトライ', () => {
 
 	it.each([500, 502, 503, 504])('冪等な GET /models は %i のあと成功したらモデル一覧を返す', async (status) => {
 		mockDirectAPI(() => ({ status: 200, body: modelsBody }));
-		fetchMock.mockResponseOnce(() => ({ status, body: 'unavailable' }));
+		fetchStub.mockResponseOnce(() => ({ status, body: 'unavailable' }));
 
 		const tracked = { models: undefined as unknown, settled: false };
 		const promise = fetchAvailableModels().then((models) => {
@@ -1343,7 +1449,7 @@ describe('fetchAvailableModels のリトライ', () => {
 
 	it('冪等な GET /models はネットワーク層の失敗 (TypeError / status 0) をリトライし、2 回目で成功する', async () => {
 		mockDirectAPI(() => ({ status: 200, body: modelsBody }));
-		fetchMock.mockRejectOnce(new TypeError('Failed to fetch'));
+		fetchStub.mockRejectOnce(new TypeError('Failed to fetch'));
 
 		const tracked = { models: undefined as unknown, settled: false };
 		const promise = fetchAvailableModels().then((models) => {
@@ -1360,9 +1466,9 @@ describe('fetchAvailableModels のリトライ', () => {
 
 	it('冪等な GET /models はネットワーク層の失敗が続いても試行上限 (3 回) まで再送してから空配列へ落とす', async () => {
 		mockDirectAPI(() => ({ status: 200, body: modelsBody }));
-		fetchMock.mockRejectOnce(new TypeError('Failed to fetch'));
-		fetchMock.mockRejectOnce(new TypeError('Failed to fetch'));
-		fetchMock.mockRejectOnce(new TypeError('Failed to fetch'));
+		fetchStub.mockRejectOnce(new TypeError('Failed to fetch'));
+		fetchStub.mockRejectOnce(new TypeError('Failed to fetch'));
+		fetchStub.mockRejectOnce(new TypeError('Failed to fetch'));
 
 		const tracked = { models: undefined as unknown, settled: false };
 		const promise = fetchAvailableModels().then((models) => {
@@ -1378,7 +1484,7 @@ describe('fetchAvailableModels のリトライ', () => {
 
 	it('Retry-After がモデル一覧の予算 (30 秒) を超えるなら、切り詰めず即座に空配列へ落とす', async () => {
 		mockDirectAPI(() => ({ status: 200, body: modelsBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': '60' } }));
+		fetchStub.mockResponseOnce(() => ({ status: 429, body: 'slow down', headers: { 'Retry-After': '60' } }));
 
 		const models = await fetchAvailableModels();
 
@@ -1388,7 +1494,7 @@ describe('fetchAvailableModels のリトライ', () => {
 
 	it('401 はリトライせず、空配列に落とす', async () => {
 		mockDirectAPI(() => ({ status: 200, body: modelsBody }));
-		fetchMock.mockResponseOnce(() => ({ status: 401, body: 'unauthorized' }));
+		fetchStub.mockResponseOnce(() => ({ status: 401, body: 'unauthorized' }));
 
 		const models = await fetchAvailableModels();
 
@@ -1402,7 +1508,7 @@ describe('fetchAvailableModels のリトライ', () => {
 	 * キャッシュが接続先に紐づいているかを確かめるため、URL から引く先を変える。
 	 */
 	function mockModelsPerHost(bodies: Record<string, string>): void {
-		fetchMock.mockIf((req) => req.url.endsWith('/models'), (req) => {
+		fetchStub.mockIf((req) => req.url.endsWith('/models'), (req) => {
 			const body = bodies[new URL(req.url).host];
 			return body == null
 				? { status: 404, body: 'not found' }
@@ -1417,7 +1523,7 @@ describe('fetchAvailableModels のリトライ', () => {
 		// A には vision 非対応モデルがあるが、B の同名モデルは vision 対応とする
 		// (同名でも接続先が違えば別物。キャッシュが接続先に紐づいているかを見る)
 		const sharedId = 'shared-model';
-		fetchMock.mockIf((req) => req.url.endsWith('/models'), (req) => {
+		fetchStub.mockIf((req) => req.url.endsWith('/models'), (req) => {
 			const host = new URL(req.url).host;
 			return {
 				status: 200,
@@ -1463,7 +1569,7 @@ describe('fetchAvailableModels のリトライ', () => {
 		preferState.openaiBaseUrl = 'https://api.example.com/v1';
 		let failing = false;
 		// 失敗はリトライ対象外の 401 を使う (5xx だと再送の待機タイマーが要る)
-		fetchMock.mockIf((req) => req.url.endsWith('/models'), () => failing
+		fetchStub.mockIf((req) => req.url.endsWith('/models'), () => failing
 			? { status: 401, body: 'unauthorized' }
 			: { status: 200, body: JSON.stringify({ data: [{ id: 'stale-vision', architecture: { input_modalities: ['image'] } }] }) });
 
@@ -1491,7 +1597,7 @@ describe('fetchAvailableModels のリトライ', () => {
 	it('一覧の取得に失敗した後は、前回の「画像非対応」判定で画像を落とさない', async () => {
 		const modelId = 'gpt-4o-mini';
 		let failing = false;
-		fetchMock.mockIf(() => true, (req) => {
+		fetchStub.mockIf(() => true, (req) => {
 			const url = new URL(req.url);
 			// 画像の取得は成功させる (1x1 PNG)。「添えたか」だけを観測する
 			if (url.host === 'cdn.example.com') {
@@ -1548,7 +1654,7 @@ describe('fetchAvailableModels のリトライ', () => {
 		// 1 回目の /models は応答を保留し、2 回目はすぐ返す
 		let releaseFirst: (() => void) | null = null;
 		let modelsRequestCount = 0;
-		fetchMock.mockIf(() => true, async (req) => {
+		fetchStub.mockIf(() => true, async (req) => {
 			const url = new URL(req.url);
 			if (url.host === 'cdn.example.com') return { status: 500, body: 'nope' };
 			if (url.pathname.endsWith('/models')) {
@@ -1605,7 +1711,7 @@ describe('fetchAvailableModels のリトライ', () => {
 		// 1 回目 (A) は応答を保留し、2 回目 (B) は失敗、3 回目 (C) は成功する
 		let releaseFirst: (() => void) | null = null;
 		let modelsRequestCount = 0;
-		fetchMock.mockIf(() => true, async (req) => {
+		fetchStub.mockIf(() => true, async (req) => {
 			const url = new URL(req.url);
 			if (url.host === 'cdn.example.com') return { status: 500, body: 'nope' };
 			if (url.pathname.endsWith('/models')) {
@@ -1671,7 +1777,7 @@ describe('fetchAvailableModels のリトライ', () => {
 				models: [{ id: 'srv-model', architecture: { input_modalities: ['text'] } }],
 			});
 		});
-		fetchMock.mockIf(() => true, (req) => {
+		fetchStub.mockIf(() => true, (req) => {
 			// 画像の取得だけ失敗させ「画像を試みたか」を観測できるようにする
 			if (new URL(req.url).host === 'cdn.example.com') return { status: 500, body: 'nope' };
 			return { status: 200, body: okBody };
@@ -1730,7 +1836,7 @@ describe('fetchAvailableModels のリトライ', () => {
 		const modelId = 'shared-model';
 		// 1 本の matcher ですべての URL を裁く (mockIf は後から登録したものほど優先されるため、
 		// 分けて登録すると片方が他方を覆ってしまう)
-		fetchMock.mockIf(() => true, (req) => {
+		fetchStub.mockIf(() => true, (req) => {
 			const url = new URL(req.url);
 			// 画像の取得は失敗させ、「画像を試みたか」だけを観測する
 			// (取得できなかった画像はスキップされるため、成功可否は送信内容に出ない)。
@@ -1780,7 +1886,7 @@ describe('fetchAvailableModels のリトライ', () => {
 
 	it('接続先を戻したら、その接続先の判定を再利用する (取り直さなくても効く)', async () => {
 		const modelId = 'shared-model';
-		fetchMock.mockIf(() => true, (req) => {
+		fetchStub.mockIf(() => true, (req) => {
 			const url = new URL(req.url);
 			if (url.host === 'cdn.example.com') return { status: 500, body: 'nope' };
 			if (url.pathname.endsWith('/models')) {
@@ -1837,7 +1943,7 @@ describe('fetchAvailableModels のリトライ', () => {
 
 	it('接続先を戻して取り直さない場合も、A の「画像対応」判定で画像を送る', async () => {
 		const modelId = 'shared-model';
-		fetchMock.mockIf(() => true, (req) => {
+		fetchStub.mockIf(() => true, (req) => {
 			const url = new URL(req.url);
 			// 画像の取得は成功させ、「画像を添えたか」を観測できるようにする
 			// (1x1 PNG。本文は data URL 化されるだけなので中身は問わない)
@@ -1908,13 +2014,13 @@ describe('応答本文の読み取り', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		stubRetryJitter();
-		fetchMock.enableMocks();
-		fetchMock.resetMocks();
+		fetchStub.enableMocks();
+		fetchStub.resetMocks();
 		setupDirectMode();
 	});
 
 	afterEach(() => {
-		fetchMock.resetMocks();
+		fetchStub.resetMocks();
 		vi.useRealTimers();
 		vi.restoreAllMocks();
 	});
@@ -1936,7 +2042,7 @@ describe('応答本文の読み取り', () => {
 
 	it('本文が届かないまま試行の締切に達したら、待ち続けず既存の CORS エラーで決着する', async () => {
 		// ヘッダだけ返して本文を送らないプロバイダ
-		fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
+		fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
 			return new Response(new ReadableStream({ start() { /* 本文は永遠に来ない */ } }), { status: 200 });
 		});
 
@@ -1954,7 +2060,7 @@ describe('応答本文の読み取り', () => {
 	});
 
 	it('課金される POST は本文の読み取り中のネットワーク断を再送しない (二重課金の防止)', async () => {
-		fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
+		fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
 			return respondWithBodyFailure(new TypeError('network error'));
 		});
 
@@ -1972,7 +2078,7 @@ describe('応答本文の読み取り', () => {
 
 	it('POST でも呼び出し元が retryOnBodyFailure を明示すれば、本文の切断を再送する', async () => {
 		mockDirectAPI(() => ({ status: 200, body: okBody }));
-		fetchMock.mockResponseOnce(() => respondWithBodyFailure(new TypeError('network error')));
+		fetchStub.mockResponseOnce(() => respondWithBodyFailure(new TypeError('network error')));
 		stubRetryJitter(0.999999);
 
 		const tracked = startGeneration({ retryOnBodyFailure: true });
@@ -1992,7 +2098,7 @@ describe('応答本文の読み取り', () => {
 	it('本文のストリームが EncodingError (DOMException) で切れた場合も、POST では再送しない', async () => {
 		// 本文の読み取り失敗は環境によって TypeError (undici) にも
 		// EncodingError (DOMException) にもなる。どちらも「2xx の後の本文欠落」として同じ扱いにする
-		fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
+		fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
 			return respondWithBodyFailure(new DOMException('Failed to read response body.', 'EncodingError'));
 		});
 
@@ -2004,7 +2110,7 @@ describe('応答本文の読み取り', () => {
 	});
 
 	it('本文の読み取りが JSON 構文エラーなら再送しない (読めた本文は再送しても同じ)', async () => {
-		fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
+		fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
 			return new Response('{"x":', { status: 200 });
 		});
 
@@ -2017,7 +2123,7 @@ describe('応答本文の読み取り', () => {
 
 	it('本文の読み取り中に呼び出し元が中断したら、リトライせず中断を伝える', async () => {
 		let receivedSignal: AbortSignal | undefined;
-		fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), (request) => {
+		fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), (request) => {
 			receivedSignal = request.signal ?? undefined;
 			// ヘッダだけ返し、本文は来ない (中断を待つ)
 			return new Response(new ReadableStream({ start() { /* 本文は来ない */ } }), { status: 200 });
@@ -2125,7 +2231,7 @@ describe('応答本文の読み取り', () => {
 	});
 
 	it('本文が JSON として解釈できない場合はリトライせず、その場で失敗する', async () => {
-		fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
+		fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
 			// ステータスは成功だが本文が壊れている (再送しても直らない)
 			return new Response('{ "choices": [', { status: 200 });
 		});
@@ -2144,7 +2250,7 @@ describe('応答本文の読み取り', () => {
 		// GET /models は冪等で課金されないため、本文が欠けても再送する (retryOnBodyFailure: true)
 		const modelsBody = JSON.stringify({ data: [{ id: 'gpt-4o-mini' }] });
 		mockDirectAPI(() => ({ status: 200, body: modelsBody }));
-		fetchMock.mockResponseOnce(() => respondWithBodyFailure(new TypeError('network error')));
+		fetchStub.mockResponseOnce(() => respondWithBodyFailure(new TypeError('network error')));
 		stubRetryJitter(0.999999);
 
 		const tracked = { models: undefined as unknown, settled: false };
@@ -2165,7 +2271,7 @@ describe('応答本文の読み取り', () => {
 
 	it('モデル一覧 (GET) は本文の切断が続いても試行上限まで再送する', async () => {
 		// 課金される POST とは違い、冪等な GET は本文欠落を再送対象に残す
-		fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
+		fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
 			return respondWithBodyFailure(new TypeError('network error'));
 		});
 
@@ -2178,7 +2284,7 @@ describe('応答本文の読み取り', () => {
 	});
 
 	it('本文が届かないまま締切に達したモデル一覧は、待ち続けずに空配列へ落とす', async () => {
-		fetchMock.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
+		fetchStub.mockIf((req) => req.url.startsWith('https://api.example.com/v1/'), () => {
 			return new Response(new ReadableStream({ start() { /* 本文は永遠に来ない */ } }), { status: 200 });
 		});
 

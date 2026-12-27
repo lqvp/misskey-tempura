@@ -14,7 +14,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { CoreModule } from '@/core/CoreModule.js';
 import { DI } from '@/di-symbols.js';
 import { IdService } from '@/core/IdService.js';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 import { UserAuthService } from '@/core/UserAuthService.js';
 import { IpIntelligenceService } from '@/core/IpIntelligenceService.js';
 import type { IpIntel } from '@/core/IpIntelligenceService.js';

@@ -4,12 +4,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-let juice: Promise<typeof import('juice')> | undefined;
 let webAuthn: ReturnType<typeof importWebAuthn> | undefined;
 let nodemailer: ReturnType<typeof importNodemailer> | undefined;
 let sanitizeHtml: ReturnType<typeof importSanitizeHtml> | undefined;
 let got: ReturnType<typeof importGot> | undefined;
-let libStorage: ReturnType<typeof importLibStorage> | undefined;
 let sharp: ReturnType<typeof importSharp> | undefined;
 let sharpBmp: ReturnType<typeof importSharpBmp> | undefined;
 let s3Client: ReturnType<typeof importS3Client> | undefined;
@@ -42,20 +40,6 @@ function importGot() {
 // Downloads add ~0.18 MiB of bundled code; neither worker nor server needs Got at idle.
 export function loadGot() {
 	return got ??= importGot();
-}
-
-function importLibStorage() {
-	return import('@aws-sdk/lib-storage');
-}
-
-// Multipart uploads add ~0.01 MiB of bundled code; neither worker nor server needs them at idle.
-export function loadLibStorage() {
-	return libStorage ??= importLibStorage();
-}
-
-// Email CSS processing adds ~0.4–0.5 MiB of bundled code; neither worker nor server needs it at idle.
-export function loadJuice() {
-	return juice ??= import('juice');
 }
 
 async function importWebAuthn() {

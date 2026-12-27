@@ -191,11 +191,11 @@ class NotificationManager {
 				this.notificationService.createNotification(x.target, 'renote', {
 					noteId: this.note.id,
 					targetNoteId: this.note.renoteId!,
-				}, this.notifier.id);
+				}, this.notifier.id, this.note);
 			} else {
 				this.notificationService.createNotification(x.target, x.reason, {
 					noteId: this.note.id,
-				}, this.notifier.id);
+				}, this.notifier.id, this.note);
 			}
 		}
 	}
@@ -886,7 +886,6 @@ export class NoteCreateService implements OnApplicationShutdown {
 					}
 
 					for (const following of followings) {
-						// TODO: ワードミュート考慮
 						let isRenoteMuted = false;
 						if (isPureRenote) {
 							isRenoteMuted = renoteMutingSets.get(following.followerId)!.has(user.id);
@@ -900,7 +899,7 @@ export class NoteCreateService implements OnApplicationShutdown {
 						if (!isRenoteMuted && !isQuoteMuted) {
 							this.notificationService.createNotification(following.followerId, 'note', {
 								noteId: note.id,
-							}, user.id);
+							}, user.id, note);
 						}
 					}
 				}

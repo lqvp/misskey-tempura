@@ -13,7 +13,7 @@ import type { MiSignin } from '@/models/Signin.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { SigninEntityService } from '@/core/entities/SigninEntityService.js';
 import { bindThis } from '@/decorators.js';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { LoginRiskService } from '@/core/LoginRiskService.js';
 import type { LoginRiskEvaluation } from '@/core/LoginRiskService.js';

@@ -29,7 +29,7 @@ import { IdService } from '@/core/IdService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
-import { NotificationService } from '@/core/NotificationService.js';
+import type { NotificationService } from '@/core/NotificationService.js';
 import {
 	canManageRoleMembers as canManageRoleMembersByPolicy,
 	canOperateOnModerationTarget as canOperateOnModerationTargetByPolicy,
@@ -232,7 +232,8 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	async onModuleInit() {
-		this.notificationService = this.moduleRef.get(NotificationService.name);
+		// 循環参照 (NotificationService -> NoteEntityService -> RoleService) を避けるため文字列トークンで解決する
+		this.notificationService = this.moduleRef.get<NotificationService>('NotificationService');
 	}
 
 	@bindThis
@@ -996,16 +997,20 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 	@bindThis
 	public async addNoteToRoleTimeline(note: Packed<'Note'>): Promise<void> {
-		const roles = await this.getUserRoles(note.userId);
+		if (note.visibility !== 'public') return;
 
-		const redisPipeline = this.redisForTimelines.pipeline();
+		const roles = await this.getUserRoles(note.userId);
+		let redisPipeline: Redis.ChainableCommander | undefined;
 
 		for (const role of roles) {
+			if (!role.isPublic || !role.isExplorable) continue;
+
+			redisPipeline ??= this.redisForTimelines.pipeline();
 			this.fanoutTimelineService.push(`roleTimeline:${role.id}`, note.id, 1000, redisPipeline);
 			this.globalEventService.publishRoleTimelineStream(role.id, 'note', note);
 		}
 
-		redisPipeline.exec();
+		redisPipeline?.exec();
 	}
 
 	@bindThis
