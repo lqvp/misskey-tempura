@@ -419,11 +419,13 @@ export class ApiCallService implements OnApplicationShutdown {
 
 					// ファイル受信前に認証しているため、受信中に凍結・削除・トークン失効が起きていないか再確認する
 					if (user != null && token != null) {
-						let valid = false;
+						let valid: boolean;
 						try {
 							valid = await this.authenticateService.isCredentialValid(token, user.id, app);
-						} catch {
-							valid = false;
+						} catch (err) {
+							if (isClientDisconnected()) return;
+							this.#sendAuthenticationError(reply, err);
+							return;
 						}
 						if (!valid) {
 							if (isClientDisconnected()) return;

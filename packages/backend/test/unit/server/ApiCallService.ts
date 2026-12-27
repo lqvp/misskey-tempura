@@ -659,6 +659,28 @@ describe('ApiCallService multipart requests', () => {
 		expect(exec).not.toHaveBeenCalled();
 	});
 
+	test('revalidates the credential after the entire file has been received', async () => {
+		isCredentialValid.mockResolvedValue(false);
+		const payload = new PassThrough();
+		const responsePromise = app.inject({
+			method: 'POST',
+			url: '/upload',
+			headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}`, authorization: 'Bearer token' },
+			payload,
+		});
+
+		payload.write(createBody([file], false));
+		await new Promise(resolve => setTimeout(resolve, 50));
+		expect(isCredentialValid).not.toHaveBeenCalled();
+
+		payload.end(`--${BOUNDARY}--\r\n`);
+		const res = await responsePromise;
+
+		expect(isCredentialValid).toHaveBeenCalledOnce();
+		expect(res.statusCode).toBe(401);
+		expect(exec).not.toHaveBeenCalled();
+	});
+
 	test('fields sent after the file are passed to the endpoint', async () => {
 		const res = await post(...splitAfterFile([{ name: 'i', value: 'token' }], [{ name: 'name', value: 'a.png' }, { name: 'comment', value: 'hello' }]));
 
