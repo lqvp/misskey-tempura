@@ -32,7 +32,8 @@ import { i18n } from '@/i18n.js';
 import { fetchInstance, instance } from '@/instance.js';
 
 function refreshInstance() {
-	void fetchInstance().catch(() => {});
+	// 更新状態の表示時はキャッシュ (1時間) を無視して最新の meta を確認する
+	void fetchInstance(true).catch(() => {});
 }
 
 onMounted(refreshInstance);
