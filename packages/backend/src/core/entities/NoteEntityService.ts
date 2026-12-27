@@ -713,7 +713,40 @@ export class NoteEntityService implements OnModuleInit {
 		const blockedInstances = new Set(profile.blockedInstances ?? []);
 		if (blockedInstances.size === 0) return packedNotes;
 
-		return packedNotes.filter(note => !isInstanceBlocked(note, blockedInstances));
+		const blockedByChain = await Promise.all(notes.map(note => this.isNoteChainBlocked(note, blockedInstances)));
+		return packedNotes.filter((note, i) => !blockedByChain[i] && !isInstanceBlocked(note, blockedInstances));
+	}
+
+	/**
+	 * 表示用のリノート詳細を深さ制限で省略しても、ブロック判定は引用チェーン全体を見る。
+	 * packed note に残る renoteId からも不足分を読み込む
+	 */
+	@bindThis
+	public async isNoteChainBlocked(note: MiNote | Packed<'Note'>, blockedInstances: ReadonlySet<string>): Promise<boolean> {
+		if (blockedInstances.size === 0) return false;
+
+		const seen = new Set<string>();
+		let current: MiNote | Packed<'Note'> | null = note;
+		while (current != null) {
+			if (typeof current.id === 'string') {
+				if (seen.has(current.id)) return false;
+				seen.add(current.id);
+			}
+
+			if (blockedInstances.has((current as MiNote).userHost ?? current.user?.host ?? '')) return true;
+			if (blockedInstances.has((current as MiNote).replyUserHost ?? current.reply?.user?.host ?? '')) return true;
+			if (blockedInstances.has((current as MiNote).renoteUserHost ?? current.renote?.user?.host ?? '')) return true;
+
+			if (current.renote != null) {
+				current = current.renote as MiNote | Packed<'Note'>;
+			} else if (current.renoteId != null) {
+				current = await this.noteLoader.load(current.renoteId).catch(() => null);
+			} else {
+				current = null;
+			}
+		}
+
+		return false;
 	}
 
 	@bindThis

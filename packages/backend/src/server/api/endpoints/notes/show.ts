@@ -63,7 +63,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (me != null) {
 				const profile = await this.cacheService.userProfileCache.fetch(me.id);
 				for (const host of profile.blockedInstances ?? []) blockedInstances.add(host);
-				if (isInstanceBlocked(note, blockedInstances)) {
+				if (await this.noteEntityService.isNoteChainBlocked(note, blockedInstances)) {
 					throw new ApiError(meta.errors.instanceBlockedByUser);
 				}
 			}
