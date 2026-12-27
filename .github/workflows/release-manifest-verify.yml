@@ -1,0 +1,79 @@
+name: Verify Release Manifest
+
+# master の branch protection でこのワークフローの verify を必須チェックにする。
+# release.yml の待ち対象は release.yml 自身のワークフローを除外するため、
+# release.yml 内の verify だけでは PR の必須チェックにならない。
+on:
+  pull_request:
+    branches:
+      - master
+      - develop
+    paths:
+      - 'scripts/tempura-release-manifest-*.json'
+      - 'scripts/tempura-release*.mjs'
+      - 'packages/backend/src/core/TempuraReleaseManifest.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/release-manifest-verify.yml'
+  push:
+    branches:
+      - master
+      - develop
+    paths:
+      - 'scripts/tempura-release-manifest-*.json'
+      - 'scripts/tempura-release*.mjs'
+      - 'packages/backend/src/core/TempuraReleaseManifest.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/release-manifest-verify.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: '.node-version'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm i --frozen-lockfile
+
+      - name: Run release CLI tests
+        run: node --test scripts/tempura-release.test.mjs
+
+      - name: Verify release manifest
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          base_args=()
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            base_args+=(--base-ref="$PR_BASE_SHA")
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ "$PR_BASE_REF" = "master" ]; then
+              pnpm tempura:release:verify --channel=stable --require-version-match --check-dev "${base_args[@]}"
+            else
+              pnpm tempura:release:verify --channel=dev "${base_args[@]}"
+            fi
+          elif [ "$PUSH_REF_NAME" = "master" ]; then
+            pnpm tempura:release:verify --channel=stable --require-version-match --check-dev
+          else
+            pnpm tempura:release:verify --channel=dev
+          fi

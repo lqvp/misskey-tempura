@@ -199,6 +199,41 @@ jobs:
             exit "$rc"
           fi
 
+      - name: Setup pnpm
+        if: |
+          steps.parse_version.outputs.skip_release != 'true' &&
+          steps.check_tag.outputs.tag_exists != 'true'
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        if: |
+          steps.parse_version.outputs.skip_release != 'true' &&
+          steps.check_tag.outputs.tag_exists != 'true'
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: '.node-version'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        if: |
+          steps.parse_version.outputs.skip_release != 'true' &&
+          steps.check_tag.outputs.tag_exists != 'true'
+        run: pnpm i --frozen-lockfile
+
+      - name: Verify signed release manifest
+        if: |
+          steps.parse_version.outputs.skip_release != 'true' &&
+          steps.check_tag.outputs.tag_exists != 'true'
+        env:
+          IS_STABLE: ${{ steps.parse_version.outputs.is_stable }}
+        run: |
+          set -euo pipefail
+          if [ "$IS_STABLE" = "true" ]; then
+            pnpm tempura:release:verify --channel=stable --require-version-match --check-dev
+          else
+            pnpm tempura:release:verify --channel=dev --require-version-match
+          fi
+
       # developブランチからstableリリースの場合、masterへ直接マージせずリリースPRを作る。
       # 既に開いているdevelop→master PRがあれば再利用する。
       # created=true は「リリースPRが開いていて、この実行ではまだ公開しない」ことを表す
