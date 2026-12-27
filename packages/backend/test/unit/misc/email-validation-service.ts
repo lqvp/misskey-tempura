@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { ActiveEmailValidator, type ActiveEmailValidatorOptions, type DnsClient } from '@/misc/active-email-validator.js';
 import type { MiMeta } from '@/models/_.js';

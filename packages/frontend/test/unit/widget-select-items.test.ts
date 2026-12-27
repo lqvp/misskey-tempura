@@ -46,6 +46,12 @@ vi.mock('@/os.js', () => ({
 	select,
 }));
 
+// このテストはウィジェット選択肢の構成を確認するもので、モデレーター権限による出し分けは対象外
+vi.mock('@/i.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@/i.js')>()),
+	iAmModerator: true,
+}));
+
 const federationWidgetSet = new Set<WidgetName>(federationWidgets);
 const tempuraWidgetSet = new Set<WidgetName>(tempuraWidgets);
 const standardWidgets = widgets.filter(widgetName => !tempuraWidgetSet.has(widgetName));

@@ -13,9 +13,10 @@ import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import * as Acct from '@/misc/acct.js';
 import type { AntennaMatchInfo } from '@/misc/antenna-match.js';
-import { findAntennaRegexMatches, testAntennaRegex, type AntennaKeywordMode } from '@/misc/antenna-regex.js';
+import { findAntennaRegexMatches, REGEX_GROUP_LIMIT, REGEX_KEYWORDS_PER_GROUP_LIMIT, REGEX_PATTERN_MAX_LENGTH, testAntennaRegex, type AntennaKeywordMode } from '@/misc/antenna-regex.js';
 import type { Packed } from '@/misc/json-schema.js';
 import type { AntennasRepository, UserListMembershipsRepository } from '@/models/_.js';
+import { ANTENNA_USERS_MAX } from '@/models/Antenna.js';
 import type { MiAntenna } from '@/models/Antenna.js';
 import type { MiNote } from '@/models/Note.js';
 import type { MiUser } from '@/models/User.js';
@@ -32,11 +33,53 @@ export interface Match {
 	type?: 'include' | 'exclude';
 }
 
+type NoteUser = Pick<MiUser, 'id' | 'username' | 'host' | 'isBot'>;
+
+type NoteMatchCache = {
+	rawText?: string;
+	lowerText?: string;
+	userAcct?: string;
+};
+
+type NormalizedKeywordGroups = {
+	/** 評価に使う正規化済みキーワード (literal は切り詰め・小文字化済み、regex は原文のまま) */
+	match: string[][];
+	/** マッチ理由として返す元のキーワード (評価対象と同じ件数・順序) */
+	display: string[][];
+};
+
+type AntennaKeywordCacheEntry = {
+	keywordMode: AntennaKeywordMode;
+	keywords: NormalizedKeywordGroups;
+	excludeKeywords: NormalizedKeywordGroups;
+	mustExcludeKeywords: NormalizedKeywordGroups;
+};
+
+/**
+ * 文字列を先頭から maxLength 文字 (コードポイント単位、API の maxLength と同じ数え方) までに切り詰める。
+ * サロゲートペアの途中で切らないよう、コードユニット単位の slice は使わない
+ */
+function truncateByCodePoints(str: string, maxLength: number): string {
+	// コードポイント数はコードユニット数以下なので、それで収まるなら切り詰める必要はない
+	if (str.length <= maxLength) return str;
+
+	let index = 0;
+	for (let count = 0; count < maxLength && index < str.length; count++) {
+		index += str.codePointAt(index)! > 0xffff ? 2 : 1;
+	}
+	return str.slice(0, index);
+}
+
 @Injectable()
 export class AntennaService implements OnApplicationShutdown {
 	private logger: Logger;
 	private antennasFetched: boolean;
 	private antennas: MiAntenna[];
+	// ノートごとに users をパースし直さないよう、アンテナ (のオブジェクト) ごとに正規化済みの acct を保持する
+	// アンテナが更新されるとオブジェクトごと差し替えられるので、WeakMap で古いものは自然に破棄される
+	private antennaUserAcctsCache = new WeakMap<MiAntenna, Set<string>>();
+	// 同様に、ノートごとにキーワードを正規化し直さないよう、アンテナごとに正規化済みのキーワードを保持する
+	private antennaKeywordsCache = new WeakMap<MiAntenna, AntennaKeywordCacheEntry>();
 
 	private getCombinedNoteText(note: MiNote | Packed<'Note'>): string {
 		return [note.text, note.cw]
@@ -205,13 +248,15 @@ export class AntennaService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	public async addNoteToAntennas(note: MiNote, noteUser: { id: MiUser['id']; username: string; host: string | null; isBot: boolean; }): Promise<{ antenna: MiAntenna; match: AntennaMatchInfo }[]> {
+	public async addNoteToAntennas(note: MiNote, noteUser: NoteUser): Promise<{ antenna: MiAntenna; match: AntennaMatchInfo }[]> {
 		const antennas = await this.getAntennas();
+		// 本文と投稿者の acct は必要になった時点で正規化し、このノートの判定中だけ共有する
+		const noteCache: NoteMatchCache = {};
 		const results = await Promise.all(antennas.map(async (antenna) => {
 			try {
-				const hit = await this.checkHitAntenna(antenna, note, noteUser);
+				const hit = await this.checkHitAntenna(antenna, note, noteUser, noteCache);
 				if (!hit) return null;
-				return { antenna, match: this.getAntennaMatchInfo(antenna, note) };
+				return { antenna, match: this.getAntennaMatchInfo(antenna, note, noteCache) };
 			} catch (err) {
 				// 判定に失敗したアンテナは不一致扱い(除外側)にして、他のアンテナへの配信とノート作成全体を止めない
 				this.logger.warn(`Failed to check antenna hit (antenna: ${antenna.id}, note: ${note.id})`, { err });
@@ -234,7 +279,7 @@ export class AntennaService implements OnApplicationShutdown {
 	// NOTE: フォローしているユーザーのノート、リストのユーザーのノート、グループのユーザーのノート指定はパフォーマンス上の理由で無効になっている
 
 	@bindThis
-	public async checkHitAntenna(antenna: MiAntenna, note: (MiNote | Packed<'Note'>), noteUser: { id: MiUser['id']; username: string; host: string | null; isBot: boolean; }): Promise<boolean> {
+	public async checkHitAntenna(antenna: MiAntenna, note: MiNote | Packed<'Note'>, noteUser: NoteUser, noteCache: NoteMatchCache = {}): Promise<boolean> {
 		if (antenna.excludeNotesInSensitiveChannel && note.channel?.isSensitive) return false;
 
 		if (antenna.excludeBots && noteUser.isBot) return false;
@@ -276,21 +321,13 @@ export class AntennaService implements OnApplicationShutdown {
 				},
 			});
 			if (!exists) return false;
-		} else if (antenna.src === 'users') {
-			const accts = antenna.users.map(x => {
-				const { username, host } = Acct.parse(x);
-				return this.utilityService.getFullApAccount(username, host).toLowerCase();
-			});
-			if (!accts.includes(this.utilityService.getFullApAccount(noteUser.username, noteUser.host).toLowerCase())) return false;
-		} else if (antenna.src === 'users_blacklist') {
-			const accts = antenna.users.map(x => {
-				const { username, host } = Acct.parse(x);
-				return this.utilityService.getFullApAccount(username, host).toLowerCase();
-			});
-			if (accts.includes(this.utilityService.getFullApAccount(noteUser.username, noteUser.host).toLowerCase())) return false;
+		} else if (antenna.src === 'users' || antenna.src === 'users_blacklist') {
+			noteCache.userAcct ??= this.utilityService.getFullApAccount(noteUser.username, noteUser.host).toLowerCase();
+			const isListed = this.getAntennaUserAccts(antenna).has(noteCache.userAcct);
+			if (antenna.src === 'users' ? !isListed : isListed) return false;
 		}
 
-		const keywordResult = this.evaluateKeywordMatch(antenna, note);
+		const keywordResult = this.evaluateKeywordMatch(antenna, note, noteCache);
 		if (!keywordResult.hit) return false;
 
 		// 表示側(取得API・ストリーム)と同じく、ミュートしているユーザーと自分をブロックしているユーザーが関わるノートを受信時にも除外する
@@ -317,49 +354,47 @@ export class AntennaService implements OnApplicationShutdown {
 	 * mustExcludeKeywords・SCOREモード・通常モードの意味は従来どおり。
 	 */
 	@bindThis
-	public evaluateKeywordMatch(antenna: MiAntenna, note: (MiNote | Packed<'Note'>)): { hit: boolean } & AntennaMatchInfo {
+	public evaluateKeywordMatch(antenna: MiAntenna, note: (MiNote | Packed<'Note'>), noteCache: NoteMatchCache = {}): { hit: boolean } & AntennaMatchInfo {
 		const noMatch: { hit: boolean } & AntennaMatchInfo = { hit: false, matchedKeywords: [], matchedExcludeKeywords: [] };
+		const normalized = this.getAntennaKeywords(antenna);
+		const keywordMode = normalized.keywordMode;
+		const keywords = normalized.keywords.match;
+		const displayKeywords = normalized.keywords.display;
+		const excludeKeywords = normalized.excludeKeywords.match;
+		const displayExcludeKeywords = normalized.excludeKeywords.display;
+		const mustExcludeKeywords = normalized.mustExcludeKeywords.match;
+
+		// 本文は必要になった時点で正規化し、このノートの判定中だけ共有する
+		const getRawText = (): string => (noteCache.rawText ??= this.getCombinedNoteText(note));
+		const getMatchText = (): string => (keywordMode === 'literal' && !antenna.caseSensitive)
+			? (noteCache.lowerText ??= getRawText().toLowerCase())
+			: getRawText();
 
 		// 強制除外ワードは、スコアリングモード利用時のみ有効とする
 		if (antenna.expression === 'SCORE') {
-			const mustExcludeKeywords = antenna.mustExcludeKeywords
-				// Clean up
-				.map(xs => xs.filter(x => x !== ''))
-				.filter(xs => xs.length > 0);
-
 			if (mustExcludeKeywords.length > 0) {
 				if (note.text != null || note.cw != null) {
-					const _text = this.getCombinedNoteText(note);
+					const _text = getMatchText();
 
 					const matched = mustExcludeKeywords.some(and =>
-						and.every(keyword => this.includesKeyword(_text, keyword, antenna.caseSensitive, antenna.keywordMode)));
+						and.every(keyword => this.includesKeyword(_text, keyword, antenna.caseSensitive, keywordMode)));
 
 					if (matched) return noMatch;
 				}
 			}
 		}
 
-		const keywords = antenna.keywords
-			// Clean up
-			.map(xs => xs.filter(x => x !== ''))
-			.filter(xs => xs.length > 0);
-
-		const excludeKeywords = antenna.excludeKeywords
-			// Clean up
-			.map(xs => xs.filter(x => x !== ''))
-			.filter(xs => xs.length > 0);
-
 		if (antenna.expression === 'SCORE') {
 			let score = 0;
-			const metIncludeGroups: string[][] = [];
-			const metExcludeGroups: string[][] = [];
+			const metIncludeIndices: number[] = [];
+			const metExcludeIndices: number[] = [];
 
 			if (keywords.length > 0 || excludeKeywords.length > 0) {
 				if (note.text != null || note.cw != null) {
-					const _text = this.getCombinedNoteText(note);
+					const _text = getRawText();
 					const collectMatches = (keywordGroups: string[][], type: 'include' | 'exclude'): Match[] => {
 						return keywordGroups.flatMap((and, groupIdx) =>
-							this.findAllMatches(_text, and, antenna.caseSensitive, antenna.keywordMode, antenna.keywordMode === 'regex').map(match => ({
+							this.findAllMatches(_text, and, antenna.caseSensitive, keywordMode, keywordMode === 'regex').map(match => ({
 								...match,
 								groupIndex: groupIdx,
 								type: type,
@@ -391,60 +426,69 @@ export class AntennaService implements OnApplicationShutdown {
 					}
 
 					// スコア計算とマッチしたグループの収集
-					const collectMetGroups = (keywordGroups: string[][], type: 'include' | 'exclude'): string[][] => {
-						return keywordGroups.filter((and, i) => {
+					const collectMetGroups = (keywordGroups: string[][], type: 'include' | 'exclude'): number[] => {
+						return keywordGroups.flatMap((and, i) => {
 							const groupMatches = validMatchesMap.get(`${type}:${i}`) || [];
 							// このグループ内のすべてのキーワードについて、少なくとも1つの有効なものが存在するか確認
-							return and.every(kw => groupMatches.some(m => m.keyword === kw));
+							return and.every(kw => groupMatches.some(m => m.keyword === kw)) ? [i] : [];
 						});
 					};
 
-					metIncludeGroups.push(...collectMetGroups(keywords, 'include'));
-					metExcludeGroups.push(...collectMetGroups(excludeKeywords, 'exclude'));
-					score = metIncludeGroups.length - metExcludeGroups.length;
+					metIncludeIndices.push(...collectMetGroups(keywords, 'include'));
+					metExcludeIndices.push(...collectMetGroups(excludeKeywords, 'exclude'));
+					score = metIncludeIndices.length - metExcludeIndices.length;
 				}
 			}
 
 			if (keywords.length > 0 && score <= 0) return noMatch;
 			if (keywords.length === 0 && excludeKeywords.length > 0 && score < 0) return noMatch;
 
-			return { hit: true, matchedKeywords: metIncludeGroups, matchedExcludeKeywords: metExcludeGroups };
+			return {
+				hit: true,
+				matchedKeywords: metIncludeIndices.map(i => displayKeywords[i]),
+				matchedExcludeKeywords: metExcludeIndices.map(i => displayExcludeKeywords[i]),
+			};
 		} else {
-			const matchedKeywords: string[][] = [];
+			const matchedKeywordIndices: number[] = [];
 
 			if (keywords.length > 0) {
 				if (note.text == null && note.cw == null) return noMatch;
 
-				const _text = this.getCombinedNoteText(note);
+				const _text = getMatchText();
 
-				for (const and of keywords) {
-					if (and.every(keyword => this.includesKeyword(_text, keyword, antenna.caseSensitive, antenna.keywordMode))) {
-						matchedKeywords.push(and);
+				for (let i = 0; i < keywords.length; i++) {
+					const and = keywords[i];
+					if (and.every(keyword => this.includesKeyword(_text, keyword, antenna.caseSensitive, keywordMode))) {
+						matchedKeywordIndices.push(i);
 					}
 				}
 
-				if (matchedKeywords.length === 0) return noMatch;
+				if (matchedKeywordIndices.length === 0) return noMatch;
 			}
 
 			if (excludeKeywords.length > 0) {
 				if (note.text != null || note.cw != null) {
-					const _text = this.getCombinedNoteText(note);
+					const _text = getMatchText();
 
 					const matched = excludeKeywords.some(and =>
-						and.every(keyword => this.includesKeyword(_text, keyword, antenna.caseSensitive, antenna.keywordMode)));
+						and.every(keyword => this.includesKeyword(_text, keyword, antenna.caseSensitive, keywordMode)));
 
 					if (matched) return noMatch;
 				}
 			}
 
-			return { hit: true, matchedKeywords, matchedExcludeKeywords: [] };
+			return {
+				hit: true,
+				matchedKeywords: matchedKeywordIndices.map(i => displayKeywords[i]),
+				matchedExcludeKeywords: [],
+			};
 		}
 	}
 
 	// 表示用: 現在の条件でどのキーワードグループにマッチするかを再計算する(受信当時の理由の復元ではない)
 	@bindThis
-	public getAntennaMatchInfo(antenna: MiAntenna, note: (MiNote | Packed<'Note'>)): AntennaMatchInfo {
-		const result = this.evaluateKeywordMatch(antenna, note);
+	public getAntennaMatchInfo(antenna: MiAntenna, note: (MiNote | Packed<'Note'>), noteCache: NoteMatchCache = {}): AntennaMatchInfo {
+		const result = this.evaluateKeywordMatch(antenna, note, noteCache);
 		return {
 			matchedKeywords: result.matchedKeywords,
 			matchedExcludeKeywords: result.matchedExcludeKeywords,
@@ -465,9 +509,77 @@ export class AntennaService implements OnApplicationShutdown {
 		if (keywordMode === 'regex') {
 			return testAntennaRegex(keyword, text, caseSensitive);
 		}
-		return caseSensitive
-			? text.includes(keyword)
-			: text.toLowerCase().includes(keyword.toLowerCase());
+		// text と keyword は呼び出し側で同じ形式 (大文字小文字を区別しない場合は小文字化済み) に正規化して渡す
+		return text.includes(keyword);
+	}
+
+	@bindThis
+	private getAntennaKeywords(antenna: MiAntenna): AntennaKeywordCacheEntry {
+		let cached = this.antennaKeywordsCache.get(antenna);
+		if (cached == null) {
+			const keywordMode: AntennaKeywordMode = antenna.keywordMode ?? 'literal';
+			cached = {
+				keywordMode,
+				keywords: this.normalizeKeywords(antenna.keywords, antenna.caseSensitive, keywordMode),
+				excludeKeywords: this.normalizeKeywords(antenna.excludeKeywords, antenna.caseSensitive, keywordMode),
+				mustExcludeKeywords: this.normalizeKeywords(antenna.mustExcludeKeywords ?? [], antenna.caseSensitive, keywordMode),
+			};
+			this.antennaKeywordsCache.set(antenna, cached);
+		}
+		return cached;
+	}
+
+	// 上限の導入前に保存されたものなど、上限を超える指定があっても評価する数・長さは上限までに抑える
+	@bindThis
+	private normalizeKeywords(keywords: string[][], caseSensitive: boolean, keywordMode: AntennaKeywordMode): NormalizedKeywordGroups {
+		// API の検証 (keywordMode に関わらず findAntennaKeywordLimitViolation を使う) と同じ上限を評価側でも適用する。
+		// literal は切り詰め・小文字化して比較するが、regex は1項目全体を1つの式として扱うため原文のまま評価する
+		const groupsMax = REGEX_GROUP_LIMIT;
+		const perGroupMax = REGEX_KEYWORDS_PER_GROUP_LIMIT;
+		const match: string[][] = [];
+		const display: string[][] = [];
+
+		for (const group of keywords) {
+			const normalized: string[] = [];
+			const original: string[] = [];
+
+			for (const keyword of group) {
+				// Clean up
+				if (keyword === '') continue;
+
+				if (keywordMode === 'regex') {
+					normalized.push(keyword);
+				} else {
+					const word = truncateByCodePoints(keyword, REGEX_PATTERN_MAX_LENGTH);
+					normalized.push(caseSensitive ? word : word.toLowerCase());
+				}
+				original.push(keyword);
+
+				if (normalized.length >= perGroupMax) break;
+			}
+
+			if (normalized.length > 0) {
+				match.push(normalized);
+				display.push(original);
+			}
+
+			if (match.length >= groupsMax) break;
+		}
+
+		return { match, display };
+	}
+
+	@bindThis
+	private getAntennaUserAccts(antenna: MiAntenna): Set<string> {
+		let accts = this.antennaUserAcctsCache.get(antenna);
+		if (accts == null) {
+			accts = new Set(antenna.users.slice(0, ANTENNA_USERS_MAX).map(x => {
+				const { username, host } = Acct.parse(x);
+				return this.utilityService.getFullApAccount(username, host).toLowerCase();
+			}));
+			this.antennaUserAcctsCache.set(antenna, accts);
+		}
+		return accts;
 	}
 
 	@bindThis
@@ -488,28 +600,38 @@ export class AntennaService implements OnApplicationShutdown {
 
 		// Get MiAntenna[] from cache and filter to select antennas with the src user is in the users list
 		const srcUserAcct = this.utilityService.getFullApAccount(src.username, src.host).toLowerCase();
-		const antennasToMigrate = (await this.getAntennas()).filter(antenna => {
-			return antenna.users.some(user => {
+		const antennasToMigrate: { id: MiAntenna['id']; srcEntry: string }[] = [];
+		for (const antenna of await this.getAntennas()) {
+			const srcEntry = antenna.users.find(user => {
 				const { username, host } = Acct.parse(user);
 				return this.utilityService.getFullApAccount(username, host).toLowerCase() === srcUserAcct;
 			});
-		});
+			if (srcEntry != null) antennasToMigrate.push({ id: antenna.id, srcEntry });
+		}
 
 		if (antennasToMigrate.length === 0) return;
 
 		const antennaIds = antennasToMigrate.map(x => x.id);
 
-		// Update the antennas by appending dst users acct to the users list
 		const dstUserAcct = '@' + Acct.toString({ username: dst.username, host: dst.host });
 
-		await this.antennasRepository.createQueryBuilder('antenna')
-			.update()
-			.set({
-				users: () => 'array_append(antenna.users, :dstUserAcct)',
-			})
-			.where('antenna.id IN (:...antennaIds)', { antennaIds })
-			.setParameters({ dstUserAcct })
-			.execute();
+		for (const { id, srcEntry } of antennasToMigrate) {
+			// 移行先を users の末尾に追加する。
+			// ただし既に上限に達している場合は、追加しても評価の対象外になる (編集時も上限超過で保存できなくなる) ため、
+			// 移行元のエントリを移行先で置き換える
+			await this.antennasRepository.createQueryBuilder('antenna')
+				.update()
+				.set({
+					users: () => `CASE
+						WHEN :dstUserAcct = ANY(antenna.users) THEN antenna.users
+						WHEN cardinality(antenna.users) < :usersMax THEN array_append(antenna.users, :dstUserAcct)
+						ELSE array_replace(antenna.users, :srcEntry, :dstUserAcct)
+					END`,
+				})
+				.where('antenna.id = :id', { id })
+				.setParameters({ dstUserAcct, srcEntry, usersMax: ANTENNA_USERS_MAX })
+				.execute();
+		}
 
 		// announce update to event
 		for (const newAntenna of await this.antennasRepository.findBy({ id: In(antennaIds) })) {

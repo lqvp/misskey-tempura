@@ -50,6 +50,11 @@ export const federationWidgets = [
 	'instanceCloud',
 ] as const;
 
+export const moderatorWidgets = [
+	'serverMetric',
+	'jobQueue',
+] as const satisfies readonly WidgetName[];
+
 // Misskey Tempura 独自のウィジェット
 export const tempuraWidgets = [
 	'listenBrainz',

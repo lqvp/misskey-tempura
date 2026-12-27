@@ -29,7 +29,7 @@ import { FastifyReplyError } from '@/misc/fastify-reply-error.js';
 import { escapeHtml } from '@/misc/escape-html.js';
 import { MetaService } from '@/core/MetaService.js';
 import { NotificationService } from '@/core/NotificationService.js';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 import { LoginRiskService } from '@/core/LoginRiskService.js';
 import type { LoginRiskEvaluation } from '@/core/LoginRiskService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
@@ -158,7 +158,7 @@ export class SigninApiService {
 			host: IsNull(),
 		}) as MiLocalUser;
 
-		if (user == null) {
+		if (user == null || user.isDeleted) {
 			return error(404, {
 				id: '6cc579cc-885d-43d8-95c2-b8c7fc963280',
 			});

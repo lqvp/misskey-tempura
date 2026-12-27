@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ApiServerService } from './ApiServerService.js';
-import endpoints from './endpoints.js';
+import { endpointRegistry } from './endpoint-registry.js';
 import type { Config } from '@/config.js';
 
 type RecordedRoute = {
@@ -47,9 +47,8 @@ function createTestContext() {
 	};
 
 	const moduleRef = {
-		get: vi.fn((token: string) => ({
-			exec: vi.fn(async () => ({ token })),
-			validateParams: vi.fn(),
+		create: vi.fn(async () => ({
+			exec: vi.fn(async () => ({})),
 		})),
 	};
 
@@ -165,8 +164,9 @@ describe('ApiServerService wildcard routing', () => {
 		expect(registeredUrls.has('/api/notes/create')).toBe(false);
 		expect(registeredUrls.has('/api/users')).toBe(false);
 		expect(registeredUrls.has('/api/drive/files/create')).toBe(false);
-		expect(endpoints.length).toBeGreaterThan(0);
-		expect(ctx.moduleRef.get).toHaveBeenCalledTimes(endpoints.length);
+		expect(endpointRegistry.length).toBeGreaterThan(0);
+		// ハンドラは初回実行時に遅延生成されるため、ルート登録時点では生成しない
+		expect(ctx.moduleRef.create).not.toHaveBeenCalled();
 	});
 
 	test('dispatches allowed GET endpoints to handleRequest', async () => {
@@ -320,7 +320,7 @@ describe('ApiServerService wildcard routing', () => {
 		expect(ctx.apiCallService.handleMultipartRequest).not.toHaveBeenCalled();
 	});
 
-	test('does not expose HEAD for API endpoints while keeping static GET HEAD', async () => {
+	test('does not expose HEAD for non-GET API endpoints while allowing allowGet HEAD and static GET HEAD', async () => {
 		for (const url of ['/api/notes/create', '/api/does/not/exist']) {
 			const res = await app.inject({ method: 'HEAD', url });
 			expect(res.statusCode).toBe(404);
@@ -328,6 +328,11 @@ describe('ApiServerService wildcard routing', () => {
 		}
 		expect(ctx.apiCallService.handleRequest).not.toHaveBeenCalled();
 		expect(ctx.apiCallService.handleMultipartRequest).not.toHaveBeenCalled();
+
+		const usersRes = await app.inject({ method: 'HEAD', url: '/api/users' });
+		expect(usersRes.statusCode).toBe(200);
+		expect(usersRes.body).toBe('');
+		expect(ctx.apiCallService.handleRequest).toHaveBeenCalledTimes(1);
 
 		const peersRes = await app.inject({ method: 'HEAD', url: '/api/v1/instance/peers' });
 		expect(peersRes.statusCode).toBe(200);

@@ -49,6 +49,14 @@ function isAbortError(err: unknown, signal?: AbortSignal): boolean {
 	return false;
 }
 
+// i エンドポイントの userIsDeleted と同じ id (フロントエンドがアカウント削除済みとして識別する)
+const userIsDeleted = {
+	message: 'User is deleted.',
+	code: 'USER_IS_DELETED',
+	id: 'e5b3b9f0-2b8f-4b9f-9c1f-8c5c1b2e1b1a',
+	kind: 'permission',
+} as const;
+
 const MULTIPART_LIMIT_ERROR_CODES = new Set(['FST_PARTS_LIMIT', 'FST_FIELDS_LIMIT', 'FST_FILES_LIMIT']);
 
 function getMultipartErrorStatusCode(err: unknown): 400 | 413 {
@@ -248,7 +256,7 @@ export class ApiCallService implements OnApplicationShutdown {
 		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
 		reply: FastifyReply,
 	): Promise<void> {
-		const body = request.method === 'GET'
+		const body = request.method === 'GET' || request.method === 'HEAD'
 			? request.query
 			: request.body;
 
@@ -269,10 +277,12 @@ export class ApiCallService implements OnApplicationShutdown {
 			await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
 				if (isClientDisconnected()) return;
 
-				const call = this.call(endpoint, user, app, body, null, request, signal).then((res) => {
+				const call = this.checkAccess(endpoint, user, app, request).then(() => {
+					return this.call(endpoint, user, app, body, null, request, signal);
+				}).then((res) => {
 					if (isClientDisconnected()) return;
 
-					if (request.method === 'GET' && !token && !user) {
+					if ((request.method === 'GET' || request.method === 'HEAD') && !token && !user) {
 						if (endpoint.meta.noStoreWhenAnonymous) {
 							// 匿名公開の可否を設定で切り替えるエンドポイントは、設定変更直後から
 							// 意図しない応答が配信され続けないようキャッシュさせない
@@ -307,115 +317,158 @@ export class ApiCallService implements OnApplicationShutdown {
 		request: FastifyRequest<{ Body: Record<string, unknown>, Querystring: Record<string, unknown> }>,
 		reply: FastifyReply,
 	): Promise<void> {
-		const files = request.files();
-		let first: IteratorResult<MultipartFile>;
+		// fields はパーサーの先読みでファイルより後の値も含み得るため、受信順で認証情報を確定する。
+		const parts = request.parts();
+		let multipartData: MultipartFile;
+		let formToken: unknown;
 		try {
-			first = await files.next();
+			while (true) {
+				const part = await parts.next();
+				if (part.done) {
+					reply.code(400).send();
+					return;
+				}
+				if (part.value.type === 'file') {
+					multipartData = part.value;
+					break;
+				}
+				if (part.value.fieldname === 'i') {
+					if (part.value.fieldnameTruncated || part.value.valueTruncated) {
+						reply.code(413).send();
+						return;
+					}
+					formToken = part.value.value;
+				}
+			}
 		} catch (err) {
-			reply.code(getMultipartErrorStatusCode(err));
-			reply.send();
+			reply.code(getMultipartErrorStatusCode(err)).send();
 			return;
 		}
-		if (first.done) {
-			reply.code(400);
-			reply.send();
+
+		const bearerToken = request.headers.authorization?.startsWith('Bearer ')
+			? request.headers.authorization.slice(7)
+			: undefined;
+		const token = bearerToken ?? formToken;
+		if (token != null && typeof token !== 'string') {
+			multipartData.file.resume();
+			reply.code(400).send();
 			return;
 		}
-		const multipartData = first.value;
-		const [path, cleanup] = await createTemp();
 
-		try {
-			const multipartError = await writeMultipartFileToTemp(multipartData.file, path);
+		const handleFile = async (
+			user: MiLocalUser | null,
+			app: MiAccessToken | null,
+			signal: AbortSignal,
+			isClientDisconnected: () => boolean,
+		) => {
+			const [path, cleanup] = await createTemp();
 
-			// multipartを読み切れなかった場合
-			// クライアント起因なので400
-			if (multipartError != null) {
-				this.logger.debug(`Failed to read the multipart request body: ${multipartError.message}`);
-				reply.code(400);
-				reply.send();
-				return;
-			}
-
-			// ファイルサイズが制限を超えていた場合
-			// truncated はストリームを読み切ってからでないと機能しないため、書き出しより後にある必要がある
-			if (multipartData.file.truncated) {
-				reply.code(413);
-				reply.send();
-				return;
-			}
-
-			// ファイルの後に送られたフィールドも受信してから検査する
 			try {
-				const rest = await files.next();
-				if (!rest.done) {
-					rest.value.file.resume();
+				const multipartError = await writeMultipartFileToTemp(multipartData.file, path);
+
+				// multipartを読み切れなかった場合
+				// クライアント起因なので400
+				if (multipartError != null) {
+					this.logger.debug(`Failed to read the multipart request body: ${multipartError.message}`);
+					reply.code(400);
+					reply.send();
+					return;
+				}
+
+				// ファイルサイズが制限を超えていた場合
+				// truncated はストリームを読み切ってからでないと機能しないため、書き出しより後にある必要がある
+				if (multipartData.file.truncated) {
 					reply.code(413);
 					reply.send();
 					return;
 				}
-			} catch (err) {
-				reply.code(getMultipartErrorStatusCode(err));
-				reply.send();
+
+				// ファイルの後に送られたフィールドも受信してから検査する
+				try {
+					for await (const part of parts) {
+						if (part.type === 'file') {
+							part.file.resume();
+							reply.code(413).send();
+							return;
+						}
+					}
+				} catch (err) {
+					reply.code(getMultipartErrorStatusCode(err)).send();
+					return;
+				}
+
+				if (bearerToken == null && Array.isArray(multipartData.fields.i)) {
+					reply.code(400).send();
+					return;
+				}
+
+				// フィールド名・値がサイズ制限を超えて切り詰められていた場合
+				const truncatedField = Object.values(multipartData.fields)
+					.flatMap(v => v == null ? [] : Array.isArray(v) ? v : [v])
+					.some(v => v.type === 'field' && (v.fieldnameTruncated || v.valueTruncated));
+				if (truncatedField) {
+					reply.code(413);
+					reply.send();
+					return;
+				}
+
+				const fields = {} as Record<string, unknown>;
+				for (const [k, v] of Object.entries(multipartData.fields)) {
+					fields[k] = typeof v === 'object' && 'value' in v ? v.value : undefined;
+				}
+
+				return await this.call(endpoint, user, app, fields, {
+					name: multipartData.filename,
+					path,
+				}, request, signal).then((res) => {
+					if (isClientDisconnected()) return;
+					this.send(reply, res);
+				}).catch((err: unknown) => {
+					if (isClientDisconnected()) return;
+					this.#sendApiError(reply, err as ApiError);
+				});
+			} finally {
+				cleanup();
+			}
+		};
+
+		const { signal, isClientDisconnected, cleanup: cleanupDisconnect } = this.#watchClientDisconnect(reply);
+
+		try {
+			if (isClientDisconnected()) {
+				multipartData.file.resume();
 				return;
 			}
 
-			// フィールド名・値がサイズ制限を超えて切り詰められていた場合
-			const truncatedField = Object.values(multipartData.fields)
-				.flatMap(v => v == null ? [] : Array.isArray(v) ? v : [v])
-				.some(v => v.type === 'field' && (v.fieldnameTruncated || v.valueTruncated));
-			if (truncatedField) {
-				reply.code(413);
-				reply.send();
-				return;
-			}
+			const onAccessError = (err: unknown) => {
+				multipartData.file.resume();
+				if (isClientDisconnected()) return;
+				if (err instanceof ApiError) {
+					this.#sendApiError(reply, err);
+				} else {
+					this.#sendAuthenticationError(reply, err);
+				}
+			};
 
-			const fields = {} as Record<string, unknown>;
-			for (const [k, v] of Object.entries(multipartData.fields)) {
-				fields[k] = typeof v === 'object' && 'value' in v ? v.value : undefined;
-			}
-
-			// https://datatracker.ietf.org/doc/html/rfc6750.html#section-2.1 (case sensitive)
-			const token = request.headers.authorization?.startsWith('Bearer ')
-				? request.headers.authorization.slice(7)
-				: fields['i'];
-			if (token != null && typeof token !== 'string') {
-				reply.code(400);
-				return;
-			}
-
-			const { signal, isClientDisconnected, cleanup: cleanupDisconnect } = this.#watchClientDisconnect(reply);
-
-			try {
+			return await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
 				if (isClientDisconnected()) return;
 
-				return await this.telemetryService.startSpan('API: ' + endpoint.name, () => this.authenticateService.authenticate(token).then(([user, app]) => {
-					if (isClientDisconnected()) return;
-
-					const call = this.call(endpoint, user, app, fields, {
-						name: multipartData.filename,
-						path: path,
-					}, request, signal).then((res) => {
-						if (isClientDisconnected()) return;
-						this.send(reply, res);
-					}).catch((err: unknown) => {
-						if (isClientDisconnected()) return;
-						this.#sendApiError(reply, err as ApiError);
-					});
-
-					if (user) {
-						this.logIp(request, user);
+				const call = this.checkAccess(endpoint, user, app, request).then(() => {
+					if (isClientDisconnected()) {
+						multipartData.file.resume();
+						return;
 					}
+					return handleFile(user, app, signal, isClientDisconnected);
+				}, onAccessError);
 
-					return call;
-				}).catch(err => {
-					if (isClientDisconnected()) return;
-					this.#sendAuthenticationError(reply, err);
-				}));
-			} finally {
-				cleanupDisconnect();
-			}
+				if (user) {
+					this.logIp(request, user);
+				}
+
+				return call;
+			}, onAccessError));
 		} finally {
-			cleanup();
+			cleanupDisconnect();
 		}
 	}
 
@@ -474,19 +527,17 @@ export class ApiCallService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private async call(
-		ep: IEndpoint & { exec: any },
+	private async checkAccess(
+		ep: IEndpoint,
 		user: MiLocalUser | null | undefined,
 		token: MiAccessToken | null | undefined,
-		data: any,
-		file: {
-			name: string;
-			path: string;
-		} | null,
-		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
-		signal?: AbortSignal,
-	) {
+		request: FastifyRequest,
+	): Promise<void> {
 		const isSecure = user != null && token == null;
+
+		if (user?.isDeleted) {
+			throw new ApiError(userIsDeleted);
+		}
 
 		if (ep.meta.secure && !isSecure) {
 			throw new ApiError(accessDenied);
@@ -570,27 +621,6 @@ export class ApiCallService implements OnApplicationShutdown {
 			}
 		}
 
-		// Cast non JSON input
-		if ((ep.meta.requireFile || request.method === 'GET') && ep.params.properties) {
-			for (const k of Object.keys(ep.params.properties)) {
-				const param = ep.params.properties![k];
-				if (['boolean', 'number', 'integer'].includes(param.type ?? '') && typeof data[k] === 'string') {
-					try {
-						data[k] = JSON.parse(data[k]);
-					} catch (e) {
-						throw new ApiError({
-							message: 'Invalid param.',
-							code: 'INVALID_PARAM',
-							id: '0b5f1631-7c1a-41a6-b399-cce335f34d85',
-						}, {
-							param: k,
-							reason: `cannot cast to ${param.type}`,
-						});
-					}
-				}
-			}
-		}
-
 		if (token && ((ep.meta.kind && !token.permission.some(p => p === ep.meta.kind))
 			|| (!ep.meta.kind && (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin || ep.meta.requireSubModerator)))) {
 			throw new ApiError({
@@ -649,19 +679,23 @@ export class ApiCallService implements OnApplicationShutdown {
 				});
 			}
 		}
+	}
 
-		if (token && ((ep.meta.kind && !token.permission.some(p => p === ep.meta.kind))
-			|| (!ep.meta.kind && (ep.meta.requireCredential || ep.meta.requireModerator || ep.meta.requireAdmin || ep.meta.requireSubModerator)))) {
-			throw new ApiError({
-				message: 'Your app does not have the necessary permissions to use this endpoint.',
-				code: 'PERMISSION_DENIED',
-				kind: 'permission',
-				id: '1370e5b7-d4eb-4566-bb1d-7748ee6a1838',
-			});
-		}
-
+	@bindThis
+	private async call(
+		ep: IEndpoint & { exec: any },
+		user: MiLocalUser | null | undefined,
+		token: MiAccessToken | null | undefined,
+		data: any,
+		file: {
+			name: string;
+			path: string;
+		} | null,
+		request: FastifyRequest<{ Body: Record<string, unknown> | undefined, Querystring: Record<string, unknown> }>,
+		signal?: AbortSignal,
+	) {
 		// Cast non JSON input
-		if ((ep.meta.requireFile || request.method === 'GET') && ep.params.properties) {
+		if ((ep.meta.requireFile || request.method === 'GET' || request.method === 'HEAD') && ep.params.properties) {
 			for (const k of Object.keys(ep.params.properties)) {
 				const param = ep.params.properties![k];
 				if (['boolean', 'number', 'integer'].includes(param.type ?? '') && typeof data[k] === 'string') {

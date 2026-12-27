@@ -9,10 +9,12 @@ import * as https from 'node:https';
 import { Injectable } from '@nestjs/common';
 import type { MiMeta } from '@/models/Meta.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
-import { loadLibStorage, loadS3Client, loadSmithyNodeHttpHandler } from '@/misc/heavy-dependencies.js';
+import { loadS3Client, loadSmithyNodeHttpHandler } from '@/misc/heavy-dependencies.js';
 import { bindThis } from '@/decorators.js';
 import type { DeleteObjectCommandInput, GetObjectCommandInput, ListObjectsCommandInput, PutObjectCommandInput, S3Client } from '@aws-sdk/client-s3';
 import type { NodeHttpHandlerOptions } from '@smithy/node-http-handler';
+
+export type S3UploadSource = Buffer | { path: string; size: number };
 
 @Injectable()
 export class S3Service {
@@ -62,16 +64,10 @@ export class S3Service {
 	}
 
 	@bindThis
-	public async upload(meta: MiMeta, input: PutObjectCommandInput) {
+	public async upload(meta: MiMeta, params: Omit<PutObjectCommandInput, 'Body'>, source: S3UploadSource) {
 		const client = await this.getS3Client(meta);
-		const { Upload } = await loadLibStorage();
-		return new Upload({
-			client,
-			params: input,
-			partSize: (client.config.endpoint && (await client.config.endpoint()).hostname === 'storage.googleapis.com')
-				? 500 * 1024 * 1024
-				: 8 * 1024 * 1024,
-		}).done();
+		const { upload } = await import('@/misc/s3.js');
+		await upload(client, params, source);
 	}
 
 	@bindThis
@@ -82,9 +78,13 @@ export class S3Service {
 	}
 
 	@bindThis
-	public async delete(meta: MiMeta, input: DeleteObjectCommandInput) {
+	public async delete(meta: MiMeta, keyOrInput: string | DeleteObjectCommandInput) {
 		const client = await this.getS3Client(meta);
 		const { DeleteObjectCommand } = await loadS3Client();
+		const input: DeleteObjectCommandInput = typeof keyOrInput === 'string' ? {
+			Bucket: meta.objectStorageBucket ?? undefined,
+			Key: keyOrInput,
+		} : keyOrInput;
 		return client.send(new DeleteObjectCommand(input));
 	}
 

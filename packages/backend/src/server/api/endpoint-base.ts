@@ -4,8 +4,7 @@
  */
 
 import * as fs from 'node:fs';
-import _Ajv from 'ajv';
-import type { ValidateFunction } from 'ajv';
+import _Ajv, { type ValidateFunction } from 'ajv';
 import type { Schema, SchemaType } from '@/misc/json-schema.js';
 import type { MiLocalUser } from '@/models/User.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
@@ -21,6 +20,26 @@ const ajv = new Ajv({
 ajv.addFormat('misskey:id', /^[a-zA-Z0-9]+$/);
 // Warm up Ajv's shared meta-schema so the first API request only compiles its own schema.
 ajv.validateSchema({});
+
+export function createParamValidator(paramDef: Schema): (params: any) => void {
+	let validate: ValidateFunction | undefined;
+
+	return (params: any) => {
+		const validator = validate ??= ajv.compile(paramDef);
+		const valid = validator(params);
+		if (!valid) {
+			const errors = validator.errors!;
+			throw new ApiError({
+				message: 'Invalid param.',
+				code: 'INVALID_PARAM',
+				id: '3d81ceae-475f-4600-b2a8-2bc116157532',
+			}, {
+				param: errors[0].schemaPath,
+				reason: errors[0].message,
+			});
+		}
+	};
+}
 
 export type Response = Record<string, any> | void;
 
@@ -39,23 +58,7 @@ export abstract class Endpoint<T extends IEndpointMeta, Ps extends Schema> {
 	public validateParams: (params: any) => void;
 
 	constructor(meta: T, paramDef: Ps, cb: Executor<T, Ps>) {
-		let validate: ValidateFunction | undefined;
-
-		this.validateParams = (params: any) => {
-			const validator = validate ??= ajv.compile(paramDef);
-			const valid = validator(params);
-			if (!valid) {
-				const errors = validator.errors!;
-				throw new ApiError({
-					message: 'Invalid param.',
-					code: 'INVALID_PARAM',
-					id: '3d81ceae-475f-4600-b2a8-2bc116157532',
-				}, {
-					param: errors[0].schemaPath,
-					reason: errors[0].message,
-				});
-			}
-		};
+		this.validateParams = createParamValidator(paramDef);
 
 		this.exec = (params: any, user: T['requireCredential'] extends true ? MiLocalUser : MiLocalUser | null, token: MiAccessToken | null, file?: File, ip?: string | null, headers?: Record<string, string> | null, signal?: AbortSignal) => {
 			let cleanup: undefined | (() => void) = undefined;

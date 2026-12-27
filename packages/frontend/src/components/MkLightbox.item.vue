@@ -66,11 +66,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<template v-else>
 					<img
-						v-if="(!originalContentLoaded || !thumbnailContentLoaded) && (content.thumbnailUrl != null)"
+						v-if="thumbnailUrl != null"
 						ref="thumbnailEl"
 						:class="[$style.content, $style.thumbnail]"
-						:src="content.thumbnailUrl"
+						:src="thumbnailUrl"
 						:referrerpolicy="content.referrerPolicy"
+						:alt="content.file?.comment ?? undefined"
 						draggable="false"
 						@load="thumbnailContentLoaded = true"
 					>
@@ -80,11 +81,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							v-if="content.type === 'image'"
 							ref="imageEl"
 							:class="[$style.content, { [$style.pixelatedZoom]: pixelatedZoom }]"
+							:style="{ visibility: thumbnailUrl != null ? 'hidden' : undefined }"
 							:src="content.url"
 							:referrerpolicy="content.referrerPolicy"
 							:alt="content.file?.comment ?? undefined"
 							draggable="false"
-							@load="originalContentLoaded = true"
 						>
 						<video
 							v-else-if="content.type === 'video'"
@@ -112,7 +113,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								:alt="content.file?.comment ?? undefined"
 								:class="$style.audio"
 								controls
-								@loadedmetadata="originalContentLoaded = true"
+								@loadedmetadata="originalContentState = 'ready'"
 							></audio>
 						</div>
 						<XAudioVisualizer
@@ -123,11 +124,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:isPlaying="isMediaPlaying"
 							:volume="volume"
 							@click.stop="onMediaClick"
-							@loadedmetadata="originalContentLoaded = true"
+							@loadedmetadata="originalContentState = 'ready'"
 						/>
 					</template>
 
-					<div v-if="activated && (!originalContentLoaded || (isMediaControlledByMisskey && isMediaPlaying && (!isMediaReady || !isMediaActuallyPlaying)))" :class="$style.loading">
+					<div v-if="activated && (originalContentState === 'loading' || (isMediaControlledByMisskey && isMediaPlaying && (!isMediaReady || !isMediaActuallyPlaying)))" :class="$style.loading">
 						<MkLoading/>
 					</div>
 				</template>
@@ -271,8 +272,26 @@ const mediaEl = computed<HTMLVideoElement | HTMLAudioElement | null>(() => {
 
 provide(DI.mkLightboxItemMediaEl, mediaEl);
 
-const originalContentLoaded = ref(false);
+const originalContentState = ref<'loading' | 'ready' | 'error'>('loading');
+const originalContentLoaded = computed(() => originalContentState.value === 'ready');
 const thumbnailContentLoaded = ref(false);
+const thumbnailUrl = computed(() => {
+	if (originalContentLoaded.value && (props.content.type === 'image' || thumbnailContentLoaded.value)) return null;
+	return props.content.thumbnailUrl;
+});
+
+watch(imageEl, async (image) => {
+	originalContentState.value = 'loading';
+	if (image == null) return;
+
+	try {
+		await image.decode();
+		if (imageEl.value === image) originalContentState.value = 'ready';
+	} catch {
+		if (imageEl.value === image) originalContentState.value = 'error';
+	}
+});
+
 const enableTransition = ref(false);
 const infoShowing = ref(false);
 const hide = ref(true);
@@ -318,7 +337,7 @@ const videoAspectRatio = ref<number | null>(
 );
 
 function onVideoLoadedMetadata() {
-	originalContentLoaded.value = true;
+	originalContentState.value = 'ready';
 
 	// ドライブ上のメタデータが無い場合に限り、動画自体の初期サイズから縦横比を確定させる
 	if (videoAspectRatio.value != null) return;
@@ -951,7 +970,7 @@ watch([rootEl, hide], ([newRootEl, isHidden]) => {
 	animateFromSourceToNeutral();
 }, { immediate: true });
 
-watch(props.content, (newContent) => {
+watch(() => props.content, (newContent) => {
 	hide.value = shouldHideInGallery(newContent);
 }, { deep: true, immediate: true });
 
@@ -1151,6 +1170,11 @@ defineExpose({
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
+
+	&:fullscreen {
+		// 全画面表示時は通常表示の中央寄せ用の移動を解除する
+		translate: none;
+	}
 }
 
 .videoSized {
