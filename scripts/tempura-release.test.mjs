@@ -340,7 +340,7 @@ test('signing stable signs both manifests and verifies', async (t) => {
 		});
 		assert.equal(verification.ok, true);
 	}
-	const verified = verifyRelease({ cwd, channel: 'stable', requireVersionMatch: true, checkDev: true, registry });
+	const verified = verifyRelease({ cwd, channel: 'stable', requireVersionMatch: true, checkDev: true, registry, nowMs: NOW.getTime() });
 	assert.equal(verified.length, 2);
 });
 
@@ -378,9 +378,9 @@ test('verify rejects version mismatch and missing stable entry in dev manifest',
 	fs.writeFileSync(path.join(cwd, 'scripts/tempura-release-manifest-stable.json'), JSON.stringify(stableEnvelope, null, '\t') + '\n');
 	fs.writeFileSync(path.join(cwd, 'scripts/tempura-release-manifest-dev.json'), JSON.stringify(devEnvelope, null, '\t') + '\n');
 
-	assert.doesNotThrow(() => verifyRelease({ cwd, channel: 'stable', requireVersionMatch: true, checkDev: true, registry }));
+	assert.doesNotThrow(() => verifyRelease({ cwd, channel: 'stable', requireVersionMatch: true, checkDev: true, registry, nowMs: NOW.getTime() }));
 	fs.writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ version: '2026.12.0-tempura-2.0.34' }, null, '\t') + '\n');
-	assert.throws(() => verifyRelease({ cwd, channel: 'stable', requireVersionMatch: true, registry }), /package.json のバージョン/);
+	assert.throws(() => verifyRelease({ cwd, channel: 'stable', requireVersionMatch: true, registry, nowMs: NOW.getTime() }), /package.json のバージョン/);
 });
 
 test('verify --base-ref verifies the base manifest signature', (t) => {
@@ -402,11 +402,11 @@ test('verify --base-ref verifies the base manifest signature', (t) => {
 	const targetStable = signedEnvelope({
 		...payloadOf(baseStable),
 		sequence: 2,
-		issuedAt: new Date().toISOString(),
-		expiresAt: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString(),
+		issuedAt: NOW.toISOString(),
+		expiresAt: new Date(NOW.getTime() + 180 * 24 * 60 * 60 * 1000).toISOString(),
 	}, keys);
 	fs.writeFileSync(stablePath, JSON.stringify(targetStable, null, '\t') + '\n');
-	assert.doesNotThrow(() => verifyRelease({ cwd, channel: 'stable', baseRef: 'HEAD', registry }));
+	assert.doesNotThrow(() => verifyRelease({ cwd, channel: 'stable', baseRef: 'HEAD', registry, nowMs: NOW.getTime() }));
 
 	const unsignedBase = {
 		schemaVersion: 2,
@@ -417,7 +417,48 @@ test('verify --base-ref verifies the base manifest signature', (t) => {
 	execFileSync('git', ['add', 'scripts/tempura-release-manifest-stable.json'], { cwd });
 	execFileSync('git', ['commit', '-q', '-m', 'unsigned base'], { cwd });
 	fs.writeFileSync(stablePath, JSON.stringify(targetStable, null, '\t') + '\n');
-	assert.throws(() => verifyRelease({ cwd, channel: 'stable', baseRef: 'HEAD', registry }), /--base-ref のマニフェストを検証できません/);
+	assert.throws(() => verifyRelease({ cwd, channel: 'stable', baseRef: 'HEAD', registry, nowMs: NOW.getTime() }), /--base-ref のマニフェストを検証できません/);
+});
+
+test('verify --base-ref accepts a base manifest signed by keys retired in the current registry', (t) => {
+	const cwd = makeTempRepo();
+	t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+	execFileSync('git', ['init', '-q'], { cwd });
+	execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd });
+	execFileSync('git', ['config', 'user.name', 'Test'], { cwd });
+	prepareRelease({ cwd, channel: 'stable', now: NOW, allowNew: true });
+	const stablePath = path.join(cwd, 'scripts/tempura-release-manifest-stable.json');
+	const devPath = path.join(cwd, 'scripts/tempura-release-manifest-dev.json');
+	const baseStable = signedEnvelope(payloadOf(readManifest(cwd, 'stable')), [keys[0], keys[1]]);
+	const baseDev = signedEnvelope(payloadOf(readManifest(cwd, 'dev')), [keys[0], keys[1]]);
+	fs.writeFileSync(stablePath, JSON.stringify(baseStable, null, '\t') + '\n');
+	fs.writeFileSync(devPath, JSON.stringify(baseDev, null, '\t') + '\n');
+	execFileSync('git', ['add', '.'], { cwd });
+	execFileSync('git', ['commit', '-q', '-m', 'base'], { cwd });
+
+	const mlBackup = generateReleaseKey({ family: 'ml-dsa', role: 'backup', generation: '2026', passphrase: PASSPHRASE, keyDir });
+	const slhBackup = generateReleaseKey({ family: 'slh-dsa', role: 'backup', generation: '2026', passphrase: PASSPHRASE, keyDir });
+	const targetStable = signedEnvelope({
+		...payloadOf(baseStable),
+		sequence: 2,
+		issuedAt: NOW.toISOString(),
+		expiresAt: new Date(NOW.getTime() + 180 * 24 * 60 * 60 * 1000).toISOString(),
+	}, [mlBackup, slhBackup]);
+	fs.writeFileSync(stablePath, JSON.stringify(targetStable, null, '\t') + '\n');
+	const rotatedRegistry = {
+		...registry,
+		[mlBackup.keyId]: mlBackup.registryEntry,
+		[slhBackup.keyId]: slhBackup.registryEntry,
+		[keys[0].keyId]: { ...registry[keys[0].keyId], status: 'retired' },
+		[keys[1].keyId]: { ...registry[keys[1].keyId], status: 'retired' },
+	};
+	assert.doesNotThrow(() => verifyRelease({
+		cwd,
+		channel: 'stable',
+		baseRef: 'HEAD',
+		registry: rotatedRegistry,
+		nowMs: NOW.getTime(),
+	}));
 });
 
 test('signing with an unencrypted key warns and does not prompt for a passphrase', async (t) => {

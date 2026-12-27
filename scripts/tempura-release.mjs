@@ -484,11 +484,17 @@ function readManifestAtRef(cwd, ref, channel, registry) {
 	const envelope = JSON.parse(raw);
 	const payload = parsePayloadFromEnvelope(envelope, `${ref}:${manifestPath}`);
 	const issuedAtMs = Date.parse(payload.issuedAt);
+	// base は過去のマニフェストなので、現在 retired の鍵でも当時の署名を検証できるようにする。
+	// 鍵の削除ではなく retired への変更を前提とする（設計 5.9）。
+	const baseRegistry = Object.fromEntries(Object.entries(registry).map(([keyId, key]) => [
+		keyId,
+		key.status === 'retired' ? { ...key, status: 'active' } : key,
+	]));
 	const verification = verifySignedReleaseManifest(envelope, {
 		channel,
 		nowMs: Number.isFinite(issuedAtMs) ? issuedAtMs : Date.now(),
-		registry,
-		revokedKeyIds: new Set(getRetiredKeyIds(registry)),
+		registry: baseRegistry,
+		revokedKeyIds: new Set(),
 	});
 	if (!verification.ok) {
 		throw new Error(`--base-ref のマニフェストを検証できません (${ref}:${manifestPath}): ${verification.error}${verification.detail == null ? '' : ` (${verification.detail})`}`);
@@ -496,7 +502,7 @@ function readManifestAtRef(cwd, ref, channel, registry) {
 	return { envelope, payload: verification.payload, payloadSha256: verification.payloadSha256 };
 }
 
-export function verifyRelease({ cwd, channel, requireVersionMatch = false, baseRef = null, checkDev = false, file = null, registry = TRUSTED_RELEASE_KEYS }) {
+export function verifyRelease({ cwd, channel, requireVersionMatch = false, baseRef = null, checkDev = false, file = null, registry = TRUSTED_RELEASE_KEYS, nowMs = Date.now() }) {
 	const targets = [channelFiles(cwd, channel)[0]];
 	if (file != null) targets[0] = { ...targets[0], filePath: path.resolve(cwd, file) };
 	const results = [];
@@ -506,7 +512,7 @@ export function verifyRelease({ cwd, channel, requireVersionMatch = false, baseR
 		if (envelope == null) throw new Error(`マニフェストがありません: ${target.filePath}`);
 		const verification = verifySignedReleaseManifest(envelope, {
 			channel: target.channel,
-			nowMs: Date.now(),
+			nowMs,
 			registry,
 			revokedKeyIds: new Set(getRetiredKeyIds(registry)),
 		});
@@ -543,7 +549,7 @@ export function verifyRelease({ cwd, channel, requireVersionMatch = false, baseR
 		if (devEnvelope == null) throw new Error(`dev マニフェストがありません: ${devTarget.filePath}`);
 		const devVerification = verifySignedReleaseManifest(devEnvelope, {
 			channel: 'dev',
-			nowMs: Date.now(),
+			nowMs,
 			registry,
 			revokedKeyIds: new Set(getRetiredKeyIds(registry)),
 		});
@@ -560,7 +566,7 @@ export function verifyRelease({ cwd, channel, requireVersionMatch = false, baseR
 	}
 
 	for (const result of results) {
-		const remainingMs = Date.parse(result.payload.expiresAt) - Date.now();
+		const remainingMs = Date.parse(result.payload.expiresAt) - nowMs;
 		if (remainingMs < 30 * 24 * 60 * 60 * 1000) {
 			const days = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
 			console.warn(`警告: ${result.filePath} の有効期限が ${days} 日後に迫っています`);
