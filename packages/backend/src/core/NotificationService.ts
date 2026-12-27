@@ -425,7 +425,7 @@ export class NotificationService implements OnApplicationShutdown {
 
 		if (shouldHideNoteByTime(author.makeNotesHiddenBefore, createdAt)) return false;
 
-		const visibility = (note.visibility === 'public' || note.visibility === 'home') && shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt)
+		const visibility = (note.visibility === 'public' || note.visibility === 'home' || note.visibility === 'public_non_ltl') && shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt)
 			? 'followers'
 			: note.visibility;
 

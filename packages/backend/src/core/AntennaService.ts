@@ -392,6 +392,15 @@ export class AntennaService implements OnApplicationShutdown {
 			if (keywords.length > 0 || excludeKeywords.length > 0) {
 				if (note.text != null || note.cw != null) {
 					const _text = getRawText();
+					// SCORE は大文字小文字を区別しない場合も元の表記で照合する
+					// (トルコ語の İ など、小文字化すると元の文字と一致しなくなるケースがあるため)。
+					// 長さ上限は通常モードと同じく切り詰め後の値で維持する
+					const scoreKeywords = keywordMode === 'regex'
+						? keywords
+						: displayKeywords.map(group => group.map(keyword => truncateByCodePoints(keyword, REGEX_PATTERN_MAX_LENGTH)));
+					const scoreExcludeKeywords = keywordMode === 'regex'
+						? excludeKeywords
+						: displayExcludeKeywords.map(group => group.map(keyword => truncateByCodePoints(keyword, REGEX_PATTERN_MAX_LENGTH)));
 					const collectMatches = (keywordGroups: string[][], type: 'include' | 'exclude'): Match[] => {
 						return keywordGroups.flatMap((and, groupIdx) =>
 							this.findAllMatches(_text, and, antenna.caseSensitive, keywordMode, keywordMode === 'regex').map(match => ({
@@ -403,8 +412,8 @@ export class AntennaService implements OnApplicationShutdown {
 					};
 
 					const allMatches: Match[] = [
-						...collectMatches(keywords, 'include'),
-						...collectMatches(excludeKeywords, 'exclude'),
+						...collectMatches(scoreKeywords, 'include'),
+						...collectMatches(scoreExcludeKeywords, 'exclude'),
 					];
 
 					// グループごと（type, groupIndex）に重複排除を行い、独立評価
@@ -434,8 +443,8 @@ export class AntennaService implements OnApplicationShutdown {
 						});
 					};
 
-					metIncludeIndices.push(...collectMetGroups(keywords, 'include'));
-					metExcludeIndices.push(...collectMetGroups(excludeKeywords, 'exclude'));
+					metIncludeIndices.push(...collectMetGroups(scoreKeywords, 'include'));
+					metExcludeIndices.push(...collectMetGroups(scoreExcludeKeywords, 'exclude'));
 					score = metIncludeIndices.length - metExcludeIndices.length;
 				}
 			}

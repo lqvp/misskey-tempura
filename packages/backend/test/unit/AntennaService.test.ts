@@ -138,6 +138,12 @@ describe('AntennaService', () => {
 			expect(result).toBe(true);
 		});
 
+		it('Scoring: matches case-insensitive keywords whose lowercase differs from the original (e.g. İ)', async () => {
+			const antenna = { ...baseAntenna, expression: 'SCORE', keywords: [['İ']], caseSensitive: false };
+			const note = { ...mockNote, text: 'İ', cw: null };
+			expect(await antennaService.checkHitAntenna(antenna, note, mockUser)).toBe(true);
+		});
+
 		it('Classic: Matches keywords in cw field', async () => {
 			const antenna = { ...baseAntenna, keywords: [['apple']] };
 			const note = { ...mockNote, text: null, cw: 'apple pie' };
