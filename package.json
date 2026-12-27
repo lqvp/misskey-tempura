@@ -1,6 +1,6 @@
 {
 	"name": "misskey",
-	"version": "2026.12.1-tempura-2.0.33",
+	"version": "2026.12.1-tempura-2.0.34-dev",
 	"codename": "nasubi",
 	"repository": {
 		"type": "git",
