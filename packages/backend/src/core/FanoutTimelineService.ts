@@ -39,7 +39,7 @@ export type FanoutTimelineName = (
 	| `channelTimeline:${string}` // replies are included
 
 	// role timelines
-	| `roleTimeline:${string}` // any notes are included
+	| `roleTimeline:${string}` // only public notes are included
 );
 
 // 明示的に外したノートの記録を保持する期間。

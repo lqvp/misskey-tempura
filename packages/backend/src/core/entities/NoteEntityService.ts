@@ -30,6 +30,12 @@ import type { ReactionService } from '../ReactionService.js';
 import type { UserEntityService } from './UserEntityService.js';
 import type { DriveFileEntityService } from './DriveFileEntityService.js';
 
+/**
+ * renote 先を detail: true で pack する深さの上限
+ * (リノート → そのリノート先の引用 → 引用先 までを表示に必要な範囲とする)
+ */
+const MAX_RENOTE_DETAIL_DEPTH = 2;
+
 // is-renote.tsとよしなにリンク
 function isPureRenote(note: MiNote): note is MiNote & { renoteId: MiNote['id']; renote: MiNote } {
 	return (
@@ -434,6 +440,7 @@ export class NoteEntityService implements OnModuleInit {
 			withReactionAndUserPairCache?: boolean;
 			/** ストリーミング内部配送用に配送先制御の有無だけを保持する。配信時に閲覧者ごとへ再分別する前提でのみ使う */
 			preserveDeliveryTargetRestriction?: boolean;
+			_depth_?: number;
 			_hint_?: {
 				bufferedReactions?: Map<MiNote['id'], { deltas: Record<string, number>; pairs: ([MiUser['id'], string])[] }> | null;
 				myReactions?: Map<MiNote['id'], string[]>;
@@ -456,6 +463,7 @@ export class NoteEntityService implements OnModuleInit {
 		const meId = me ? me.id : null;
 		// packMany や返信・リノート先の pack では判定済みの値が渡されるので、ノートごとにロールを評価し直さない
 		const isAdmin = opts._hint_?.isAdmin ?? (meId ? await this.roleService.isAdministrator({ id: meId }) : false);
+		const depth = opts._depth_ ?? 0;
 		const note = typeof src === 'object' ? src : await this.noteLoader.load(src);
 		const host = note.userHost;
 
@@ -551,10 +559,12 @@ export class NoteEntityService implements OnModuleInit {
 
 				// そもそもJOINしていない場合はundefined、JOINしたけど存在していなかった場合はnullで区別される
 				renote: (note.renoteId && note.renote === null) ? null : note.renoteId ? nullIfEntityNotFound(this.pack(note.renote ?? note.renoteId, me, {
-					detail: true,
+					// renote 先を詳細に含めるのは一定の深さまでとする
+					detail: depth < MAX_RENOTE_DETAIL_DEPTH,
 					skipHide: opts.skipHide,
 					withReactionAndUserPairCache: opts.withReactionAndUserPairCache,
 					preserveDeliveryTargetRestriction: opts.preserveDeliveryTargetRestriction,
+					_depth_: depth + 1,
 					_hint_: { ...options?._hint_, isAdmin },
 				})) : undefined,
 
@@ -703,7 +713,40 @@ export class NoteEntityService implements OnModuleInit {
 		const blockedInstances = new Set(profile.blockedInstances ?? []);
 		if (blockedInstances.size === 0) return packedNotes;
 
-		return packedNotes.filter(note => !isInstanceBlocked(note, blockedInstances));
+		const blockedByChain = await Promise.all(notes.map(note => this.isNoteChainBlocked(note, blockedInstances)));
+		return packedNotes.filter((note, i) => !blockedByChain[i] && !isInstanceBlocked(note, blockedInstances));
+	}
+
+	/**
+	 * 表示用のリノート詳細を深さ制限で省略しても、ブロック判定は引用チェーン全体を見る。
+	 * packed note に残る renoteId からも不足分を読み込む
+	 */
+	@bindThis
+	public async isNoteChainBlocked(note: MiNote | Packed<'Note'>, blockedInstances: ReadonlySet<string>): Promise<boolean> {
+		if (blockedInstances.size === 0) return false;
+
+		const seen = new Set<string>();
+		let current: MiNote | Packed<'Note'> | null = note;
+		while (current != null) {
+			if (typeof current.id === 'string') {
+				if (seen.has(current.id)) return false;
+				seen.add(current.id);
+			}
+
+			if (blockedInstances.has((current as MiNote).userHost ?? current.user?.host ?? '')) return true;
+			if (blockedInstances.has((current as MiNote).replyUserHost ?? current.reply?.user?.host ?? '')) return true;
+			if (blockedInstances.has((current as MiNote).renoteUserHost ?? current.renote?.user?.host ?? '')) return true;
+
+			if (current.renote != null) {
+				current = current.renote as MiNote | Packed<'Note'>;
+			} else if (current.renoteId != null) {
+				current = await this.noteLoader.load(current.renoteId).catch(() => null);
+			} else {
+				current = null;
+			}
+		}
+
+		return false;
 	}
 
 	@bindThis

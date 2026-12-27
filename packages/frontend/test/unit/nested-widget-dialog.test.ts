@@ -39,7 +39,11 @@ async function mount(source: Record<string, any> = initial()) {
 	app.directive('adaptive-border', adaptiveBorderDirective);
 	// A registered widget exercises the same preview/form contract as real widgets.
 	app.component('widget-nestedWidget', defineComponent({ props: ['widget'], setup(props) {
-		useWidgetPropsManager('nestedWidget', { interval: { type: 'number', default: 10 } }, props, () => {});
+		useWidgetPropsManager('nestedWidget', {
+			customTitle: { type: 'string' as const, default: '' },
+			interval: { type: 'number' as const, default: 10 },
+			widgets: { type: 'array' as const, default: [] as any[] },
+		}, props, () => {});
 		return () => h('div');
 	} }));
 	app.component('widget-clock', defineComponent({ props: ['widget'], setup(props) {

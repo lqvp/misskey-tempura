@@ -20,7 +20,7 @@ export const meta = {
 
 	prohibitMoved: true,
 
-	// Scheduled drafts are published as real notes, so mutating drafts requires note-writing authority.
+	// Scheduled drafts are later published as real notes, so mutating drafts requires note-writing authority.
 	kind: 'write:notes',
 
 	res: {

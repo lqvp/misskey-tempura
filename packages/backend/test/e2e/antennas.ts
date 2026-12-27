@@ -25,6 +25,8 @@ import { Redis } from 'ioredis';
 import { loadConfig } from '@/config.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { genAid } from '@/misc/id/aid.js';
+import { ANTENNA_USERS_MAX } from '@/models/Antenna.js';
+import { REGEX_GROUP_LIMIT, REGEX_KEYWORDS_PER_GROUP_LIMIT, REGEX_PATTERN_MAX_LENGTH } from '@/misc/antenna-regex.js';
 
 const compareBy = <T extends { id: string }>(selector: (s: T) => string = (s: T): string => s.id) => (a: T, b: T): number => {
 	return selector(a).localeCompare(selector(b));
@@ -129,10 +131,8 @@ describe('アンテナ', () => {
 		await api('admin/suspend-user', { userId: userSuspended.id }, root);
 		userDeletedBySelf = await signup({ username: 'userDeletedBySelf', password: 'userDeletedBySelf' });
 		await post(userDeletedBySelf, { text: 'test' });
-		await api('i/delete-account', { password: 'userDeletedBySelf' }, userDeletedBySelf);
 		userDeletedByAdmin = await signup({ username: 'userDeletedByAdmin' });
 		await post(userDeletedByAdmin, { text: 'test' });
-		await api('admin/delete-account', { userId: userDeletedByAdmin.id }, root);
 		userFollowedByAlice = await signup({ username: 'userFollowedByAlice' });
 		await post(userFollowedByAlice, { text: 'test' });
 		await api('following/create', { userId: userFollowedByAlice.id }, alice);
@@ -299,6 +299,28 @@ describe('アンテナ', () => {
 			id: '95063e93-a283-4b8b-9aa5-bcdb8df69a7f',
 		});
 	});
+
+	// キーワードの上限は Tempura のハンドラ検証 (antenna-regex) が担当するため
+	// KEYWORD_LIMIT_EXCEEDED を返す。users の上限だけは paramDef の INVALID_PARAM。
+	const antennaDenyPattern = [
+		{ label: 'keywordsの行数が上限+1', parameters: () => ({ keywords: Array.from({ length: REGEX_GROUP_LIMIT + 1 }, (_, i) => [`k${i}`]) }), code: 'KEYWORD_LIMIT_EXCEEDED' as const },
+		{ label: 'keywordsの1行のキーワード数が上限+1', parameters: () => ({ keywords: [Array.from({ length: REGEX_KEYWORDS_PER_GROUP_LIMIT + 1 }, (_, i) => `k${i}`)] }), code: 'KEYWORD_LIMIT_EXCEEDED' as const },
+		{ label: 'keywordsのキーワードが最大長+1', parameters: () => ({ keywords: [['x'.repeat(REGEX_PATTERN_MAX_LENGTH + 1)]] }), code: 'KEYWORD_LIMIT_EXCEEDED' as const },
+		{ label: 'excludeKeywordsの行数が上限+1', parameters: () => ({ excludeKeywords: Array.from({ length: REGEX_GROUP_LIMIT + 1 }, (_, i) => [`k${i}`]) }), code: 'KEYWORD_LIMIT_EXCEEDED' as const },
+		{ label: 'excludeKeywordsの1行のキーワード数が上限+1', parameters: () => ({ excludeKeywords: [Array.from({ length: REGEX_KEYWORDS_PER_GROUP_LIMIT + 1 }, (_, i) => `k${i}`)] }), code: 'KEYWORD_LIMIT_EXCEEDED' as const },
+		{ label: 'usersの数が上限+1', parameters: () => ({ src: 'users' as const, users: Array.from({ length: ANTENNA_USERS_MAX + 1 }, (_, i) => `@user${i}`) }), code: 'INVALID_PARAM' as const },
+	];
+	test.each(antennaDenyPattern)('の作成は$labelならできない', async ({ parameters, code }) => {
+		await failedApiCall({
+			endpoint: 'antennas/create',
+			parameters: { ...defaultParam, ...parameters() },
+			user: alice,
+		}, {
+			status: 400,
+			code,
+			id: code === 'KEYWORD_LIMIT_EXCEEDED' ? '4b8e2f61-7d3a-49c5-a0e8-1f6c9b2d7e43' : '3d81ceae-475f-4600-b2a8-2bc116157532',
+		});
+	});
 	//#endregion
 	//#region 更新(antennas/update)
 
@@ -336,6 +358,18 @@ describe('アンテナ', () => {
 			status: 400,
 			code: 'EMPTY_KEYWORD',
 			id: '721aaff6-4e1b-4d88-8de6-877fae9f68c4',
+		});
+	});
+	test.each(antennaDenyPattern)('の変更は$labelならできない', async ({ parameters, code }) => {
+		const antenna = await successfulApiCall({ endpoint: 'antennas/create', parameters: defaultParam, user: alice });
+		await failedApiCall({
+			endpoint: 'antennas/update',
+			parameters: { ...defaultParam, antennaId: antenna.id, ...parameters() },
+			user: alice,
+		}, {
+			status: 400,
+			code,
+			id: code === 'KEYWORD_LIMIT_EXCEEDED' ? '9c1f0d27-5b6e-4a83-9f21-6d3b8e4c1a70' : '3d81ceae-475f-4600-b2a8-2bc116157532',
 		});
 	});
 
@@ -1401,11 +1435,26 @@ describe('アンテナ', () => {
 				],
 			},
 			{
+				// 削除済ユーザーは投稿できないので、投稿してから削除する。
 				label: '削除ユーザーのノートも含まれる',
 				parameters: () => ({}),
 				posts: [
-					{ note: (kw: string): Promise<Note> => post(userDeletedBySelf, { text: `${kw}` }), included: true },
-					{ note: (kw: string): Promise<Note> => post(userDeletedByAdmin, { text: `${kw}` }), included: true },
+					{
+						note: async (kw: string): Promise<Note> => {
+							const note = await post(userDeletedBySelf, { text: `${kw}` });
+							await successfulApiCall({ endpoint: 'i/delete-account', parameters: { password: 'userDeletedBySelf' }, user: userDeletedBySelf });
+							return note;
+						},
+						included: true,
+					},
+					{
+						note: async (kw: string): Promise<Note> => {
+							const note = await post(userDeletedByAdmin, { text: `${kw}` });
+							await successfulApiCall({ endpoint: 'admin/delete-account', parameters: { userId: userDeletedByAdmin.id }, user: root });
+							return note;
+						},
+						included: true,
+					},
 				],
 			},
 			{

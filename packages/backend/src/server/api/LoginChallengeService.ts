@@ -12,7 +12,7 @@ import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { escapeHtml } from '@/misc/escape-html.js';
 import { getIpPrefix, normalizeIp } from '@/misc/ip-prefix.js';
-import { EmailService } from '@/core/EmailService.js';
+import { EmailService } from '@/core/email/EmailService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { LoginRiskService } from '@/core/LoginRiskService.js';
 import type { LoginRiskEvaluation } from '@/core/LoginRiskService.js';

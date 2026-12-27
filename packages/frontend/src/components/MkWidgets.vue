@@ -22,14 +22,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 		>
 			<template #default="{ item }">
 				<div :class="[$style.widget, $style.customizeContainer]" data-testid="customize-container">
-					<button :class="$style.customizeContainerConfig" class="_button" @click.prevent.stop="configWidget(item.id)"><i class="ti ti-settings"></i></button>
-					<button :class="$style.customizeContainerRemove" data-testid="customize-container-remove" class="_button" @click.prevent.stop="removeWidget(item)"><i class="ti ti-x"></i></button>
-					<component :is="`widget-${item.name}`" :ref="(el: any) => widgetRefs[item.id] = el" :class="$style.customizeContainerHandleWidget" :widget="item" @updateProps="updateWidget(item.id, $event)"/>
+					<template v-if="hasWidgetPermission(item.name)">
+						<button :class="$style.customizeContainerConfig" class="_button" :aria-label="i18n.ts.settings" @click.prevent.stop="configWidget(item.id)"><i class="ti ti-settings"></i></button>
+						<component :is="`widget-${item.name}`" :ref="(el: any) => widgetRefs[item.id] = el" :class="$style.customizeContainerHandleWidget" :widget="item" @updateProps="updateWidget(item.id, $event)"/>
+					</template>
+					<MkInfo v-else :class="[$style.customizeContainerHandleWidget, $style.unavailable]">{{ i18n.ts.unavailable }}</MkInfo>
+					<button :class="$style.customizeContainerRemove" data-testid="customize-container-remove" class="_button" :aria-label="i18n.ts.remove" @click.prevent.stop="removeWidget(item)"><i class="ti ti-x"></i></button>
 				</div>
 			</template>
 		</MkDraggable>
 	</template>
-	<component :is="`widget-${widget.name}`" v-for="widget in _widgets" v-else :key="widget.id" :ref="(el: any) => widgetRefs[widget.id] = el" :class="$style.widget" :widget="widget" @updateProps="updateWidget(widget.id, $event)" @contextmenu.stop="onContextmenu(widget, $event)"/>
+	<template v-for="widget in _widgets" v-else :key="widget.id">
+		<component :is="`widget-${widget.name}`" v-if="hasWidgetPermission(widget.name)" :ref="(el: any) => widgetRefs[widget.id] = el" :class="$style.widget" :widget="widget" @updateProps="updateWidget(widget.id, $event)" @contextmenu.stop="onContextmenu(widget, $event)"/>
+		<MkInfo v-else :class="$style.widget">{{ i18n.ts.unavailable }}</MkInfo>
+	</template>
 </div>
 </template>
 
@@ -52,9 +58,11 @@ import { genId } from '@/utility/id.js';
 import MkSelect from '@/components/MkSelect.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
-import { widgets as widgetDefs, federationWidgets } from '@/widgets/index.js';
+import MkInfo from '@/components/MkInfo.vue';
+import { widgets as widgetDefs, federationWidgets, moderatorWidgets } from '@/widgets/index.js';
 import { buildWidgetSelectItems } from '@/widgets/widget-select-items.js';
 import * as os from '@/os.js';
+import { iAmModerator } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
@@ -63,6 +71,8 @@ const props = defineProps<{
 	widgets: Widget[];
 	edit: boolean;
 }>();
+
+const hasWidgetPermission = (name: string) => iAmModerator || !moderatorWidgets.some(x => x === name);
 
 const _widgetDefs = computed(() => {
 	if (instance.federation === 'none') {
@@ -93,7 +103,7 @@ const {
 	def: widgetAdderSelectedDef,
 } = useMkSelect({
 	items: computed(() => buildWidgetSelectItems({
-		widgetNames: _widgetDefs.value,
+		widgetNames: _widgetDefs.value.filter(hasWidgetPermission),
 		getLabel: x => i18n.ts._widgets[x],
 		originalFeatureLabel: i18n.ts.originalFeature,
 		includeNone: true,
@@ -164,6 +174,10 @@ function onContextmenu(widget: Widget, ev: PointerEvent) {
 .customizeContainer {
 	position: relative;
 	cursor: move;
+
+	> .unavailable {
+		padding-right: 48px;
+	}
 
 	&Config,
 	&Remove {

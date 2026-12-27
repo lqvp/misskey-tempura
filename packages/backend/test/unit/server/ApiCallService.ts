@@ -11,6 +11,8 @@ import Fastify from 'fastify';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import { ApiCallService } from '@/server/api/ApiCallService.js';
+import { AuthenticationError } from '@/server/api/AuthenticateService.js';
+import * as temp from '@/misc/create-temp.js';
 import Logger from '@/logger.js';
 import { envOption } from '@/env.js';
 import { logManager } from '@/logging/logging-runtime.js';
@@ -58,13 +60,15 @@ function createRawReply(init: { writableEnded?: boolean; destroyed?: boolean } =
 
 /** APIサービスの依存関係を最小限の仮実装へ差し替えます。 */
 function createService() {
-	const authenticateService = {
-		authenticate: vi.fn().mockResolvedValue([null, null]),
-	};
+		const authenticateService = {
+			authenticate: vi.fn().mockResolvedValue([null, null]),
+			isCredentialValid: vi.fn().mockResolvedValue(true),
+		};
 	const telemetryService = {
 		startSpan: vi.fn((_name: string, callback: () => unknown) => callback()),
 		captureMessage: vi.fn(),
 	};
+	const limit = vi.fn().mockResolvedValue(null);
 	const apiLoggerService = { logger: new Logger('api') };
 
 	const service = new ApiCallService(
@@ -72,14 +76,20 @@ function createService() {
 		{} as never,
 		{} as never,
 		authenticateService as never,
-		{} as never,
-		{} as never,
+		{ limit } as never,
+		{ getUserPolicies: async () => ({ rateLimitFactor: 1 }) } as never,
 		apiLoggerService as never,
 		telemetryService as never,
 		{} as never,
 		{} as never,
 	);
-	return { service, telemetryService };
+	return {
+		service,
+		telemetryService,
+		authenticate: authenticateService.authenticate,
+		isCredentialValid: authenticateService.isCredentialValid,
+		limit,
+	};
 }
 
 describe('ApiCallService structured error logging', () => {
@@ -392,23 +402,20 @@ describe('ApiCallService client disconnect abort propagation', () => {
 			const fileStream = Object.assign(Readable.from([Buffer.from('multipart payload')]), {
 				truncated: false,
 			});
+			async function* parts() {
+				yield {
+					type: 'file',
+					file: fileStream,
+					filename: 'upload.txt',
+					fields: {},
+				};
+			}
 			const request = {
 				method: 'POST',
 				headers: {},
 				query: {},
 				ip: '127.0.0.1',
-				files: vi.fn().mockReturnValue({
-					next: vi.fn()
-						.mockResolvedValueOnce({
-							done: false,
-							value: {
-								file: fileStream,
-								filename: 'upload.txt',
-								fields: {},
-							},
-						})
-						.mockResolvedValueOnce({ done: true }),
-				}),
+				parts,
 			};
 
 			const pending = service.handleMultipartRequest(endpoint as never, request as never, reply as never);
@@ -528,25 +535,38 @@ describe('ApiCallService multipart requests', () => {
 	// ファイルの終わりを確定させるため、次のパートの値の手前までを先に送り、残りを遅らせる
 	function splitAfterFile(before: Part[], after: Part[]): [Buffer, Buffer] {
 		const body = createBody([...before, file, ...after]).toString();
-		const index = body.indexOf('\r\n\r\n', body.indexOf(`name="${after[0].name}"`)) + 4;
+		const index = body.indexOf('\r\n\r\n', body.indexOf(`name="${after[0].name}"`, body.indexOf('name="file"'))) + 4;
 		return [Buffer.from(body.slice(0, index)), Buffer.from(body.slice(index))];
 	}
 
 	let service: ApiCallService;
-	let call: ReturnType<typeof vi.fn>;
+	let authenticate: ReturnType<typeof vi.fn>;
+	let isCredentialValid: ReturnType<typeof vi.fn>;
+	let limit: ReturnType<typeof vi.fn>;
+	let exec: ReturnType<typeof vi.fn>;
 	let app: FastifyInstance;
 
 	beforeEach(async () => {
-		service = createService().service;
-		call = vi.fn(async () => ({ ok: true }));
-		Object.defineProperty(service, 'call', { value: call });
+		({ service, authenticate, isCredentialValid, limit } = createService());
+		authenticate.mockImplementation(async token => {
+			if (token == null) return [null, null];
+			if (token !== 'token') throw new AuthenticationError('invalid token');
+			return [{ id: 'alice' }, null];
+		});
+		exec = vi.fn(async () => ({ ok: true }));
+		vi.spyOn(temp, 'createTemp');
 
 		app = Fastify();
 		await app.register(multipart, {
 			limits: { fileSize: 1024, files: 1, fields: 3, fieldSize: 8, parts: 4 },
 		});
 		app.post('/upload', async (request, reply) => {
-			await service.handleMultipartRequest({ name: 'drive/files/create', meta: {}, params: {}, exec: vi.fn() } as never, request as never, reply);
+			await service.handleMultipartRequest({
+				name: 'drive/files/create',
+				meta: { requireCredential: true, requireFile: true, kind: 'write:drive', limit: { max: 120, duration: 3600000 } },
+				params: {},
+				exec,
+			} as never, request as never, reply);
 			return reply;
 		});
 	});
@@ -556,7 +576,7 @@ describe('ApiCallService multipart requests', () => {
 		service.dispose();
 	});
 
-	async function post(body: Buffer, delayedBody?: Buffer) {
+	async function post(body: Buffer, delayedBody?: Buffer, authorization?: string) {
 		const payload = new PassThrough();
 		payload.write(body);
 		if (delayedBody == null) {
@@ -567,53 +587,157 @@ describe('ApiCallService multipart requests', () => {
 		return await app.inject({
 			method: 'POST',
 			url: '/upload',
-			headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}` },
+			headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}`, ...(authorization ? { authorization } : {}) },
 			payload,
 		});
 	}
+
+	test.each([
+		['missing', createBody([file]), undefined],
+		['after the file', createBody([file, { name: 'i', value: 'token' }]), undefined],
+		['after the file in a later chunk', ...splitAfterFile([], [{ name: 'i', value: 'token' }])],
+	])('no credentials before the file: %s', async (_, body, delayedBody) => {
+		const res = await post(body, delayedBody);
+
+		expect(res.statusCode).toBe(401);
+		expect(res.json().error.code).toBe('CREDENTIAL_REQUIRED');
+		expect(res.headers['www-authenticate']).toBe('Bearer realm="Misskey"');
+		expect(temp.createTemp).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	test('invalid Bearer takes precedence over a valid form token', async () => {
+		const res = await post(createBody([{ name: 'i', value: 'token' }, file]), undefined, 'Bearer invalid');
+
+		expect(res.statusCode).toBe(401);
+		expect(res.json().error.code).toBe('AUTHENTICATION_FAILED');
+		expect(temp.createTemp).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	test('invalid form token is rejected before creating a temporary file', async () => {
+		const res = await post(createBody([{ name: 'i', value: 'invalid' }, file]));
+
+		expect(res.statusCode).toBe(401);
+		expect(temp.createTemp).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	test('rate-limited uploads do not create a temporary file', async () => {
+		limit.mockResolvedValue({ info: { resetMs: Date.now() + 60000 } });
+		const res = await post(createBody([file]), undefined, 'Bearer token');
+
+		expect(res.statusCode).toBe(429);
+		expect(res.headers['retry-after']).toBeDefined();
+		expect(temp.createTemp).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	test('missing drive permission is rejected before creating a temporary file', async () => {
+		authenticate.mockResolvedValue([{ id: 'alice' }, { permission: [] }]);
+		const res = await post(createBody([file]), undefined, 'Bearer token');
+
+		expect(res.statusCode).toBe(403);
+		expect(temp.createTemp).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	test('Bearer authentication takes precedence and the rate limit is applied once', async () => {
+		const res = await post(createBody([file, { name: 'i', value: 'invalid' }]), undefined, 'Bearer token');
+
+		expect(res.statusCode).toBe(200);
+		expect(authenticate).toHaveBeenCalledExactlyOnceWith('token');
+		expect(limit).toHaveBeenCalledOnce();
+		expect(exec).toHaveBeenCalledOnce();
+	});
+
+	test('rejects when the credential becomes invalid while receiving the file', async () => {
+		isCredentialValid.mockResolvedValue(false);
+		const res = await post(createBody([file]), undefined, 'Bearer token');
+
+		expect(res.statusCode).toBe(401);
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	test('revalidates the credential after the entire file has been received', async () => {
+		isCredentialValid.mockResolvedValue(false);
+		const payload = new PassThrough();
+		const responsePromise = app.inject({
+			method: 'POST',
+			url: '/upload',
+			headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}`, authorization: 'Bearer token' },
+			payload,
+		});
+
+		payload.write(createBody([file], false));
+		await new Promise(resolve => setTimeout(resolve, 50));
+		expect(isCredentialValid).not.toHaveBeenCalled();
+
+		payload.end(`--${BOUNDARY}--\r\n`);
+		const res = await responsePromise;
+
+		expect(isCredentialValid).toHaveBeenCalledOnce();
+		expect(res.statusCode).toBe(401);
+		expect(exec).not.toHaveBeenCalled();
+	});
 
 	test('fields sent after the file are passed to the endpoint', async () => {
 		const res = await post(...splitAfterFile([{ name: 'i', value: 'token' }], [{ name: 'name', value: 'a.png' }, { name: 'comment', value: 'hello' }]));
 
 		expect(res.statusCode).toBe(200);
-		expect(call).toHaveBeenCalledOnce();
-		expect(call.mock.calls[0][3]).toEqual({ i: 'token', name: 'a.png', comment: 'hello' });
+		expect(exec).toHaveBeenCalledOnce();
+		expect(exec.mock.calls[0][0]).toEqual({ i: 'token', name: 'a.png', comment: 'hello' });
 	});
 
 	test.each([
 		['before', createBody([{ name: 'comment', value: 'x'.repeat(9) }, file]), undefined],
 		['after', ...splitAfterFile([], [{ name: 'comment', value: 'x'.repeat(9) }])],
 	])('too long field %s the file', async (_, body, delayedBody) => {
-		const res = await post(body, delayedBody);
+		const res = await post(body, delayedBody, 'Bearer token');
 
 		expect(res.statusCode).toBe(413);
-		expect(call).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
 	});
 
 	test.each([
 		['before', [...Array.from({ length: 4 }, (_, i) => ({ name: `f${i}`, value: 'x' })), file]],
 		['after', [file, ...Array.from({ length: 4 }, (_, i) => ({ name: `f${i}`, value: 'x' }))]],
 	])('too many fields %s the file', async (_, parts) => {
-		const res = await post(createBody(parts));
+		const res = await post(createBody(parts), undefined, 'Bearer token');
 
 		expect(res.statusCode).toBe(413);
-		expect(call).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	test('oversized file', async () => {
+		const res = await post(createBody([{ ...file, value: 'x'.repeat(1025) }]), undefined, 'Bearer token');
+
+		expect(res.statusCode).toBe(413);
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	test('a second form token after the file cannot change the authenticated user', async () => {
+		const res = await post(...splitAfterFile([{ name: 'i', value: 'token' }], [{ name: 'i', value: 'other' }]));
+
+		expect(res.statusCode).toBe(400);
+		expect(authenticate).toHaveBeenCalledExactlyOnceWith('token');
+		expect(exec).not.toHaveBeenCalled();
 	});
 
 	test('too many files', async () => {
-		const res = await post(createBody([file, { ...file, name: 'file2' }]));
+		const res = await post(createBody([file, { ...file, name: 'file2' }]), undefined, 'Bearer token');
 
 		expect(res.statusCode).toBe(413);
-		expect(call).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
 	});
 
 	test.each([
 		['no file', createBody([{ name: 'i', value: 'token' }])],
 		['unterminated body', createBody([file, { name: 'name', value: 'a' }], false)],
 	])('malformed request: %s', async (_, body) => {
-		const res = await post(body);
+		const res = await post(body, undefined, 'Bearer token');
 
 		expect(res.statusCode).toBe(400);
-		expect(call).not.toHaveBeenCalled();
+		expect(exec).not.toHaveBeenCalled();
 	});
 });
