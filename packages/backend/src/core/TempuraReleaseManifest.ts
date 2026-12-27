@@ -16,6 +16,8 @@ export const RELEASE_MANIFEST_MAX_VALIDITY_DAYS = 400;
 export const RELEASE_MANIFEST_FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
 
 export type ReleaseChannel = 'stable' | 'dev';
+// v2 の固定レジストリは SLH-DSA-SHA2-256s のみを信頼する。128s は型の互換/将来用で、
+// TRUSTED_RELEASE_KEYS には登録しない。
 export type ReleaseSignatureAlgorithm = 'ml-dsa-87' | 'slh-dsa-sha2-256s' | 'slh-dsa-sha2-128s';
 export type ReleaseKeyFamily = 'ml-dsa' | 'slh-dsa';
 export type ReleaseKeyStatus = 'active' | 'backup' | 'retired';
