@@ -128,6 +128,20 @@ export class MonoIconService {
 	}
 
 	@bindThis
+	private async notifyAndPack(userId: MiUser['id']): Promise<Packed<'MeDetailed'>> {
+		// 通知未送信分を再試行時も再送
+		this.globalEventService.publishInternalEvent('localUserUpdated', { id: userId });
+		await this.accountUpdateService.publishToFollowers(userId).catch(err => {
+			logger.warn(`Failed to deliver the mono icon change of ${userId}: ${err}`);
+		});
+
+		const packed = await this.packMe(await this.withMaster(manager => manager.getRepository(MiUser).findOneByOrFail({ id: userId })));
+		this.globalEventService.publishMainStream(userId, 'meUpdated', packed);
+
+		return packed;
+	}
+
+	@bindThis
 	private async savePng(user: MiLocalUser, color: string, png: Buffer): Promise<MiDriveFile> {
 		const [path, cleanup] = await createTemp();
 		try {
@@ -159,13 +173,13 @@ export class MonoIconService {
 			return { user: current, avatarFile };
 		});
 
-		if (onlyIfUnset && current.avatarId != null) return await this.packMe(current);
+		if (onlyIfUnset && current.avatarId != null) return await this.notifyAndPack(user.id);
 
 		const color = this.normalizeColor(opts.color ?? this.generatePalette().initial);
 		const png = await this.renderPng(color);
 		const md5 = createHash('md5').update(png).digest('hex');
 
-		if (avatarFile?.md5 === md5) return await this.packMe(current);
+		if (avatarFile?.md5 === md5) return await this.notifyAndPack(user.id);
 
 		const file = await this.savePng(user, color, png);
 		const avatarUrl = this.driveFileEntityService.getPublicUrl(file, 'avatar');
@@ -183,16 +197,8 @@ export class MonoIconService {
 			updated = (result.affected ?? 0) > 0;
 		}
 
-		const packed = await this.packMe(await this.withMaster(manager => manager.getRepository(MiUser).findOneByOrFail({ id: user.id })));
+		if (!updated) return await this.notifyAndPack(user.id);
 
-		if (!updated) return packed;
-
-		this.globalEventService.publishInternalEvent('localUserUpdated', { id: user.id });
-		this.accountUpdateService.publishToFollowers(user.id).catch(err => {
-			logger.warn(`Failed to deliver the mono icon change of ${user.id}: ${err}`);
-		});
-		this.globalEventService.publishMainStream(user.id, 'meUpdated', packed);
-
-		return packed;
+		return await this.notifyAndPack(user.id);
 	}
 }
