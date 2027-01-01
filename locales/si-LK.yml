@@ -37,3 +37,15 @@ _notification:
 _deck:
   _columns:
     notifications: "දැනුම්දීම්"
+
+_role:
+  _options:
+    forceMonoIcon: "ඒක වර්ණ නිරූපකය බලකරන්න"
+
+_monoIcon:
+  color: "වර්ණ කේතය"
+  palette: "වර්ණ තේරීම්"
+  regeneratePalette: "තේරීම් නැවත සාදන්න"
+  retryAuto: "අහඹු ඒක වර්ණයක් සකසන්න"
+  applyError: "නිරූපකය සැකසීමට නොහැකි විය. නැවත උත්සාහ කරන්න."
+  noFreeSpaceConfirm: "ඩ්‍රයිව්හි ඉඩ නොමැති බැවින් නිරූපකය සැකසීමට නොහැක. නිරූපකය සකසා නොමැතිව වසා දමයි. ඊළඟ ආරම්භයේ දී මූලික සැකසුම නැවත ආරම්භ කළ හැක."

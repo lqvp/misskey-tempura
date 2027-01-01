@@ -112,3 +112,15 @@ _abuseReport:
   _notificationRecipient:
     _recipientType:
       mail: "Imayl"
+
+_role:
+  _options:
+    forceMonoIcon: "Serrḥ tignit n yiwen n yini"
+
+_monoIcon:
+  color: "Tangalt n yini"
+  palette: "Isumar n initen"
+  regeneratePalette: "Ales asumer n initen"
+  retryAuto: "Sbadu yiwen n yini war tafrant"
+  applyError: "Ur yessaweḍ ara ad yessbadu tignit. Ɛreḍ-d tikkelt nniḍen."
+  noFreeSpaceConfirm: "Ur yezmir ara ad yessbadu tignit acku adisk ur yesɛi ara wadeg ilelli. Asbadu ad yemdel war ma ifukk. Tzemreḍ ad tkemmleḍ asbadu mi ara tebduḍ tikkelt nniḍen."

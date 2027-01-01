@@ -259,6 +259,7 @@ export const rolePolicies = [
 	'maxFileSizeMb',
 	'alwaysMarkNsfw',
 	'canUpdateBioMedia',
+	'forceMonoIcon',
 	'pinLimit',
 	'reactionsPerNoteLimit',
 	'antennaLimit',

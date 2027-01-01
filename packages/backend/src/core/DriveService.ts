@@ -67,6 +67,8 @@ type AddFileArgs = {
 	sensitive?: boolean | null;
 	/** Extension to force */
 	ext?: string | null;
+	// 単色アイコン生成物の保存
+	generatedMonoIcon?: boolean;
 
 	requestIp?: string | null;
 	requestHeaders?: Record<string, string> | null;
@@ -496,6 +498,7 @@ export class DriveService {
 		requestIp = null,
 		requestHeaders = null,
 		ext = null,
+		generatedMonoIcon = false,
 	}: AddFileArgs): Promise<MiDriveFile> {
 		let skipNsfwCheck = false;
 		const userRoleNSFW = user && (await this.roleService.getUserPolicies(user.id)).alwaysMarkNsfw;
@@ -573,20 +576,24 @@ export class DriveService {
 			if (!isModerator) {
 				const policies = await this.roleService.getUserPolicies(user.id);
 
-				const allowedMimeTypes = policies.uploadableFileTypes;
-				const isAllowed = allowedMimeTypes.some((mimeType) => {
-					if (mimeType === '*' || mimeType === '*/*') return true;
-					if (mimeType.endsWith('/*')) return info.type.mime.startsWith(mimeType.slice(0, -1));
-					return info.type.mime === mimeType;
-				});
-				if (!isAllowed) {
-					throw new IdentifiableError('bd71c601-f9b0-4808-9137-a330647ced9b', `Unallowed file type: ${info.type.mime}`);
+				// 生成した単色アイコンのMIME種別制限対象外
+				if (!generatedMonoIcon) {
+					const allowedMimeTypes = policies.uploadableFileTypes;
+					const isAllowed = allowedMimeTypes.some((mimeType) => {
+						if (mimeType === '*' || mimeType === '*/*') return true;
+						if (mimeType.endsWith('/*')) return info.type.mime.startsWith(mimeType.slice(0, -1));
+						return info.type.mime === mimeType;
+					});
+					if (!isAllowed) {
+						throw new IdentifiableError('bd71c601-f9b0-4808-9137-a330647ced9b', `Unallowed file type: ${info.type.mime}`);
+					}
 				}
 
 				const driveCapacity = 1024 * 1024 * policies.driveCapacityMb;
 				const maxFileSize = 1024 * 1024 * policies.maxFileSizeMb;
 
-				if (maxFileSize < info.size) {
+				// 生成した単色アイコンのサイズ制限対象外
+				if (!generatedMonoIcon && maxFileSize < info.size) {
 					if (isLocalUser) {
 						throw new IdentifiableError('f9e4e5f3-4df4-40b5-b400-f236945f7073', 'Max file size exceeded.');
 					}
@@ -646,6 +653,8 @@ export class DriveService {
 		if (info.sensitive && profile!.autoSensitive) file.isSensitive = true;
 		if (info.sensitive && this.meta.setSensitiveFlagAutomatically) file.isSensitive = true;
 		if (userRoleNSFW) file.isSensitive = true;
+		// 無地の単色アイコンの非センシティブ固定
+		if (generatedMonoIcon) file.isSensitive = false;
 
 		if (url !== null) {
 			file.src = url;

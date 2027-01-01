@@ -985,6 +985,8 @@ _delivery:
   _type:
     none: "Publiceren"
 _role:
+  _options:
+    forceMonoIcon: "Eénkleurig pictogram forceren"
   priority: "Prioriteit"
   _priority:
     low: "Lage"
@@ -1096,3 +1098,11 @@ _watermarkEditor:
   advanced: "Geavanceerd"
 _qr:
   showTabTitle: "Weergave"
+
+_monoIcon:
+  color: "Kleurcode"
+  palette: "Kleurkandidaten"
+  regeneratePalette: "Kandidaten opnieuw genereren"
+  retryAuto: "Willekeurige effen kleur instellen"
+  applyError: "Het pictogram kon niet worden ingesteld. Probeer het opnieuw."
+  noFreeSpaceConfirm: "Er is geen vrije ruimte op de schijf, dus het pictogram kan niet worden ingesteld. Sluiten zonder het pictogram in te stellen. Je kunt de eerste installatie de volgende keer dat je start hervatten."

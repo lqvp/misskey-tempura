@@ -43,6 +43,27 @@ export const Default = {
 						userDetailed('49'),
 					]);
 				}),
+				http.post('/api/i', () => {
+					return HttpResponse.json({ avatarId: null, avatarUrl: null, avatarBlurhash: null, policies: { forceMonoIcon: true } });
+				}),
+				http.post('/api/i/mono-icon-palette', () => {
+					return HttpResponse.json({
+						colors: [
+							'#f2d6d6', '#f2e3d6', '#f2f0d6', '#e3f2d6',
+							'#d6f2dc', '#d6f2ef', '#d6e3f2', '#dcd6f2',
+							'#ecd6f2', '#f2d6e9', '#f2d6dc', '#e8e3dc',
+						],
+						initial: '#f2d6d6',
+					});
+				}),
+				http.post('/api/i/apply-mono-icon', () => {
+					return HttpResponse.json({
+						avatarId: 'monoIconAvatar',
+						avatarUrl: 'https://example.com/files/monoicon.png',
+						avatarBlurhash: 'eQFRshof5NWBRi},juayfPju53WB?0ofs;s*a{ofjuay^SoMEJR%ay',
+						policies: { forceMonoIcon: true },
+					});
+				}),
 			],
 		},
 	},

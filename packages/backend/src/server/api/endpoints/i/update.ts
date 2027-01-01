@@ -150,6 +150,13 @@ export const meta = {
 			id: '8feff0ba-5ab5-585b-31f4-4df816663fad',
 		},
 
+		monoIconEnforced: {
+			message: 'Custom avatar is disabled by role policy.',
+			code: 'MONO_ICON_ENFORCED',
+			id: 'e3c47a15-9d62-4f8b-b034-7a5c2e91d68f',
+			httpStatusCode: 403,
+		},
+
 		nameContainsProhibitedWords: {
 			message: 'Your new name contains prohibited words.',
 			code: 'YOUR_NAME_CONTAINS_PROHIBITED_WORDS',
@@ -518,6 +525,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (typeof ps.autoSensitive === 'boolean') profileUpdates.autoSensitive = ps.autoSensitive;
 			if (ps.emailNotificationTypes !== undefined) profileUpdates.emailNotificationTypes = ps.emailNotificationTypes;
+
+			if (ps.avatarId !== undefined) {
+				policies ??= await this.roleService.getUserPolicies(user.id);
+				if (policies.forceMonoIcon) throw new ApiError(meta.errors.monoIconEnforced);
+			}
 
 			if (ps.avatarId) {
 				policies ??= await this.roleService.getUserPolicies(user.id);

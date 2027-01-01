@@ -39,8 +39,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<i class="ti ti-confetti" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
 							<div style="font-size: 120%;">{{ i18n.ts._initialAccountSetting.accountCreated }}</div>
 							<div>{{ i18n.ts._initialAccountSetting.letsStartAccountSetup }}</div>
-							<MkButton primary rounded gradate style="margin: 16px auto 0 auto;" data-testid="user-setup-continue" @click="nextPage()">{{ i18n.ts._initialAccountSetting.profileSetting }} <i class="ti ti-arrow-right"></i></MkButton>
-							<MkButton style="margin: 0 auto;" transparent rounded @click="later(true)">{{ i18n.ts.later }}</MkButton>
+							<MkButton primary rounded gradate style="margin: 16px auto 0 auto;" data-testid="user-setup-continue" :disabled="exitBusy" @click="nextPage()">{{ i18n.ts._initialAccountSetting.profileSetting }} <i class="ti ti-arrow-right"></i></MkButton>
+							<MkButton style="margin: 0 auto;" transparent rounded :disabled="exitBusy" @click="later(true)">{{ i18n.ts.later }}</MkButton>
 						</div>
 					</div>
 				</div>
@@ -49,12 +49,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div style="height: 100cqh; overflow: auto;">
 					<div :class="$style.pageRoot">
 						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
-							<XProfile/>
+							<XProfile
+								:forceMonoIcon="forceMonoIcon"
+								:draftColor="draftColor"
+								:applyingMonoIcon="monoIconBusy || exitBusy"
+								:autoApplyFailed="autoApplyFailed"
+								@update:draftColor="onDraftColorUpdate"
+								@userSelect="onUserSelect"
+								@retryAuto="retryMonoIconAuto"
+								@retryPolicy="retryPolicies"
+								@textValidityChange="onColorTextValidityChange"
+							/>
 						</div>
 						<div :class="$style.pageFooter">
 							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="prevPage()"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate data-testid="user-setup-continue" @click="nextPage()">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
+								<MkButton rounded data-testid="user-setup-back" :disabled="exitBusy" @click="prevPage()"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
+								<MkButton primary rounded gradate data-testid="user-setup-continue" :disabled="exitBusy" @click="nextPage()">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
 							</div>
 						</div>
 					</div>
@@ -136,11 +146,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div style="font-size: 120%;">{{ i18n.ts._initialAccountSetting.initialAccountSettingCompleted }}</div>
 							<div>{{ i18n.tsx._initialAccountSetting.youCanContinueTutorial({ name: instance.name ?? host }) }}</div>
 							<div class="_buttonsCenter" style="margin-top: 16px;">
-								<MkButton rounded primary gradate data-testid="user-setup-continue" @click="launchTutorial()">{{ i18n.ts._initialAccountSetting.startTutorial }} <i class="ti ti-arrow-right"></i></MkButton>
+								<MkButton rounded primary gradate data-testid="user-setup-tutorial" :disabled="exitBusy" @click="launchTutorial()">{{ i18n.ts._initialAccountSetting.startTutorial }} <i class="ti ti-arrow-right"></i></MkButton>
 							</div>
 							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="prevPage()"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton rounded primary data-testid="user-setup-continue" @click="setupComplete()">{{ i18n.ts.close }}</MkButton>
+								<MkButton rounded data-testid="user-setup-back" :disabled="exitBusy" @click="prevPage()"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
+								<MkButton rounded primary data-testid="user-setup-complete" :disabled="exitBusy" @click="setupComplete()">{{ i18n.ts.close }}</MkButton>
 							</div>
 						</div>
 					</div>
@@ -152,7 +162,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, useTemplateRef, watch, nextTick, defineAsyncComponent } from 'vue';
+import { onMounted, ref, useTemplateRef, watch, nextTick } from 'vue';
+import type * as Misskey from 'misskey-js';
 import { host } from '@@/js/config.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -172,6 +183,9 @@ import {
 	getServerRecommendedPreferences,
 	getServerRecommendedPreferencesHash,
 } from '@/utility/server-recommended-preferences.js';
+import { updateCurrentAccount } from '@/accounts.js';
+import { misskeyApi, MisskeyApiError } from '@/utility/misskey-api.js';
+import { buildMonoIconExitRequest } from '@/utility/mono-icon-apply.js';
 import * as os from '@/os.js';
 
 const emit = defineEmits<{
@@ -180,11 +194,20 @@ const emit = defineEmits<{
 
 const dialog = useTemplateRef('dialog');
 
+const forceMonoIcon = ref<boolean | null>(null);
+const draftColor = ref<string | null>(null);
+const userSelected = ref(false);
+const colorTextValid = ref(true);
+const monoIconBusy = ref(false);
+const exitBusy = ref(false);
+const autoApplyFailed = ref(false);
+
 const page = ref(store.s.accountSetupWizard);
 const recommendedEntries = getServerRecommendedPreferences();
 const selectedRecommendedKeys = ref<string[]>(getDifferingServerRecommendedPreferences(recommendedEntries).map(x => x.key));
 
-function nextPage() {
+async function nextPage() {
+	if (page.value === 1 && !(await ensureMonoIconAtExit())) return;
 	page.value += page.value === 2 && recommendedEntries.length === 0 ? 2 : 1;
 }
 
@@ -193,6 +216,8 @@ function prevPage() {
 }
 
 watch(page, () => {
+	// ピッカー非表示時の入力妥当性状態のリセット
+	if (page.value !== 1) colorTextValid.value = true;
 	store.set('accountSetupWizard', page.value);
 });
 
@@ -205,6 +230,8 @@ async function close(skip: boolean) {
 		if (canceled) return;
 	}
 
+	if (!(await ensureMonoIconAtExit())) return;
+
 	dialog.value?.close();
 	store.set('accountSetupWizard', -1);
 }
@@ -215,20 +242,23 @@ function applySelectedRecommended() {
 	os.toast(i18n.ts._serverRecommendedPreferences.applied);
 }
 
-function setupComplete() {
+async function setupComplete(): Promise<boolean> {
+	if (!(await ensureMonoIconAtExit())) return false;
+
 	dismissServerRecommendedPreferences(getServerRecommendedPreferencesHash());
 	store.set('accountSetupWizard', -1);
 	dialog.value?.close();
+	return true;
 }
 
-function launchTutorial() {
-	setupComplete();
-	nextTick(async () => {
-		const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkTutorialDialog.vue').then(x => x.default), {
-			initialPage: 0,
-		}, {
-			closed: () => dispose(),
-		});
+async function launchTutorial() {
+	if (!(await setupComplete())) return;
+
+	await nextTick();
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkTutorialDialog.vue').then(x => x.default), {
+		initialPage: 0,
+	}, {
+		closed: () => dispose(),
 	});
 }
 
@@ -241,9 +271,182 @@ async function later(later: boolean) {
 		if (canceled) return;
 	}
 
+	if (!(await ensureMonoIconAtExit())) return;
+
 	dialog.value?.close();
 	store.set('accountSetupWizard', 0);
 }
+
+function onDraftColorUpdate(value: string): void {
+	draftColor.value = value;
+}
+
+function onUserSelect(value: string): void {
+	draftColor.value = value;
+	userSelected.value = true;
+}
+
+function onColorTextValidityChange(valid: boolean): void {
+	colorTextValid.value = valid;
+}
+
+async function applyMonoIconAuto(): Promise<boolean> {
+	if (monoIconBusy.value) return false;
+
+	monoIconBusy.value = true;
+	try {
+		const res = await misskeyApi('i/apply-mono-icon', { onlyIfUnset: true });
+		if (res.avatarId != null) {
+			updateCurrentAccount({
+				avatarId: res.avatarId,
+				avatarUrl: res.avatarUrl,
+				avatarBlurhash: res.avatarBlurhash,
+			});
+		}
+		autoApplyFailed.value = false;
+		return true;
+	} catch {
+		autoApplyFailed.value = true;
+		return false;
+	} finally {
+		monoIconBusy.value = false;
+	}
+}
+
+async function retryMonoIconAuto(): Promise<void> {
+	if (monoIconBusy.value) return;
+
+	if (await applyMonoIconAuto()) return;
+
+	await os.alert({
+		type: 'error',
+		text: i18n.ts._monoIcon.applyError,
+	});
+}
+
+async function retryPolicies(): Promise<void> {
+	if (exitBusy.value) return;
+
+	exitBusy.value = true;
+	try {
+		await fetchAndApplyPolicies();
+	} catch {
+		await os.alert({
+			type: 'error',
+			text: i18n.ts._monoIcon.applyError,
+		});
+	} finally {
+		exitBusy.value = false;
+	}
+}
+
+async function closeWithoutMonoIcon(): Promise<void> {
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		text: i18n.ts._monoIcon.noFreeSpaceConfirm,
+		okText: i18n.ts.close,
+		cancelText: i18n.ts.cancel,
+	});
+	if (canceled) return;
+
+	// 未完了のまま閉じる際の再開用ページ値の保存
+	store.set('accountSetupWizard', 0);
+	dialog.value?.close();
+}
+
+function applyFetchedPolicies(policies: Misskey.entities.MeDetailed['policies']): void {
+	updateCurrentAccount({ policies });
+	forceMonoIcon.value = policies.forceMonoIcon === true;
+}
+
+async function fetchAndApplyPolicies(): Promise<boolean> {
+	const me = await misskeyApi('i', {});
+	applyFetchedPolicies(me.policies);
+	return me.policies.forceMonoIcon === true;
+}
+
+async function ensureMonoIconAtExit(): Promise<boolean> {
+	if (exitBusy.value) return false;
+
+	exitBusy.value = true;
+	// 初回ポリシー取得失敗によるピッカー未表示の判定
+	const policyUnconfirmed = forceMonoIcon.value === null;
+	try {
+		const me = await misskeyApi('i', {});
+		applyFetchedPolicies(me.policies);
+
+		if (me.policies.forceMonoIcon !== true) return true;
+
+		// 色選択機会なしのため未適用でピッカー表示
+		if (policyUnconfirmed) {
+			page.value = 1;
+			return false;
+		}
+
+		// 不正なカラーコード文字列の残留時の出口中断
+		if (!colorTextValid.value) {
+			await os.alert({
+				type: 'error',
+				text: i18n.ts._monoIcon.applyError,
+			});
+			return false;
+		}
+
+		try {
+			const res = await misskeyApi('i/apply-mono-icon', buildMonoIconExitRequest(userSelected.value, draftColor.value));
+			if (res.avatarId == null) {
+				autoApplyFailed.value = true;
+				await os.alert({
+					type: 'error',
+					text: i18n.ts._monoIcon.applyError,
+				});
+				return false;
+			}
+
+			updateCurrentAccount({
+				avatarId: res.avatarId,
+				avatarUrl: res.avatarUrl,
+				avatarBlurhash: res.avatarBlurhash,
+			});
+			autoApplyFailed.value = false;
+			return true;
+		} catch (err) {
+			if (err instanceof MisskeyApiError && err.code === 'RESTRICTED_BY_ROLE') {
+				const forced = await fetchAndApplyPolicies().catch(() => null);
+				if (forced === false) return true;
+				if (forced === true) {
+					// 強制対象化に伴う色選択の表示
+					page.value = 1;
+					return false;
+				}
+			}
+
+			if (err instanceof MisskeyApiError && err.code === 'NO_FREE_SPACE') {
+				await closeWithoutMonoIcon();
+				return false;
+			}
+
+			autoApplyFailed.value = true;
+			await os.alert({
+				type: 'error',
+				text: i18n.ts._monoIcon.applyError,
+			});
+			return false;
+		}
+	} catch {
+		await os.alert({
+			type: 'error',
+			text: i18n.ts._monoIcon.applyError,
+		});
+		return false;
+	} finally {
+		exitBusy.value = false;
+	}
+}
+
+onMounted(async () => {
+	await fetchAndApplyPolicies().catch(() => null);
+});
 </script>
 
 <style lang="scss" module>

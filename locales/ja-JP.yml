@@ -2481,6 +2481,7 @@ _role:
     maxFileSize_caption2: "サーバー全体の最大ファイルサイズ設定は {max} です。これより大きいファイルをアップロードできるようにするには、Misskeyの設定ファイルからこの設定を緩和してください。"
     alwaysMarkNsfw: "ファイルにNSFWを常に付与"
     canUpdateBioMedia: "アイコンとバナーの更新を許可"
+    forceMonoIcon: "単色アイコンの強制"
     pinMax: "ノートのピン留めの最大数"
     reactionsPerNoteLimit: "1つのノートに付けられるリアクションの最大数"
     antennaMax: "アンテナの作成可能数"
@@ -3226,6 +3227,14 @@ _profile:
   followedMessageDescription: "フォローされた時に相手に表示する短いメッセージを設定できます。"
   followedMessageDescriptionForLockedAccount: "フォローを承認制にしている場合、フォローリクエストを許可した時に表示されます。"
   listenbrainz: "ListenBrainz username"
+
+_monoIcon:
+  color: "カラーコード"
+  palette: "色の候補"
+  regeneratePalette: "候補を再生成"
+  retryAuto: "ランダムな単色を設定する"
+  applyError: "アイコンを設定できませんでした。もう一度お試しください。"
+  noFreeSpaceConfirm: "ドライブの空き容量がないためアイコンを設定できません。アイコン未設定のまま閉じます。次回の起動時に初期設定を再開できます。"
 
 _exportOrImport:
   allNotes: "全てのノート"

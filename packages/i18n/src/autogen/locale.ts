@@ -9593,6 +9593,10 @@ export interface Locale extends ILocale {
              */
             "canUpdateBioMedia": string;
             /**
+             * 単色アイコンの強制
+             */
+            "forceMonoIcon": string;
+            /**
              * ノートのピン留めの最大数
              */
             "pinMax": string;
@@ -12288,6 +12292,32 @@ export interface Locale extends ILocale {
          * ListenBrainz username
          */
         "listenbrainz": string;
+    };
+    "_monoIcon": {
+        /**
+         * カラーコード
+         */
+        "color": string;
+        /**
+         * 色の候補
+         */
+        "palette": string;
+        /**
+         * 候補を再生成
+         */
+        "regeneratePalette": string;
+        /**
+         * ランダムな単色の設定
+         */
+        "retryAuto": string;
+        /**
+         * アイコン設定失敗時のエラーメッセージ
+         */
+        "applyError": string;
+        /**
+         * 空き容量不足時の未完了終了確認メッセージ
+         */
+        "noFreeSpaceConfirm": string;
     };
     "_exportOrImport": {
         /**

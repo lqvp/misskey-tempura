@@ -248,6 +248,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</XFolder>
 
+		<XFolder v-if="matchQuery([i18n.ts._role._options.forceMonoIcon, 'forceMonoIcon'])" v-model:policyMeta="policyMetaModel.forceMonoIcon" :isBaseRole="isBaseRole" :readonly="readonly">
+			<template #label>{{ i18n.ts._role._options.forceMonoIcon }}<span class="_beta">{{ i18n.ts.originalFeature }}</span></template>
+			<template #valueText>{{ valuesModel.forceMonoIcon ? i18n.ts.yes : i18n.ts.no }}</template>
+			<template #default="{ disabled }">
+				<MkSwitch v-model="valuesModel.forceMonoIcon" :disabled="disabled">
+					<template #label>{{ i18n.ts.enable }}</template>
+				</MkSwitch>
+			</template>
+		</XFolder>
+
 		<XFolder v-if="matchQuery([i18n.ts._role._options.pinMax, 'pinLimit'])" v-model:policyMeta="policyMetaModel.pinLimit" :isBaseRole="isBaseRole" :readonly="readonly">
 			<template #label>{{ i18n.ts._role._options.pinMax }}</template>
 			<template #valueText>{{ valuesModel.pinLimit }}</template>

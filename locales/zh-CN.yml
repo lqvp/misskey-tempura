@@ -2126,6 +2126,7 @@ _role:
     maxFileSize_caption2: "服务器整体的最大文件大小限制为 {max}。若要允许上传大于此限制的文件，请在 Misskey 配置文件中放宽此设置。"
     alwaysMarkNsfw: "总是将文件标记为 NSFW"
     canUpdateBioMedia: "允许更新头像和横幅"
+    forceMonoIcon: "强制单色头像"
     pinMax: "帖子置顶数量限制"
     antennaMax: "可创建的天线数量"
     wordMuteMax: "折叠词的字数限制"
@@ -3505,3 +3506,11 @@ _qr:
   scanFile: "从设备扫描图像"
   raw: "文本"
   mfm: "MFM"
+
+_monoIcon:
+  color: "颜色代码"
+  palette: "颜色候选"
+  regeneratePalette: "重新生成候选"
+  retryAuto: "设置随机单色"
+  applyError: "无法设置头像。请再试一次。"
+  noFreeSpaceConfirm: "由于网盘没有剩余空间,无法设置头像。将在未设置头像的情况下关闭。下次启动时可以重新开始初始设定。"

@@ -1687,6 +1687,7 @@ _role:
     canCreateChannel: "Créer un canal"
     avatarDecorationLimit: "Nombre maximal de décorations d'avatar"
     canImportAntennas: "Autoriser l'importation d'antennes"
+    forceMonoIcon: "Forcer l'icône monochrome"
 _sensitiveMediaDetection:
   description: "L'apprentissage automatique peut être utilisé pour détecter automatiquement les médias sensibles à modérer. La sollicitation des serveurs augmente légèrement."
   sensitivity: "Sensibilité de la détection"
@@ -2443,3 +2444,11 @@ _imageEffector:
 _qr:
   showTabTitle: "Affichage"
   raw: "Texte"
+
+_monoIcon:
+  color: "Code couleur"
+  palette: "Couleurs suggérées"
+  regeneratePalette: "Régénérer les suggestions"
+  retryAuto: "Définir une couleur unie aléatoire"
+  applyError: "Impossible de définir l'icône. Veuillez réessayer."
+  noFreeSpaceConfirm: "Impossible de définir l'icône car le Disque n'a plus d'espace libre. La configuration va se fermer sans être terminée. Vous pourrez la reprendre au prochain démarrage."

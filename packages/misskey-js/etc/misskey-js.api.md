@@ -2244,6 +2244,8 @@ declare namespace entities {
         I2faUpdateKeyRequest,
         IAnnualRecapRequest,
         IAnnualRecapResponse,
+        IApplyMonoIconRequest,
+        IApplyMonoIconResponse,
         IAppsRequest,
         IAppsResponse,
         IAuthorizedAppsRequest,
@@ -2266,6 +2268,7 @@ declare namespace entities {
         IImportUserListsRequest,
         ILoginRiskFootprintsRequest,
         ILoginRiskFootprintsResponse,
+        IMonoIconPaletteResponse,
         IMoveRequest,
         IMoveResponse,
         INotificationsRequest,
@@ -2935,6 +2938,12 @@ type IAnnualRecapRequest = operations['i___annual-recap']['requestBody']['conten
 type IAnnualRecapResponse = operations['i___annual-recap']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type IApplyMonoIconRequest = operations['i___apply-mono-icon']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IApplyMonoIconResponse = operations['i___apply-mono-icon']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type IAppsRequest = operations['i___apps']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -3020,6 +3029,9 @@ type ILoginRiskFootprintsRequest = operations['i___login-risk-footprints']['requ
 
 // @public (undocumented)
 type ILoginRiskFootprintsResponse = operations['i___login-risk-footprints']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type IMonoIconPaletteResponse = operations['i___mono-icon-palette']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type IMoveRequest = operations['i___move']['requestBody']['content']['application/json'];
@@ -3845,7 +3857,7 @@ type RoleLite = components['schemas']['RoleLite'];
 type RolePolicies = components['schemas']['RolePolicies'];
 
 // @public (undocumented)
-export const rolePolicies: readonly ["gtlAvailable", "ltlAvailable", "canCreateNote", "canPublicNote", "canHomeNote", "canFollow", "mentionLimit", "canInvite", "inviteLimit", "inviteLimitCycle", "inviteExpirationTime", "canManageCustomEmojis", "canEmojiDeletion", "canManageAvatarDecorations", "canUseRemoteIconDecorations", "canSearchNotes", "canSearchUsers", "canUseTranslator", "canHideAds", "canCreateChannel", "driveCapacityMb", "maxFileSizeMb", "alwaysMarkNsfw", "canUpdateBioMedia", "pinLimit", "reactionsPerNoteLimit", "antennaLimit", "wordMuteLimit", "webhookLimit", "clipLimit", "noteEachClipsLimit", "userListLimit", "userEachUserListsLimit", "rateLimitFactor", "avatarDecorationLimit", "canImportAntennas", "canImportBlocking", "canImportFollowing", "canImportMuting", "canImportUserLists", "chatAvailability", "uploadableFileTypes", "noteDraftLimit", "scheduledNoteLimit", "watermarkAvailable", "canAddRoles", "canCreateRole", "canUseUnFollowNotification", "canUseBlockedNotification", "canUseUnBlockedNotification", "canPublicNonLtlNote", "canReadFollowHistory", "canAutoFollowBack", "canUseTruncate", "canUseMakePrivate", "canUpdateCounters", "canUseGeminiLLMAPI", "canSkipInviteEmailAuth", "canSkipInviteApproval"];
+export const rolePolicies: readonly ["gtlAvailable", "ltlAvailable", "canCreateNote", "canPublicNote", "canHomeNote", "canFollow", "mentionLimit", "canInvite", "inviteLimit", "inviteLimitCycle", "inviteExpirationTime", "canManageCustomEmojis", "canEmojiDeletion", "canManageAvatarDecorations", "canUseRemoteIconDecorations", "canSearchNotes", "canSearchUsers", "canUseTranslator", "canHideAds", "canCreateChannel", "driveCapacityMb", "maxFileSizeMb", "alwaysMarkNsfw", "canUpdateBioMedia", "forceMonoIcon", "pinLimit", "reactionsPerNoteLimit", "antennaLimit", "wordMuteLimit", "webhookLimit", "clipLimit", "noteEachClipsLimit", "userListLimit", "userEachUserListsLimit", "rateLimitFactor", "avatarDecorationLimit", "canImportAntennas", "canImportBlocking", "canImportFollowing", "canImportMuting", "canImportUserLists", "chatAvailability", "uploadableFileTypes", "noteDraftLimit", "scheduledNoteLimit", "watermarkAvailable", "canAddRoles", "canCreateRole", "canUseUnFollowNotification", "canUseBlockedNotification", "canUseUnBlockedNotification", "canPublicNonLtlNote", "canReadFollowHistory", "canAutoFollowBack", "canUseTruncate", "canUseMakePrivate", "canUpdateCounters", "canUseGeminiLLMAPI", "canSkipInviteEmailAuth", "canSkipInviteApproval"];
 
 // @public (undocumented)
 type RolesAddRequest = operations['roles___add']['requestBody']['content']['application/json'];

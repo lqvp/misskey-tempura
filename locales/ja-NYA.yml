@@ -1881,6 +1881,7 @@ _role:
     driveCapacity: "ドライブ容量"
     alwaysMarkNsfw: "ファイルにNSFWを常に付与"
     canUpdateBioMedia: "アイコンとバニャーの更新を許可"
+    forceMonoIcon: "単色アイコンの強制にゃ"
     pinMax: "ノートのピン留めの最大数"
     antennaMax: "アンテニャの作成可能数"
     wordMuteMax: "ワードミュートの最大文字数"
@@ -3277,3 +3278,11 @@ skipEmailAuth: "メール認証をスキップ"
 
 autoFollowBack: "自動フォローバック"
 autoFollowBackDescription: "フォローされた際に自動でフォローバックします。"
+
+_monoIcon:
+  color: "カラーコード"
+  palette: "色の候補"
+  regeneratePalette: "候補を再生成"
+  retryAuto: "ランダムにゃ単色を設定する"
+  applyError: "アイコンを設定できにゃかったにゃ。もっかい試してにゃ。"
+  noFreeSpaceConfirm: "ドライブの空き容量がないからアイコンを設定できにゃいんにゃ。アイコン未設定のまま閉じるにゃ。次に起動したときに初期設定を再開できるにゃ。"

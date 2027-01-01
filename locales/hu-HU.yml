@@ -103,3 +103,15 @@ _deck:
   _columns:
     notifications: "Értesítések"
     tl: "Idővonal"
+
+_role:
+  _options:
+    forceMonoIcon: "Egyszínű ikon kényszerítése"
+
+_monoIcon:
+  color: "Színkód"
+  palette: "Javasolt színek"
+  regeneratePalette: "Javaslatok újragenerálása"
+  retryAuto: "Véletlenszerű egyszínű szín beállítása"
+  applyError: "Nem sikerült beállítani az ikont. Próbálja újra."
+  noFreeSpaceConfirm: "Az ikon nem állítható be, mert a Meghajtón nincs szabad hely. A beállítás befejezés nélkül zárul be. A következő indításkor folytathatja."

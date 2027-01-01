@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Brackets, And, In, MoreThan, Not } from 'typeorm';
+import type { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, NotesRepository, UserNotePiningsRepository, UsersRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
@@ -16,6 +17,8 @@ import { bindThis } from '@/decorators.js';
 import { NoteDeleteService } from '@/core/NoteDeleteService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { MetaService } from '@/core/MetaService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { findUserFromPrimary } from '@/core/MonoIconService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 import type { DbUserTruncateJobData } from '../types.js';
@@ -42,11 +45,15 @@ export class TruncateAccountProcessorService {
 		@Inject(DI.driveFilesRepository)
 		private driveFilesRepository: DriveFilesRepository,
 
+		@Inject(DI.db)
+		private db: DataSource,
+
 		private driveService: DriveService,
 		private queueLoggerService: QueueLoggerService,
 		private noteDeleteService: NoteDeleteService,
 		private notificationService: NotificationService,
 		private metaService: MetaService,
+		private roleService: RoleService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('truncate-account');
 	}
@@ -183,8 +190,19 @@ export class TruncateAccountProcessorService {
 		};
 	}
 
-	private async deleteFiles(userId: string, deleteTargetFileIds: string[]): Promise<number> {
+	private async deleteFiles(user: MiUser, deleteTargetFileIds: string[]): Promise<number> {
 		if (deleteTargetFileIds.length === 0) return 0;
+
+		let targetFileIds = deleteTargetFileIds;
+
+		const policies = await this.roleService.getUserPolicies(user.id);
+		if (policies.forceMonoIcon) {
+			const latestUser = await findUserFromPrimary(this.db, user.id);
+			const avatarId = latestUser?.avatarId ?? null;
+			if (avatarId != null) targetFileIds = targetFileIds.filter(id => id !== avatarId);
+		}
+
+		if (targetFileIds.length === 0) return 0;
 
 		let cursor: string | null = null;
 		let deletedCount = 0;
@@ -194,8 +212,8 @@ export class TruncateAccountProcessorService {
 				where: {
 					// カーソル条件をスプレッドで足すと id キーが上書きされて
 					// 対象リストの絞り込みが消えるため、And で合成する
-					id: cursor != null ? And(In(deleteTargetFileIds), MoreThan(cursor)) : In(deleteTargetFileIds),
-					userId,
+					id: cursor != null ? And(In(targetFileIds), MoreThan(cursor)) : In(targetFileIds),
+					userId: user.id,
 				},
 				take: TruncateAccountProcessorService.FILE_BATCH_SIZE,
 				order: { id: 'ASC' },
@@ -261,7 +279,7 @@ export class TruncateAccountProcessorService {
 		this.logger.info(`Completed deleting ${totalNotesDeleted} notes`);
 
 		// ファイルの削除処理
-		const totalFilesDeleted = await this.deleteFiles(user.id, deleteTargetFileIds);
+		const totalFilesDeleted = await this.deleteFiles(user, deleteTargetFileIds);
 		this.logger.info(`Completed deleting ${totalFilesDeleted} files`);
 
 		const endTime = Date.now();

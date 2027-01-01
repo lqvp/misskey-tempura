@@ -1975,6 +1975,7 @@ _role:
   _options:
     canManageCustomEmojis: "Керування користувацькими емодзі"
     canManageAvatarDecorations: "Керувати прикрасами аватара"
+    forceMonoIcon: "Примусово монохромний значок"
 _sensitiveMediaDetection:
   sensitivity: "Чутливість детектування"
   setSensitiveFlagAutomatically: "Позначити як NSFW"
@@ -2502,3 +2503,11 @@ qr: "QR-код"
 _qr:
   showTabTitle: "Відображення"
   raw: "Текст"
+
+_monoIcon:
+  color: "Код кольору"
+  palette: "Варіанти кольору"
+  regeneratePalette: "Створити варіанти заново"
+  retryAuto: "Задати випадковий однотонний колір"
+  applyError: "Не вдалося задати значок. Спробуйте ще раз."
+  noFreeSpaceConfirm: "Не вдається задати значок: на диску немає вільного місця. Закриваємо без значка. Ви зможете продовжити початкове налаштування під час наступного запуску."

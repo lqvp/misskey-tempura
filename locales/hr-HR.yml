@@ -3,3 +3,15 @@ _lang_: "japanski"
 ok: "OK"
 gotIt: "Razumijem"
 cancel: "otkazati"
+
+_role:
+  _options:
+    forceMonoIcon: "Prisili jednobojnu ikonu"
+
+_monoIcon:
+  color: "Kôd boje"
+  palette: "Predložene boje"
+  regeneratePalette: "Ponovno generiraj prijedloge"
+  retryAuto: "Postavi slučajnu jednobojnu boju"
+  applyError: "Ikonu nije moguće postaviti. Pokušajte ponovno."
+  noFreeSpaceConfirm: "Ikonu nije moguće postaviti jer na Disku nema slobodnog prostora. Postavljanje će se zatvoriti bez dovršetka. Možete ga nastaviti pri sljedećem pokretanju."

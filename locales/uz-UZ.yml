@@ -860,6 +860,8 @@ _achievements:
     _viewInstanceChart:
       title: "Tahlilchi"
 _role:
+  _options:
+    forceMonoIcon: "Bir rangli belgini majburan o'rnatish"
   priority: "Ustuvorlik"
   _priority:
     low: "Quyi"
@@ -1128,3 +1130,11 @@ _imageEffector:
 _qr:
   showTabTitle: "Displey"
   raw: "Matn"
+
+_monoIcon:
+  color: "Rang kodi"
+  palette: "Rang variantlari"
+  regeneratePalette: "Variantlarni qayta yaratish"
+  retryAuto: "Tasodifiy bir rang o'rnatish"
+  applyError: "Belgini o'rnatib bo'lmadi. Qayta urinib ko'ring."
+  noFreeSpaceConfirm: "Diskda bo'sh joy yo'qligi sababli belgini o'rnatib bo'lmaydi. Belgi o'rnatilmagan holda yopiladi. Keyingi ishga tushirishda dastlabki sozlashni davom ettirishingiz mumkin."

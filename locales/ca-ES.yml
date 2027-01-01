@@ -2126,6 +2126,7 @@ _role:
     maxFileSize_caption2: "La configuració de la mida màxima de fitxer per a tot el servidor és {max}. Per permetre la pujada de fitxers més grans, si us plau, canvieu aquesta opció al fitxer de configuració de Misskey."
     alwaysMarkNsfw: "Marca sempre els fitxers com a sensibles"
     canUpdateBioMedia: "Permet l'edició d'una icona o un bàner"
+    forceMonoIcon: "Força la icona monocroma"
     pinMax: "Nombre màxim de notes fixades"
     antennaMax: "Nombre màxim d'antenes"
     wordMuteMax: "Nombre màxim de caràcters permesos a les paraules silenciades"
@@ -3503,3 +3504,11 @@ _qr:
   scanFile: "Escanejar la imatge des del dispositiu"
   raw: "Text"
   mfm: "MFM"
+
+_monoIcon:
+  color: "Codi de color"
+  palette: "Colors suggerits"
+  regeneratePalette: "Regenera els suggeriments"
+  retryAuto: "Estableix un color sòlid aleatori"
+  applyError: "No s'ha pogut establir la icona. Torna-ho a provar."
+  noFreeSpaceConfirm: "No es pot establir la icona perquè el Disc no té espai lliure. Es tancarà la configuració sense completar-la. Podeu reprendre la configuració en el pròxim inici."

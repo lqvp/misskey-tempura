@@ -2088,6 +2088,7 @@ _role:
     maxFileSize_caption: "Bei einem Reverse Proxy oder einem CDN können andere vorgelagerte Konfigurationswerte vorhanden sein."
     alwaysMarkNsfw: "Dateien immer als NSFW markieren"
     canUpdateBioMedia: "Kann ein Profil- oder ein Bannerbild bearbeiten"
+    forceMonoIcon: "Einfarbiges Icon erzwingen"
     pinMax: "Maximale Anzahl an angehefteten Notizen"
     antennaMax: "Maximale Anzahl an Antennen"
     wordMuteMax: "Maximale Zeichenlänge für Wortstummschaltungen"
@@ -3443,3 +3444,11 @@ _qr:
   scanFile: "Gerätebilder scannen"
   raw: "Text"
   mfm: "MFM"
+
+_monoIcon:
+  color: "Farbcode"
+  palette: "Farbvorschläge"
+  regeneratePalette: "Vorschläge neu erstellen"
+  retryAuto: "Zufällige Volltonfarbe festlegen"
+  applyError: "Das Icon konnte nicht festgelegt werden. Bitte versuche es erneut."
+  noFreeSpaceConfirm: "Das Icon kann nicht festgelegt werden, da auf dem Laufwerk kein freier Speicherplatz verfügbar ist. Die Einrichtung wird unvollständig geschlossen. Du kannst die Einrichtung beim nächsten Start fortsetzen."

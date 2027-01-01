@@ -1,3 +1,15 @@
 ---
 _lang_: "la .lojban."
 headlineMisskey: "lo se tcana noi jorne fi loi notci"
+
+_role:
+  _options:
+    forceMonoIcon: "lo sinxa be lo pa skari cu nitcu"
+
+_monoIcon:
+  color: "lo skari lerfu"
+  palette: "lo skari poi se stidi"
+  regeneratePalette: "za'ure'u gasnu lo se stidi"
+  retryAuto: "gasnu lo cunso pa skari"
+  applyError: "lo sinxa na se gasnu .i e'o ko za'ure'u troci"
+  noFreeSpaceConfirm: "lo sinxa na ka'e se gasnu ki'u lo nu lo veltcana cu jai klina .i lo nu jai cfari cu ba co'u .i do ka'e za'ure'u cfari ca lo nu do za'ure'u jmive"

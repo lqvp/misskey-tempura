@@ -1,1 +1,13 @@
 ---
+
+_role:
+  _options:
+    forceMonoIcon: "Pilitin ang isang-kulay na icon"
+
+_monoIcon:
+  color: "Kodigo ng kulay"
+  palette: "Mga pagpipilian ng kulay"
+  regeneratePalette: "Muling likhain ang mga pagpipilian"
+  retryAuto: "Magtakda ng random na isang-kulay"
+  applyError: "Hindi maitakda ang icon. Pakisubukan muli."
+  noFreeSpaceConfirm: "Hindi maitakda ang icon dahil walang libreng espasyo sa drive. Isasara nang hindi naitakda ang icon. Maaaring ipagpatuloy ang paunang pag-setup sa susunod na pagbukas."
