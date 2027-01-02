@@ -18,3 +18,9 @@ export function buildMonoIconExitRequest(userSelected: boolean, draftColor: stri
 
 	return { color, onlyIfUnset: !userSelected };
 }
+
+export function needsMonoIconApply(request: MonoIconApplyRequest, currentAvatarId: string | null): boolean {
+	// onlyIfUnset の適用は既にアイコンがある場合サーバー側で何もしないため、
+	// API を呼ばずに済ませる（レート制限の消費と不要な通知を避ける）
+	return !(request.onlyIfUnset && currentAvatarId != null);
+}

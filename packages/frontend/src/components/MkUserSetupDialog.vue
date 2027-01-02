@@ -185,7 +185,7 @@ import {
 } from '@/utility/server-recommended-preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { misskeyApi, MisskeyApiError } from '@/utility/misskey-api.js';
-import { buildMonoIconExitRequest } from '@/utility/mono-icon-apply.js';
+import { buildMonoIconExitRequest, needsMonoIconApply } from '@/utility/mono-icon-apply.js';
 import * as os from '@/os.js';
 
 const emit = defineEmits<{
@@ -392,8 +392,13 @@ async function ensureMonoIconAtExit(): Promise<boolean> {
 			return false;
 		}
 
+		const request = buildMonoIconExitRequest(userSelected.value, draftColor.value);
+		if (!needsMonoIconApply(request, me.avatarId)) {
+			return true;
+		}
+
 		try {
-			const res = await misskeyApi('i/apply-mono-icon', buildMonoIconExitRequest(userSelected.value, draftColor.value));
+			const res = await misskeyApi('i/apply-mono-icon', request);
 			if (res.avatarId == null) {
 				autoApplyFailed.value = true;
 				await os.alert({
@@ -425,6 +430,18 @@ async function ensureMonoIconAtExit(): Promise<boolean> {
 
 			if (err instanceof MisskeyApiError && err.code === 'NO_FREE_SPACE') {
 				await closeWithoutMonoIcon();
+				return false;
+			}
+
+			if (err instanceof MisskeyApiError && err.code === 'RATE_LIMIT_EXCEEDED') {
+				// 一時的な制限で出口が塞がらないよう、未完了として閉じて次回起動時に再開する
+				await os.alert({
+					type: 'warning',
+					title: i18n.ts.cannotPerformTemporary,
+					text: i18n.ts.cannotPerformTemporaryDescription,
+				});
+				store.set('accountSetupWizard', 0);
+				dialog.value?.close();
 				return false;
 			}
 
