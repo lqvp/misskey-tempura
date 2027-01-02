@@ -318,7 +318,7 @@ async function changeAvatar(ev: PointerEvent) {
 	const anchor = (ev.currentTarget ?? ev.target) as HTMLElement | null;
 
 	if (await fetchForceMonoIcon()) {
-		openMonoIconDialog();
+		void openMonoIconDialog();
 		return;
 	}
 
@@ -424,27 +424,47 @@ function handleMonoIconEnforced(err: unknown): void {
 	if (!(err instanceof MisskeyApiError) || err.code !== 'MONO_ICON_ENFORCED') return;
 
 	void fetchForceMonoIcon().then((forced) => {
-		if (forced) openMonoIconDialog();
+		if (forced) void openMonoIconDialog();
 	});
 }
 
-function openMonoIconDialog(): void {
-	let dispose = (): void => {};
+let monoIconDialogOpening = false;
+let monoIconDialogOpen = false;
 
-	os.popupAsyncWithDialog(import('@/components/MkMonoIconPickerDialog.vue').then(x => x.default), {}, {
-		applied: (me) => {
-			updateCurrentAccount({
-				avatarId: me.avatarId,
-				avatarUrl: me.avatarUrl,
-				avatarBlurhash: me.avatarBlurhash,
-			});
-			claimAchievement('profileFilled');
-		},
-		unforced: () => {
-			void fetchForceMonoIcon();
-		},
-		closed: () => dispose(),
-	}).then(d => dispose = d.dispose);
+async function openMonoIconDialog(): Promise<void> {
+	if (monoIconDialogOpening || monoIconDialogOpen) return;
+
+	monoIconDialogOpening = true;
+	let dispose = (): void => {};
+	let closed = false;
+
+	try {
+		const d = await os.popupAsyncWithDialog(import('@/components/MkMonoIconPickerDialog.vue').then(x => x.default), {}, {
+			applied: (me) => {
+				updateCurrentAccount({
+					avatarId: me.avatarId,
+					avatarUrl: me.avatarUrl,
+					avatarBlurhash: me.avatarBlurhash,
+				});
+				claimAchievement('profileFilled');
+			},
+			unforced: () => {
+				void fetchForceMonoIcon();
+			},
+			closed: () => {
+				closed = true;
+				monoIconDialogOpen = false;
+				dispose();
+			},
+		});
+		dispose = d.dispose;
+		monoIconDialogOpen = !closed;
+	} catch (err) {
+		// 読み込み失敗は popupAsyncWithDialog が通知する
+		console.error('Failed to open the mono icon dialog', err);
+	} finally {
+		monoIconDialogOpening = false;
+	}
 }
 
 onMounted(() => {

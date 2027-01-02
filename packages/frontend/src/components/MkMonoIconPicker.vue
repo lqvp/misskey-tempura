@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps_s">
+<div ref="rootEl" class="_gaps_s">
 	<div :class="$style.section">
 		<div :class="$style.sectionHeader">
 			<div :class="$style.sectionLabel">{{ i18n.ts._monoIcon.color }}</div>
@@ -106,6 +106,7 @@ const emit = defineEmits<{
 }>();
 
 const panelId = `mono-icon-picker-panel-${useId()}`;
+const rootEl = useTemplateRef<HTMLDivElement>('rootEl');
 const planeEl = useTemplateRef<HTMLDivElement>('planeEl');
 const hueEl = useTemplateRef<HTMLDivElement>('hueEl');
 const panelWrapEl = useTemplateRef<HTMLDivElement>('panelWrapEl');
@@ -238,6 +239,20 @@ function togglePanel(): void {
 	} else {
 		void openPanel();
 	}
+}
+
+function onWindowPointerDown(ev: PointerEvent): void {
+	if (!panelOpen.value || panelClosing) return;
+	const root = rootEl.value;
+	if (root == null || ev.target == null) return;
+	if (!root.contains(ev.target as Node)) closePanel();
+}
+
+function onWindowKeydown(ev: KeyboardEvent): void {
+	if (ev.key !== 'Escape' || !panelOpen.value || panelClosing) return;
+	ev.preventDefault();
+	ev.stopPropagation();
+	closePanel();
 }
 
 function commitColor(value: string, notifyUser: boolean): boolean {
@@ -378,7 +393,19 @@ onMounted(() => {
 
 onUnmounted(() => {
 	detachDrag?.();
+	window.removeEventListener('pointerdown', onWindowPointerDown, true);
+	window.removeEventListener('keydown', onWindowKeydown, true);
 	clearPanelState();
+});
+
+watch(panelOpen, (open) => {
+	if (open) {
+		window.addEventListener('pointerdown', onWindowPointerDown, true);
+		window.addEventListener('keydown', onWindowKeydown, true);
+	} else {
+		window.removeEventListener('pointerdown', onWindowPointerDown, true);
+		window.removeEventListener('keydown', onWindowKeydown, true);
+	}
 });
 
 watch(colorTextValid, (valid) => {
