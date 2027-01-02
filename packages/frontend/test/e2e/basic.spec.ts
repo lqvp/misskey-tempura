@@ -195,6 +195,7 @@ test.describe('After user signed in', () => {
 
 		// 完了
 		await page.getByTestId('user-setup-complete').click();
+		await page.getByTestId('user-setup-dialog').waitFor({ state: 'hidden' });
 	});
 });
 

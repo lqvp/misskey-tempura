@@ -409,6 +409,8 @@ async function ensureMonoIconAtExit(): Promise<boolean> {
 				avatarBlurhash: res.avatarBlurhash,
 			});
 			autoApplyFailed.value = false;
+			// 適用済みの色選択を次の出口で再適用しない
+			userSelected.value = false;
 			return true;
 		} catch (err) {
 			if (err instanceof MisskeyApiError && err.code === 'RESTRICTED_BY_ROLE') {
