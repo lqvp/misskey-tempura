@@ -2,6 +2,9 @@
  * SPDX-FileCopyrightText: chan-mai
  * SPDX-License-Identifier: AGPL-3.0-only
  */
+
+/* eslint-disable @typescript-eslint/explicit-function-return-type */
+/* eslint-disable import/no-default-export */
  
 import { action } from 'storybook/actions';
 import { HttpResponse, http } from 'msw';
