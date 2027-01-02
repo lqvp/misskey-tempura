@@ -12307,15 +12307,15 @@ export interface Locale extends ILocale {
          */
         "regeneratePalette": string;
         /**
-         * ランダムな単色の設定
+         * ランダムな単色を設定する
          */
         "retryAuto": string;
         /**
-         * アイコン設定失敗時のエラーメッセージ
+         * アイコンを設定できませんでした。もう一度お試しください。
          */
         "applyError": string;
         /**
-         * 空き容量不足時の未完了終了確認メッセージ
+         * ドライブの空き容量がないためアイコンを設定できません。アイコン未設定のまま閉じます。次回の起動時に初期設定を再開できます。
          */
         "noFreeSpaceConfirm": string;
     };
