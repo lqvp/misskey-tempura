@@ -128,14 +128,20 @@ export class MonoIconService {
 	}
 
 	@bindThis
+	private async packFromPrimary(userId: MiUser['id']): Promise<Packed<'MeDetailed'>> {
+		return await this.packMe(await this.withMaster(manager => manager.getRepository(MiUser).findOneByOrFail({ id: userId })));
+	}
+
+	@bindThis
 	private async notifyAndPack(userId: MiUser['id']): Promise<Packed<'MeDetailed'>> {
-		// 通知未送信分を再試行時も再送
+		// 通知未送信分を再試行時も再送する。変更が発生した適用成功時と、
+		// 同一色の再適用（前回通知が失敗した場合の回復）で呼ぶ。
 		this.globalEventService.publishInternalEvent('localUserUpdated', { id: userId });
 		await this.accountUpdateService.publishToFollowers(userId).catch(err => {
 			logger.warn(`Failed to deliver the mono icon change of ${userId}: ${err}`);
 		});
 
-		const packed = await this.packMe(await this.withMaster(manager => manager.getRepository(MiUser).findOneByOrFail({ id: userId })));
+		const packed = await this.packFromPrimary(userId);
 		this.globalEventService.publishMainStream(userId, 'meUpdated', packed);
 
 		return packed;
@@ -168,12 +174,16 @@ export class MonoIconService {
 
 		const { user: current, avatarFile } = await this.withMaster(async manager => {
 			const current = await manager.getRepository(MiUser).findOneByOrFail({ id: user.id });
-			if (onlyIfUnset && current.avatarId != null) return { user: current, avatarFile: null };
 			const avatarFile = current.avatarId == null ? null : await manager.getRepository(MiDriveFile).findOneBy({ id: current.avatarId });
 			return { user: current, avatarFile };
 		});
 
-		if (onlyIfUnset && current.avatarId != null) return await this.notifyAndPack(user.id);
+		if (onlyIfUnset && current.avatarId != null) {
+			// 既存アイコンを維持するだけの経路。単色アイコン適用の再試行で
+			// 通知が未送信のまま残っている場合だけ再送し、それ以外は通知しない。
+			if (avatarFile?.name.startsWith('mono-icon-')) return await this.notifyAndPack(user.id);
+			return await this.packFromPrimary(user.id);
+		}
 
 		const color = this.normalizeColor(opts.color ?? this.generatePalette().initial);
 		const png = await this.renderPng(color);
@@ -197,7 +207,13 @@ export class MonoIconService {
 			updated = (result.affected ?? 0) > 0;
 		}
 
-		if (!updated) return await this.notifyAndPack(user.id);
+		if (!updated) {
+			// 条件付き更新に敗れた場合、今回生成したファイルはどこからも参照されない
+			await this.driveService.deleteFileImmediately(file, false, user).catch(err => {
+				logger.warn(`Failed to clean up unused mono icon file ${file.id}: ${err}`);
+			});
+			return await this.packFromPrimary(user.id);
+		}
 
 		return await this.notifyAndPack(user.id);
 	}
