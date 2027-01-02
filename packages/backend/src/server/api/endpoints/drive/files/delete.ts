@@ -77,8 +77,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.accessDenied);
 			}
 
-			if (file.userId === me.id) {
-				const user = await findUserFromPrimary(this.db, me.id);
+			if (file.userId != null) {
+				const user = await findUserFromPrimary(this.db, file.userId);
 				if (user != null && user.avatarId === file.id) {
 					const policies = await this.roleService.getUserPolicies(user.id);
 					if (policies.forceMonoIcon) throw new ApiError(meta.errors.cannotDeleteAvatar);

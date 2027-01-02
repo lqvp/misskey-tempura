@@ -195,9 +195,16 @@ describe('mono icon', () => {
 			assert.strictEqual(denied.status, 400);
 			assert.strictEqual(errorCode(denied.body), 'CANNOT_DELETE_MONO_ICON_AVATAR');
 
+			const deniedByAdmin = await api('drive/files/delete', { fileId: avatarId }, root);
+			assert.strictEqual(deniedByAdmin.status, 400);
+			assert.strictEqual(errorCode(deniedByAdmin.body), 'CANNOT_DELETE_MONO_ICON_AVATAR');
+
 			const other = (await uploadFile(user)).body!;
 			const deleted = await api('drive/files/delete', { fileId: other.id }, user);
 			assert.strictEqual(deleted.status, 204);
+
+			const deleteAll = await api('admin/delete-all-files-of-a-user', { userId: user.id }, root);
+			assert.strictEqual(deleteAll.status, 204);
 
 			const me = await api('i', {}, user);
 			assert.strictEqual(me.body!.avatarId, avatarId);
