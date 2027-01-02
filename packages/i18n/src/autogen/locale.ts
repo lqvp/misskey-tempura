@@ -9593,6 +9593,10 @@ export interface Locale extends ILocale {
              */
             "canUpdateBioMedia": string;
             /**
+             * 単色アイコンの強制
+             */
+            "forceMonoIcon": string;
+            /**
              * ノートのピン留めの最大数
              */
             "pinMax": string;
@@ -12288,6 +12292,32 @@ export interface Locale extends ILocale {
          * ListenBrainz username
          */
         "listenbrainz": string;
+    };
+    "_monoIcon": {
+        /**
+         * カラーコード
+         */
+        "color": string;
+        /**
+         * 色の候補
+         */
+        "palette": string;
+        /**
+         * 候補を再生成
+         */
+        "regeneratePalette": string;
+        /**
+         * ランダムな単色を設定する
+         */
+        "retryAuto": string;
+        /**
+         * アイコンを設定できませんでした。もう一度お試しください。
+         */
+        "applyError": string;
+        /**
+         * ドライブの空き容量がないためアイコンを設定できません。アイコン未設定のまま閉じます。次回の起動時に初期設定を再開できます。
+         */
+        "noFreeSpaceConfirm": string;
     };
     "_exportOrImport": {
         /**

@@ -2,3 +2,15 @@
 _lang_: "Dansk"
 headlineMisskey: ""
 introMisskey: "ようこそ！Misskeyは、オープンソースの分散型マイクロブログサービスです。\n「ノート」を作成して、いま起こっていることを共有したり、あなたについて皆に発信しよう📡\n「リアクション」機能で、皆のノートに素早く反応を追加することもできます👍\n新しい世界を探検しよう🚀"
+
+_role:
+  _options:
+    forceMonoIcon: "Tving monokromt ikon"
+
+_monoIcon:
+  color: "Farvekode"
+  palette: "Foreslåede farver"
+  regeneratePalette: "Genopbyg forslag"
+  retryAuto: "Angiv en tilfældig ensfarvet farve"
+  applyError: "Ikonet kunne ikke angives. Prøv igen."
+  noFreeSpaceConfirm: "Ikonet kan ikke angives, fordi drevet ikke har mere ledig plads. Opsætningen lukkes uden at være fuldført. Du kan genoptage opsætningen ved næste start."

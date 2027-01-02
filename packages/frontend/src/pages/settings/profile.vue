@@ -197,7 +197,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -216,7 +216,7 @@ import { langmap } from '@/utility/langmap.js';
 import { definePage } from '@/page.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { store } from '@/store.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { misskeyApi, MisskeyApiError } from '@/utility/misskey-api.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import { genId } from '@/utility/id.js';
@@ -313,7 +313,19 @@ function save() {
 	}
 }
 
-function changeAvatar(ev: PointerEvent) {
+async function changeAvatar(ev: PointerEvent) {
+	// awaitより先に取得しないとcurrentTargetが失われる
+	const anchor = (ev.currentTarget ?? ev.target) as HTMLElement | null;
+
+	if (await fetchForceMonoIcon()) {
+		void openMonoIconDialog();
+		return;
+	}
+
+	showAvatarMenu(anchor);
+}
+
+function showAvatarMenu(anchor: HTMLElement | null) {
 	async function done(driveFile: Misskey.entities.DriveFile) {
 		const i = await os.apiWithDialog('i/update', {
 			avatarId: driveFile.id,
@@ -322,7 +334,10 @@ function changeAvatar(ev: PointerEvent) {
 				title: i18n.ts.cannotSelectSensitiveMedia,
 				text: i18n.ts.cannotSelectSensitiveMediaDescription,
 			},
-		}).catch(() => null); // エラーダイアログは apiWithDialog 側で表示済み
+		}).catch((err) => {
+			handleMonoIconEnforced(err);
+			return null;
+		});
 		if (i == null) return;
 
 		updateCurrentAccount({
@@ -384,13 +399,77 @@ function changeAvatar(ev: PointerEvent) {
 							avatarUrl: res.avatarUrl,
 							avatarBlurhash: res.avatarBlurhash,
 						});
-					}).catch(() => {
-						// エラーダイアログは apiWithDialog 側で表示済み
+					}).catch((err) => {
+						handleMonoIconEnforced(err);
 					});
 				},
 			},
-		] : [])], ev.currentTarget ?? ev.target);
+		] : [])], anchor);
 }
+
+async function fetchForceMonoIcon(): Promise<boolean> {
+	const me = await misskeyApi('i', {}).catch(() => null);
+	if (me == null) return $i.policies.forceMonoIcon === true;
+
+	updateCurrentAccount({
+		avatarId: me.avatarId,
+		avatarUrl: me.avatarUrl,
+		avatarBlurhash: me.avatarBlurhash,
+		policies: me.policies,
+	});
+	return me.policies.forceMonoIcon === true;
+}
+
+function handleMonoIconEnforced(err: unknown): void {
+	if (!(err instanceof MisskeyApiError) || err.code !== 'MONO_ICON_ENFORCED') return;
+
+	void fetchForceMonoIcon().then((forced) => {
+		if (forced) void openMonoIconDialog();
+	});
+}
+
+let monoIconDialogOpening = false;
+let monoIconDialogOpen = false;
+
+async function openMonoIconDialog(): Promise<void> {
+	if (monoIconDialogOpening || monoIconDialogOpen) return;
+
+	monoIconDialogOpening = true;
+	let dispose = (): void => {};
+	let closed = false;
+
+	try {
+		const d = await os.popupAsyncWithDialog(import('@/components/MkMonoIconPickerDialog.vue').then(x => x.default), {}, {
+			applied: (me) => {
+				updateCurrentAccount({
+					avatarId: me.avatarId,
+					avatarUrl: me.avatarUrl,
+					avatarBlurhash: me.avatarBlurhash,
+				});
+				claimAchievement('profileFilled');
+			},
+			unforced: () => {
+				void fetchForceMonoIcon();
+			},
+			closed: () => {
+				closed = true;
+				monoIconDialogOpen = false;
+				dispose();
+			},
+		});
+		dispose = d.dispose;
+		monoIconDialogOpen = !closed;
+	} catch (err) {
+		// 読み込み失敗は popupAsyncWithDialog が通知する
+		console.error('Failed to open the mono icon dialog', err);
+	} finally {
+		monoIconDialogOpening = false;
+	}
+}
+
+onMounted(() => {
+	void fetchForceMonoIcon();
+});
 
 function changeBanner(ev: PointerEvent) {
 	async function done(driveFile: Misskey.entities.DriveFile) {

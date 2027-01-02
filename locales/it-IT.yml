@@ -2125,6 +2125,7 @@ _role:
     maxFileSize_caption2: "La dimensione massima dei file caricabili sul server è {max}. Per consentire il caricamento di file più grandi, aumenta la dimensione nel file di configurazione Misskey."
     alwaysMarkNsfw: "Impostare sempre come esplicito (NSFW)"
     canUpdateBioMedia: "Può aggiornare foto profilo e di testata"
+    forceMonoIcon: "Forza icona monocromatica"
     pinMax: "Quantità massima di Note in primo piano"
     antennaMax: "Quantità massima di Antenne"
     wordMuteMax: "Lunghezza massima del filtro parole"
@@ -3499,3 +3500,11 @@ _qr:
   scanFile: "Scansiona immagine nel dispositivo"
   raw: "Testo"
   mfm: "MFM"
+
+_monoIcon:
+  color: "Codice colore"
+  palette: "Colori suggeriti"
+  regeneratePalette: "Rigenera suggerimenti"
+  retryAuto: "Imposta un colore a tinta unita casuale"
+  applyError: "Impossibile impostare l'icona. Riprova."
+  noFreeSpaceConfirm: "Impossibile impostare l'icona perché l'Unità non ha spazio libero. La configurazione verrà chiusa senza essere completata. Puoi riprenderla al prossimo avvio."

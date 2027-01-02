@@ -2126,6 +2126,7 @@ _role:
     maxFileSize_caption2: "El tamaño máximo de archivo para todo el servidor está fijado en {max}. Para poder subir archivos de mayor tamaño, modifica este valor en el archivo de configuración de Misskey."
     alwaysMarkNsfw: "Siempre marcar archivos como NSFW"
     canUpdateBioMedia: "Puede editar un icono o una imagen de fondo (banner)"
+    forceMonoIcon: "Forzar icono monocromo"
     pinMax: "Máximo de notas fijadas"
     antennaMax: "Máximo de antenas"
     wordMuteMax: "Máximo de caracteres en palabras silenciadas"
@@ -3501,3 +3502,11 @@ _qr:
   scanFile: "Escanear imagen desde un dispositivo"
   raw: "Texto"
   mfm: "MFM"
+
+_monoIcon:
+  color: "Código de color"
+  palette: "Colores sugeridos"
+  regeneratePalette: "Regenerar sugerencias"
+  retryAuto: "Establecer un color sólido aleatorio"
+  applyError: "No se pudo establecer el icono. Inténtalo de nuevo."
+  noFreeSpaceConfirm: "No se puede establecer el icono porque el Drive no tiene espacio libre. La configuración se cerrará sin completarse. Puedes reanudarla en el próximo inicio."

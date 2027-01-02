@@ -16,3 +16,15 @@ _2fa:
   renewTOTPCancel: "Sispann"
 _widgets:
   profile: "pwofil"
+
+_role:
+  _options:
+    forceMonoIcon: "Fòse ikòn monokrom"
+
+_monoIcon:
+  color: "Kòd koulè"
+  palette: "Koulè yo sijere"
+  regeneratePalette: "Rejenere sijesyon yo"
+  retryAuto: "Mete yon koulè inik o aza"
+  applyError: "Nou pa t ka mete ikòn nan. Tanpri eseye ankò."
+  noFreeSpaceConfirm: "Nou pa ka mete ikòn nan paske disk la pa gen espas lib. Konfigirasyon an ap fèmen san li pa fini. Ou ka rekòmanse konfigirasyon an nan pwochen demaraj la."

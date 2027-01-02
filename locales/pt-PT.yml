@@ -2026,6 +2026,7 @@ _role:
     maxFileSize: "Tamanho máximo de envio de arquivos"
     alwaysMarkNsfw: "Sempre marcar arquivos como NSFW"
     canUpdateBioMedia: "Permitir a edição de ícone ou imagem do banner."
+    forceMonoIcon: "Forçar ícone monocromático"
     pinMax: "Número máximo de notas fixadas"
     antennaMax: "Número máximo de antenas"
     wordMuteMax: "Número máximo de caracteres nas palavras silenciadas"
@@ -3325,3 +3326,11 @@ _qr:
   scanFile: "Escanear imagem de dispositivo"
   raw: "Texto"
   mfm: "MFM"
+
+_monoIcon:
+  color: "Código de cor"
+  palette: "Candidatos de cor"
+  regeneratePalette: "Regenerar candidatos"
+  retryAuto: "Definir uma cor sólida aleatória"
+  applyError: "Não foi possível definir o ícone. Tente novamente."
+  noFreeSpaceConfirm: "Não é possível definir o ícone porque não há espaço livre no drive. A fechar sem definir o ícone. Pode retomar a configuração inicial na próxima vez que iniciar."

@@ -2083,6 +2083,7 @@ _role:
     maxFileSize_caption: "Önceki aşamada ters proxy veya CDN gibi başka yapılandırma ayarları da olabilir."
     alwaysMarkNsfw: "Dosyaları her zaman NSFW olarak işaretle"
     canUpdateBioMedia: "Bir simge veya banner görüntüsünü düzenleyebilir"
+    forceMonoIcon: "Tek renkli simgeyi zorla"
     pinMax: "Sabitlenmiş notların maksimum sayısı"
     antennaMax: "Maksimum anten sayısı"
     wordMuteMax: "Kelime sessizlerinde izin verilen maksimum karakter sayısı"
@@ -3440,3 +3441,11 @@ _qr:
   scanFile: "Cihazdaki görüntüyü tarayın"
   raw: "Metin"
   mfm: "MFM"
+
+_monoIcon:
+  color: "Renk kodu"
+  palette: "Renk adayları"
+  regeneratePalette: "Adayları yeniden oluştur"
+  retryAuto: "Rastgele tek renk ayarla"
+  applyError: "Simge ayarlanamadı. Lütfen tekrar deneyin."
+  noFreeSpaceConfirm: "Sürücüde boş alan olmadığı için simge ayarlanamıyor. Simge ayarlanmadan kapatılıyor. İlk kurulumu bir sonraki açılışta sürdürebilirsiniz."

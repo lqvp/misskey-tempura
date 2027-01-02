@@ -407,6 +407,8 @@ _delivery:
   _type:
     none: "ກຳລັງ​ເຜີຍ​ແພ່"
 _role:
+  _options:
+    forceMonoIcon: "ບັງຄັບໃຊ້ໄອຄອນສີດຽວ"
   _priority:
     middle: "ປານກາງ"
 _email:
@@ -496,3 +498,11 @@ _search:
   searchScopeAll: "ທັງໝົດ"
 _watermarkEditor:
   image: "ຮູບພາບ"
+
+_monoIcon:
+  color: "ລະຫັດສີ"
+  palette: "ຕົວເລືອກສີ"
+  regeneratePalette: "ສ້າງຕົວເລືອກໃໝ່"
+  retryAuto: "ຕັ້ງສີດຽວແບບສຸ່ມ"
+  applyError: "ບໍ່ສາມາດຕັ້ງໄອຄອນໄດ້. ກະລຸນາລອງອີກຄັ້ງ."
+  noFreeSpaceConfirm: "ບໍ່ສາມາດຕັ້ງໄອຄອນໄດ້ ເພາະບໍ່ມີພື້ນທີ່ຫວ່າງໃນ Drive. ຈະປິດໂດຍບໍ່ໄດ້ຕັ້ງໄອຄອນ. ສາມາດເລີ່ມການຕັ້ງຄ່າເບື້ອງຕົ້ນອີກຄັ້ງໃນການເປີດຄັ້ງຕໍ່ໄປ."

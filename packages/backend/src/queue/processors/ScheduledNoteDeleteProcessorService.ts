@@ -5,14 +5,17 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
+import type { DataSource } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { AnnualRecapsRepository, NotesRepository, UsersRepository } from '@/models/_.js';
 import type { DriveFilesRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
+import { findUserFromPrimary } from '@/core/MonoIconService.js';
 import { NoteDeleteService } from '@/core/NoteDeleteService.js';
 import { NoteMakePrivateService } from '@/core/NoteMakePrivateService.js';
 import { DriveService } from '@/core/DriveService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { QueueLoggerService } from '../QueueLoggerService.js';
 import type * as Bull from 'bullmq';
 import type { ScheduledNoteDeleteJobData } from '../types.js';
@@ -34,9 +37,13 @@ export class ScheduledNoteDeleteProcessorService {
 		@Inject(DI.annualRecapsRepository)
 		private annualRecapsRepository: AnnualRecapsRepository,
 
+		@Inject(DI.db)
+		private db: DataSource,
+
 		private noteDeleteService: NoteDeleteService,
 		private noteMakePrivateService: NoteMakePrivateService,
 		private driveService: DriveService,
+		private roleService: RoleService,
 		private queueLoggerService: QueueLoggerService,
 	) {
 		this.logger = this.queueLoggerService.logger.createSubLogger('scheduled-note-delete');
@@ -68,8 +75,19 @@ export class ScheduledNoteDeleteProcessorService {
 					userId: user.id,
 				});
 
+				const forceMonoIcon = (await this.roleService.getUserPolicies(user.id)).forceMonoIcon;
+				let avatarId: string | null = null;
+				if (forceMonoIcon) {
+					const latestUser = await findUserFromPrimary(this.db, user.id);
+					avatarId = latestUser?.avatarId ?? null;
+				}
+
 				let deletedCount = 0;
 				for (const file of files) {
+					if (forceMonoIcon && file.id === avatarId) {
+						this.logger.info(`Skipped deleting file ${file.id}: current mono icon avatar`);
+						continue;
+					}
 					// 他のノートから参照されているファイル(投稿後に別ノートへ再添付されたものなど)は
 					// 削除するとそのノートから失われるためスキップする
 					// @> 述語は GIN インデックス (array_ops) で利用できる形式にする

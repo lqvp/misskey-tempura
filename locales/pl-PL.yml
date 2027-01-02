@@ -1076,6 +1076,7 @@ _role:
   _options:
     canManageCustomEmojis: "Zarządzaj niestandardowymi Emoji"
     canManageAvatarDecorations: "Zarządzaj dekoracjami awatara"
+    forceMonoIcon: "Wymuś jednokolorową ikonę"
 _sensitiveMediaDetection:
   description: "Zmniejsza wysiłek związany z moderacją serwera dzięki automatycznemu rozpoznawaniu zawartości NSFW za pomocą uczenia maszynowego. To nieznacznie zwiększy obciążenie serwera."
   setSensitiveFlagAutomatically: "Oznacz jako NSFW"
@@ -1626,3 +1627,11 @@ _imageEffector:
 _qr:
   showTabTitle: "Wyświetlanie"
   raw: "Tekst"
+
+_monoIcon:
+  color: "Kod koloru"
+  palette: "Propozycje kolorów"
+  regeneratePalette: "Wygeneruj propozycje ponownie"
+  retryAuto: "Ustaw losowy jednolity kolor"
+  applyError: "Nie udało się ustawić ikony. Spróbuj ponownie."
+  noFreeSpaceConfirm: "Nie można ustawić ikony, ponieważ na dysku brakuje wolnego miejsca. Zamknięcie bez ustawienia ikony. Konfigurację początkową można wznowić przy następnym uruchomieniu."

@@ -2161,6 +2161,7 @@ _role:
     maxFileSize_caption2: "The maximum file size setting for the entire server is {max}. To allow uploading files larger than this, please adjust this setting in the Misskey configuration file."
     alwaysMarkNsfw: "Always mark files as NSFW"
     canUpdateBioMedia: "Can edit an icon or a banner image"
+    forceMonoIcon: "Force monochrome icon"
     pinMax: "Maximum number of pinned notes"
     antennaMax: "Maximum number of antennas"
     wordMuteMax: "Maximum number of characters allowed in word mutes"
@@ -3565,3 +3566,11 @@ _tempuraFutureAntenna:
   scoringModeDescription: "Decreases the evaluation score by 1 point when hit, lowering display priority (Normal mode does not change the score)."
   mustExcludeKeywords: "Must Exclude Keywords"
   mustExcludeKeywordsDescription: "If any of these keywords match, the note will be excluded regardless of score."
+
+_monoIcon:
+  color: "Color code"
+  palette: "Suggested colors"
+  regeneratePalette: "Regenerate suggestions"
+  retryAuto: "Set a random solid color"
+  applyError: "Failed to set the icon. Please try again."
+  noFreeSpaceConfirm: "The icon cannot be set because your drive has no free space. Setup will close as incomplete. You can resume setup on the next launch."

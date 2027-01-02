@@ -2037,6 +2037,7 @@ _role:
     canImportUserLists: "Izinkan mengimpor senarai"
     uploadableFileTypes: "Jenis berkas yang dapat diunggah"
     noteDraftLimit: "Jumlah dari draf yang dapat dibuat dari sisi peladen"
+    forceMonoIcon: "Paksakan ikon monokrom"
   _condition:
     roleAssignedTo: "Ditugaskan ke peran manual"
     isLocal: "Pengguna lokal"
@@ -3011,3 +3012,11 @@ _drafts:
 _qr:
   showTabTitle: "Tampilkan"
   raw: "Teks"
+
+_monoIcon:
+  color: "Kode warna"
+  palette: "Warna yang disarankan"
+  regeneratePalette: "Buat ulang saran"
+  retryAuto: "Atur warna solid acak"
+  applyError: "Gagal mengatur ikon. Silakan coba lagi."
+  noFreeSpaceConfirm: "Ikon tidak dapat diatur karena Drive tidak memiliki ruang kosong. Penyiapan akan ditutup tanpa selesai. Anda dapat melanjutkan penyiapan saat peluncuran berikutnya."

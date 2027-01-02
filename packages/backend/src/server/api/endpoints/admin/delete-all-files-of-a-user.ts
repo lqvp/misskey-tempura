@@ -7,7 +7,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { DriveFilesRepository } from '@/models/_.js';
 import { DriveService } from '@/core/DriveService.js';
+import { findUserFromPrimary } from '@/core/MonoIconService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { DI } from '@/di-symbols.js';
+import type { DataSource } from 'typeorm';
 
 export const meta = {
 	tags: ['admin'],
@@ -31,14 +34,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.driveFilesRepository)
 		private driveFilesRepository: DriveFilesRepository,
 
+		@Inject(DI.db)
+		private db: DataSource,
+
 		private driveService: DriveService,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const files = await this.driveFilesRepository.findBy({
 				userId: ps.userId,
 			});
 
+			const user = await findUserFromPrimary(this.db, ps.userId);
+			const avatarId = user == null
+				? null
+				: (await this.roleService.getUserPolicies(ps.userId)).forceMonoIcon ? user.avatarId : null;
+
 			for (const file of files) {
+				if (avatarId != null && file.id === avatarId) continue;
 				this.driveService.deleteFile(file);
 			}
 		});

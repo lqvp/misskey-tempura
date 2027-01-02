@@ -30,6 +30,15 @@ function setup(options: {
 	const annualRecapsRepository = {
 		countBy: vi.fn(async () => options.recapReferencedCount ?? 0),
 	};
+	const db = {
+		createQueryRunner: vi.fn(() => ({
+			connect: vi.fn(async () => {}),
+			release: vi.fn(async () => {}),
+			manager: {
+				findOneBy: vi.fn(async () => user),
+			},
+		})),
+	};
 	const noteDeleteService = {
 		delete: vi.fn(async () => {}),
 	};
@@ -39,15 +48,20 @@ function setup(options: {
 	const driveService = {
 		deleteFileImmediately: vi.fn(async () => {}),
 	};
+	const roleService = {
+		getUserPolicies: vi.fn(async () => ({ forceMonoIcon: false })),
+	};
 	const logger = { info: vi.fn() };
 	const service = new ScheduledNoteDeleteProcessorService(
 		notesRepository as any,
 		usersRepository as any,
 		driveFilesRepository as any,
 		annualRecapsRepository as any,
+		db as any,
 		noteDeleteService as any,
 		noteMakePrivateService as any,
 		driveService as any,
+		roleService as any,
 		{ logger: { createSubLogger: () => logger } } as any,
 	);
 

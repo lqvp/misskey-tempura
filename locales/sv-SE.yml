@@ -583,6 +583,8 @@ _achievements:
       title: "Flera Fönster"
       description: "Ha minst 3 fönster öppna samtidigt"
 _role:
+  _options:
+    forceMonoIcon: "Tvinga enfärgad ikon"
   edit: "Redigera roll"
 _ffVisibility:
   public: "Publicera"
@@ -731,3 +733,11 @@ _imageEffector:
     scale: "Storlek"
     size: "Storlek"
     color: "Färg"
+
+_monoIcon:
+  color: "Färgkod"
+  palette: "Färgalternativ"
+  regeneratePalette: "Generera om alternativen"
+  retryAuto: "Ange en slumpmässig enfärgad färg"
+  applyError: "Det gick inte att ange ikonen. Försök igen."
+  noFreeSpaceConfirm: "Det går inte att ange ikonen eftersom det inte finns ledigt utrymme på enheten. Stänger utan att ikonen anges. Du kan återuppta den första konfigurationen nästa gång du startar."

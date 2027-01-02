@@ -472,6 +472,8 @@ import type {
 	I2faUpdateKeyRequest,
 	IAnnualRecapRequest,
 	IAnnualRecapResponse,
+	IApplyMonoIconRequest,
+	IApplyMonoIconResponse,
 	IAppsRequest,
 	IAppsResponse,
 	IAuthorizedAppsRequest,
@@ -494,6 +496,7 @@ import type {
 	IImportUserListsRequest,
 	ILoginRiskFootprintsRequest,
 	ILoginRiskFootprintsResponse,
+	IMonoIconPaletteResponse,
 	IMoveRequest,
 	IMoveResponse,
 	INotificationsRequest,
@@ -1076,6 +1079,7 @@ export type Endpoints = {
 	'i/2fa/unregister': { req: I2faUnregisterRequest; res: EmptyResponse };
 	'i/2fa/update-key': { req: I2faUpdateKeyRequest; res: EmptyResponse };
 	'i/annual-recap': { req: IAnnualRecapRequest; res: IAnnualRecapResponse };
+	'i/apply-mono-icon': { req: IApplyMonoIconRequest; res: IApplyMonoIconResponse };
 	'i/apps': { req: IAppsRequest; res: IAppsResponse };
 	'i/authorized-apps': { req: IAuthorizedAppsRequest; res: IAuthorizedAppsResponse };
 	'i/change-password': { req: IChangePasswordRequest; res: EmptyResponse };
@@ -1099,6 +1103,7 @@ export type Endpoints = {
 	'i/import-muting': { req: IImportMutingRequest; res: EmptyResponse };
 	'i/import-user-lists': { req: IImportUserListsRequest; res: EmptyResponse };
 	'i/login-risk-footprints': { req: ILoginRiskFootprintsRequest; res: ILoginRiskFootprintsResponse };
+	'i/mono-icon-palette': { req: EmptyRequest; res: IMonoIconPaletteResponse };
 	'i/move': { req: IMoveRequest; res: IMoveResponse };
 	'i/notifications': { req: INotificationsRequest; res: INotificationsResponse };
 	'i/notifications-grouped': { req: INotificationsGroupedRequest; res: INotificationsGroupedResponse };

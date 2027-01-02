@@ -936,6 +936,8 @@ _delivery:
   _type:
     none: "Zverejňovanie"
 _role:
+  _options:
+    forceMonoIcon: "Vynútiť jednofarebnú ikonu"
   priority: "Priorita"
   _priority:
     low: "Málo"
@@ -1491,3 +1493,11 @@ _imageEffector:
 _qr:
   showTabTitle: "Zobraziť"
   raw: "Text"
+
+_monoIcon:
+  color: "Kód farby"
+  palette: "Kandidáti farieb"
+  regeneratePalette: "Znova vygenerovať kandidátov"
+  retryAuto: "Nastaviť náhodnú jednoliatu farbu"
+  applyError: "Ikonu sa nepodarilo nastaviť. Skúste to znova."
+  noFreeSpaceConfirm: "Ikonu nie je možné nastaviť, pretože na disku nie je voľné miesto. Zatvára sa bez nastavenia ikony. Počiatočné nastavenie môžete obnoviť pri ďalšom spustení."

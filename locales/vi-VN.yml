@@ -1510,6 +1510,7 @@ _role:
     pinMax: "Giới hạn ghim bài viết"
     antennaMax: "Giới hạn tạo ăng ten"
     canHideAds: "Tắt quảng cáo"
+    forceMonoIcon: "Buộc dùng biểu tượng đơn sắc"
   _condition:
     createdMoreThan: "Trôi qua ～ sau khi lập tài khoản"
     followersLessThanOrEq: "Người theo dõi ít hơn ～"
@@ -2124,3 +2125,11 @@ _imageEffector:
 _qr:
   showTabTitle: "Hiển thị"
   raw: "Văn bản"
+
+_monoIcon:
+  color: "Mã màu"
+  palette: "Các màu gợi ý"
+  regeneratePalette: "Tạo lại các gợi ý"
+  retryAuto: "Đặt màu đơn sắc ngẫu nhiên"
+  applyError: "Không thể đặt biểu tượng. Vui lòng thử lại."
+  noFreeSpaceConfirm: "Không thể đặt biểu tượng vì Ổ đĩa không còn dung lượng trống. Sẽ đóng mà không đặt biểu tượng. Bạn có thể tiếp tục thiết lập ban đầu trong lần khởi động tiếp theo."

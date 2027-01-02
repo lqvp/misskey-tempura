@@ -551,6 +551,8 @@ _achievements:
       title: "Brain Diver"
       flavor: "Misskey-Misskey La-Tu-Ma"
 _role:
+  _options:
+    forceMonoIcon: "Tving ensfarget ikon"
   options: "Alternativ"
   _priority:
     low: "Lav"
@@ -761,3 +763,11 @@ _imageEffector:
     color: "Farge"
 _qr:
   raw: "Tekst"
+
+_monoIcon:
+  color: "Fargekode"
+  palette: "Fargealternativer"
+  regeneratePalette: "Generer kandidater på nytt"
+  retryAuto: "Angi en tilfeldig ensfarget farge"
+  applyError: "Kunne ikke angi ikonet. Prøv igjen."
+  noFreeSpaceConfirm: "Kan ikke angi ikonet fordi det ikke er ledig plass på drevet. Lukker uten at ikonet er angitt. Du kan fortsette med den første konfigurasjonen neste gang du starter."

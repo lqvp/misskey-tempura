@@ -75,6 +75,7 @@ export type RolePolicies = {
 	maxFileSizeMb: number;
 	alwaysMarkNsfw: boolean;
 	canUpdateBioMedia: boolean;
+	forceMonoIcon: boolean;
 	pinLimit: number;
 	reactionsPerNoteLimit: number;
 	antennaLimit: number;
@@ -137,6 +138,7 @@ export const DEFAULT_POLICIES: RolePolicies = {
 	maxFileSizeMb: 30,
 	alwaysMarkNsfw: false,
 	canUpdateBioMedia: true,
+	forceMonoIcon: false,
 	pinLimit: 5,
 	reactionsPerNoteLimit: 5,
 	antennaLimit: 5,
@@ -714,6 +716,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			maxFileSizeMb: calc('maxFileSizeMb', vs => Math.min(serverMaxFileSizeMb, Math.max(...vs))),
 			alwaysMarkNsfw: calc('alwaysMarkNsfw', vs => vs.some(v => v === true)),
 			canUpdateBioMedia: calc('canUpdateBioMedia', vs => vs.some(v => v === true)),
+			forceMonoIcon: calc('forceMonoIcon', vs => vs.some(v => v === true)),
 			pinLimit: calc('pinLimit', vs => Math.max(...vs)),
 			reactionsPerNoteLimit: calc('reactionsPerNoteLimit', vs => Math.max(...vs)),
 			antennaLimit: calc('antennaLimit', vs => Math.max(...vs)),

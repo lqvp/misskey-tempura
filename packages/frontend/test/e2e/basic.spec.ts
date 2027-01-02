@@ -179,18 +179,23 @@ test.describe('After user signed in', () => {
 		await locateMkTextarea(page, 'user-setup-user-description').fill('ほげ');
 		// TODO: アイコン設定のテスト
 		await page.getByTestId('user-setup-continue').click();
+		await page.getByTestId('user-setup-privacy').waitFor({ state: 'visible' });
 
 		// プライバシー設定
 		await page.getByTestId('user-setup-continue').click();
+		await page.getByTestId('user-setup-follow').waitFor({ state: 'visible' });
 
 		// フォロー設定
 		await page.getByTestId('user-setup-continue').click();
+		await page.getByTestId('user-setup-push-notification').waitFor({ state: 'visible' });
 
 		// プッシュ通知設定
 		await page.getByTestId('user-setup-continue').click();
+		await page.getByTestId('user-setup-done').waitFor({ state: 'visible' });
 
 		// 完了
-		await page.getByTestId('user-setup-continue').click();
+		await page.getByTestId('user-setup-complete').click();
+		await page.getByTestId('user-setup-dialog').waitFor({ state: 'hidden' });
 	});
 });
 

@@ -1927,6 +1927,7 @@ _role:
     driveCapacity: "ドライブ容量"
     alwaysMarkNsfw: "勝手にファイルにNSFWをくっつける"
     canUpdateBioMedia: "アイコンとバナーの更新を許可"
+    forceMonoIcon: "単色アイコンを強制する"
     pinMax: "ノートピン留めできる数"
     antennaMax: "アンテナ作れる数"
     wordMuteMax: "ワードミュートの最大文字数"
@@ -3105,3 +3106,11 @@ _qr:
   showTabTitle: "表示"
   shareText: "Fediverseでフォローしてな！"
   raw: "テキスト"
+
+_monoIcon:
+  color: "カラーコード"
+  palette: "色の候補"
+  regeneratePalette: "候補を再生成"
+  retryAuto: "ランダムな単色を設定する"
+  applyError: "アイコンを設定できへんかったわ。もっかい試してみてな。"
+  noFreeSpaceConfirm: "ドライブの空き容量がないからアイコンを設定できへんで。アイコン未設定のままで閉じるわ。次に起動したときに初期設定を再開できるで。"

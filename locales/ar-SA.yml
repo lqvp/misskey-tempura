@@ -1127,6 +1127,7 @@ _role:
   _options:
     canManageCustomEmojis: "إدارة الإيموجي المخصصة"
     pinMax: "حد عدد الملاحظات المثبتة"
+    forceMonoIcon: "فرض أيقونة أحادية اللون"
   _condition:
     isLocal: "مستخدم محلي"
     isRemote: "مستخدم بعيد"
@@ -1634,3 +1635,11 @@ _imageEffector:
 _qr:
   showTabTitle: "المظهر"
   raw: "نص"
+
+_monoIcon:
+  color: "رمز اللون"
+  palette: "الألوان المقترحة"
+  regeneratePalette: "إعادة توليد الاقتراحات"
+  retryAuto: "تعيين لون واحد عشوائي"
+  applyError: "تعذّر تعيين الأيقونة. يُرجى المحاولة مرة أخرى."
+  noFreeSpaceConfirm: "لا يمكن تعيين الأيقونة لعدم وجود مساحة خالية في القرص. سيُغلق الإعداد دون اكتماله. يمكنك استئناف الإعداد عند التشغيل التالي."

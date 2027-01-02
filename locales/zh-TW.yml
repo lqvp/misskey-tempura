@@ -2126,6 +2126,7 @@ _role:
     maxFileSize_caption2: "伺服器整體的最大檔案大小設定為 {max}。若要允許上傳更大的檔案，請在 Misskey 設定檔中放寬此設定。"
     alwaysMarkNsfw: "總是將檔案標記為NSFW"
     canUpdateBioMedia: "允許更新大頭貼和橫幅"
+    forceMonoIcon: "強制單色頭像"
     pinMax: "置頂貼文的最大數量"
     antennaMax: "可建立的天線數量"
     wordMuteMax: "靜音文字的最大字數"
@@ -3505,3 +3506,11 @@ _qr:
   scanFile: "掃描在裝置上的影像"
   raw: "文字"
   mfm: "MFM"
+
+_monoIcon:
+  color: "色彩代碼"
+  palette: "色彩候選"
+  regeneratePalette: "重新產生候選"
+  retryAuto: "設定隨機單色"
+  applyError: "無法設定頭像。請再試一次。"
+  noFreeSpaceConfirm: "由於雲端硬碟沒有剩餘空間,無法設定頭像。將在未設定頭像的情況下關閉。下次啟動時可以重新開始初始設定。"

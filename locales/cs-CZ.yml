@@ -1483,6 +1483,7 @@ _role:
     descriptionOfRateLimitFactor: "Nižší limity rychlosti jsou méně omezující, vyšší více omezující. "
     canHideAds: "Může schovat reklamy"
     canSearchNotes: "Použití vyhledávání poznámek"
+    forceMonoIcon: "Vynucení jednobarevné ikony"
   _condition:
     isLocal: "Místní uživatel"
     isRemote: "Vzdálený uživatel"
@@ -2111,3 +2112,11 @@ _imageEffector:
 _qr:
   showTabTitle: "Zobrazit"
   raw: "Text"
+
+_monoIcon:
+  color: "Kód barvy"
+  palette: "Navrhované barvy"
+  regeneratePalette: "Znovu vygenerovat návrhy"
+  retryAuto: "Nastavit náhodnou jednolitou barvu"
+  applyError: "Ikonu se nepodařilo nastavit. Zkuste to prosím znovu."
+  noFreeSpaceConfirm: "Ikonu nelze nastavit, protože na Úložišti není volné místo. Nastavení se zavře bez dokončení. Při příštím spuštění můžete nastavení obnovit."
